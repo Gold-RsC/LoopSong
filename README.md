@@ -8,6 +8,7 @@
 
 把 `函数发生器 → PID / QPR → 被控对象 → 示波器` 拖成一张图，实时观察波形，边跑边调参。
 
+[![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-1.3.0-4ea8ff.svg)](package.json)
 [![Tests](https://img.shields.io/badge/tests-69%20passed-3ecf8e.svg)](#质量与性能)
@@ -16,7 +17,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff.svg?logo=vite&logoColor=white)](package.json)
 
-[功能](#功能) · [快速开始](#快速开始) · [示例库](#示例库) · [操作速查](#操作速查) · [架构](#架构) · [控制算法](#控制算法) · [贡献](#贡献)
+[功能](#功能) · [快速开始](#快速开始) · [示例库](#示例库) · [操作速查](#操作速查) · [架构](#架构) · [控制算法](#控制算法) · [贡献](#贡献) · [GitHub](https://github.com/Gold-RsC/LoopSong)
 
 </div>
 
@@ -54,6 +55,8 @@ LoopSong 是一个**纯浏览器端**的控制系统仿真与调参工具，面�
 要求 Node.js `^20.19.0 || >=22.12.0`（Vite 8 要求），推荐使用最新 LTS。
 
 ```bash
+git clone https://github.com/Gold-RsC/LoopSong.git
+cd LoopSong
 npm install
 npm run dev            # http://localhost:5173
 ```
@@ -80,6 +83,16 @@ PLAYWRIGHT_CHANNEL=chromium npm run test:e2e
 ```
 
 `dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。构建产物约 634 KB（gzip 约 210 KB），无需后端服务。
+
+### 部署到 GitHub Pages
+
+仓库包含 `.github/workflows/deploy.yml`，推送 `main` 或手动运行 **Deploy to GitHub Pages** 即可构建并发布 `dist/`：
+
+1. 仓库 `Settings → Pages → Build and deployment → Source` 选择 **GitHub Actions**；
+2. 推送 `main`，或在 Actions 页面手动运行 **Deploy to GitHub Pages**；
+3. 首次部署完成后访问 <https://gold-rsc.github.io/LoopSong/>。
+
+`vite.config.ts` 使用相对路径 `base: './'`，因此部署在 `/LoopSong/` 子路径下仍能正确加载 JS、CSS、Worker 与图标。
 
 ## 示例库
 
