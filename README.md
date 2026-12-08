@@ -132,7 +132,7 @@ simulation/
 | ------------------------------- | --------------------------------------------------------- |
 | `npm run build`                 | ✅ 类型检查 + 静态构建通过                                |
 | `npm run test`                  | ✅ 55 项单元 / 集成 / 基准测试                            |
-| `npm run test:e2e`              | ✅ 19 项 Playwright E2E（Edge）                           |
+| `npm run test:e2e`              | ✅ 20 项 Playwright E2E（Edge）                           |
 | `npm run lint` / `format:check` | ✅ 无错误                                                 |
 | `npm run license:check`         | ✅ 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证 |
 | 20k 吞吐（100 块 / 8 通道）     | ✅ 约 158 ms（要求 ≤ 1000 ms）                            |
@@ -166,9 +166,9 @@ simulation/
 - 运行中锁定拓扑与触发编辑，参数修改从下一 tick 生效。
 - `Space` 开始 / 暂停，`S` 单步，`R` 复位；实时 / 尽快模式在「设置」中切换。
 - 工具栏 ☀ / ☾ 切换亮色 / 暗色主题（localStorage 持久化）。
-- 节点直接显示关键参数；触发 period / offset 单位为 tick，并显示换算后的 ms。
+- 节点直接显示关键参数；已连接参数首拍使用设定值，运行后显示并跟随输入实时更新。触发 period / offset 单位为 tick，并显示换算后的 ms。
 - 未连接的必需端口显示红点，状态栏「问题」打开诊断，不再弹提示条。
-- 连线可拖到目标端口或目标节点主体；拖动期间源节点持续高亮。
+- 连线可拖到目标端口或目标节点主体；也可点击输出手柄后点击目标节点完成连线；起点节点持续高亮。
 - 点击连线选中后，按 Delete / Backspace 或在属性面板删除。
 - 20k 吞吐基准见 [BENCHMARK.md](./BENCHMARK.md)。
 

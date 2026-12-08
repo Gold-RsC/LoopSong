@@ -96,6 +96,8 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     return level
   })
   const liveParams = useEngineStore((state) => state.status.liveParams[id])
+  const running = useEngineStore((state) => state.status.running)
+  const startConnection = useProjectStore((state) => state.startConnection)
 
   if (!block) {
     return null
@@ -168,6 +170,12 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
               position={Position.Right}
               id={port.id}
               isConnectable
+              onClick={(event) => {
+                event.stopPropagation()
+                if (!running) {
+                  startConnection(id, port.id)
+                }
+              }}
             />
           </div>
         ))}

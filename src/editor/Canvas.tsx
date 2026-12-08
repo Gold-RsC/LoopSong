@@ -55,6 +55,7 @@ function CanvasInner() {
   const project = useProjectStore((state) => state.project)
   const selectedBlockId = useProjectStore((state) => state.selectedBlockId)
   const selectedConnectionId = useProjectStore((state) => state.selectedConnectionId)
+  const pendingConnection = useProjectStore((state) => state.pendingConnection)
   const addBlock = useProjectStore((state) => state.addBlock)
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
   const updateBlockPosition = useProjectStore((state) => state.updateBlockPosition)
@@ -62,6 +63,7 @@ function CanvasInner() {
   const removeConnections = useProjectStore((state) => state.removeConnections)
   const selectBlock = useProjectStore((state) => state.selectBlock)
   const selectConnection = useProjectStore((state) => state.selectConnection)
+  const cancelConnection = useProjectStore((state) => state.cancelConnection)
   const beginEdit = useProjectStore((state) => state.beginEdit)
   const endEdit = useProjectStore((state) => state.endEdit)
   const running = useEngineStore((state) => state.status.running)
@@ -70,9 +72,10 @@ function CanvasInner() {
   const pushNotice = useUiStore((state) => state.pushNotice)
   const lightTheme = theme === 'light'
   const connectionState = useConnection()
-  const connectingSourceId = connectionState.inProgress
+  const dragConnectingSourceId = connectionState.inProgress
     ? (connectionState.fromNode?.id ?? null)
     : null
+  const connectingSourceId = dragConnectingSourceId ?? pendingConnection?.blockId ?? null
 
   const { screenToFlowPosition, fitView } = useReactFlow<BlockFlowNode>()
 
@@ -186,6 +189,56 @@ function CanvasInner() {
     [addConnection, isValidConnection],
   )
 
+  const connectToNode = useCallback(
+    (sourceBlockId: string, sourcePort: string, targetId: string): boolean => {
+      if (useEngineStore.getState().status.running) {
+        return false
+      }
+      const current = useProjectStore.getState().project
+      const source = current.blocks.find((block) => block.id === sourceBlockId)
+      const target = current.blocks.find((block) => block.id === targetId)
+      if (!source || !target || source.id === target.id) {
+        return false
+      }
+      const sourceDefinition = getBlockDefinition(source.type)
+      const targetDefinition = getBlockDefinition(target.type)
+      if (!sourceDefinition || !targetDefinition) {
+        return false
+      }
+      if (!sourceDefinition.outputs.some((port) => port.id === sourcePort)) {
+        return false
+      }
+
+      const usedPorts = new Set(
+        current.connections
+          .filter((connection) => connection.to.blockId === target.id)
+          .map((connection) => connection.to.port),
+      )
+      const freeInput = targetDefinition.inputs.find((port) => !usedPorts.has(port.id))
+      if (!freeInput) {
+        pushNotice(`「${target.name}」没有空闲输入端口`, 'warning')
+        return false
+      }
+
+      const candidate: Connection = {
+        source: source.id,
+        target: target.id,
+        sourceHandle: sourcePort,
+        targetHandle: freeInput.id,
+      }
+      if (!isValidConnection(candidate)) {
+        return false
+      }
+      addConnection({
+        id: createId('c'),
+        from: { blockId: source.id, port: sourcePort },
+        to: { blockId: target.id, port: freeInput.id },
+      })
+      return true
+    },
+    [addConnection, isValidConnection, pushNotice],
+  )
+
   const handleConnectEnd = useCallback(
     (event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
       if (!state.fromNode || state.toHandle) {
@@ -210,52 +263,11 @@ function CanvasInner() {
         }
       }
 
-      if (!targetId || state.fromNode.id === targetId) {
-        return
+      if (targetId) {
+        connectToNode(state.fromNode.id, sourcePort, targetId)
       }
-
-      const current = useProjectStore.getState().project
-      const source = current.blocks.find((block) => block.id === state.fromNode?.id)
-      const target = current.blocks.find((block) => block.id === targetId)
-      if (!source || !target) {
-        return
-      }
-      const sourceDefinition = getBlockDefinition(source.type)
-      const targetDefinition = getBlockDefinition(target.type)
-      if (!sourceDefinition || !targetDefinition) {
-        return
-      }
-      if (!sourceDefinition.outputs.some((port) => port.id === sourcePort)) {
-        return
-      }
-
-      const usedPorts = new Set(
-        current.connections
-          .filter((connection) => connection.to.blockId === target.id)
-          .map((connection) => connection.to.port),
-      )
-      const freeInput = targetDefinition.inputs.find((port) => !usedPorts.has(port.id))
-      if (!freeInput) {
-        pushNotice(`「${target.name}」没有空闲输入端口`, 'warning')
-        return
-      }
-
-      const candidate: Connection = {
-        source: source.id,
-        target: target.id,
-        sourceHandle: sourcePort,
-        targetHandle: freeInput.id,
-      }
-      if (!isValidConnection(candidate)) {
-        return
-      }
-      addConnection({
-        id: createId('c'),
-        from: { blockId: source.id, port: sourcePort },
-        to: { blockId: target.id, port: freeInput.id },
-      })
     },
-    [addConnection, isValidConnection, pushNotice],
+    [connectToNode],
   )
 
   const onDrop = useCallback(
@@ -290,8 +302,26 @@ function CanvasInner() {
         onConnect={onConnect}
         onConnectEnd={handleConnectEnd}
         onEdgeClick={(_event, edge) => selectConnection(edge.id)}
-        onNodeClick={(_event, node) => selectBlock(node.id)}
+        onNodeClick={(_event, node) => {
+          if (pendingConnection) {
+            if (pendingConnection.blockId === node.id) {
+              cancelConnection()
+              return
+            }
+            const connected = connectToNode(
+              pendingConnection.blockId,
+              pendingConnection.port,
+              node.id,
+            )
+            cancelConnection()
+            if (connected) {
+              return
+            }
+          }
+          selectBlock(node.id)
+        }}
         onPaneClick={() => {
+          cancelConnection()
           selectBlock(null)
           selectConnection(null)
         }}
@@ -350,7 +380,11 @@ function CanvasInner() {
 
       <div className="canvas-statusbar">
         <span>
-          {selectedConnectionId ? '连线已选中 · Delete 删除' : '连线可拖到端口或目标节点上'}
+          {pendingConnection
+            ? '已选择起点：点击目标节点完成连线（Esc 取消）'
+            : selectedConnectionId
+              ? '连线已选中 · Delete 删除'
+              : '连线：拖到端口 / 节点，或点击输出手柄再点目标节点'}
         </span>
         <span>
           元件 {project.blocks.length} · 连线 {project.connections.length}

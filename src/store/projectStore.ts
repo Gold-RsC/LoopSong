@@ -17,6 +17,7 @@ export interface ProjectState {
   project: Project
   selectedBlockId: string | null
   selectedConnectionId: string | null
+  pendingConnection: { blockId: string; port: string } | null
   past: Project[]
   future: Project[]
   editing: boolean
@@ -32,6 +33,8 @@ export interface ProjectState {
   removeConnections: (ids: string[]) => void
   selectBlock: (id: string | null) => void
   selectConnection: (id: string | null) => void
+  startConnection: (blockId: string, port: string) => void
+  cancelConnection: () => void
   beginEdit: () => void
   endEdit: () => void
   undo: () => void
@@ -62,6 +65,7 @@ export const useProjectStore = create<ProjectState>()(
     project: createEmptyProject(),
     selectedBlockId: null,
     selectedConnectionId: null,
+    pendingConnection: null,
     past: [],
     future: [],
     editing: false,
@@ -134,6 +138,9 @@ export const useProjectStore = create<ProjectState>()(
         }
         if (state.selectedConnectionId && removedConnections.has(state.selectedConnectionId)) {
           state.selectedConnectionId = null
+        }
+        if (state.pendingConnection && removing.has(state.pendingConnection.blockId)) {
+          state.pendingConnection = null
         }
       })
     },
@@ -216,6 +223,19 @@ export const useProjectStore = create<ProjectState>()(
       set((state) => {
         state.selectedConnectionId = id
         state.selectedBlockId = null
+        state.pendingConnection = null
+      })
+    },
+
+    startConnection: (blockId, port) => {
+      set((state) => {
+        state.pendingConnection = { blockId, port }
+      })
+    },
+
+    cancelConnection: () => {
+      set((state) => {
+        state.pendingConnection = null
       })
     },
 
@@ -265,6 +285,12 @@ export const useProjectStore = create<ProjectState>()(
         ) {
           state.selectedConnectionId = null
         }
+        if (
+          state.pendingConnection &&
+          !state.project.blocks.some((block) => block.id === state.pendingConnection?.blockId)
+        ) {
+          state.pendingConnection = null
+        }
       })
     },
 
@@ -294,6 +320,12 @@ export const useProjectStore = create<ProjectState>()(
         ) {
           state.selectedConnectionId = null
         }
+        if (
+          state.pendingConnection &&
+          !state.project.blocks.some((block) => block.id === state.pendingConnection?.blockId)
+        ) {
+          state.pendingConnection = null
+        }
       })
     },
 
@@ -302,6 +334,7 @@ export const useProjectStore = create<ProjectState>()(
         state.project = project
         state.selectedBlockId = null
         state.selectedConnectionId = null
+        state.pendingConnection = null
         state.past = []
         state.future = []
         state.editing = false
@@ -314,6 +347,7 @@ export const useProjectStore = create<ProjectState>()(
         state.project = createEmptyProject()
         state.selectedBlockId = null
         state.selectedConnectionId = null
+        state.pendingConnection = null
         state.past = []
         state.future = []
         state.editing = false

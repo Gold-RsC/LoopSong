@@ -201,6 +201,7 @@ export default function App() {
           }
         }
       } else if (event.key === 'Escape') {
+        store.cancelConnection()
         store.selectBlock(null)
         store.selectConnection(null)
         setAboutOpen(false)

@@ -176,3 +176,20 @@ test('拖拽连线时源节点持续高亮，拖到目标节点即可连接', as
   await expect(page.locator('.flow-node-connecting')).toHaveCount(0)
   await expect(page.locator('.inspector-content')).toContainText('已选中连线')
 })
+
+test('点击输出手柄后点击目标节点完成连线，起点持续高亮', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await expect(page.locator('.react-flow__edge')).toHaveCount(15)
+
+  const source = page.locator(
+    '.react-flow__handle.source[data-nodeid="fn-reference"][data-handleid="y"]',
+  )
+  await source.click()
+  await expect(page.locator('.flow-node-connecting')).toHaveCount(1)
+
+  await page.locator('.flow-node[data-block-id="pi-voltage"]').click()
+  await expect(page.locator('.react-flow__edge')).toHaveCount(16)
+  await expect(page.locator('.flow-node-connecting')).toHaveCount(0)
+  await expect(page.locator('.inspector-content')).toContainText('已选中连线')
+})
