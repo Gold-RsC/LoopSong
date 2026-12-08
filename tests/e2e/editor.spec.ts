@@ -23,8 +23,8 @@ test.describe('M1 画布编辑器', () => {
     await expect(page.locator('.react-flow__node')).toHaveCount(1)
 
     await page.getByRole('button', { name: '示例', exact: true }).click()
-    await expect(page.locator('.react-flow__node')).toHaveCount(6)
-    await expect(page.locator('.react-flow__edge')).toHaveCount(10)
+    await expect(page.locator('.react-flow__node')).toHaveCount(10)
+    await expect(page.locator('.react-flow__edge')).toHaveCount(15)
     await page.waitForTimeout(300)
     await page.screenshot({ path: testInfo.outputPath('editor.png'), fullPage: true })
 
@@ -43,14 +43,14 @@ test.describe('M1 画布编辑器', () => {
       blocks: unknown[]
       connections: unknown[]
     }
-    expect(saved.blocks).toHaveLength(6)
-    expect(saved.connections).toHaveLength(10)
+    expect(saved.blocks).toHaveLength(10)
+    expect(saved.connections).toHaveLength(15)
 
     await page.reload()
     await expect(page.locator('.react-flow__node')).toHaveCount(0)
     await page.locator('input[type="file"]').setInputFiles(savedPath)
-    await expect(page.locator('.react-flow__node')).toHaveCount(6)
-    await expect(page.locator('.react-flow__edge')).toHaveCount(10)
+    await expect(page.locator('.react-flow__node')).toHaveCount(10)
+    await expect(page.locator('.react-flow__edge')).toHaveCount(15)
 
     expect(pageErrors).toEqual([])
   })

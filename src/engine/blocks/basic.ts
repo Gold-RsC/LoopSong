@@ -66,6 +66,8 @@ export function createFunctionBlock(ctx: BlockContext): RuntimeBlock {
       const waveform = paramString(blockImpl.params, 'waveform', 'sine')
       const duty = Math.min(1, Math.max(0, paramNumber(blockImpl.params, 'duty', 0.5)))
       const startTime = paramNumber(blockImpl.params, 'startTime', 0)
+      const softStart = Math.max(0, paramNumber(blockImpl.params, 'softStart', 0))
+      const envelope = softStart > 0 ? Math.min(1, Math.max(0, time / softStart)) : 1
       const cycle = frequency * time + phase / TWO_PI
 
       const shape = ((): number => {
@@ -95,7 +97,7 @@ export function createFunctionBlock(ctx: BlockContext): RuntimeBlock {
         }
       })()
 
-      blockImpl.outputValues[0] = offset + amplitude * shape
+      blockImpl.outputValues[0] = offset + amplitude * shape * envelope
     },
     onParamsChanged: () => {
       const nextSeed = paramNumber(blockImpl.params, 'noiseSeed', 1)

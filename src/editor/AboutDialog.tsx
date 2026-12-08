@@ -65,7 +65,7 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
             <strong>控制系统仿真器</strong> v{__APP_VERSION__} · 浏览器端可视化控制仿真与调参工具
           </p>
           <p className="muted">
-            当前处于 M2（Worker 引擎 / 示波器）阶段，控制器与被控对象将在后续里程碑接入。
+            当前处于 M4（控制器 / 被控对象）阶段，函数发生器与持久化增强将在 M5 接入。
           </p>
 
           <h3>许可证</h3>

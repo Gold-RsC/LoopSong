@@ -51,6 +51,8 @@ export interface BlockDefinition {
   defaultTrigger: TriggerDef
   defaultParams: Record<string, unknown>
   fields: ParamField[]
+  /** 连续块每个 tick 更新，period / offset 固定为 1 / 0。 */
+  continuous?: boolean
 }
 
 export const blockCategories: BlockCategory[] = [
@@ -127,6 +129,7 @@ export const blockDefinitions: BlockDefinition[] = [
       offset: 0,
       duty: 0.5,
       startTime: 0,
+      softStart: 0,
       noiseSeed: 1,
     },
     fields: [
@@ -153,6 +156,7 @@ export const blockDefinitions: BlockDefinition[] = [
       { kind: 'number', key: 'offset', label: '偏置', step: 0.1 },
       { kind: 'number', key: 'duty', label: '占空比', min: 0, max: 1, step: 0.01 },
       { kind: 'number', key: 'startTime', label: '起始时间', unit: 's', min: 0, step: 0.01 },
+      { kind: 'number', key: 'softStart', label: '软启动时间', unit: 's', min: 0, step: 0.01 },
       { kind: 'number', key: 'noiseSeed', label: '噪声种子', step: 1 },
     ],
   },
@@ -346,6 +350,7 @@ export const blockDefinitions: BlockDefinition[] = [
     label: '积分器',
     category: 'math',
     description: 'y += u·dt（Euler）。',
+    continuous: true,
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '积分' }],
     defaultTrigger: trigger(),
@@ -357,6 +362,7 @@ export const blockDefinitions: BlockDefinition[] = [
     label: '一阶',
     category: 'math',
     description: '一阶惯性环节 y += (K·u − y)·dt/τ。',
+    continuous: true,
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '输出' }],
     defaultTrigger: trigger(),
@@ -371,6 +377,7 @@ export const blockDefinitions: BlockDefinition[] = [
     label: 'LC',
     category: 'math',
     description: 'LC 滤波器被控对象，同时输出电容电压与电感电流。',
+    continuous: true,
     inputs: [{ id: 'u', label: 'u', unit: '桥电压' }],
     outputs: [
       { id: 'y', label: 'u_c', unit: '电容电压' },
@@ -389,6 +396,7 @@ export const blockDefinitions: BlockDefinition[] = [
     label: '状态空间',
     category: 'math',
     description: 'x′ = Ax + Bu；y = Cx + Du（Euler，SISO）。',
+    continuous: true,
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '输出' }],
     defaultTrigger: trigger(),

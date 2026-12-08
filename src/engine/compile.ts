@@ -70,6 +70,10 @@ export function compileProject(project: Project): Compilation {
       continue
     }
 
+    if (runtime.continuous) {
+      runtime.trigger = { ...runtime.trigger, period: 1, offset: 0 }
+    }
+
     for (let index = 0; index < definition.inputs.length; index += 1) {
       const port = definition.inputs[index]
       const source = incoming.get(`${block.id}:${port.id}`)

@@ -113,7 +113,11 @@ export class EngineHost {
   }
 
   async updateParams(blockId: string, patch: Record<string, unknown>): Promise<void> {
-    this.simulation?.updateParams(blockId, patch)
+    try {
+      this.simulation?.updateParams(blockId, patch)
+    } catch (error) {
+      this.handleSimulationError(error)
+    }
   }
 
   async subscribeStatus(callback: (status: EngineStatus) => void): Promise<void> {

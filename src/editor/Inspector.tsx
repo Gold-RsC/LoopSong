@@ -260,6 +260,7 @@ export default function Inspector() {
   }
 
   const category = getBlockCategory(definition.category)
+  const triggerLocked = running || definition.continuous === true
 
   const commitParam = (key: string, value: unknown) => {
     updateBlockParams(block.id, { [key]: value })
@@ -303,7 +304,10 @@ export default function Inspector() {
         </label>
 
         <section className="inspector-section-block">
-          <h3>触发</h3>
+          <h3>
+            触发
+            {definition.continuous && <span className="badge">连续</span>}
+          </h3>
           <div className="field-grid">
             <label className="field-row">
               <span className="field-label">周期 period</span>
@@ -312,7 +316,7 @@ export default function Inspector() {
                   value={block.trigger.period}
                   min={1}
                   step={1}
-                  disabled={running}
+                  disabled={triggerLocked}
                   onCommit={(value) => {
                     const period = Math.max(1, Math.round(value))
                     commitTrigger({
@@ -333,7 +337,7 @@ export default function Inspector() {
                   min={0}
                   max={block.trigger.period - 1}
                   step={1}
-                  disabled={running}
+                  disabled={triggerLocked}
                   onCommit={(value) =>
                     commitTrigger({
                       offset: Math.min(Math.max(0, Math.round(value)), block.trigger.period - 1),
@@ -350,7 +354,7 @@ export default function Inspector() {
                 <NumberInput
                   value={block.trigger.priority}
                   step={1}
-                  disabled={running}
+                  disabled={triggerLocked}
                   onCommit={(value) => commitTrigger({ priority: Math.round(value) })}
                   onFocus={beginEdit}
                   onBlur={endEdit}
@@ -359,7 +363,9 @@ export default function Inspector() {
             </label>
           </div>
           <p className="field-help">
-            dt = period / tickRate；非控制元件每 tick 更新。运行中修改触发需暂停。
+            {definition.continuous
+              ? '连续块每 tick 更新：period 固定为 1，offset 固定为 0，dt = 1 / tickRate。'
+              : 'dt = period / tickRate；触发时更新输出，其余 tick 保持。运行中修改触发需暂停。'}
           </p>
         </section>
 
