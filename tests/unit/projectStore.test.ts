@@ -58,6 +58,21 @@ describe('工程状态与撤销重做', () => {
     expect(block.params.k).toBe(1)
   })
 
+  it('至少保留 50 步撤销历史', () => {
+    for (let index = 0; index < 60; index += 1) {
+      useProjectStore.getState().addBlock('gain', { x: index, y: 0 })
+    }
+    expect(useProjectStore.getState().project.blocks).toHaveLength(60)
+    for (let index = 0; index < 60; index += 1) {
+      useProjectStore.getState().undo()
+    }
+    expect(useProjectStore.getState().project.blocks).toHaveLength(0)
+    for (let index = 0; index < 60; index += 1) {
+      useProjectStore.getState().redo()
+    }
+    expect(useProjectStore.getState().project.blocks).toHaveLength(60)
+  })
+
   it('复制元件生成独立参数副本', () => {
     const store = useProjectStore.getState()
     const id = store.addBlock('sum', { x: 0, y: 0 })
