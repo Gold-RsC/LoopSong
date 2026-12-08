@@ -106,6 +106,14 @@
 - Modifications: none (transitive npm dependency)
 - License text: `LICENSES/classcat-MIT.txt`
 
+### comlink 4.4.2
+
+- Source: https://github.com/GoogleChromeLabs/comlink
+- License: Apache-2.0
+- Copyright: Copyright 2017 Google Inc.
+- Modifications: none (npm dependency)
+- License text: `LICENSES/comlink-Apache-2.0.txt`
+
 ### csstype 3.2.4
 
 - Source: https://github.com/frenic/csstype
@@ -222,9 +230,9 @@
 
 - Source: https://github.com/facebook/react
 - License: MIT
-- Copyright: 见许可证全文
+- Copyright: Copyright (c) Facebook, Inc. and its affiliates.
 - Modifications: none (transitive npm dependency)
-- License text: `（未随包提供许可证文件）`
+- License text: `LICENSES/react-compiler-runtime-MIT.txt`
 
 ### react-dom 18.3.1
 
@@ -241,6 +249,22 @@
 - Copyright: Copyright (c) Facebook, Inc. and its affiliates.
 - Modifications: none (transitive npm dependency)
 - License text: `LICENSES/scheduler-MIT.txt`
+
+### seedrandom 3.0.5
+
+- Source: https://github.com/davidbau/seedrandom
+- License: MIT
+- Copyright: Copyright 2019 David Bau.
+- Modifications: none (npm dependency)
+- License text: `LICENSES/seedrandom-MIT.txt`
+
+### uplot 1.6.32
+
+- Source: https://github.com/leeoniya/uPlot
+- License: MIT
+- Copyright: Copyright (c) 2022 Leon Sorokin
+- Modifications: none (npm dependency)
+- License text: `LICENSES/uplot-MIT.txt`
 
 ### zod 4.6.7
 
@@ -283,6 +307,14 @@
 - Copyright: Copyright (c) Microsoft Corporation.
 - Modifications: none (npm dependency)
 - License text: `LICENSES/types-node-MIT.txt`
+
+### @types/seedrandom 3.0.8
+
+- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
+- License: MIT
+- Copyright: Copyright (c) Microsoft Corporation.
+- Modifications: none (npm dependency)
+- License text: `LICENSES/types-seedrandom-MIT.txt`
 
 ### @vitejs/plugin-react 6.3.1
 

@@ -2,7 +2,7 @@
 
 浏览器端可视化控制系统仿真 / 调参工具：节点连线画布、Scratch 式拖拽手感、20k tick/s 顺序吞吐、PID / QPR 控制器、变量 / 函数发生器 / 示波器。
 
-> **当前状态：M1（画布 / 编辑器）完成。** 仿真引擎、控制器与示波器将在后续里程碑实现。
+> **当前状态：M2（Worker 引擎 / 示波器）完成。** 控制器与被控对象将在后续里程碑实现。
 > 需求与决策以 [策划书.md](./策划书.md) 为准。
 
 ## 目标特性
@@ -20,8 +20,8 @@
 - 构建：Vite + TypeScript（严格模式）
 - UI：React 18、React Flow（画布）
 - 状态 / 校验：Zustand + Immer、zod
-- 计划接入：uPlot（示波器）、Comlink（Worker RPC）、seedrandom（确定性噪声）
-- 质量：ESLint、Prettier、Vitest（单元测试）、Playwright（E2E）
+- 仿真：Web Worker + Comlink、双缓冲信号、最小堆调度、uPlot 示波器、seedrandom 确定性噪声
+- 质量：ESLint、Prettier、Vitest（单元测试 + 吞吐基准）、Playwright（E2E）
 
 ## 快速开始
 
@@ -32,7 +32,8 @@ npm install
 npm run dev            # 开发服务器，默认 http://localhost:5173
 npm run build          # 类型检查 + 生产构建（输出 dist/）
 npm run preview        # 预览生产构建
-npm run test           # Vitest 单元测试
+npm run test           # Vitest 单元测试 + 20k 吞吐基准
+npm run test:bench     # 单独运行 20k 吞吐基准并输出结果
 npm run test:e2e       # Playwright E2E（默认使用系统 Edge）
 npm run lint           # ESLint
 npm run format         # Prettier 格式化
@@ -61,27 +62,46 @@ simulation/
       engineStore.ts      # 仿真状态与示波器帧
       persistence.ts      # 文件下载 / 读取
       uiStore.ts          # 提示通知
+    engine/
+      types.ts            # 引擎 API / 状态 / 帧类型
+      api.ts              # Comlink RPC 接口
+      client.ts           # UI 侧 Worker 客户端
+      worker.ts           # Worker 入口
+      host.ts             # 运行循环、实时/尽快调度、状态发布
+      compile.ts          # 工程 → 运行时块 + 信号槽
+      simulation.ts       # 双缓冲 tick 执行、Scope 帧
+      scheduler.ts        # 最小堆周期调度
+      scopeBuffer.ts      # 环形缓冲、降采样、CSV
+      runtime.ts          # RuntimeBlock / BlockContext
+      params.ts           # 参数读取
+      noise.ts            # 确定性高斯噪声
+      blocks/
+        factory.ts        # 元件类型 → 运行时实现
+        basic.ts          # 变量 / 函数发生器 / 求和 / 增益 / 示波器
     editor/
       Toolbar.tsx         # 运行控制、状态、保存/加载/设置/关于
       Palette.tsx         # 元件库（拖拽或单击添加）
       Canvas.tsx          # React Flow 画布、连线校验、拖放
       Inspector.tsx       # 属性面板（名称/触发/参数）
       ProjectSettingsDialog.tsx
+      DiagnosticsDialog.tsx
       NoticeBar.tsx
       AboutDialog.tsx     # 关于 / 开源致谢
       nodes/BlockNode.tsx # 自定义节点与端口手柄
     examples/
       vcmProject.ts       # 逆变器 VCM 闭环示例工程
     scope/
-      ScopePanel.tsx      # 示波器面板（M2 接入 uPlot）
+      ScopePanel.tsx      # 示波器面板
+      UPlotChart.tsx      # uPlot 波形绘制
   scripts/
     generate-notices.mjs  # 第三方许可证清单生成
   tests/
     unit/                 # Vitest 单元测试
+    bench/                # 20k 吞吐基准
     e2e/                  # Playwright E2E
 ```
 
-策划书 9.2 节中的 `engine/` 将在 M2 创建。
+控制器与被控对象实现将在 M3 / M4 加入 `engine/blocks/`。
 
 ## 里程碑
 
@@ -89,7 +109,7 @@ simulation/
 | ------ | ----------------------------------------------- | ------- |
 | M0     | 脚手架、三栏布局、静态元件库、空画布、许可文件  | ✅ 完成 |
 | M1     | 画布 / 编辑器（React Flow、保存加载、撤销重做） | ✅ 完成 |
-| M2     | Worker 引擎 + 基础块 + 20k 调度 + 示波器        | 计划中  |
+| M2     | Worker 引擎 + 基础块 + 20k 调度 + 示波器        | ✅ 完成 |
 | M3     | PID / PR / QPR 控制器                           | 计划中  |
 | M4     | 被控对象 / 示波器完善                           | 计划中  |
 | M5     | 函数发生器 / 变量 / 持久化                      | 计划中  |
@@ -102,7 +122,9 @@ simulation/
 - 选中元件后在右侧编辑名称、`period` / `offset` / 优先级与参数。
 - `Delete` 删除选中元件；`Ctrl+D` 复制；`Ctrl+Z` / `Ctrl+Shift+Z` 撤销重做。
 - `Ctrl+S` 导出工程 JSON；`Ctrl+O` 加载工程。
-- 运行中锁定拓扑与触发编辑，参数修改从下一 tick 生效（M2 起）。
+- 运行中锁定拓扑与触发编辑，参数修改从下一 tick 生效。
+- `Space` 开始 / 暂停，`S` 单步，`R` 复位；实时 / 尽快模式在「设置」中切换。
+- 20k 吞吐基准见 [BENCHMARK.md](./BENCHMARK.md)。
 
 ## 许可证与第三方致谢
 

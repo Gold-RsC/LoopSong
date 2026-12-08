@@ -91,11 +91,16 @@ function copyrightLine(licensePath, meta) {
 function copyLicense(name, spdx) {
   const dir = packageDir(name)
   const licenseFile = findLicenseFile(dir)
-  if (!licenseFile) {
-    return { target: '（未随包提供许可证文件）', full: null }
-  }
   const targetRelative = `LICENSES/${slugify(name)}-${spdx.replace(/\//g, '-')}.txt`
   const target = path.join(root, ...targetRelative.split('/'))
+
+  if (!licenseFile) {
+    // 某些包未随包提供 LICENSE，许可证全文已人工补充到 LICENSES/
+    return existsSync(target)
+      ? { target: targetRelative, full: target }
+      : { target: '（未随包提供许可证文件）', full: null }
+  }
+
   const source = path.join(dir, licenseFile)
   if (!existsSync(target) || readFileSync(source).compare(readFileSync(target)) !== 0) {
     copyFileSync(source, target)
