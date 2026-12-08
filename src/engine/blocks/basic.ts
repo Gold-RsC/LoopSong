@@ -13,6 +13,7 @@ export function createVariableBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
   let value = paramNumber(ctx.params, 'initial', 0)
   let seed = paramNumber(ctx.params, 'noiseSeed', 1)
+  let setInitialized = false
   let gaussian = createGaussian(`variable:${seed}`)
 
   const blockImpl: RuntimeBlock = {
@@ -20,6 +21,7 @@ export function createVariableBlock(ctx: BlockContext): RuntimeBlock {
     reset: () => {
       value = paramNumber(blockImpl.params, 'initial', 0)
       seed = paramNumber(blockImpl.params, 'noiseSeed', 1)
+      setInitialized = false
       gaussian = createGaussian(`variable:${seed}`)
       blockImpl.outputValues[0] = value
       blockImpl.initialOutputs[0] = value
@@ -28,8 +30,10 @@ export function createVariableBlock(ctx: BlockContext): RuntimeBlock {
       const writable = paramBoolean(blockImpl.params, 'writable', true)
       const initial = paramNumber(blockImpl.params, 'initial', 0)
       const variance = Math.max(0, paramNumber(blockImpl.params, 'noiseVariance', 0))
-      const base = writable && connected[0] ? inputs[0] : initial
+      const followInput = writable && connected[0] && setInitialized
+      const base = followInput ? inputs[0] : initial
       const noise = variance > 0 ? Math.sqrt(variance) * gaussian.next() : 0
+      setInitialized = true
       value = base + noise
       blockImpl.outputValues[0] = value
     },
@@ -48,21 +52,33 @@ export function createVariableBlock(ctx: BlockContext): RuntimeBlock {
 export function createFunctionBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
   let seed = paramNumber(ctx.params, 'noiseSeed', 1)
+  let inputsInitialized = false
+  let liveParams: Record<string, number> | null = null
   let gaussian = createGaussian(`function:${seed}`)
 
   const blockImpl: RuntimeBlock = {
     ...block,
     reset: () => {
       seed = paramNumber(blockImpl.params, 'noiseSeed', 1)
+      inputsInitialized = false
+      liveParams = null
       gaussian = createGaussian(`function:${seed}`)
       blockImpl.outputValues[0] = 0
       blockImpl.initialOutputs[0] = 0
     },
     step: ({ time, inputs, connected }: StepArgs) => {
-      const amplitude = connected[0] ? inputs[0] : paramNumber(blockImpl.params, 'amplitude', 1)
-      const frequency = connected[1] ? inputs[1] : paramNumber(blockImpl.params, 'frequency', 50)
-      const phase = connected[2] ? inputs[2] : paramNumber(blockImpl.params, 'phase', 0)
-      const offset = connected[3] ? inputs[3] : paramNumber(blockImpl.params, 'offset', 0)
+      // 参数端口已连接时：首次触发使用设定值作为初值，之后跟随输入更新
+      const followInputs = inputsInitialized
+      const amplitude =
+        connected[0] && followInputs ? inputs[0] : paramNumber(blockImpl.params, 'amplitude', 1)
+      const frequency =
+        connected[1] && followInputs ? inputs[1] : paramNumber(blockImpl.params, 'frequency', 50)
+      const phase =
+        connected[2] && followInputs ? inputs[2] : paramNumber(blockImpl.params, 'phase', 0)
+      const offset =
+        connected[3] && followInputs ? inputs[3] : paramNumber(blockImpl.params, 'offset', 0)
+      inputsInitialized = true
+      liveParams = { amplitude, frequency, phase, offset }
       const waveform = paramString(blockImpl.params, 'waveform', 'sine')
       const duty = Math.min(1, Math.max(0, paramNumber(blockImpl.params, 'duty', 0.5)))
       const startTime = paramNumber(blockImpl.params, 'startTime', 0)
@@ -106,6 +122,7 @@ export function createFunctionBlock(ctx: BlockContext): RuntimeBlock {
         gaussian = createGaussian(`function:${seed}`)
       }
     },
+    getLiveParams: () => liveParams,
   }
 
   return blockImpl

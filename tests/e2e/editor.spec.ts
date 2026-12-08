@@ -116,3 +116,63 @@ test('从输出手柄拖到输入手柄可新增连线', async ({ page }) => {
   await page.mouse.up()
   await expect(page.locator('.react-flow__edge')).toHaveCount(16)
 })
+
+test('点击现有连线选中并可删除 / 撤销', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await expect(page.locator('.react-flow__edge')).toHaveCount(15)
+
+  const interaction = page.locator('.react-flow__edge-interaction').first()
+  const point = await interaction.evaluate((element) => {
+    const path = element as unknown as SVGPathElement
+    const position = path.getPointAtLength(path.getTotalLength() / 2)
+    const matrix = path.getScreenCTM()
+    if (!matrix) {
+      return null
+    }
+    const screen = new DOMPoint(position.x, position.y).matrixTransform(matrix)
+    return { x: screen.x, y: screen.y }
+  })
+  if (!point) {
+    throw new Error('无法定位连线')
+  }
+  await page.mouse.click(point.x, point.y)
+  await expect(page.locator('.react-flow__edge.selected')).toHaveCount(1)
+  await expect(page.locator('.inspector-content')).toContainText('已选中连线')
+
+  await page.keyboard.press('Delete')
+  await expect(page.locator('.react-flow__edge')).toHaveCount(14)
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.react-flow__edge')).toHaveCount(15)
+})
+
+test('拖拽连线时源节点持续高亮，拖到目标节点即可连接', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await expect(page.locator('.react-flow__edge')).toHaveCount(15)
+
+  const source = page.locator(
+    '.react-flow__handle.source[data-nodeid="fn-reference"][data-handleid="y"]',
+  )
+  const targetNode = page.locator('.flow-node[data-block-id="pi-voltage"]')
+  const sourceBox = await source.boundingBox()
+  const targetBox = await targetNode.boundingBox()
+  if (!sourceBox || !targetBox) {
+    throw new Error('无法定位源或目标')
+  }
+
+  await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(sourceBox.x + 40, sourceBox.y + 20, { steps: 4 })
+  await expect(page.locator('.flow-node-connecting')).toHaveCount(1)
+
+  await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, {
+    steps: 12,
+  })
+  await expect(page.locator('.flow-node-connecting')).toHaveCount(1)
+  await page.mouse.up()
+
+  await expect(page.locator('.react-flow__edge')).toHaveCount(16)
+  await expect(page.locator('.flow-node-connecting')).toHaveCount(0)
+  await expect(page.locator('.inspector-content')).toContainText('已选中连线')
+})

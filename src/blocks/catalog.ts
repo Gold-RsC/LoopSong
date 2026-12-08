@@ -53,6 +53,8 @@ export interface BlockDefinition {
   fields: ParamField[]
   /** 连续块每个 tick 更新，period / offset 固定为 1 / 0。 */
   continuous?: boolean
+  /** 直接显示在节点上的参数键。 */
+  nodeFields?: string[]
 }
 
 export const blockCategories: BlockCategory[] = [
@@ -67,27 +69,27 @@ const trigger = (): TriggerDef => ({ period: 1, offset: 0, priority: 0 })
 const controllerInputs: PortDef[] = [
   { id: 'r', label: 'r', unit: '参考' },
   { id: 'y', label: 'y', unit: '反馈' },
-  { id: 'ff', label: 'ff', unit: '前馈', optional: true },
+  { id: 'ff', label: 'ff', unit: '前馈 · 未接=0', optional: true },
 ]
 
 const controllerOutputs: PortDef[] = [{ id: 'u', label: 'u', unit: '控制量' }]
 
-const antiWindupField: ParamField = {
-  kind: 'select',
-  key: 'antiWindup',
-  label: '抗饱和',
-  options: [
-    { value: 'none', label: '无' },
-    { value: 'conditional', label: '条件积分' },
-    { value: 'backcalc', label: '反算' },
-  ],
-}
-
 const controllerCommonFields: ParamField[] = [
   { kind: 'number', key: 'outMin', label: '输出下限', step: 0.1 },
   { kind: 'number', key: 'outMax', label: '输出上限', step: 0.1 },
-  { kind: 'number', key: 'initialOutput', label: '复位初值', step: 0.1 },
-  { kind: 'boolean', key: 'ffEnabled', label: '启用前馈' },
+  {
+    kind: 'number',
+    key: 'initialOutput',
+    label: '复位初值',
+    step: 0.1,
+    help: '复位后的输出 / 增量累加器初值',
+  },
+  {
+    kind: 'boolean',
+    key: 'ffEnabled',
+    label: '启用前馈',
+    help: 'ff 端口未连接时按 0 处理，不影响控制',
+  },
 ]
 
 export const blockDefinitions: BlockDefinition[] = [
@@ -175,7 +177,7 @@ export const blockDefinitions: BlockDefinition[] = [
     type: 'pi',
     label: 'PI',
     category: 'controller',
-    description: '比例积分控制器，支持限幅与抗饱和。',
+    description: '增量式 PI（与 STM32 模板同步）：Δu = Kp·Δe + Ki·e。',
     inputs: controllerInputs,
     outputs: controllerOutputs,
     defaultTrigger: trigger(),
@@ -184,16 +186,18 @@ export const blockDefinitions: BlockDefinition[] = [
       ki: 50,
       outMin: -10,
       outMax: 10,
-      antiWindup: 'none',
-      kb: 0.1,
       initialOutput: 0,
       ffEnabled: false,
     },
     fields: [
       { kind: 'number', key: 'kp', label: 'Kp', step: 0.01 },
-      { kind: 'number', key: 'ki', label: 'Ki', step: 0.1 },
-      antiWindupField,
-      { kind: 'number', key: 'kb', label: 'Kb 反算系数', step: 0.01 },
+      {
+        kind: 'number',
+        key: 'ki',
+        label: 'Ki',
+        step: 0.1,
+        help: '每次触发累加 Ki·e，不乘 dt（与模板一致）',
+      },
       ...controllerCommonFields,
     ],
   },
@@ -201,7 +205,7 @@ export const blockDefinitions: BlockDefinition[] = [
     type: 'pd',
     label: 'PD',
     category: 'controller',
-    description: '比例微分控制器，微分项带一阶低通。',
+    description: '增量式 PD：Kp·Δe + Kd·二阶差分，微分项带一阶低通。',
     inputs: controllerInputs,
     outputs: controllerOutputs,
     defaultTrigger: trigger(),
@@ -216,7 +220,7 @@ export const blockDefinitions: BlockDefinition[] = [
     },
     fields: [
       { kind: 'number', key: 'kp', label: 'Kp', step: 0.01 },
-      { kind: 'number', key: 'kd', label: 'Kd', step: 0.001 },
+      { kind: 'number', key: 'kd', label: 'Kd', step: 0.001, help: '增量二阶差分系数' },
       { kind: 'number', key: 'tf', label: '微分低通 Tf', unit: 's', min: 0, step: 0.0001 },
       ...controllerCommonFields,
     ],
@@ -225,7 +229,7 @@ export const blockDefinitions: BlockDefinition[] = [
     type: 'pid',
     label: 'PID',
     category: 'controller',
-    description: '完整 PID，支持条件积分 / 反算抗饱和与测量微分。',
+    description: '增量式 PID：Kp·Δe + Ki·e + Kd·二阶差分；输出限幅即抗饱和。',
     inputs: controllerInputs,
     outputs: controllerOutputs,
     defaultTrigger: trigger(),
@@ -234,8 +238,6 @@ export const blockDefinitions: BlockDefinition[] = [
       ki: 50,
       kd: 0.001,
       tf: 0.001,
-      antiWindup: 'none',
-      kb: 0.1,
       derivativeMode: 'error',
       outMin: -10,
       outMax: 10,
@@ -244,8 +246,14 @@ export const blockDefinitions: BlockDefinition[] = [
     },
     fields: [
       { kind: 'number', key: 'kp', label: 'Kp', step: 0.01 },
-      { kind: 'number', key: 'ki', label: 'Ki', step: 0.1 },
-      { kind: 'number', key: 'kd', label: 'Kd', step: 0.001 },
+      {
+        kind: 'number',
+        key: 'ki',
+        label: 'Ki',
+        step: 0.1,
+        help: '每次触发累加 Ki·e，不乘 dt（与模板一致）',
+      },
+      { kind: 'number', key: 'kd', label: 'Kd', step: 0.001, help: '增量二阶差分系数' },
       { kind: 'number', key: 'tf', label: '微分低通 Tf', unit: 's', min: 0, step: 0.0001 },
       {
         kind: 'select',
@@ -256,8 +264,6 @@ export const blockDefinitions: BlockDefinition[] = [
           { value: 'measurement', label: '测量 -y' },
         ],
       },
-      antiWindupField,
-      { kind: 'number', key: 'kb', label: 'Kb 反算系数', step: 0.01 },
       ...controllerCommonFields,
     ],
   },
@@ -470,6 +476,31 @@ export const blockDefinitions: BlockDefinition[] = [
     ],
   },
 ]
+
+const nodeFieldMap: Record<string, string[]> = {
+  variable: ['initial', 'noiseVariance', 'noiseSeed'],
+  function: ['waveform', 'amplitude', 'frequency', 'phase', 'offset', 'softStart'],
+  pOnly: ['kp'],
+  pi: ['kp', 'ki'],
+  pd: ['kp', 'kd', 'tf'],
+  pid: ['kp', 'ki', 'kd', 'tf'],
+  pr: ['kp', 'kr', 'f0'],
+  qpr: ['kp', 'kr', 'f0', 'wc'],
+  sum: ['signs'],
+  gain: ['k'],
+  integrator: ['initial'],
+  firstOrder: ['k', 'tau'],
+  lc: ['l', 'c', 'r'],
+  stateSpace: ['d'],
+  saturation: ['min', 'max'],
+  bridgeGain: ['vdc'],
+  unitDelay: [],
+  scope: ['timeWindow'],
+}
+
+for (const definition of blockDefinitions) {
+  definition.nodeFields = nodeFieldMap[definition.type] ?? []
+}
 
 const definitionMap = new Map(blockDefinitions.map((definition) => [definition.type, definition]))
 

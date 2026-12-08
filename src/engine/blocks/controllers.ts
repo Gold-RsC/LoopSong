@@ -18,7 +18,7 @@ function createCore(ctx: BlockContext): ControllerCore {
       step: (error, _measurement, feedforward) => resonant.step(error, feedforward),
     }
   }
-  const pid = new PidController(ctx.params)
+  const pid = new PidController(ctx.params, ctx.type !== 'pOnly')
   return {
     reset: () => pid.reset(),
     syncParams: () => pid.syncParams(),

@@ -14,65 +14,58 @@ function baseParams(overrides: Record<string, unknown> = {}): Record<string, unk
     tf: 0,
     outMin: -1e9,
     outMax: 1e9,
-    antiWindup: 'none',
-    kb: 0,
     derivativeMode: 'error',
     ffEnabled: false,
+    initialOutput: 0,
     ...overrides,
   }
 }
 
-describe('PID 控制器', () => {
-  it('P-only 输出 Kp·e 并在限幅内', () => {
-    const pid = new PidController(baseParams({ kp: 2 }))
+describe('PID 控制器（与 STM32 模板同步）', () => {
+  it('P-only 位置式输出 Kp·e 并在限幅内', () => {
+    const pid = new PidController(baseParams({ kp: 2 }), false)
     expect(pid.step(3, 0, 0, 0.001)).toBeCloseTo(6)
 
-    const limited = new PidController(baseParams({ kp: 10, outMax: 1 }))
+    const limited = new PidController(baseParams({ kp: 10, outMax: 1 }), false)
     expect(limited.step(1, 0, 0, 0.001)).toBe(1)
   })
 
-  it('积分项按 Ki·e·dt 累积', () => {
-    const pid = new PidController(baseParams({ ki: 5 }))
+  it('增量式 PI：Δu = Kp·Δe + Ki·e（Ki 不乘 dt）', () => {
+    const pid = new PidController(baseParams({ ki: 5 }), true)
     let output = 0
     for (let index = 0; index < 10; index += 1) {
       output = pid.step(1, 0, 0, 0.01)
     }
-    expect(output).toBeCloseTo(0.5)
+    expect(output).toBeCloseTo(50)
   })
 
-  it('条件积分抗饱和阻止积分饱和', () => {
-    const pid = new PidController(
-      baseParams({ kp: 1, ki: 10, outMin: -1, outMax: 1, antiWindup: 'conditional' }),
-    )
+  it('增量式 PI 的初值作为输出累加器起点', () => {
+    const pid = new PidController(baseParams({ ki: 5, initialOutput: 0.5 }), true)
+    expect(pid.step(1, 0, 0, 0.01)).toBeCloseTo(5.5)
+  })
+
+  it('增量式结构输出限幅即为抗饱和，反向误差立即退饱和', () => {
+    const pid = new PidController(baseParams({ kp: 1, ki: 10, outMin: -1, outMax: 1 }), true)
     for (let index = 0; index < 200; index += 1) {
       expect(pid.step(1, 0, 0, 0.001)).toBe(1)
     }
-    let output = 1
-    for (let index = 0; index < 200; index += 1) {
-      output = pid.step(0, 0, 0, 0.001)
-    }
-    expect(Math.abs(output)).toBeLessThan(0.1)
+    expect(pid.step(-1, 0, 0, 0.001)).toBe(-1)
   })
 
-  it('无抗饱和时积分会保持饱和', () => {
+  it('增量式微分使用误差二阶差分', () => {
     const pid = new PidController(
-      baseParams({ kp: 1, ki: 10, outMin: -1, outMax: 1, antiWindup: 'none' }),
+      baseParams({ kp: 0, kd: 1, tf: 0, outMin: -1e6, outMax: 1e6 }),
+      true,
     )
-    for (let index = 0; index < 200; index += 1) {
-      pid.step(1, 0, 0, 0.001)
-    }
-    let output = 0
-    for (let index = 0; index < 200; index += 1) {
-      output = pid.step(0, 0, 0, 0.001)
-    }
-    expect(output).toBe(1)
+    expect(pid.step(0, 0, 0, 0.01)).toBe(0)
+    expect(pid.step(1, 0, 0, 0.01)).toBeCloseTo(1)
   })
 
-  it('微分项按误差变化率计算', () => {
-    const pid = new PidController(baseParams({ kp: 0, kd: 1, tf: 0, outMin: -1e6, outMax: 1e6 }))
-    pid.step(0, 0, 0, 0.01)
-    const output = pid.step(1, 0, 0, 0.01)
-    expect(output).toBeCloseTo(100)
+  it('前馈未连接 / 未启用时按 0 处理', () => {
+    const pid = new PidController(baseParams({ kp: 1, ffEnabled: true }), true)
+    expect(pid.step(0, 0, 0, 0.001)).toBe(0)
+    const ffPid = new PidController(baseParams({ kp: 0, ffEnabled: true }), true)
+    expect(ffPid.step(0, 0, 2, 0.001)).toBe(2)
   })
 })
 

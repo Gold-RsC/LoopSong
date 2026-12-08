@@ -200,6 +200,10 @@ function ParamFieldEditor({
 
 export default function Inspector() {
   const selectedBlockId = useProjectStore((state) => state.selectedBlockId)
+  const selectedConnectionId = useProjectStore((state) => state.selectedConnectionId)
+  const blocks = useProjectStore((state) => state.project.blocks)
+  const connections = useProjectStore((state) => state.project.connections)
+  const tickRate = useProjectStore((state) => state.project.global.tickRate)
   const block = useProjectStore((state) =>
     state.selectedBlockId
       ? state.project.blocks.find((candidate) => candidate.id === state.selectedBlockId)
@@ -209,9 +213,63 @@ export default function Inspector() {
   const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
   const updateBlockTrigger = useProjectStore((state) => state.updateBlockTrigger)
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
+  const removeConnections = useProjectStore((state) => state.removeConnections)
   const beginEdit = useProjectStore((state) => state.beginEdit)
   const endEdit = useProjectStore((state) => state.endEdit)
   const running = useEngineStore((state) => state.status.running)
+
+  const connection = selectedConnectionId
+    ? connections.find((candidate) => candidate.id === selectedConnectionId)
+    : undefined
+  const edgeSource = connection
+    ? blocks.find((candidate) => candidate.id === connection.from.blockId)
+    : undefined
+  const edgeTarget = connection
+    ? blocks.find((candidate) => candidate.id === connection.to.blockId)
+    : undefined
+
+  if ((!block || block.id !== selectedBlockId) && connection) {
+    return (
+      <aside className="panel inspector" aria-label="属性面板">
+        <header className="panel-header">
+          <h2>属性</h2>
+          <span className="panel-count">连线</span>
+        </header>
+        <div className="inspector-content">
+          <div className="inspector-meta">
+            <span className="cat-dot" style={{ background: 'var(--accent)' }} aria-hidden="true" />
+            <span className="inspector-type">已选中连线</span>
+            <span className="inspector-id" title={connection.id}>
+              {connection.id}
+            </span>
+          </div>
+
+          <div className="inspector-edge">
+            <span className="inspector-edge-node">
+              {edgeSource?.name ?? connection.from.blockId}
+            </span>
+            <span className="inspector-edge-port">.{connection.from.port}</span>
+            <span className="inspector-edge-arrow" aria-hidden="true">
+              →
+            </span>
+            <span className="inspector-edge-node">{edgeTarget?.name ?? connection.to.blockId}</span>
+            <span className="inspector-edge-port">.{connection.to.port}</span>
+          </div>
+
+          <button
+            className="btn btn-danger inspector-delete"
+            type="button"
+            disabled={running}
+            onClick={() => removeConnections([connection.id])}
+          >
+            删除连线
+          </button>
+          <p className="field-help">也可在选中连线后按 Delete / Backspace 删除。</p>
+          {running && <p className="inspector-running">运行中不可修改拓扑，请先暂停。</p>}
+        </div>
+      </aside>
+    )
+  }
 
   if (!block || block.id !== selectedBlockId) {
     return (
@@ -310,7 +368,9 @@ export default function Inspector() {
           </h3>
           <div className="field-grid">
             <label className="field-row">
-              <span className="field-label">周期 period</span>
+              <span className="field-label">
+                周期 period <em className="field-unit">tick</em>
+              </span>
               <span className="field-control">
                 <NumberInput
                   value={block.trigger.period}
@@ -330,7 +390,9 @@ export default function Inspector() {
               </span>
             </label>
             <label className="field-row">
-              <span className="field-label">偏移 offset</span>
+              <span className="field-label">
+                偏移 offset <em className="field-unit">tick</em>
+              </span>
               <span className="field-control">
                 <NumberInput
                   value={block.trigger.offset}
@@ -349,7 +411,9 @@ export default function Inspector() {
               </span>
             </label>
             <label className="field-row">
-              <span className="field-label">优先级</span>
+              <span className="field-label">
+                优先级 <em className="field-unit">整数</em>
+              </span>
               <span className="field-control">
                 <NumberInput
                   value={block.trigger.priority}
@@ -363,14 +427,25 @@ export default function Inspector() {
             </label>
           </div>
           <p className="field-help">
+            period / offset 单位为 tick（当前 tickRate = {tickRate.toLocaleString('zh-CN')}）：
+            period ≈ {((block.trigger.period / tickRate) * 1000).toFixed(4)} ms，offset ≈{' '}
+            {((block.trigger.offset / tickRate) * 1000).toFixed(4)} ms。
             {definition.continuous
-              ? '连续块每 tick 更新：period 固定为 1，offset 固定为 0，dt = 1 / tickRate。'
-              : 'dt = period / tickRate；触发时更新输出，其余 tick 保持。运行中修改触发需暂停。'}
+              ? ' 连续块 period 固定为 1、offset 固定为 0，dt = 1 / tickRate。'
+              : ' 触发时更新输出，其余 tick 保持；运行中修改触发需暂停。'}
           </p>
         </section>
 
         <section className="inspector-section-block">
           <h3>参数</h3>
+          {definition.type === 'function' && (
+            <p className="field-help">
+              幅值 / 频率 / 相位 / 偏置端口连接后：首次触发使用设定值作为初值，随后跟随输入更新。
+            </p>
+          )}
+          {definition.type === 'variable' && (
+            <p className="field-help">set 端口连接后：首次触发使用初始值，随后跟随写入值更新。</p>
+          )}
           {definition.fields.length === 0 ? (
             <p className="field-help">该元件没有可编辑参数。</p>
           ) : (

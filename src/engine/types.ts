@@ -12,6 +12,7 @@ export interface EngineStatus {
   tps: number
   overrunTicks: number
   error: string | null
+  liveParams: Record<string, Record<string, number>>
 }
 
 export interface ScopeChannelFrame {
@@ -41,5 +42,6 @@ export function idleStatus(tickRate = 20000, mode: RunMode = 'realtime'): Engine
     tps: 0,
     overrunTicks: 0,
     error: null,
+    liveParams: {},
   }
 }

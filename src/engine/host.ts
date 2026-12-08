@@ -234,6 +234,7 @@ export class EngineHost {
       tps: this.tps,
       overrunTicks: this.overrunTicks,
       error: this.error,
+      liveParams: this.simulation?.getLiveParams() ?? {},
     }
   }
 

@@ -78,6 +78,17 @@ export class Simulation {
     return block?.getScopeCsv?.() ?? null
   }
 
+  getLiveParams(): Record<string, Record<string, number>> {
+    const result: Record<string, Record<string, number>> = {}
+    for (const block of this.blocks) {
+      const values = block.getLiveParams?.()
+      if (values) {
+        result[block.id] = values
+      }
+    }
+    return result
+  }
+
   private stepOnce(): void {
     const due = this.scheduler.popDue(this.tick)
     this.next.set(this.prev)

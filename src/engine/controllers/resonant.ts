@@ -75,17 +75,13 @@ export class ResonantController {
     const outMin = paramNumber(this.params, 'outMin', -10)
     const outMax = paramNumber(this.params, 'outMax', 10)
 
-    // 限制内部谐振状态，避免输出饱和时状态持续累积或锁死
-    const stateLimit = Math.max(Math.abs(outMin), Math.abs(outMax))
-    const boundedResonant = Math.min(stateLimit, Math.max(-stateLimit, resonant))
-    const rawOutput = kp * error + boundedResonant + (ffEnabled ? feedforward : 0)
-    const output = Math.min(outMax, Math.max(outMin, rawOutput))
-
+    // 与模板 QPR_Update 一致：谐振状态每拍更新，仅对输出限幅
     this.e2 = this.e1
     this.e1 = error
     this.y2 = this.y1
-    this.y1 = boundedResonant
+    this.y1 = resonant
 
-    return output
+    const rawOutput = kp * error + resonant + (ffEnabled ? feedforward : 0)
+    return Math.min(outMax, Math.max(outMin, rawOutput))
   }
 }

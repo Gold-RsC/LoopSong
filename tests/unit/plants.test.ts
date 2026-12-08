@@ -178,7 +178,7 @@ describe('VCM 示例工程', () => {
       return
     }
 
-    expect(() => simulation.advance(4000)).not.toThrow()
+    expect(() => simulation.advance(40000)).not.toThrow()
     const scope = simulation.getScopeFrames()[0]
     expect(scope.channels).toHaveLength(4)
     for (const channel of scope.channels) {
@@ -186,5 +186,14 @@ describe('VCM 示例工程', () => {
         expect(Number.isFinite(value)).toBe(true)
       }
     }
+
+    const uc = scope.channels[1].data
+    let sum = 0
+    for (const value of uc) {
+      sum += value * value
+    }
+    const ucRms = Math.sqrt(sum / Math.max(1, uc.length))
+    expect(ucRms).toBeGreaterThan(20)
+    expect(ucRms).toBeLessThan(28)
   })
 })

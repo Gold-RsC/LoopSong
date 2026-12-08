@@ -6,9 +6,11 @@ import {
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  useConnection,
   useReactFlow,
   type Connection,
   type Edge,
+  type FinalConnectionState,
   type IsValidConnection,
   type OnEdgesChange,
   type OnNodesChange,
@@ -19,48 +21,58 @@ import type { BlockInstance, Connection as ProjectConnection } from '../schema/p
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
+import { useUiStore } from '../store/uiStore'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
 
 const nodeTypes = { block: BlockNode }
 
-const edgeStyle = { stroke: 'var(--edge-color)', strokeWidth: 1.5 }
-
-function buildNodes(blocks: BlockInstance[], selectedBlockId: string | null): BlockFlowNode[] {
+function buildNodes(
+  blocks: BlockInstance[],
+  selectedBlockId: string | null,
+  connectingSourceId: string | null,
+): BlockFlowNode[] {
   return blocks.map((block) => ({
     id: block.id,
     type: 'block',
     position: block.position,
-    data: { blockId: block.id },
+    data: { blockId: block.id, connecting: block.id === connectingSourceId },
     selected: block.id === selectedBlockId,
   }))
 }
 
-function buildEdges(connections: ProjectConnection[]): Edge[] {
+function buildEdges(connections: ProjectConnection[], selectedConnectionId: string | null): Edge[] {
   return connections.map((connection) => ({
     id: connection.id,
     source: connection.from.blockId,
     sourceHandle: connection.from.port,
     target: connection.to.blockId,
     targetHandle: connection.to.port,
-    style: edgeStyle,
+    selected: connection.id === selectedConnectionId,
   }))
 }
 
 function CanvasInner() {
   const project = useProjectStore((state) => state.project)
   const selectedBlockId = useProjectStore((state) => state.selectedBlockId)
+  const selectedConnectionId = useProjectStore((state) => state.selectedConnectionId)
   const addBlock = useProjectStore((state) => state.addBlock)
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
   const updateBlockPosition = useProjectStore((state) => state.updateBlockPosition)
   const addConnection = useProjectStore((state) => state.addConnection)
   const removeConnections = useProjectStore((state) => state.removeConnections)
   const selectBlock = useProjectStore((state) => state.selectBlock)
+  const selectConnection = useProjectStore((state) => state.selectConnection)
   const beginEdit = useProjectStore((state) => state.beginEdit)
   const endEdit = useProjectStore((state) => state.endEdit)
   const running = useEngineStore((state) => state.status.running)
   const fitViewRequest = useProjectStore((state) => state.fitViewRequest)
   const theme = useThemeStore((state) => state.theme)
+  const pushNotice = useUiStore((state) => state.pushNotice)
   const lightTheme = theme === 'light'
+  const connectionState = useConnection()
+  const connectingSourceId = connectionState.inProgress
+    ? (connectionState.fromNode?.id ?? null)
+    : null
 
   const { screenToFlowPosition, fitView } = useReactFlow<BlockFlowNode>()
 
@@ -77,10 +89,13 @@ function CanvasInner() {
   }, [fitView, fitViewRequest])
 
   const nodes = useMemo(
-    () => buildNodes(project.blocks, selectedBlockId),
-    [project.blocks, selectedBlockId],
+    () => buildNodes(project.blocks, selectedBlockId, connectingSourceId),
+    [connectingSourceId, project.blocks, selectedBlockId],
   )
-  const edges = useMemo(() => buildEdges(project.connections), [project.connections])
+  const edges = useMemo(
+    () => buildEdges(project.connections, selectedConnectionId),
+    [project.connections, selectedConnectionId],
+  )
 
   const onNodesChange: OnNodesChange<BlockFlowNode> = useCallback(
     (changeset) => {
@@ -107,15 +122,23 @@ function CanvasInner() {
 
   const onEdgesChange: OnEdgesChange<Edge> = useCallback(
     (changeset) => {
-      const removed = changeset
-        .toArray()
-        .filter((change) => change.type === 'remove')
-        .map((change) => change.id)
+      const removed: string[] = []
+      for (const change of changeset.toArray()) {
+        if (change.type === 'remove') {
+          removed.push(change.id)
+        } else if (change.type === 'select') {
+          if (change.selected) {
+            selectConnection(change.id)
+          } else if (useProjectStore.getState().selectedConnectionId === change.id) {
+            selectConnection(null)
+          }
+        }
+      }
       if (removed.length > 0) {
         removeConnections(removed)
       }
     },
-    [removeConnections],
+    [removeConnections, selectConnection],
   )
 
   const isValidConnection: IsValidConnection = useCallback((connection) => {
@@ -163,6 +186,78 @@ function CanvasInner() {
     [addConnection, isValidConnection],
   )
 
+  const handleConnectEnd = useCallback(
+    (event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
+      if (!state.fromNode || state.toHandle) {
+        return
+      }
+      const sourcePort = state.fromHandle?.id
+      if (!sourcePort) {
+        return
+      }
+
+      // 拖到节点主体时 React Flow 的 toNode 可能为空，用指针位置兜底识别目标
+      let targetId = state.toNode?.id ?? null
+      if (!targetId) {
+        const touch = 'changedTouches' in event ? event.changedTouches[0] : undefined
+        const clientX = 'clientX' in event ? event.clientX : touch?.clientX
+        const clientY = 'clientY' in event ? event.clientY : touch?.clientY
+        if (clientX !== undefined && clientY !== undefined) {
+          const element = document
+            .elementFromPoint(clientX, clientY)
+            ?.closest<HTMLElement>('[data-block-id]')
+          targetId = element?.dataset.blockId ?? null
+        }
+      }
+
+      if (!targetId || state.fromNode.id === targetId) {
+        return
+      }
+
+      const current = useProjectStore.getState().project
+      const source = current.blocks.find((block) => block.id === state.fromNode?.id)
+      const target = current.blocks.find((block) => block.id === targetId)
+      if (!source || !target) {
+        return
+      }
+      const sourceDefinition = getBlockDefinition(source.type)
+      const targetDefinition = getBlockDefinition(target.type)
+      if (!sourceDefinition || !targetDefinition) {
+        return
+      }
+      if (!sourceDefinition.outputs.some((port) => port.id === sourcePort)) {
+        return
+      }
+
+      const usedPorts = new Set(
+        current.connections
+          .filter((connection) => connection.to.blockId === target.id)
+          .map((connection) => connection.to.port),
+      )
+      const freeInput = targetDefinition.inputs.find((port) => !usedPorts.has(port.id))
+      if (!freeInput) {
+        pushNotice(`「${target.name}」没有空闲输入端口`, 'warning')
+        return
+      }
+
+      const candidate: Connection = {
+        source: source.id,
+        target: target.id,
+        sourceHandle: sourcePort,
+        targetHandle: freeInput.id,
+      }
+      if (!isValidConnection(candidate)) {
+        return
+      }
+      addConnection({
+        id: createId('c'),
+        from: { blockId: source.id, port: sourcePort },
+        to: { blockId: target.id, port: freeInput.id },
+      })
+    },
+    [addConnection, isValidConnection, pushNotice],
+  )
+
   const onDrop = useCallback(
     (event: DragEvent<HTMLDivElement>) => {
       event.preventDefault()
@@ -193,8 +288,14 @@ function CanvasInner() {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
+        onConnectEnd={handleConnectEnd}
+        onEdgeClick={(_event, edge) => selectConnection(edge.id)}
         onNodeClick={(_event, node) => selectBlock(node.id)}
-        onPaneClick={() => selectBlock(null)}
+        onPaneClick={() => {
+          selectBlock(null)
+          selectConnection(null)
+        }}
+        connectOnClick={false}
         onNodeDragStart={beginEdit}
         onNodeDragStop={endEdit}
         onDrop={onDrop}
@@ -224,8 +325,11 @@ function CanvasInner() {
             position="top-right"
             pannable
             zoomable
+            bgColor={lightTheme ? '#f8fafc' : '#0f141b'}
             nodeColor={lightTheme ? '#c7d2de' : '#2a3342'}
-            maskColor={lightTheme ? 'rgba(255, 255, 255, 0.72)' : 'rgba(6, 9, 13, 0.72)'}
+            maskColor={lightTheme ? 'rgba(31, 120, 209, 0.1)' : 'rgba(0, 0, 0, 0.55)'}
+            maskStrokeColor={lightTheme ? '#1f78d1' : '#4ea8ff'}
+            maskStrokeWidth={1.5}
             className="canvas-minimap"
           />
         )}
@@ -245,7 +349,9 @@ function CanvasInner() {
       )}
 
       <div className="canvas-statusbar">
-        <span>缩放 · 平移 · 小地图</span>
+        <span>
+          {selectedConnectionId ? '连线已选中 · Delete 删除' : '连线可拖到端口或目标节点上'}
+        </span>
         <span>
           元件 {project.blocks.length} · 连线 {project.connections.length}
         </span>

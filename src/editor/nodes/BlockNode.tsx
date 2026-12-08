@@ -1,14 +1,86 @@
 import type { CSSProperties } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { getBlockCategory, getBlockDefinition } from '../../blocks/catalog'
+import { getBlockCategory, getBlockDefinition, type ParamField } from '../../blocks/catalog'
 import { useEngineStore } from '../../store/engineStore'
 import { useProjectStore } from '../../store/projectStore'
 
-export type BlockFlowNode = Node<{ blockId: string }, 'block'>
+export type BlockFlowNode = Node<{ blockId: string; connecting?: boolean }, 'block'>
 
-export default function BlockNode({ id, selected }: NodeProps<BlockFlowNode>) {
+const SHORT_LABELS: Record<string, string> = {
+  kp: 'Kp',
+  ki: 'Ki',
+  kd: 'Kd',
+  kr: 'Kr',
+  tf: 'Tf',
+  f0: 'f0',
+  wc: 'wc',
+  k: 'K',
+  tau: 'τ',
+  l: 'L',
+  c: 'C',
+  r: 'R',
+  vdc: 'Vdc',
+  min: 'min',
+  max: 'max',
+  initial: '初值',
+  noiseVariance: 'σ²',
+  noiseSeed: 'seed',
+  amplitude: 'A',
+  frequency: 'f',
+  phase: 'φ',
+  offset: '偏置',
+  softStart: '软启',
+  waveform: '波形',
+  timeWindow: '窗口',
+  signs: '符号',
+  d: 'D',
+}
+
+function formatNumber(value: number): string {
+  if (!Number.isFinite(value)) {
+    return '—'
+  }
+  if (value === 0) {
+    return '0'
+  }
+  const magnitude = Math.abs(value)
+  if (magnitude >= 10000 || magnitude < 0.001) {
+    return value.toExponential(2)
+  }
+  return String(Number(value.toPrecision(4)))
+}
+
+function formatParamValue(field: ParamField, value: unknown): string {
+  if (field.kind === 'select' && typeof value === 'string') {
+    return field.options.find((option) => option.value === value)?.label ?? value
+  }
+  if (field.kind === 'boolean') {
+    return value ? '开' : '关'
+  }
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => (typeof item === 'number' ? formatNumber(item) : String(item)))
+      .join(',')
+  }
+  if (typeof value === 'number') {
+    return formatNumber(value)
+  }
+  if (typeof value === 'string') {
+    return value.length > 0 ? value : '—'
+  }
+  return '—'
+}
+
+export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const block = useProjectStore((state) =>
     state.project.blocks.find((candidate) => candidate.id === id),
+  )
+  const connectedPortKey = useProjectStore((state) =>
+    state.project.connections
+      .filter((connection) => connection.to.blockId === id)
+      .map((connection) => connection.to.port)
+      .sort()
+      .join('|'),
   )
   const issueLevel = useEngineStore((state) => {
     let level: 'error' | 'warning' | null = null
@@ -23,6 +95,7 @@ export default function BlockNode({ id, selected }: NodeProps<BlockFlowNode>) {
     }
     return level
   })
+  const liveParams = useEngineStore((state) => state.status.liveParams[id])
 
   if (!block) {
     return null
@@ -35,12 +108,16 @@ export default function BlockNode({ id, selected }: NodeProps<BlockFlowNode>) {
 
   const category = getBlockCategory(definition.category)
   const style = { '--node-color': category.color } as CSSProperties
+  const connectedPorts = new Set(connectedPortKey ? connectedPortKey.split('|') : [])
+  const nodeFields = (definition.nodeFields ?? [])
+    .map((key) => ({ key, field: definition.fields.find((candidate) => candidate.key === key) }))
+    .filter((entry): entry is { key: string; field: ParamField } => Boolean(entry.field))
 
   return (
     <div
       className={`flow-node${selected ? ' flow-node-selected' : ''}${
-        issueLevel ? ` flow-node-${issueLevel}` : ''
-      }`}
+        data.connecting ? ' flow-node-connecting' : ''
+      }${issueLevel ? ` flow-node-${issueLevel}` : ''}`}
       style={style}
       data-testid="block-node"
       data-block-id={block.id}
@@ -63,19 +140,23 @@ export default function BlockNode({ id, selected }: NodeProps<BlockFlowNode>) {
       </header>
 
       <div className="flow-node-body">
-        {definition.inputs.map((port) => (
-          <div className="flow-port flow-port-input" key={`in-${port.id}`}>
-            <Handle
-              className="flow-handle"
-              type="target"
-              position={Position.Left}
-              id={port.id}
-              isConnectable
-            />
-            <span className="flow-port-label">{port.label}</span>
-            {port.unit && <span className="flow-port-unit">{port.unit}</span>}
-          </div>
-        ))}
+        {definition.inputs.map((port) => {
+          const missing = !port.optional && !connectedPorts.has(port.id)
+          return (
+            <div className="flow-port flow-port-input" key={`in-${port.id}`}>
+              <Handle
+                className="flow-handle"
+                type="target"
+                position={Position.Left}
+                id={port.id}
+                isConnectable
+              />
+              <span className="flow-port-label">{port.label}</span>
+              {missing && <span className="flow-port-required" title="必需输入未连接" />}
+              {port.unit && <span className="flow-port-unit">{port.unit}</span>}
+            </div>
+          )
+        })}
 
         {definition.outputs.map((port) => (
           <div className="flow-port flow-port-output" key={`out-${port.id}`}>
@@ -91,6 +172,40 @@ export default function BlockNode({ id, selected }: NodeProps<BlockFlowNode>) {
           </div>
         ))}
       </div>
+
+      {nodeFields.length > 0 && (
+        <div className="flow-node-params">
+          {nodeFields.map(({ key, field }) => {
+            const connectedInput = connectedPorts.has(key)
+            const liveValue =
+              connectedInput && liveParams && key in liveParams ? liveParams[key] : undefined
+            const value = liveValue ?? block.params[key]
+            return (
+              <span
+                className={`flow-node-param${connectedInput ? ' flow-node-param-connected' : ''}${
+                  liveValue !== undefined ? ' flow-node-param-live' : ''
+                }`}
+                key={key}
+                title={
+                  connectedInput
+                    ? liveValue !== undefined
+                      ? '当前跟随连接输入更新'
+                      : '参数端口已连接：首次触发使用设定值作为初值，随后跟随输入'
+                    : undefined
+                }
+              >
+                <span className="flow-node-param-key">{SHORT_LABELS[key] ?? field.label}</span>
+                <span className="flow-node-param-value">
+                  {formatParamValue(field, value)}
+                  {field.kind === 'number' && field.unit && (
+                    <em className="flow-node-param-unit">{field.unit}</em>
+                  )}
+                </span>
+              </span>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

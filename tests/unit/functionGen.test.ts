@@ -95,8 +95,14 @@ describe('函数发生器波形', () => {
         ],
       ),
     )
+    // 首次触发使用设定值（amplitude=1, offset=0），随后跟随输入
+    simulation.advance(1)
+    expect(simulation.blocks[2].outputValues[0]).toBeCloseTo(1)
+    expect(simulation.getLiveParams().fn.amplitude).toBeCloseTo(1)
     simulation.advance(1)
     expect(simulation.blocks[2].outputValues[0]).toBeCloseTo(6)
+    expect(simulation.getLiveParams().fn.amplitude).toBeCloseTo(5)
+    expect(simulation.getLiveParams().fn.offset).toBeCloseTo(1)
   })
 
   it('函数噪声同种子可复现、不同种子不同', () => {
@@ -133,6 +139,9 @@ describe('变量块', () => {
         [{ id: 'c1', from: { blockId: 'src', port: 'v' }, to: { blockId: 'dst', port: 'set' } }],
       ),
     )
+    // 首次触发使用 initial=0，随后跟随 set 输入
+    simulation.advance(1)
+    expect(simulation.blocks[1].outputValues[0]).toBe(0)
     simulation.advance(1)
     expect(simulation.blocks[1].outputValues[0]).toBeCloseTo(7)
   })

@@ -1614,3 +1614,120 @@ button:disabled {
     display: none;
   }
 }
+
+/* ── 节点参数 / 连线交互补充 ──────────────── */
+
+.flow-node-connecting {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 2px rgba(78, 168, 255, 0.45),
+    var(--node-shadow-selected);
+}
+
+.flow-node-params {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 9px;
+  padding: 5px 10px 7px;
+  border-top: 1px solid var(--border);
+  font-size: 10px;
+}
+
+.flow-node-param {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.flow-node-param-key {
+  color: var(--text-faint);
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+
+.flow-node-param-value {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.flow-node-param-unit {
+  margin-left: 1px;
+  color: var(--text-faint);
+  font-size: 9px;
+  font-style: normal;
+}
+
+.flow-node-param-connected .flow-node-param-key::after {
+  content: '•';
+  margin-left: 2px;
+  color: var(--accent);
+}
+
+.flow-port-required {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px rgba(255, 107, 107, 0.18);
+}
+
+.flow-port .react-flow__handle {
+  width: 11px;
+  height: 11px;
+  z-index: 20;
+}
+
+.flow-port .react-flow__handle::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}
+
+.react-flow__edge-interaction {
+  stroke-width: 18px;
+  cursor: pointer;
+}
+
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+
+.inspector-edge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-panel-2);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.inspector-edge-node {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.inspector-edge-port {
+  color: var(--text-faint);
+  font-family: var(--mono);
+}
+
+.inspector-edge-arrow {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.flow-node-param-live .flow-node-param-value {
+  color: var(--accent);
+}

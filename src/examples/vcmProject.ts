@@ -42,11 +42,9 @@ export function createVcmExample(): Project {
         position: { x: 250, y: 20 },
         params: {
           kp: 0.05,
-          ki: 10,
+          ki: 0.001,
           outMin: -2,
           outMax: 2,
-          antiWindup: 'backcalc',
-          kb: 1,
           initialOutput: 0,
           ffEnabled: false,
         },

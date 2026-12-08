@@ -29,6 +29,7 @@ export interface RuntimeBlock {
   onParamsChanged?: (params: Record<string, unknown>) => void
   getScopeFrame?: () => ScopeFrame | null
   getScopeCsv?: () => string | null
+  getLiveParams?: () => Record<string, number> | null
 }
 
 export interface BlockContext {

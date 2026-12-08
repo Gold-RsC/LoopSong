@@ -32,7 +32,6 @@ export default function App() {
   const pushNotice = useUiStore((state) => state.pushNotice)
   const pushNoticeLines = useUiStore((state) => state.pushNoticeLines)
   const project = useProjectStore((state) => state.project)
-  const engineError = useEngineStore((state) => state.status.error)
 
   const handleSave = useCallback(() => {
     downloadProject(useProjectStore.getState().project)
@@ -133,12 +132,6 @@ export default function App() {
   }, [project])
 
   useEffect(() => {
-    if (engineError) {
-      pushNotice(engineError, 'error')
-    }
-  }, [engineError, pushNotice])
-
-  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       if (
@@ -198,12 +191,18 @@ export default function App() {
           void resetSimulation()
         }
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
-        if (!running && store.selectedBlockId) {
-          event.preventDefault()
-          store.removeBlocks([store.selectedBlockId])
+        if (!running) {
+          if (store.selectedConnectionId) {
+            event.preventDefault()
+            store.removeConnections([store.selectedConnectionId])
+          } else if (store.selectedBlockId) {
+            event.preventDefault()
+            store.removeBlocks([store.selectedBlockId])
+          }
         }
       } else if (event.key === 'Escape') {
         store.selectBlock(null)
+        store.selectConnection(null)
         setAboutOpen(false)
         setSettingsOpen(false)
         setDiagnosticsOpen(false)
