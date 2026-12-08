@@ -67,10 +67,9 @@ export function createLcBlock(ctx: BlockContext): RuntimeBlock {
       const resistance = Math.max(1e-6, paramNumber(blockImpl.params, 'r', 12))
       const inputVoltage = inputs[0]
 
-      const di = (inputVoltage - voltage) / inductance
-      const dv = (current - voltage / resistance) / capacitance
-      current += di * dt
-      voltage += dv * dt
+      // 半隐式 Euler：先更新电感电流，再用新电流更新电容电压，高 Q 下保持稳定
+      current += ((inputVoltage - voltage) / inductance) * dt
+      voltage += ((current - voltage / resistance) / capacitance) * dt
 
       blockImpl.outputValues[0] = voltage
       blockImpl.outputValues[1] = current

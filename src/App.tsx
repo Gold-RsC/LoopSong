@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import AboutDialog from './editor/AboutDialog'
 import Canvas from './editor/Canvas'
 import DiagnosticsDialog from './editor/DiagnosticsDialog'
+import ExampleLibraryDialog from './editor/ExampleLibraryDialog'
 import Inspector from './editor/Inspector'
 import NoticeBar from './editor/NoticeBar'
 import Palette from './editor/Palette'
@@ -15,8 +16,7 @@ import {
   stepEngine,
   syncEngineProject,
 } from './engine/client'
-import { createVcmExample } from './examples/vcmProject'
-import { decodeProject, ProjectFormatError } from './schema/project'
+import { decodeProject, ProjectFormatError, type Project } from './schema/project'
 import { validateProject } from './schema/validate'
 import { useEngineStore } from './store/engineStore'
 import { downloadProject, readFileAsText } from './store/persistence'
@@ -28,6 +28,7 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
+  const [examplesOpen, setExamplesOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const pushNoticeLines = useUiStore((state) => state.pushNoticeLines)
@@ -67,13 +68,15 @@ export default function App() {
     [pushNotice, pushNoticeLines],
   )
 
-  const handleLoadExample = useCallback(() => {
-    const example = createVcmExample()
-    void pauseEngine()
-    useProjectStore.getState().loadProject(example)
-    void loadEngineProject(example)
-    pushNotice('已载入「逆变器 VCM 闭环」示例', 'info')
-  }, [pushNotice])
+  const handleLoadExample = useCallback(
+    (example: Project) => {
+      void pauseEngine()
+      useProjectStore.getState().loadProject(example)
+      void loadEngineProject(example)
+      pushNotice(`已载入示例「${example.meta.name}」`, 'info')
+    },
+    [pushNotice],
+  )
 
   const ensureEngine = useCallback(async (): Promise<boolean> => {
     const current = useProjectStore.getState().project
@@ -246,9 +249,9 @@ export default function App() {
       <ProjectSettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        onLoadExample={() => {
+        onOpenExamples={() => {
           setSettingsOpen(false)
-          handleLoadExample()
+          setExamplesOpen(true)
         }}
         onOpenAbout={() => {
           setSettingsOpen(false)
@@ -256,6 +259,14 @@ export default function App() {
         }}
       />
       <DiagnosticsDialog open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
+      <ExampleLibraryDialog
+        open={examplesOpen}
+        onClose={() => setExamplesOpen(false)}
+        onLoad={(example) => {
+          setExamplesOpen(false)
+          handleLoadExample(example)
+        }}
+      />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>
   )

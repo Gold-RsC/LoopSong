@@ -182,6 +182,26 @@ test('亮色主题下示例画布与示波器显示正常', async ({ page }, tes
   await page.getByRole('button', { name: '暂停', exact: true }).click()
 })
 
+test('示例库提供多种电赛搭法并可载入运行', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  await page.getByRole('button', { name: '打开示例库', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('示例库 · 电赛搭法')
+  await expect(dialog.locator('.example-card')).toHaveCount(11)
+
+  await page.getByRole('button', { name: '载入 Buck 电压电流双闭环', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('.react-flow__node')).toHaveCount(6)
+  await expect(page.locator('.status-chip.status-issues')).toHaveCount(0)
+
+  await page.getByRole('button', { name: '开始', exact: true }).click()
+  await expect(page.locator('.status-chip.status-running')).toContainText('运行中')
+  await expect(page.locator('.uplot')).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.getByRole('button', { name: '暂停', exact: true }).click()
+})
+
 test('P-only 未连接用红点提示，不弹提示条', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: /P-only/ }).click()
@@ -223,10 +243,14 @@ test('示波器支持通道开关、时基、Y 倍率与触发', async ({ page }
   await channels.first().click()
   await expect(channels.first()).not.toHaveClass(/channel-chip-off/)
 
-  await page.getByLabel('时基').selectOption('0.01')
-  await page.getByLabel('Y 倍率').selectOption('2')
-  await expect(page.getByLabel('时基')).toHaveValue('0.01')
-  await expect(page.getByLabel('Y 倍率')).toHaveValue('2')
+  await page.getByLabel('时基').fill('7.5')
+  await page.getByLabel('Y 倍率').fill('3.5')
+  await expect(page.getByLabel('时基')).toHaveValue('7.5')
+  await expect(page.getByLabel('Y 倍率')).toHaveValue('3.5')
+  await expect(page.locator('.scope-trigger-status')).toContainText('已触发')
+  await expect(page.locator('.scope-trigger-marker')).toBeVisible()
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: testInfo.outputPath('scope-auto.png'), fullPage: true })
 
   await page.getByLabel('触发模式').selectOption('normal')
   await page.getByLabel('触发边沿').selectOption('falling')
@@ -234,9 +258,11 @@ test('示波器支持通道开关、时基、Y 倍率与触发', async ({ page }
   await expect(page.locator('.scope-trigger-status')).toContainText('等待触发')
   await page.getByLabel('触发电平').fill('0')
   await expect(page.locator('.scope-trigger-status')).toContainText('已触发')
+  await expect(page.locator('.scope-trigger-marker')).toBeVisible()
 
   await page.getByLabel('触发模式').selectOption('free')
   await expect(page.locator('.scope-trigger-status')).toContainText('自由运行')
+  await expect(page.locator('.scope-trigger-marker')).toHaveCount(0)
   await page.waitForTimeout(300)
   await page.screenshot({ path: testInfo.outputPath('scope-controls.png'), fullPage: true })
   await page.getByRole('button', { name: '暂停', exact: true }).click()

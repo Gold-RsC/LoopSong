@@ -30,29 +30,69 @@ const LIGHT_CHANNEL_COLORS = [
   '#c2410c',
 ]
 
-const TIME_WINDOW_OPTIONS = [0.002, 0.005, 0.01, 0.02, 0.04, 0.1, 0.2]
-const Y_SCALE_OPTIONS = [0.5, 1, 2, 5, 10]
-
 type TriggerMode = 'auto' | 'normal' | 'free'
 type TriggerEdge = 'rising' | 'falling'
 
-function formatWindow(seconds: number): string {
-  const ms = seconds * 1000
-  return `${ms < 10 ? ms.toFixed(1) : ms.toFixed(0)} ms`
+interface ScopeNumberInputProps {
+  value: number
+  ariaLabel: string
+  min?: number
+  max?: number
+  step?: number
+  suffix?: string
+  disabled?: boolean
+  onCommit: (value: number) => void
 }
 
-function findTriggerIndex(data: ArrayLike<number>, level: number, edge: TriggerEdge): number {
-  for (let index = data.length - 1; index > 0; index -= 1) {
-    const previous = data[index - 1]
-    const current = data[index]
-    if (edge === 'rising' && previous < level && current >= level) {
-      return index
-    }
-    if (edge === 'falling' && previous > level && current <= level) {
-      return index
-    }
-  }
-  return -1
+function ScopeNumberInput({
+  value,
+  ariaLabel,
+  min,
+  max,
+  step,
+  suffix,
+  disabled,
+  onCommit,
+}: ScopeNumberInputProps) {
+  const [focused, setFocused] = useState(false)
+  const [draft, setDraft] = useState('')
+
+  return (
+    <span className="scope-number-wrap">
+      <input
+        className="scope-select scope-number"
+        type="number"
+        aria-label={ariaLabel}
+        min={min}
+        max={max}
+        step={step}
+        disabled={disabled}
+        value={focused ? draft : String(value)}
+        onFocus={() => {
+          setFocused(true)
+          setDraft(String(value))
+        }}
+        onChange={(event) => {
+          const raw = event.target.value
+          setDraft(raw)
+          const parsed = Number(raw)
+          if (raw.trim() !== '' && Number.isFinite(parsed)) {
+            onCommit(parsed)
+          }
+        }}
+        onBlur={() => setFocused(false)}
+      />
+      {suffix && <span className="scope-number-suffix">{suffix}</span>}
+    </span>
+  )
+}
+
+function isTriggerMode(value: unknown): value is TriggerMode {
+  return value === 'auto' || value === 'normal' || value === 'free'
+}
+
+function isTriggerEdge(value: unknown): value is TriggerEdge {
+  return value === 'rising' || value === 'falling'
 }
 
 export default function ScopePanel() {
@@ -68,10 +108,6 @@ export default function ScopePanel() {
   const [selectedScopeId, setSelectedScopeId] = useState<string | null>(null)
   const [hiddenChannels, setHiddenChannels] = useState<Set<string>>(new Set())
   const [yScale, setYScale] = useState(1)
-  const [triggerMode, setTriggerMode] = useState<TriggerMode>('auto')
-  const [triggerEdge, setTriggerEdge] = useState<TriggerEdge>('rising')
-  const [triggerLevel, setTriggerLevel] = useState(0)
-  const [triggerPort, setTriggerPort] = useState<string | null>(null)
 
   const scopes = useMemo(
     () => project.blocks.filter((block) => block.type === 'scope'),
@@ -79,6 +115,16 @@ export default function ScopePanel() {
   )
 
   const activeScope = scopes.find((scope) => scope.id === selectedScopeId) ?? scopes[0]
+  const scopeParams = activeScope?.params ?? {}
+
+  const triggerMode: TriggerMode = isTriggerMode(scopeParams.triggerMode)
+    ? scopeParams.triggerMode
+    : 'auto'
+  const triggerEdge: TriggerEdge = isTriggerEdge(scopeParams.triggerEdge)
+    ? scopeParams.triggerEdge
+    : 'rising'
+  const triggerLevelValue = Number(scopeParams.triggerLevel ?? 0)
+  const triggerLevel = Number.isFinite(triggerLevelValue) ? triggerLevelValue : 0
 
   const series = useMemo<ScopeSeries[]>(() => {
     if (!activeScope) {
@@ -105,9 +151,11 @@ export default function ScopePanel() {
     [hiddenChannels, series],
   )
 
+  const storedTriggerSource =
+    typeof scopeParams.triggerSource === 'string' ? scopeParams.triggerSource : ''
   const triggerSourceKey =
-    triggerPort && series.some((entry) => entry.key === triggerPort)
-      ? triggerPort
+    storedTriggerSource && series.some((entry) => entry.key === storedTriggerSource)
+      ? storedTriggerSource
       : (series[0]?.key ?? null)
 
   const frame = activeScope
@@ -123,43 +171,31 @@ export default function ScopePanel() {
       }
     }
     const byPort = new Map(frame.channels.map((channel) => [channel.portId, channel.data]))
-    const total = frame.time.length
-    let start = 0
-    let end = total
-    let waitingTrigger = false
-
-    if (triggerMode !== 'free' && triggerSourceKey) {
-      const triggerData = byPort.get(triggerSourceKey)
-      const triggerIndex = triggerData
-        ? findTriggerIndex(triggerData, triggerLevel, triggerEdge)
-        : -1
-      if (triggerIndex >= 0) {
-        const half = Math.max(1, Math.floor(total * 0.35))
-        start = Math.max(0, triggerIndex - half)
-        end = Math.min(total, start + total)
-        start = Math.max(0, end - total)
-      } else if (triggerMode === 'normal') {
-        waitingTrigger = true
-        start = 0
-        end = 0
-      }
-    }
-
     return {
-      time: Array.from(frame.time.slice(start, end)),
+      time: Array.from(frame.time),
       channels: visibleSeries.map((entry) => {
         const data = byPort.get(entry.key)
-        return data ? Array.from(data.slice(start, end)) : []
+        return data ? Array.from(data) : []
       }),
-      waitingTrigger,
+      waitingTrigger: triggerMode === 'normal' && !frame.triggered,
     }
-  }, [frame, triggerEdge, triggerLevel, triggerMode, triggerSourceKey, visibleSeries])
+  }, [frame, triggerMode, visibleSeries])
 
   const hasData = chartData.time.length > 0
-  const timeWindow = activeScope ? Number(activeScope.params.timeWindow ?? 0.02) : 0.02
-  const timeWindowOptions = TIME_WINDOW_OPTIONS.includes(timeWindow)
-    ? TIME_WINDOW_OPTIONS
-    : [...TIME_WINDOW_OPTIONS, timeWindow].sort((left, right) => left - right)
+  const timeWindow = Number(activeScope?.params.timeWindow ?? 0.02)
+  const triggerMarkerVisible =
+    Boolean(activeScope) &&
+    triggerMode !== 'free' &&
+    Boolean(frame?.triggered) &&
+    visibleSeries.length > 0
+
+  const updateScopeParam = (patch: Record<string, unknown>) => {
+    if (!activeScope) {
+      return
+    }
+    updateBlockParams(activeScope.id, patch)
+    void updateEngineParams(activeScope.id, patch)
+  }
 
   const toggleChannel = (key: string) => {
     setHiddenChannels((previous) => {
@@ -171,14 +207,6 @@ export default function ScopePanel() {
       }
       return next
     })
-  }
-
-  const handleTimeWindow = (value: number) => {
-    if (!activeScope) {
-      return
-    }
-    updateBlockParams(activeScope.id, { timeWindow: value })
-    void updateEngineParams(activeScope.id, { timeWindow: value })
   }
 
   const handleExport = async () => {
@@ -197,13 +225,15 @@ export default function ScopePanel() {
   const triggerStatus =
     triggerMode === 'free'
       ? '自由运行'
-      : chartData.waitingTrigger
-        ? '等待触发'
-        : hasData
-          ? triggerMode === 'normal'
-            ? '已触发'
-            : 'Auto'
-          : '待采集'
+      : triggerMode === 'normal'
+        ? frame?.triggered
+          ? '已触发'
+          : '等待触发'
+        : frame?.triggered
+          ? '已触发'
+          : hasData
+            ? 'Auto（未触发）'
+            : '待采集'
 
   return (
     <section className="scope-panel" aria-label="示波器">
@@ -277,34 +307,35 @@ export default function ScopePanel() {
       <div className="scope-controlbar">
         <label className="scope-control">
           <span>时基</span>
-          <select
-            className="scope-select"
-            aria-label="时基"
-            value={timeWindow}
-            onChange={(event) => handleTimeWindow(Number(event.target.value))}
-          >
-            {timeWindowOptions.map((value) => (
-              <option key={value} value={value}>
-                {formatWindow(value)}
-              </option>
-            ))}
-          </select>
+          <ScopeNumberInput
+            value={timeWindow * 1000}
+            ariaLabel="时基"
+            min={0.1}
+            step={0.1}
+            suffix="ms"
+            onCommit={(value) => {
+              const seconds = value / 1000
+              if (seconds >= 0.0001 && seconds <= 5) {
+                updateScopeParam({ timeWindow: seconds })
+              }
+            }}
+          />
         </label>
 
         <label className="scope-control">
           <span>Y 倍率</span>
-          <select
-            className="scope-select"
-            aria-label="Y 倍率"
+          <ScopeNumberInput
             value={yScale}
-            onChange={(event) => setYScale(Number(event.target.value))}
-          >
-            {Y_SCALE_OPTIONS.map((value) => (
-              <option key={value} value={value}>
-                ×{value}
-              </option>
-            ))}
-          </select>
+            ariaLabel="Y 倍率"
+            min={0.05}
+            step={0.1}
+            suffix="×"
+            onCommit={(value) => {
+              if (value > 0) {
+                setYScale(value)
+              }
+            }}
+          />
         </label>
 
         <label className="scope-control">
@@ -313,7 +344,9 @@ export default function ScopePanel() {
             className="scope-select"
             aria-label="触发模式"
             value={triggerMode}
-            onChange={(event) => setTriggerMode(event.target.value as TriggerMode)}
+            onChange={(event) =>
+              updateScopeParam({ triggerMode: event.target.value as TriggerMode })
+            }
           >
             <option value="auto">Auto</option>
             <option value="normal">Normal</option>
@@ -328,7 +361,9 @@ export default function ScopePanel() {
             aria-label="触发边沿"
             value={triggerEdge}
             disabled={triggerMode === 'free'}
-            onChange={(event) => setTriggerEdge(event.target.value as TriggerEdge)}
+            onChange={(event) =>
+              updateScopeParam({ triggerEdge: event.target.value as TriggerEdge })
+            }
           >
             <option value="rising">上升</option>
             <option value="falling">下降</option>
@@ -337,19 +372,12 @@ export default function ScopePanel() {
 
         <label className="scope-control">
           <span>电平</span>
-          <input
-            className="scope-select scope-number"
-            type="number"
-            aria-label="触发电平"
-            step={0.1}
+          <ScopeNumberInput
             value={triggerLevel}
+            ariaLabel="触发电平"
+            step={0.1}
             disabled={triggerMode === 'free'}
-            onChange={(event) => {
-              const value = Number(event.target.value)
-              if (Number.isFinite(value)) {
-                setTriggerLevel(value)
-              }
-            }}
+            onCommit={(value) => updateScopeParam({ triggerLevel: value })}
           />
         </label>
 
@@ -360,7 +388,7 @@ export default function ScopePanel() {
             aria-label="触发源"
             value={triggerSourceKey ?? ''}
             disabled={series.length === 0 || triggerMode === 'free'}
-            onChange={(event) => setTriggerPort(event.target.value || null)}
+            onChange={(event) => updateScopeParam({ triggerSource: event.target.value || '' })}
           >
             {series.map((entry) => (
               <option key={entry.key} value={entry.key}>
@@ -379,7 +407,7 @@ export default function ScopePanel() {
             series={visibleSeries}
             time={chartData.time}
             channels={chartData.channels}
-            paused={scopePaused}
+            paused={scopePaused || chartData.waitingTrigger}
             yScale={yScale}
           />
         ) : (
@@ -387,6 +415,7 @@ export default function ScopePanel() {
             {activeScope ? '所有通道已关闭' : '从元件库添加示波器并连接通道'}
           </div>
         )}
+        {triggerMarkerVisible && <span className="scope-trigger-marker" aria-hidden="true" />}
         {activeScope && visibleSeries.length > 0 && !hasData && (
           <div className="scope-empty scope-empty-overlay">
             {chartData.waitingTrigger

@@ -24,6 +24,7 @@ export interface ScopeFrame {
   scopeId: string
   time: Float32Array
   channels: ScopeChannelFrame[]
+  triggered: boolean
 }
 
 export interface CompileResult {

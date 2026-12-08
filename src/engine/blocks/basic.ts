@@ -1,7 +1,7 @@
 import { createGaussian } from '../noise'
 import { paramBoolean, paramNumber, paramNumberList, paramString } from '../params'
 import { blockShell, type BlockContext, type RuntimeBlock, type StepArgs } from '../runtime'
-import { ScopeBuffer } from '../scopeBuffer'
+import { ScopeBuffer, type ScopeTriggerEdge, type ScopeTriggerMode } from '../scopeBuffer'
 
 const TWO_PI = Math.PI * 2
 
@@ -174,6 +174,7 @@ export function createGainBlock(ctx: BlockContext): RuntimeBlock {
 export function createScopeBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
   const portIds = ctx.inputs.map((port) => port.id)
+  const tickRate = ctx.tickRate
   let buffer = new ScopeBuffer(
     paramNumber(ctx.params, 'bufferSize', 100000),
     portIds,
@@ -190,7 +191,16 @@ export function createScopeBlock(ctx: BlockContext): RuntimeBlock {
     },
     getScopeFrame: () => {
       const timeWindow = paramNumber(blockImpl.params, 'timeWindow', 0.02)
-      return buffer.getFrame(blockImpl.id, timeWindow, 1200)
+      const modeRaw = paramString(blockImpl.params, 'triggerMode', 'auto')
+      const mode: ScopeTriggerMode = modeRaw === 'free' || modeRaw === 'normal' ? modeRaw : 'auto'
+      const edgeRaw = paramString(blockImpl.params, 'triggerEdge', 'rising')
+      const edge: ScopeTriggerEdge = edgeRaw === 'falling' ? 'falling' : 'rising'
+      return buffer.getFrame(blockImpl.id, timeWindow, tickRate, 1200, {
+        mode,
+        edge,
+        level: paramNumber(blockImpl.params, 'triggerLevel', 0),
+        portId: paramString(blockImpl.params, 'triggerSource', ''),
+      })
     },
     getScopeCsv: () => buffer.toCsv(),
     onParamsChanged: () => {

@@ -1848,3 +1848,66 @@ button:disabled {
 .channel-chip-off .channel-dot {
   filter: grayscale(1);
 }
+
+.scope-number-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.scope-number-suffix {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.scope-trigger-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 30%;
+  z-index: 3;
+  border-left: 1px dashed var(--accent);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* ── 示例库 ───────────────────────────────── */
+
+.example-library {
+  width: min(760px, 100%);
+}
+
+.example-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.example-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel-2);
+}
+
+.example-card-body h3 {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.example-card-body p {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.example-card .btn {
+  align-self: flex-start;
+}

@@ -52,13 +52,24 @@ describe('PID 控制器（与 STM32 模板同步）', () => {
     expect(pid.step(-1, 0, 0, 0.001)).toBe(-1)
   })
 
-  it('增量式微分使用误差二阶差分', () => {
+  it('增量式微分使用误差变化率 D = Kd·de/dt', () => {
     const pid = new PidController(
       baseParams({ kp: 0, kd: 1, tf: 0, outMin: -1e6, outMax: 1e6 }),
       true,
     )
     expect(pid.step(0, 0, 0, 0.01)).toBe(0)
-    expect(pid.step(1, 0, 0, 0.01)).toBeCloseTo(1)
+    expect(pid.step(1, 0, 0, 0.01)).toBeCloseTo(100)
+  })
+
+  it('增量式微分按 ΔD 持续累加', () => {
+    const pid = new PidController(
+      baseParams({ kp: 0, kd: 1, tf: 0, outMin: -1e6, outMax: 1e6 }),
+      true,
+    )
+    expect(pid.step(0, 0, 0, 0.01)).toBe(0)
+    expect(pid.step(1, 0, 0, 0.01)).toBeCloseTo(100)
+    expect(pid.step(3, 0, 0, 0.01)).toBeCloseTo(200)
+    expect(pid.step(6, 0, 0, 0.01)).toBeCloseTo(300)
   })
 
   it('前馈未连接 / 未启用时按 0 处理', () => {

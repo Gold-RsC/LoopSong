@@ -5,19 +5,19 @@ import { useProjectStore } from '../store/projectStore'
 interface ProjectSettingsDialogProps {
   open: boolean
   onClose: () => void
-  onLoadExample: () => void
+  onOpenExamples: () => void
   onOpenAbout: () => void
 }
 
 interface ProjectSettingsContentProps {
   onClose: () => void
-  onLoadExample: () => void
+  onOpenExamples: () => void
   onOpenAbout: () => void
 }
 
 function ProjectSettingsContent({
   onClose,
-  onLoadExample,
+  onOpenExamples,
   onOpenAbout,
 }: ProjectSettingsContentProps) {
   const project = useProjectStore((state) => state.project)
@@ -132,8 +132,8 @@ function ProjectSettingsContent({
           {error && <p className="field-error">{error}</p>}
 
           <div className="settings-tools">
-            <button className="btn" type="button" onClick={onLoadExample}>
-              载入 VCM 闭环示例
+            <button className="btn" type="button" onClick={onOpenExamples}>
+              打开示例库
             </button>
             <button className="btn" type="button" onClick={onOpenAbout}>
               关于 / 开源致谢
@@ -157,7 +157,7 @@ function ProjectSettingsContent({
 export default function ProjectSettingsDialog({
   open,
   onClose,
-  onLoadExample,
+  onOpenExamples,
   onOpenAbout,
 }: ProjectSettingsDialogProps) {
   if (!open) {
@@ -166,7 +166,7 @@ export default function ProjectSettingsDialog({
   return (
     <ProjectSettingsContent
       onClose={onClose}
-      onLoadExample={onLoadExample}
+      onOpenExamples={onOpenExamples}
       onOpenAbout={onOpenAbout}
     />
   )

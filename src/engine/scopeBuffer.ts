@@ -1,6 +1,21 @@
 import type { ScopeChannelFrame, ScopeFrame } from './types'
 
 const CSV_TIME_DIGITS = 7
+const TRIGGER_PRE_FRACTION = 0.3
+
+export type ScopeTriggerMode = 'auto' | 'normal' | 'free'
+export type ScopeTriggerEdge = 'rising' | 'falling'
+
+export interface ScopeTriggerConfig {
+  mode: ScopeTriggerMode
+  edge: ScopeTriggerEdge
+  level: number
+  portId: string
+}
+
+function emptyFrame(scopeId: string): ScopeFrame {
+  return { scopeId, time: new Float32Array(0), channels: [], triggered: false }
+}
 
 export class ScopeBuffer {
   readonly size: number
@@ -39,53 +54,81 @@ export class ScopeBuffer {
     }
   }
 
-  getFrame(scopeId: string, timeWindow: number, maxPoints: number): ScopeFrame {
+  getFrame(
+    scopeId: string,
+    timeWindow: number,
+    tickRate: number,
+    maxPoints: number,
+    trigger: ScopeTriggerConfig,
+  ): ScopeFrame {
     if (this.count === 0) {
-      return { scopeId, time: new Float32Array(0), channels: [] }
+      return emptyFrame(scopeId)
     }
 
-    const endIndex = (this.writeIndex - 1 + this.size) % this.size
-    const endTime = this.time[endIndex]
-    const startTime = endTime - Math.max(0, timeWindow)
+    const requestedSamples = Math.max(1, Math.round(timeWindow * tickRate))
+    const windowSamples = Math.min(requestedSamples, this.count)
+    const preSamples = Math.max(1, Math.floor(windowSamples * TRIGGER_PRE_FRACTION))
+    const postSamples = windowSamples - preSamples
 
-    let windowCount = 0
-    for (let offset = 0; offset < this.count; offset += 1) {
-      const index = (endIndex - offset + this.size) % this.size
-      if (this.time[index] < startTime) {
-        break
-      }
-      windowCount += 1
+    let triggerChannel = this.portIds.findIndex(
+      (portId) => portId === trigger.portId && this.connected[this.portIds.indexOf(portId)],
+    )
+    if (triggerChannel < 0) {
+      triggerChannel = this.connected.findIndex(Boolean)
     }
 
-    if (windowCount === 0) {
-      return { scopeId, time: new Float32Array(0), channels: [] }
-    }
+    let startOffset = Math.max(0, this.count - windowSamples)
+    let triggered = false
 
-    const stride = Math.max(1, Math.ceil(windowCount / maxPoints))
-    const points = Math.ceil(windowCount / stride)
-    const oldestIndex = (endIndex - (windowCount - 1) + this.size) % this.size
-
-    const timeOut = new Float32Array(points)
-    const channelOut: ScopeChannelFrame[] = []
-    for (let channel = 0; channel < this.channels.length; channel += 1) {
-      if (this.connected[channel]) {
-        channelOut.push({ portId: this.portIds[channel], data: new Float32Array(points) })
-      }
-    }
-
-    for (let point = 0; point < points; point += 1) {
-      const sourceIndex = (oldestIndex + point * stride) % this.size
-      timeOut[point] = this.time[sourceIndex]
-      let outputChannel = 0
-      for (let channel = 0; channel < this.channels.length; channel += 1) {
-        if (this.connected[channel]) {
-          channelOut[outputChannel].data[point] = this.channels[channel][sourceIndex]
-          outputChannel += 1
+    if (trigger.mode !== 'free' && triggerChannel >= 0) {
+      for (let offset = this.count - 1 - postSamples; offset >= preSamples; offset -= 1) {
+        const index = this.physicalIndex(offset)
+        const previousIndex = this.physicalIndex(offset - 1)
+        const previous = this.channels[triggerChannel][previousIndex]
+        const current = this.channels[triggerChannel][index]
+        if (!Number.isFinite(previous) || !Number.isFinite(current)) {
+          continue
+        }
+        const matches =
+          trigger.edge === 'rising'
+            ? previous < trigger.level && current >= trigger.level
+            : previous > trigger.level && current <= trigger.level
+        if (matches) {
+          startOffset = offset - preSamples
+          triggered = true
+          break
         }
       }
+
+      if (!triggered && trigger.mode === 'normal') {
+        return emptyFrame(scopeId)
+      }
     }
 
-    return { scopeId, time: timeOut, channels: channelOut }
+    const stride = Math.max(1, Math.ceil(windowSamples / maxPoints))
+    const points = Math.ceil(windowSamples / stride)
+    const channelIndices: number[] = []
+    for (let channel = 0; channel < this.channels.length; channel += 1) {
+      if (this.connected[channel]) {
+        channelIndices.push(channel)
+      }
+    }
+
+    const timeOut = new Float32Array(points)
+    const channelOut: ScopeChannelFrame[] = channelIndices.map((channel) => ({
+      portId: this.portIds[channel],
+      data: new Float32Array(points),
+    }))
+
+    for (let point = 0; point < points; point += 1) {
+      const sourceIndex = this.physicalIndex(startOffset + point * stride)
+      timeOut[point] = this.time[sourceIndex]
+      for (let output = 0; output < channelIndices.length; output += 1) {
+        channelOut[output].data[point] = this.channels[channelIndices[output]][sourceIndex]
+      }
+    }
+
+    return { scopeId, time: timeOut, channels: channelOut, triggered }
   }
 
   toCsv(): string {
@@ -112,5 +155,10 @@ export class ScopeBuffer {
       rows.push(values.join(','))
     }
     return `${rows.join('\n')}\n`
+  }
+
+  private physicalIndex(offset: number): number {
+    const oldest = (this.writeIndex - this.count + this.size) % this.size
+    return (oldest + offset) % this.size
   }
 }

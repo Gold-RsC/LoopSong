@@ -6,18 +6,15 @@ import { paramBoolean, paramNumber, paramString } from '../params'
  *   u[n] = clamp(u[n−1] + Δu, out_min, out_max)
  *
  * 增量式的状态就是被限幅的输出，本身不会积分饱和。
- * PID/PD 在此基础上加入二阶差分微分项（可选一阶低通）；
- * P-only 使用位置式直接输出 Kp·e。
+ * PID/PD 在此基础上加入微分项：D = Kd·de/dt（可选一阶低通），
+ * 增量输出累加 ΔD；P-only 使用位置式直接输出 Kp·e。
  */
 export class PidController {
   private readonly params: Record<string, unknown>
   private readonly incremental: boolean
   private previousError = 0
-  private previousError2 = 0
   private previousMeasurement = 0
-  private previousMeasurement2 = 0
-  private derivativeFiltered = 0
-  private previousDerivativeFiltered = 0
+  private derivativeRate = 0
   private previousFeedforward = 0
   private output = 0
   private first = true
@@ -30,11 +27,8 @@ export class PidController {
 
   reset(): void {
     this.previousError = 0
-    this.previousError2 = 0
     this.previousMeasurement = 0
-    this.previousMeasurement2 = 0
-    this.derivativeFiltered = 0
-    this.previousDerivativeFiltered = 0
+    this.derivativeRate = 0
     this.previousFeedforward = 0
     this.output = paramNumber(this.params, 'initialOutput', 0)
     this.first = true
@@ -64,13 +58,15 @@ export class PidController {
     let delta = kp * (error - this.previousError) + ki * error
 
     if (kd !== 0 && !this.first) {
+      // D = Kd·de/dt（可对 -y），低通后按 ΔD 累加，保持增量结构
       const derivativeRaw =
         derivativeMode === 'measurement'
-          ? -kd * (measurement - 2 * this.previousMeasurement + this.previousMeasurement2)
-          : kd * (error - 2 * this.previousError + this.previousError2)
+          ? -(measurement - this.previousMeasurement) / dt
+          : (error - this.previousError) / dt
       const alpha = tf > 0 ? dt / (tf + dt) : 1
-      this.derivativeFiltered += alpha * (derivativeRaw - this.derivativeFiltered)
-      delta += this.derivativeFiltered - this.previousDerivativeFiltered
+      const nextRate = this.derivativeRate + alpha * (derivativeRaw - this.derivativeRate)
+      delta += kd * (nextRate - this.derivativeRate)
+      this.derivativeRate = nextRate
     }
 
     if (ffEnabled) {
@@ -79,11 +75,8 @@ export class PidController {
 
     this.output = Math.min(outMax, Math.max(outMin, this.output + delta))
 
-    this.previousError2 = this.previousError
     this.previousError = error
-    this.previousMeasurement2 = this.previousMeasurement
     this.previousMeasurement = measurement
-    this.previousDerivativeFiltered = this.derivativeFiltered
     this.previousFeedforward = ff
     this.first = false
 
