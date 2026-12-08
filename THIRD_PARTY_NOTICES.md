@@ -4,11 +4,211 @@
 
 本文件登记 **直接使用** 的第三方 npm 依赖及其许可证；随构建产物分发的运行时传递依赖也一并登记。分发依赖由 `npm run license:check`（license-checker `--production`）审计，仅允许 MIT / ISC / Apache-2.0 / BSD / 0BSD / CC0-1.0 / Unlicense 等宽松许可证。
 
-> 本文件在 M0 阶段依据 `package.json` 与各包内的许可证文件生成。新增、升级或移除依赖时必须同步更新本文件与 `LICENSES/`。
+> 本文件由 `npm run notices`（`scripts/generate-notices.mjs`）依据 `package.json` 与各包内的许可证文件生成。新增、升级或移除依赖后必须重新生成并提交。
 
-构建 / 开发工具链的间接依赖不随应用产物分发，其许可证保留在各自 npm 包内。M0 全量依赖审查未发现 GPL / AGPL；其中 MPL-2.0（lightningcss）与 CC-BY（caniuse-lite 等）仅用于构建期。
+构建 / 开发工具链的间接依赖不随应用产物分发，其许可证保留在各自 npm 包内。全量依赖审查未发现 GPL / AGPL；其中 MPL-2.0（lightningcss）与 CC-BY（caniuse-lite 等）仅用于构建期。
 
 ## 运行时依赖（随应用分发）
+
+### @types/d3-color 3.1.3
+
+- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
+- License: MIT
+- Copyright: Copyright (c) Microsoft Corporation.
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/types-d3-color-MIT.txt`
+
+### @types/d3-drag 3.0.7
+
+- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
+- License: MIT
+- Copyright: Copyright (c) Microsoft Corporation.
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/types-d3-drag-MIT.txt`
+
+### @types/d3-interpolate 3.0.4
+
+- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
+- License: MIT
+- Copyright: Copyright (c) Microsoft Corporation.
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/types-d3-interpolate-MIT.txt`
+
+### @types/d3-selection 3.0.14
+
+- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
+- License: MIT
+- Copyright: Copyright (c) Microsoft Corporation.
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/types-d3-selection-MIT.txt`
+
+### @types/d3-transition 3.0.9
+
+- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
+- License: MIT
+- Copyright: Copyright (c) Microsoft Corporation.
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/types-d3-transition-MIT.txt`
+
+### @types/d3-zoom 3.0.9
+
+- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
+- License: MIT
+- Copyright: Copyright (c) Microsoft Corporation.
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/types-d3-zoom-MIT.txt`
+
+### @types/prop-types 15.7.15
+
+- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
+- License: MIT
+- Copyright: Copyright (c) Microsoft Corporation.
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/types-prop-types-MIT.txt`
+
+### @types/react 18.3.32
+
+- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
+- License: MIT
+- Copyright: Copyright (c) Microsoft Corporation.
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/types-react-MIT.txt`
+
+### @types/react-dom 18.3.7
+
+- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
+- License: MIT
+- Copyright: Copyright (c) Microsoft Corporation.
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/types-react-dom-MIT.txt`
+
+### @xyflow/react 13.0.3
+
+- Source: https://github.com/xyflow/xyflow
+- License: MIT
+- Copyright: Copyright (c) 2019-2025 webkid GmbH
+- Modifications: none (npm dependency)
+- License text: `LICENSES/xyflow-react-MIT.txt`
+
+### @xyflow/system 1.0.1
+
+- Source: https://github.com/xyflow/xyflow
+- License: MIT
+- Copyright: Copyright (c) 2019-2025 webkid GmbH
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/xyflow-system-MIT.txt`
+
+### classcat 5.0.5
+
+- Source: https://github.com/jorgebucaran/classcat
+- License: MIT
+- Copyright: Copyright © Jorge Bucaran <<https://jorgebucaran.com>>
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/classcat-MIT.txt`
+
+### csstype 3.2.4
+
+- Source: https://github.com/frenic/csstype
+- License: MIT
+- Copyright: Copyright (c) 2017-2018 Fredrik Nicol
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/csstype-MIT.txt`
+
+### d3-color 3.1.1
+
+- Source: https://github.com/d3/d3-color
+- License: ISC
+- Copyright: Copyright 2010-2026 Mike Bostock
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/d3-color-ISC.txt`
+
+### d3-dispatch 3.0.2
+
+- Source: https://github.com/d3/d3-dispatch
+- License: ISC
+- Copyright: Copyright 2010-2026 Mike Bostock
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/d3-dispatch-ISC.txt`
+
+### d3-drag 3.0.1
+
+- Source: https://github.com/d3/d3-drag
+- License: ISC
+- Copyright: Copyright 2010-2026 Mike Bostock
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/d3-drag-ISC.txt`
+
+### d3-ease 3.0.2
+
+- Source: https://github.com/d3/d3-ease
+- License: BSD-3-Clause
+- Copyright: Copyright 2010-2026 Mike Bostock
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/d3-ease-BSD-3-Clause.txt`
+
+### d3-interpolate 3.0.2
+
+- Source: https://github.com/d3/d3-interpolate
+- License: ISC
+- Copyright: Copyright 2010-2026 Mike Bostock
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/d3-interpolate-ISC.txt`
+
+### d3-selection 3.0.1
+
+- Source: https://github.com/d3/d3-selection
+- License: ISC
+- Copyright: Copyright 2010-2026 Mike Bostock
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/d3-selection-ISC.txt`
+
+### d3-timer 3.0.2
+
+- Source: https://github.com/d3/d3-timer
+- License: ISC
+- Copyright: Copyright 2010-2026 Mike Bostock
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/d3-timer-ISC.txt`
+
+### d3-transition 3.0.2
+
+- Source: https://github.com/d3/d3-transition
+- License: ISC
+- Copyright: Copyright 2010-2026 Mike Bostock
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/d3-transition-ISC.txt`
+
+### d3-zoom 3.0.1
+
+- Source: https://github.com/d3/d3-zoom
+- License: ISC
+- Copyright: Copyright 2010-2026 Mike Bostock
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/d3-zoom-ISC.txt`
+
+### immer 11.2.14
+
+- Source: https://github.com/immerjs/immer
+- License: MIT
+- Copyright: Copyright (c) 2017 Michel Weststrate
+- Modifications: none (npm dependency)
+- License text: `LICENSES/immer-MIT.txt`
+
+### js-tokens 4.0.0
+
+- Source: https://github.com/lydell/js-tokens
+- License: MIT
+- Copyright: Copyright (c) 2014, 2015, 2016, 2017, 2018 Simon Lydell
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/js-tokens-MIT.txt`
+
+### loose-envify 1.4.0
+
+- Source: https://github.com/zertosh/loose-envify
+- License: MIT
+- Copyright: Copyright (c) 2015 Andres Suarez <zertosh@gmail.com>
+- Modifications: none (transitive npm dependency)
+- License text: `LICENSES/loose-envify-MIT.txt`
 
 ### react 18.3.1
 
@@ -17,6 +217,14 @@
 - Copyright: Copyright (c) Facebook, Inc. and its affiliates.
 - Modifications: none (npm dependency)
 - License text: `LICENSES/react-MIT.txt`
+
+### react-compiler-runtime 1.0.0
+
+- Source: https://github.com/facebook/react
+- License: MIT
+- Copyright: 见许可证全文
+- Modifications: none (transitive npm dependency)
+- License text: `（未随包提供许可证文件）`
 
 ### react-dom 18.3.1
 
@@ -34,21 +242,21 @@
 - Modifications: none (transitive npm dependency)
 - License text: `LICENSES/scheduler-MIT.txt`
 
-### loose-envify 1.4.0
+### zod 4.6.7
 
-- Source: https://github.com/zertosh/loose-envify
+- Source: https://github.com/colinhacks/zod
 - License: MIT
-- Copyright: Copyright (c) 2015 Andres Suarez <zertosh@gmail.com>
-- Modifications: none (transitive npm dependency)
-- License text: `LICENSES/loose-envify-MIT.txt`
+- Copyright: Copyright (c) 2025 Colin McDonnell
+- Modifications: none (npm dependency)
+- License text: `LICENSES/zod-MIT.txt`
 
-### js-tokens 4.0.0
+### zustand 5.1.0
 
-- Source: https://github.com/lydell/js-tokens
+- Source: https://github.com/pmndrs/zustand
 - License: MIT
-- Copyright: Copyright (c) 2014, 2015, 2016, 2017, 2018 Simon Lydell
-- Modifications: none (transitive npm dependency)
-- License text: `LICENSES/js-tokens-MIT.txt`
+- Copyright: Copyright (c) 2019 Paul Henschel
+- Modifications: none (npm dependency)
+- License text: `LICENSES/zustand-MIT.txt`
 
 ## 构建 / 开发 / 测试工具（不随应用分发）
 
@@ -60,6 +268,14 @@
 - Modifications: none (npm dependency)
 - License text: `LICENSES/eslint-js-MIT.txt`
 
+### @playwright/test 1.65.2
+
+- Source: https://github.com/microsoft/playwright
+- License: Apache-2.0
+- Copyright: Portions Copyright (c) Microsoft Corporation.
+- Modifications: none (npm dependency)
+- License text: `LICENSES/playwright-test-Apache-2.0.txt`
+
 ### @types/node 26.6.11
 
 - Source: https://github.com/DefinitelyTyped/DefinitelyTyped
@@ -67,22 +283,6 @@
 - Copyright: Copyright (c) Microsoft Corporation.
 - Modifications: none (npm dependency)
 - License text: `LICENSES/types-node-MIT.txt`
-
-### @types/react 18.3.32
-
-- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
-- License: MIT
-- Copyright: Copyright (c) Microsoft Corporation.
-- Modifications: none (npm dependency)
-- License text: `LICENSES/types-react-MIT.txt`
-
-### @types/react-dom 18.3.7
-
-- Source: https://github.com/DefinitelyTyped/DefinitelyTyped
-- License: MIT
-- Copyright: Copyright (c) Microsoft Corporation.
-- Modifications: none (npm dependency)
-- License text: `LICENSES/types-react-dom-MIT.txt`
 
 ### @vitejs/plugin-react 6.3.1
 

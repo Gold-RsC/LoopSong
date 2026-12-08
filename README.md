@@ -2,7 +2,7 @@
 
 浏览器端可视化控制系统仿真 / 调参工具：节点连线画布、Scratch 式拖拽手感、20k tick/s 顺序吞吐、PID / QPR 控制器、变量 / 函数发生器 / 示波器。
 
-> **当前状态：M0（脚手架 + 许可）完成。** 画布拖拽、仿真引擎与示波器将在后续里程碑实现。
+> **当前状态：M1（画布 / 编辑器）完成。** 仿真引擎、控制器与示波器将在后续里程碑实现。
 > 需求与决策以 [策划书.md](./策划书.md) 为准。
 
 ## 目标特性
@@ -13,14 +13,15 @@
 - **确定性**：相同工程 + 相同种子 + 相同 tickRate 结果可复现；仿真禁用 `Math.random()`。
 - **Web Worker**：仿真不占用 UI 主线程，UI 保持 30–60 fps。
 - **纯浏览器端**：MVP 无后端，静态部署，数据不离开本机。
-- **可复现**：工程 JSON 保存 / 加载（后续里程碑）。
+- **工程文件**：JSON 保存 / 加载，zod 校验，100 步撤销 / 重做。
 
 ## 技术栈
 
 - 构建：Vite + TypeScript（严格模式）
-- UI：React 18（当前阶段已接入）
-- 计划接入：React Flow（画布）、Zustand + Immer（状态）、uPlot（示波器）、Comlink（Worker RPC）、zod（校验）、seedrandom（确定性噪声）
-- 质量：ESLint、Prettier、Vitest（单元测试）、Playwright（E2E，M1 起）
+- UI：React 18、React Flow（画布）
+- 状态 / 校验：Zustand + Immer、zod
+- 计划接入：uPlot（示波器）、Comlink（Worker RPC）、seedrandom（确定性噪声）
+- 质量：ESLint、Prettier、Vitest（单元测试）、Playwright（E2E）
 
 ## 快速开始
 
@@ -32,10 +33,14 @@ npm run dev            # 开发服务器，默认 http://localhost:5173
 npm run build          # 类型检查 + 生产构建（输出 dist/）
 npm run preview        # 预览生产构建
 npm run test           # Vitest 单元测试
+npm run test:e2e       # Playwright E2E（默认使用系统 Edge）
 npm run lint           # ESLint
 npm run format         # Prettier 格式化
 npm run license:check  # 生产依赖许可证审计（license-checker）
+npm run notices        # 重新生成 THIRD_PARTY_NOTICES.md 与 LICENSES/
 ```
+
+E2E 默认使用系统 Microsoft Edge（`channel: 'msedge'`）。如果机器上没有 Edge，可安装 Playwright Chromium 后使用 `PLAYWRIGHT_CHANNEL=chromium npm run test:e2e`。
 
 ## 目录结构
 
@@ -43,35 +48,61 @@ npm run license:check  # 生产依赖许可证审计（license-checker）
 simulation/
   index.html
   src/
-    main.tsx            # 入口
-    App.tsx             # 三栏布局装配
-    index.css           # 深色主题与布局
+    main.tsx              # 入口
+    App.tsx               # 布局装配、快捷键、工程文件操作
+    index.css             # 深色主题、三栏布局、节点与表单样式
+    blocks/
+      catalog.ts          # 元件目录：端口、默认参数、属性字段
+    schema/
+      project.ts          # 工程 JSON 类型、zod 校验、编码/解码
+      validate.ts         # 语义校验（连线、必需输入、参数范围）
+    store/
+      projectStore.ts     # 工程状态、撤销重做、历史
+      engineStore.ts      # 仿真状态与示波器帧
+      persistence.ts      # 文件下载 / 读取
+      uiStore.ts          # 提示通知
     editor/
-      Toolbar.tsx       # 顶部工具栏（运行控制 / 状态 / 保存加载 / 关于）
-      Palette.tsx       # 静态元件库
-      paletteData.ts    # 元件清单数据
-      Canvas.tsx        # 画布骨架
-      Inspector.tsx     # 属性面板骨架
-      AboutDialog.tsx   # 关于 / 开源致谢弹窗
+      Toolbar.tsx         # 运行控制、状态、保存/加载/设置/关于
+      Palette.tsx         # 元件库（拖拽或单击添加）
+      Canvas.tsx          # React Flow 画布、连线校验、拖放
+      Inspector.tsx       # 属性面板（名称/触发/参数）
+      ProjectSettingsDialog.tsx
+      NoticeBar.tsx
+      AboutDialog.tsx     # 关于 / 开源致谢
+      nodes/BlockNode.tsx # 自定义节点与端口手柄
+    examples/
+      vcmProject.ts       # 逆变器 VCM 闭环示例工程
     scope/
-      ScopePanel.tsx    # 示波器面板骨架（M2 接入 uPlot）
+      ScopePanel.tsx      # 示波器面板（M2 接入 uPlot）
+  scripts/
+    generate-notices.mjs  # 第三方许可证清单生成
   tests/
-    unit/               # Vitest 单元测试
+    unit/                 # Vitest 单元测试
+    e2e/                  # Playwright E2E
 ```
 
-策划书 9.2 节中的 `store/`、`schema/`、`engine/` 等目录将在对应里程碑创建。
+策划书 9.2 节中的 `engine/` 将在 M2 创建。
 
 ## 里程碑
 
 | 里程碑 | 内容                                            | 状态    |
 | ------ | ----------------------------------------------- | ------- |
 | M0     | 脚手架、三栏布局、静态元件库、空画布、许可文件  | ✅ 完成 |
-| M1     | 画布 / 编辑器（React Flow、保存加载、撤销重做） | 计划中  |
+| M1     | 画布 / 编辑器（React Flow、保存加载、撤销重做） | ✅ 完成 |
 | M2     | Worker 引擎 + 基础块 + 20k 调度 + 示波器        | 计划中  |
 | M3     | PID / PR / QPR 控制器                           | 计划中  |
 | M4     | 被控对象 / 示波器完善                           | 计划中  |
 | M5     | 函数发生器 / 变量 / 持久化                      | 计划中  |
 | M6     | 性能 / 测试 / 文档 / 许可证检查                 | 计划中  |
+
+## 编辑器操作
+
+- 从左侧元件库拖拽元件到画布，或单击元件快速添加。
+- 端口连线：输出端口（右侧）拖到输入端口（左侧）；反馈环允许。
+- 选中元件后在右侧编辑名称、`period` / `offset` / 优先级与参数。
+- `Delete` 删除选中元件；`Ctrl+D` 复制；`Ctrl+Z` / `Ctrl+Shift+Z` 撤销重做。
+- `Ctrl+S` 导出工程 JSON；`Ctrl+O` 加载工程。
+- 运行中锁定拓扑与触发编辑，参数修改从下一 tick 生效（M2 起）。
 
 ## 许可证与第三方致谢
 
@@ -81,7 +112,7 @@ simulation/
 - 应用内「关于 / 致谢」页同步展示许可证信息。
 - 本项目不允许混入 GPL / AGPL 代码；商业软件仅作行为与交互参考，不复制、不反编译。
 
-新增依赖后必须同步更新 `THIRD_PARTY_NOTICES.md` 与 `LICENSES/`，并运行 `npm run license:check`。
+新增依赖后运行 `npm run notices` 重新生成清单，并运行 `npm run license:check`。
 
 ## 文档
 
