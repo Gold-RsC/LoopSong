@@ -482,7 +482,7 @@ export const blockDefinitions: BlockDefinition[] = [
         key: 'timeWindow',
         label: '显示时间窗',
         unit: 's',
-        min: 0.001,
+        min: 0.0001,
         step: 0.001,
       },
     ],

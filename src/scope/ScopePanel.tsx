@@ -311,6 +311,7 @@ export default function ScopePanel() {
             value={timeWindow * 1000}
             ariaLabel="时基"
             min={0.1}
+            max={5000}
             step={0.1}
             suffix="ms"
             onCommit={(value) => {
