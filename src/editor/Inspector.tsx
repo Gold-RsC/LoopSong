@@ -1,41 +1,404 @@
+import { useState, type ReactNode } from 'react'
+import { getBlockCategory, getBlockDefinition, type ParamField } from '../blocks/catalog'
+import { useEngineStore } from '../store/engineStore'
+import { useProjectStore } from '../store/projectStore'
+
+interface NumberInputProps {
+  value: number
+  disabled?: boolean
+  min?: number
+  max?: number
+  step?: number
+  onCommit: (value: number) => void
+  onFocus?: () => void
+  onBlur?: () => void
+}
+
+function NumberInput({
+  value,
+  disabled,
+  min,
+  max,
+  step,
+  onCommit,
+  onFocus,
+  onBlur,
+}: NumberInputProps) {
+  const [focused, setFocused] = useState(false)
+  const [draft, setDraft] = useState('')
+
+  return (
+    <input
+      className="field-input"
+      type="number"
+      value={focused ? draft : String(value)}
+      min={min}
+      max={max}
+      step={step}
+      disabled={disabled}
+      onFocus={() => {
+        setFocused(true)
+        setDraft(String(value))
+        onFocus?.()
+      }}
+      onChange={(event) => {
+        const raw = event.target.value
+        setDraft(raw)
+        const parsed = Number(raw)
+        if (raw.trim() !== '' && Number.isFinite(parsed)) {
+          onCommit(parsed)
+        }
+      }}
+      onBlur={() => {
+        setFocused(false)
+        onBlur?.()
+      }}
+    />
+  )
+}
+
+interface JsonInputProps {
+  value: unknown
+  disabled?: boolean
+  onCommit: (value: unknown) => void
+  onFocus?: () => void
+  onBlur?: () => void
+}
+
+function JsonInput({ value, disabled, onCommit, onFocus, onBlur }: JsonInputProps) {
+  const [focused, setFocused] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  return (
+    <div className="field-json">
+      <textarea
+        className="field-textarea"
+        value={focused ? draft : JSON.stringify(value)}
+        rows={3}
+        disabled={disabled}
+        spellCheck={false}
+        onFocus={() => {
+          setFocused(true)
+          setDraft(JSON.stringify(value))
+          setError(null)
+          onFocus?.()
+        }}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          setFocused(false)
+          try {
+            const parsed: unknown = JSON.parse(draft)
+            setError(null)
+            onCommit(parsed)
+          } catch {
+            setError('JSON 格式错误，尚未保存')
+          }
+          onBlur?.()
+        }}
+      />
+      {error && <span className="field-error">{error}</span>}
+    </div>
+  )
+}
+
+interface ParamFieldEditorProps {
+  field: ParamField
+  value: unknown
+  disabled: boolean
+  onCommit: (key: string, value: unknown) => void
+  onFocus: () => void
+  onBlur: () => void
+}
+
+function ParamFieldEditor({
+  field,
+  value,
+  disabled,
+  onCommit,
+  onFocus,
+  onBlur,
+}: ParamFieldEditorProps) {
+  let control: ReactNode
+
+  if (field.kind === 'number' && typeof value === 'number') {
+    control = (
+      <NumberInput
+        value={value}
+        min={field.min}
+        max={field.max}
+        step={field.step}
+        disabled={disabled}
+        onCommit={(next) => onCommit(field.key, next)}
+        onFocus={onFocus}
+        onBlur={onBlur}
+      />
+    )
+  } else if (field.kind === 'select' && typeof value === 'string') {
+    control = (
+      <select
+        className="field-input"
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onCommit(field.key, event.target.value)}
+      >
+        {field.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    )
+  } else if (field.kind === 'boolean' && typeof value === 'boolean') {
+    control = (
+      <label className="field-checkbox">
+        <input
+          type="checkbox"
+          checked={value}
+          disabled={disabled}
+          onChange={(event) => onCommit(field.key, event.target.checked)}
+        />
+        <span>{value ? '启用' : '关闭'}</span>
+      </label>
+    )
+  } else if (field.kind === 'json') {
+    control = (
+      <JsonInput
+        value={value}
+        disabled={disabled}
+        onCommit={(next) => onCommit(field.key, next)}
+        onFocus={onFocus}
+        onBlur={onBlur}
+      />
+    )
+  } else {
+    control = (
+      <input
+        className="field-input"
+        type="text"
+        value={typeof value === 'string' ? value : ''}
+        disabled={disabled}
+        onFocus={onFocus}
+        onChange={(event) => onCommit(field.key, event.target.value)}
+        onBlur={onBlur}
+      />
+    )
+  }
+
+  return (
+    <label className="field-row">
+      <span className="field-label">
+        {field.label}
+        {field.kind === 'number' && field.unit && <em className="field-unit"> {field.unit}</em>}
+      </span>
+      <span className="field-control">{control}</span>
+      {field.help && <span className="field-help">{field.help}</span>}
+    </label>
+  )
+}
+
 export default function Inspector() {
+  const selectedBlockId = useProjectStore((state) => state.selectedBlockId)
+  const block = useProjectStore((state) =>
+    state.selectedBlockId
+      ? state.project.blocks.find((candidate) => candidate.id === state.selectedBlockId)
+      : undefined,
+  )
+  const updateBlockName = useProjectStore((state) => state.updateBlockName)
+  const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
+  const updateBlockTrigger = useProjectStore((state) => state.updateBlockTrigger)
+  const removeBlocks = useProjectStore((state) => state.removeBlocks)
+  const beginEdit = useProjectStore((state) => state.beginEdit)
+  const endEdit = useProjectStore((state) => state.endEdit)
+  const running = useEngineStore((state) => state.status.running)
+
+  if (!block || block.id !== selectedBlockId) {
+    return (
+      <aside className="panel inspector" aria-label="属性面板">
+        <header className="panel-header">
+          <h2>属性</h2>
+        </header>
+        <div className="inspector-empty">
+          <div className="empty-icon" aria-hidden="true">
+            ⚙
+          </div>
+          <p className="empty-title">未选中元件</p>
+          <p className="empty-desc">单击画布中的元件，在此查看名称、参数与触发设置</p>
+        </div>
+        <div className="inspector-sections" aria-hidden="true">
+          <div className="inspector-section">
+            <span>基本</span>
+            <div className="skeleton-row">
+              <span className="skeleton-label" />
+              <span className="skeleton-input" />
+            </div>
+            <div className="skeleton-row">
+              <span className="skeleton-label" />
+              <span className="skeleton-input" />
+            </div>
+          </div>
+          <div className="inspector-section">
+            <span>触发</span>
+            <div className="skeleton-row">
+              <span className="skeleton-label" />
+              <span className="skeleton-input" />
+            </div>
+            <div className="skeleton-row">
+              <span className="skeleton-label" />
+              <span className="skeleton-input" />
+            </div>
+          </div>
+        </div>
+      </aside>
+    )
+  }
+
+  const definition = getBlockDefinition(block.type)
+  if (!definition) {
+    return null
+  }
+
+  const category = getBlockCategory(definition.category)
+
+  const commitParam = (key: string, value: unknown) => {
+    updateBlockParams(block.id, { [key]: value })
+  }
+
+  const commitTrigger = (patch: { period?: number; offset?: number; priority?: number }) => {
+    updateBlockTrigger(block.id, patch)
+  }
+
   return (
     <aside className="panel inspector" aria-label="属性面板">
       <header className="panel-header">
         <h2>属性</h2>
+        <span className="panel-count">{definition.label}</span>
       </header>
 
-      <div className="inspector-empty">
-        <div className="empty-icon" aria-hidden="true">
-          ⚙
+      <div className="inspector-content">
+        <div className="inspector-meta">
+          <span className="cat-dot" style={{ background: category.color }} aria-hidden="true" />
+          <span className="inspector-type">{definition.label}</span>
+          <span className="inspector-id" title={block.id}>
+            {block.id}
+          </span>
         </div>
-        <p className="empty-title">未选中元件</p>
-        <p className="empty-desc">单击画布中的元件，在此查看名称、参数与触发设置（M1 实现）</p>
-      </div>
 
-      <div className="inspector-sections" aria-hidden="true">
-        <div className="inspector-section">
-          <span>基本</span>
-          <div className="skeleton-row">
-            <span className="skeleton-label" />
-            <span className="skeleton-input" />
+        <label className="field-row">
+          <span className="field-label">名称</span>
+          <span className="field-control">
+            <input
+              className="field-input"
+              type="text"
+              value={block.name}
+              onFocus={beginEdit}
+              onBlur={endEdit}
+              onChange={(event) => updateBlockName(block.id, event.target.value)}
+            />
+          </span>
+        </label>
+
+        <section className="inspector-section-block">
+          <h3>触发</h3>
+          <div className="field-grid">
+            <label className="field-row">
+              <span className="field-label">周期 period</span>
+              <span className="field-control">
+                <NumberInput
+                  value={block.trigger.period}
+                  min={1}
+                  step={1}
+                  disabled={running}
+                  onCommit={(value) => {
+                    const period = Math.max(1, Math.round(value))
+                    commitTrigger({
+                      period,
+                      offset: block.trigger.offset >= period ? 0 : block.trigger.offset,
+                    })
+                  }}
+                  onFocus={beginEdit}
+                  onBlur={endEdit}
+                />
+              </span>
+            </label>
+            <label className="field-row">
+              <span className="field-label">偏移 offset</span>
+              <span className="field-control">
+                <NumberInput
+                  value={block.trigger.offset}
+                  min={0}
+                  max={block.trigger.period - 1}
+                  step={1}
+                  disabled={running}
+                  onCommit={(value) =>
+                    commitTrigger({
+                      offset: Math.min(Math.max(0, Math.round(value)), block.trigger.period - 1),
+                    })
+                  }
+                  onFocus={beginEdit}
+                  onBlur={endEdit}
+                />
+              </span>
+            </label>
+            <label className="field-row">
+              <span className="field-label">优先级</span>
+              <span className="field-control">
+                <NumberInput
+                  value={block.trigger.priority}
+                  step={1}
+                  disabled={running}
+                  onCommit={(value) => commitTrigger({ priority: Math.round(value) })}
+                  onFocus={beginEdit}
+                  onBlur={endEdit}
+                />
+              </span>
+            </label>
           </div>
-          <div className="skeleton-row">
-            <span className="skeleton-label" />
-            <span className="skeleton-input" />
-          </div>
-        </div>
-        <div className="inspector-section">
-          <span>触发</span>
-          <div className="skeleton-row">
-            <span className="skeleton-label" />
-            <span className="skeleton-input" />
-          </div>
-          <div className="skeleton-row">
-            <span className="skeleton-label" />
-            <span className="skeleton-input" />
-          </div>
-        </div>
+          <p className="field-help">
+            dt = period / tickRate；非控制元件每 tick 更新。运行中修改触发需暂停。
+          </p>
+        </section>
+
+        <section className="inspector-section-block">
+          <h3>参数</h3>
+          {definition.fields.length === 0 ? (
+            <p className="field-help">该元件没有可编辑参数。</p>
+          ) : (
+            definition.fields.map((field) => (
+              <ParamFieldEditor
+                key={field.key}
+                field={field}
+                value={block.params[field.key]}
+                disabled={false}
+                onCommit={commitParam}
+                onFocus={beginEdit}
+                onBlur={endEdit}
+              />
+            ))
+          )}
+        </section>
+
+        <section className="inspector-section-block">
+          <h3>说明</h3>
+          <p className="inspector-description">{definition.description}</p>
+          <p className="field-help">
+            端口：{definition.inputs.map((port) => port.id).join(' / ') || '无'} →{' '}
+            {definition.outputs.map((port) => port.id).join(' / ') || '无'}
+          </p>
+        </section>
+
+        <button
+          className="btn btn-danger inspector-delete"
+          type="button"
+          disabled={running}
+          onClick={() => removeBlocks([block.id])}
+        >
+          删除元件
+        </button>
+
+        {running && (
+          <p className="inspector-running">运行中：参数修改从下一 tick 生效；拓扑与触发已锁定。</p>
+        )}
       </div>
     </aside>
   )

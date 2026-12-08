@@ -1,0 +1,482 @@
+export type BlockCategoryId = 'source' | 'math' | 'controller' | 'scope'
+
+export interface BlockCategory {
+  id: BlockCategoryId
+  label: string
+  color: string
+}
+
+export interface PortDef {
+  id: string
+  label: string
+  unit?: string
+  optional?: boolean
+}
+
+export interface TriggerDef {
+  period: number
+  offset: number
+  priority: number
+}
+
+export type ParamField =
+  | {
+      kind: 'number'
+      key: string
+      label: string
+      unit?: string
+      min?: number
+      max?: number
+      step?: number
+      help?: string
+    }
+  | {
+      kind: 'select'
+      key: string
+      label: string
+      options: { value: string; label: string }[]
+      help?: string
+    }
+  | { kind: 'boolean'; key: string; label: string; help?: string }
+  | { kind: 'text'; key: string; label: string; help?: string }
+  | { kind: 'json'; key: string; label: string; help?: string }
+
+export interface BlockDefinition {
+  type: string
+  label: string
+  category: BlockCategoryId
+  description: string
+  inputs: PortDef[]
+  outputs: PortDef[]
+  defaultTrigger: TriggerDef
+  defaultParams: Record<string, unknown>
+  fields: ParamField[]
+}
+
+export const blockCategories: BlockCategory[] = [
+  { id: 'source', label: '信号源', color: '#f2b94b' },
+  { id: 'math', label: '数学 / 对象', color: '#9b8cff' },
+  { id: 'controller', label: '控制器', color: '#4ea8ff' },
+  { id: 'scope', label: '示波器', color: '#3ecf8e' },
+]
+
+const trigger = (): TriggerDef => ({ period: 1, offset: 0, priority: 0 })
+
+const controllerInputs: PortDef[] = [
+  { id: 'r', label: 'r', unit: '参考' },
+  { id: 'y', label: 'y', unit: '反馈' },
+  { id: 'ff', label: 'ff', unit: '前馈', optional: true },
+]
+
+const controllerOutputs: PortDef[] = [{ id: 'u', label: 'u', unit: '控制量' }]
+
+const antiWindupField: ParamField = {
+  kind: 'select',
+  key: 'antiWindup',
+  label: '抗饱和',
+  options: [
+    { value: 'none', label: '无' },
+    { value: 'conditional', label: '条件积分' },
+    { value: 'backcalc', label: '反算' },
+  ],
+}
+
+const controllerCommonFields: ParamField[] = [
+  { kind: 'number', key: 'outMin', label: '输出下限', step: 0.1 },
+  { kind: 'number', key: 'outMax', label: '输出上限', step: 0.1 },
+  { kind: 'number', key: 'initialOutput', label: '复位初值', step: 0.1 },
+  { kind: 'boolean', key: 'ffEnabled', label: '启用前馈' },
+]
+
+export const blockDefinitions: BlockDefinition[] = [
+  {
+    type: 'variable',
+    label: '变量',
+    category: 'source',
+    description: '可复现的常量 / 噪声变量，可被写入。',
+    inputs: [{ id: 'set', label: 'set', unit: '写入', optional: true }],
+    outputs: [{ id: 'v', label: 'v', unit: '数值' }],
+    defaultTrigger: trigger(),
+    defaultParams: { initial: 0, unit: '', noiseVariance: 0, noiseSeed: 1, writable: true },
+    fields: [
+      { kind: 'number', key: 'initial', label: '初始值' },
+      { kind: 'text', key: 'unit', label: '单位' },
+      { kind: 'number', key: 'noiseVariance', label: '噪声方差', min: 0, step: 0.01 },
+      { kind: 'number', key: 'noiseSeed', label: '噪声种子', step: 1 },
+      { kind: 'boolean', key: 'writable', label: '允许写入' },
+    ],
+  },
+  {
+    type: 'function',
+    label: '函数发生器',
+    category: 'source',
+    description: '正弦 / 方波 / 斜坡等信号源，幅值 / 频率 / 相位 / 偏置可接变量。',
+    inputs: [
+      { id: 'amplitude', label: '幅值', optional: true },
+      { id: 'frequency', label: '频率', unit: 'Hz', optional: true },
+      { id: 'phase', label: '相位', unit: 'rad', optional: true },
+      { id: 'offset', label: '偏置', optional: true },
+    ],
+    outputs: [{ id: 'y', label: 'y', unit: '输出' }],
+    defaultTrigger: trigger(),
+    defaultParams: {
+      waveform: 'sine',
+      amplitude: 1,
+      frequency: 50,
+      phase: 0,
+      offset: 0,
+      duty: 0.5,
+      startTime: 0,
+      noiseSeed: 1,
+    },
+    fields: [
+      {
+        kind: 'select',
+        key: 'waveform',
+        label: '波形',
+        options: [
+          { value: 'sine', label: '正弦' },
+          { value: 'cosine', label: '余弦' },
+          { value: 'square', label: '方波' },
+          { value: 'triangle', label: '三角波' },
+          { value: 'sawtooth', label: '锯齿波' },
+          { value: 'pulse', label: '脉冲' },
+          { value: 'step', label: '阶跃' },
+          { value: 'ramp', label: '斜坡' },
+          { value: 'dc', label: '直流' },
+          { value: 'noise', label: '噪声' },
+        ],
+      },
+      { kind: 'number', key: 'amplitude', label: '幅值', step: 0.1 },
+      { kind: 'number', key: 'frequency', label: '频率', unit: 'Hz', step: 1 },
+      { kind: 'number', key: 'phase', label: '相位', unit: 'rad', step: 0.1 },
+      { kind: 'number', key: 'offset', label: '偏置', step: 0.1 },
+      { kind: 'number', key: 'duty', label: '占空比', min: 0, max: 1, step: 0.01 },
+      { kind: 'number', key: 'startTime', label: '起始时间', unit: 's', min: 0, step: 0.01 },
+      { kind: 'number', key: 'noiseSeed', label: '噪声种子', step: 1 },
+    ],
+  },
+  {
+    type: 'pOnly',
+    label: 'P-only',
+    category: 'controller',
+    description: '纯比例控制器，输出 Kp·e。',
+    inputs: controllerInputs,
+    outputs: controllerOutputs,
+    defaultTrigger: trigger(),
+    defaultParams: { kp: 1, outMin: -10, outMax: 10, initialOutput: 0, ffEnabled: false },
+    fields: [{ kind: 'number', key: 'kp', label: 'Kp', step: 0.01 }, ...controllerCommonFields],
+  },
+  {
+    type: 'pi',
+    label: 'PI',
+    category: 'controller',
+    description: '比例积分控制器，支持限幅与抗饱和。',
+    inputs: controllerInputs,
+    outputs: controllerOutputs,
+    defaultTrigger: trigger(),
+    defaultParams: {
+      kp: 1,
+      ki: 50,
+      outMin: -10,
+      outMax: 10,
+      antiWindup: 'none',
+      kb: 0.1,
+      initialOutput: 0,
+      ffEnabled: false,
+    },
+    fields: [
+      { kind: 'number', key: 'kp', label: 'Kp', step: 0.01 },
+      { kind: 'number', key: 'ki', label: 'Ki', step: 0.1 },
+      antiWindupField,
+      { kind: 'number', key: 'kb', label: 'Kb 反算系数', step: 0.01 },
+      ...controllerCommonFields,
+    ],
+  },
+  {
+    type: 'pd',
+    label: 'PD',
+    category: 'controller',
+    description: '比例微分控制器，微分项带一阶低通。',
+    inputs: controllerInputs,
+    outputs: controllerOutputs,
+    defaultTrigger: trigger(),
+    defaultParams: {
+      kp: 1,
+      kd: 0.001,
+      tf: 0.001,
+      outMin: -10,
+      outMax: 10,
+      initialOutput: 0,
+      ffEnabled: false,
+    },
+    fields: [
+      { kind: 'number', key: 'kp', label: 'Kp', step: 0.01 },
+      { kind: 'number', key: 'kd', label: 'Kd', step: 0.001 },
+      { kind: 'number', key: 'tf', label: '微分低通 Tf', unit: 's', min: 0, step: 0.0001 },
+      ...controllerCommonFields,
+    ],
+  },
+  {
+    type: 'pid',
+    label: 'PID',
+    category: 'controller',
+    description: '完整 PID，支持条件积分 / 反算抗饱和与测量微分。',
+    inputs: controllerInputs,
+    outputs: controllerOutputs,
+    defaultTrigger: trigger(),
+    defaultParams: {
+      kp: 1,
+      ki: 50,
+      kd: 0.001,
+      tf: 0.001,
+      antiWindup: 'none',
+      kb: 0.1,
+      derivativeMode: 'error',
+      outMin: -10,
+      outMax: 10,
+      initialOutput: 0,
+      ffEnabled: false,
+    },
+    fields: [
+      { kind: 'number', key: 'kp', label: 'Kp', step: 0.01 },
+      { kind: 'number', key: 'ki', label: 'Ki', step: 0.1 },
+      { kind: 'number', key: 'kd', label: 'Kd', step: 0.001 },
+      { kind: 'number', key: 'tf', label: '微分低通 Tf', unit: 's', min: 0, step: 0.0001 },
+      {
+        kind: 'select',
+        key: 'derivativeMode',
+        label: '微分对象',
+        options: [
+          { value: 'error', label: '误差 e' },
+          { value: 'measurement', label: '测量 -y' },
+        ],
+      },
+      antiWindupField,
+      { kind: 'number', key: 'kb', label: 'Kb 反算系数', step: 0.01 },
+      ...controllerCommonFields,
+    ],
+  },
+  {
+    type: 'pr',
+    label: 'PR',
+    category: 'controller',
+    description: '理想比例谐振控制器，适合交流量跟踪。',
+    inputs: controllerInputs,
+    outputs: controllerOutputs,
+    defaultTrigger: trigger(),
+    defaultParams: {
+      kp: 1,
+      kr: 100,
+      f0: 50,
+      outMin: -10,
+      outMax: 10,
+      initialOutput: 0,
+      ffEnabled: false,
+    },
+    fields: [
+      { kind: 'number', key: 'kp', label: 'Kp', step: 0.01 },
+      { kind: 'number', key: 'kr', label: 'Kr', step: 1 },
+      { kind: 'number', key: 'f0', label: '谐振频率 f0', unit: 'Hz', step: 1 },
+      ...controllerCommonFields,
+    ],
+  },
+  {
+    type: 'qpr',
+    label: 'QPR',
+    category: 'controller',
+    description: '准比例谐振控制器，带带宽 wc，适合电网频率波动。',
+    inputs: controllerInputs,
+    outputs: controllerOutputs,
+    defaultTrigger: trigger(),
+    defaultParams: {
+      kp: 1,
+      kr: 100,
+      f0: 50,
+      wc: 5,
+      outMin: -10,
+      outMax: 10,
+      initialOutput: 0,
+      ffEnabled: false,
+    },
+    fields: [
+      { kind: 'number', key: 'kp', label: 'Kp', step: 0.01 },
+      { kind: 'number', key: 'kr', label: 'Kr', step: 1 },
+      { kind: 'number', key: 'f0', label: '谐振频率 f0', unit: 'Hz', step: 1 },
+      { kind: 'number', key: 'wc', label: '带宽 wc', unit: 'Hz', min: 0, step: 0.1 },
+      ...controllerCommonFields,
+    ],
+  },
+  {
+    type: 'sum',
+    label: '求和',
+    category: 'math',
+    description: '多输入加权求和，符号可配置。',
+    inputs: [
+      { id: 'a', label: 'a', optional: true },
+      { id: 'b', label: 'b', optional: true },
+      { id: 'c', label: 'c', optional: true },
+      { id: 'd', label: 'd', optional: true },
+    ],
+    outputs: [{ id: 'y', label: 'y', unit: '和' }],
+    defaultTrigger: trigger(),
+    defaultParams: { signs: [1, 1, 1, 1] },
+    fields: [
+      {
+        kind: 'json',
+        key: 'signs',
+        label: '输入符号',
+        help: '长度为 4 的数组，例如 [1,-1,0,0]',
+      },
+    ],
+  },
+  {
+    type: 'gain',
+    label: '增益',
+    category: 'math',
+    description: 'y = K·u。',
+    inputs: [{ id: 'u', label: 'u' }],
+    outputs: [{ id: 'y', label: 'y', unit: '输出' }],
+    defaultTrigger: trigger(),
+    defaultParams: { k: 1 },
+    fields: [{ kind: 'number', key: 'k', label: '增益 K', step: 0.1 }],
+  },
+  {
+    type: 'integrator',
+    label: '积分器',
+    category: 'math',
+    description: 'y += u·dt（Euler）。',
+    inputs: [{ id: 'u', label: 'u' }],
+    outputs: [{ id: 'y', label: 'y', unit: '积分' }],
+    defaultTrigger: trigger(),
+    defaultParams: { initial: 0 },
+    fields: [{ kind: 'number', key: 'initial', label: '初值' }],
+  },
+  {
+    type: 'firstOrder',
+    label: '一阶',
+    category: 'math',
+    description: '一阶惯性环节 y += (K·u − y)·dt/τ。',
+    inputs: [{ id: 'u', label: 'u' }],
+    outputs: [{ id: 'y', label: 'y', unit: '输出' }],
+    defaultTrigger: trigger(),
+    defaultParams: { k: 1, tau: 0.01 },
+    fields: [
+      { kind: 'number', key: 'k', label: '增益 K', step: 0.1 },
+      { kind: 'number', key: 'tau', label: '时间常数 τ', unit: 's', min: 0.000001, step: 0.001 },
+    ],
+  },
+  {
+    type: 'lc',
+    label: 'LC',
+    category: 'math',
+    description: 'LC 滤波器被控对象，同时输出电容电压与电感电流。',
+    inputs: [{ id: 'u', label: 'u', unit: '桥电压' }],
+    outputs: [
+      { id: 'y', label: 'u_c', unit: '电容电压' },
+      { id: 'i', label: 'i_L', unit: '电感电流' },
+    ],
+    defaultTrigger: trigger(),
+    defaultParams: { l: 0.002, c: 0.00001, r: 12 },
+    fields: [
+      { kind: 'number', key: 'l', label: '电感 L', unit: 'H', min: 0.0000001, step: 0.0001 },
+      { kind: 'number', key: 'c', label: '电容 C', unit: 'F', min: 0.0000000001, step: 0.000001 },
+      { kind: 'number', key: 'r', label: '负载 R', unit: 'Ω', min: 0.0001, step: 0.1 },
+    ],
+  },
+  {
+    type: 'stateSpace',
+    label: '状态空间',
+    category: 'math',
+    description: 'x′ = Ax + Bu；y = Cx + Du（Euler，SISO）。',
+    inputs: [{ id: 'u', label: 'u' }],
+    outputs: [{ id: 'y', label: 'y', unit: '输出' }],
+    defaultTrigger: trigger(),
+    defaultParams: { a: [[0]], b: [1], c: [1], d: 0 },
+    fields: [
+      { kind: 'json', key: 'a', label: '矩阵 A', help: '二维数组，n×n' },
+      { kind: 'json', key: 'b', label: '向量 B', help: '长度为 n 的数组' },
+      { kind: 'json', key: 'c', label: '向量 C', help: '长度为 n 的数组' },
+      { kind: 'number', key: 'd', label: '直通 D', step: 0.1 },
+    ],
+  },
+  {
+    type: 'saturation',
+    label: '饱和',
+    category: 'math',
+    description: 'y = clamp(u, min, max)。',
+    inputs: [{ id: 'u', label: 'u' }],
+    outputs: [{ id: 'y', label: 'y', unit: '输出' }],
+    defaultTrigger: trigger(),
+    defaultParams: { min: -1, max: 1 },
+    fields: [
+      { kind: 'number', key: 'min', label: '下限', step: 0.1 },
+      { kind: 'number', key: 'max', label: '上限', step: 0.1 },
+    ],
+  },
+  {
+    type: 'bridgeGain',
+    label: '桥增益',
+    category: 'math',
+    description: '调制量 → 桥平均电压 y = u·Vdc。',
+    inputs: [{ id: 'u', label: 'u', unit: '调制' }],
+    outputs: [{ id: 'y', label: 'y', unit: '电压' }],
+    defaultTrigger: trigger(),
+    defaultParams: { vdc: 48 },
+    fields: [{ kind: 'number', key: 'vdc', label: 'Vdc', unit: 'V', step: 1 }],
+  },
+  {
+    type: 'unitDelay',
+    label: '单位延迟',
+    category: 'math',
+    description: '输出上一 tick 的输入（在连线 1 tick 延迟之外）。',
+    inputs: [{ id: 'u', label: 'u' }],
+    outputs: [{ id: 'y', label: 'y', unit: '延迟' }],
+    defaultTrigger: trigger(),
+    defaultParams: {},
+    fields: [],
+  },
+  {
+    type: 'scope',
+    label: '示波器',
+    category: 'scope',
+    description: '多通道记录与显示，支持触发采样与 CSV 导出。',
+    inputs: Array.from({ length: 8 }, (_, index) => ({
+      id: `ch${index + 1}`,
+      label: `ch${index + 1}`,
+      optional: true,
+    })),
+    outputs: [],
+    defaultTrigger: trigger(),
+    defaultParams: { bufferSize: 100000, timeWindow: 0.02 },
+    fields: [
+      { kind: 'number', key: 'bufferSize', label: '缓冲点数 / 通道', min: 100, step: 1 },
+      {
+        kind: 'number',
+        key: 'timeWindow',
+        label: '显示时间窗',
+        unit: 's',
+        min: 0.001,
+        step: 0.001,
+      },
+    ],
+  },
+]
+
+const definitionMap = new Map(blockDefinitions.map((definition) => [definition.type, definition]))
+
+export function getBlockDefinition(type: string): BlockDefinition | undefined {
+  return definitionMap.get(type)
+}
+
+export function getBlockCategory(id: BlockCategoryId): BlockCategory {
+  const category = blockCategories.find((entry) => entry.id === id)
+  return category ?? blockCategories[0]
+}
+
+export function resolveParams(
+  definition: BlockDefinition,
+  params: Record<string, unknown>,
+): Record<string, unknown> {
+  return { ...structuredClone(definition.defaultParams), ...params }
+}

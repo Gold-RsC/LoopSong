@@ -1,4 +1,11 @@
+import { useEngineStore } from '../store/engineStore'
+import { useProjectStore } from '../store/projectStore'
+
 interface ToolbarProps {
+  onSave: () => void
+  onLoad: () => void
+  onLoadExample: () => void
+  onOpenSettings: () => void
   onOpenAbout: () => void
 }
 
@@ -9,12 +16,29 @@ const transportButtons = [
   { label: '复位', icon: '⟲', title: '复位仿真状态（M2 引擎接入后启用）' },
 ]
 
-const fileButtons = [
-  { label: '保存', title: '保存工程 JSON（M1 实现）' },
-  { label: '加载', title: '加载工程 JSON（M1 实现）' },
-]
+export default function Toolbar({
+  onSave,
+  onLoad,
+  onLoadExample,
+  onOpenSettings,
+  onOpenAbout,
+}: ToolbarProps) {
+  const status = useEngineStore((state) => state.status)
+  const project = useProjectStore((state) => state.project)
+  const canUndo = useProjectStore((state) => state.past.length > 0)
+  const canRedo = useProjectStore((state) => state.future.length > 0)
+  const undo = useProjectStore((state) => state.undo)
+  const redo = useProjectStore((state) => state.redo)
+  const running = status.running
 
-export default function Toolbar({ onOpenAbout }: ToolbarProps) {
+  const statusLabel = status.error
+    ? '错误'
+    : running
+      ? '运行中'
+      : status.compiled
+        ? '已暂停'
+        : '草稿'
+
   return (
     <header className="toolbar">
       <div className="brand">
@@ -47,33 +71,71 @@ export default function Toolbar({ onOpenAbout }: ToolbarProps) {
             {button.label}
           </button>
         ))}
+        <span className="transport-divider" aria-hidden="true" />
+        <button
+          className="btn btn-icon"
+          type="button"
+          onClick={undo}
+          disabled={!canUndo || running}
+          title="撤销（Ctrl+Z）"
+          aria-label="撤销"
+        >
+          ↶
+        </button>
+        <button
+          className="btn btn-icon"
+          type="button"
+          onClick={redo}
+          disabled={!canRedo || running}
+          title="重做（Ctrl+Shift+Z）"
+          aria-label="重做"
+        >
+          ↷
+        </button>
       </div>
 
       <div className="run-status">
-        <span className="status-chip">
+        <span
+          className={`status-chip status-${status.error ? 'error' : running ? 'running' : 'idle'}`}
+        >
           <span className="status-dot" aria-hidden="true" />
-          空闲
+          {statusLabel}
+        </span>
+        <span className="status-metric" title={project.meta.name}>
+          {project.meta.name}
         </span>
         <span className="status-metric">
-          tick <b>0</b>
+          tick <b>{status.tick.toLocaleString('zh-CN')}</b>
         </span>
         <span className="status-metric">
-          仿真时间 <b>0.0000 s</b>
+          时间 <b>{status.time.toFixed(4)} s</b>
         </span>
         <span className="status-metric">
-          <b>20 000</b> tick/s
+          <b>{project.global.tickRate.toLocaleString('zh-CN')}</b> tick/s
         </span>
         <span className="status-metric">
-          模式 <b>实时</b>
+          模式 <b>{project.global.mode === 'realtime' ? '实时' : '尽快'}</b>
         </span>
+        {running && (
+          <span className="status-metric">
+            <b>{Math.round(status.tps).toLocaleString('zh-CN')}</b> tps
+          </span>
+        )}
       </div>
 
       <div className="toolbar-actions">
-        {fileButtons.map((button) => (
-          <button key={button.label} className="btn" type="button" disabled title={button.title}>
-            {button.label}
-          </button>
-        ))}
+        <button className="btn" type="button" onClick={onSave} title="导出工程 JSON（Ctrl+S）">
+          保存
+        </button>
+        <button className="btn" type="button" onClick={onLoad} title="加载工程 JSON（Ctrl+O）">
+          加载
+        </button>
+        <button className="btn" type="button" onClick={onLoadExample} title="载入 VCM 闭环示例">
+          示例
+        </button>
+        <button className="btn" type="button" onClick={onOpenSettings} title="工程设置与 tickRate">
+          设置
+        </button>
         <button className="btn btn-primary" type="button" onClick={onOpenAbout}>
           关于 / 致谢
         </button>

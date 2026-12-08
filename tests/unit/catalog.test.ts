@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import {
+  blockCategories,
+  blockDefinitions,
+  getBlockDefinition,
+  getBlockCategory,
+  resolveParams,
+} from '../../src/blocks/catalog'
+
+describe('元件目录', () => {
+  it('包含信号源、数学对象、控制器、示波器四类', () => {
+    expect(blockCategories.map((category) => category.id)).toEqual([
+      'source',
+      'math',
+      'controller',
+      'scope',
+    ])
+  })
+
+  it('元件类型与分类颜色唯一', () => {
+    const types = blockDefinitions.map((definition) => definition.type)
+    expect(new Set(types).size).toBe(types.length)
+    const colors = blockCategories.map((category) => category.color)
+    expect(new Set(colors).size).toBe(colors.length)
+  })
+
+  it('每个元件都有合法触发配置与端口', () => {
+    for (const definition of blockDefinitions) {
+      expect(definition.defaultTrigger.period).toBeGreaterThanOrEqual(1)
+      expect(definition.defaultTrigger.offset).toBeGreaterThanOrEqual(0)
+      expect(definition.defaultTrigger.offset).toBeLessThan(definition.defaultTrigger.period)
+      expect(definition.outputs.length > 0 || definition.type === 'scope').toBe(true)
+      const ports = [...definition.inputs, ...definition.outputs].map((port) => port.id)
+      expect(new Set(ports).size).toBe(ports.length)
+    }
+  })
+
+  it('默认参数覆盖所有可编辑字段', () => {
+    for (const definition of blockDefinitions) {
+      for (const field of definition.fields) {
+        expect(definition.defaultParams).toHaveProperty(field.key)
+      }
+    }
+  })
+
+  it('resolveParams 合并默认值且不共享引用', () => {
+    const definition = getBlockDefinition('sum')
+    expect(definition).toBeDefined()
+    if (!definition) {
+      return
+    }
+    const first = resolveParams(definition, { signs: [1, -1, 0, 0] })
+    const second = resolveParams(definition, {})
+    expect(first.signs).toEqual([1, -1, 0, 0])
+    expect(second.signs).toEqual([1, 1, 1, 1])
+    ;(first.signs as number[]).push(9)
+    expect(second.signs).toHaveLength(4)
+  })
+
+  it('未知分类回退到第一个分类', () => {
+    expect(getBlockCategory('unknown' as never).id).toBe('source')
+  })
+})

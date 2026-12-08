@@ -1,23 +1,73 @@
-import type { CSSProperties } from 'react'
-import { paletteCategories } from './paletteData'
-
-const totalItems = paletteCategories.reduce((sum, category) => sum + category.items.length, 0)
+import { useMemo, useState, type CSSProperties, type DragEvent } from 'react'
+import { blockCategories, blockDefinitions } from '../blocks/catalog'
+import { useEngineStore } from '../store/engineStore'
+import { useProjectStore } from '../store/projectStore'
 
 export default function Palette() {
+  const [query, setQuery] = useState('')
+  const addBlock = useProjectStore((state) => state.addBlock)
+  const running = useEngineStore((state) => state.status.running)
+
+  const groups = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return blockCategories
+      .map((category) => ({
+        ...category,
+        items: blockDefinitions.filter((definition) => {
+          if (definition.category !== category.id) {
+            return false
+          }
+          if (!needle) {
+            return true
+          }
+          return (
+            definition.label.toLowerCase().includes(needle) ||
+            definition.type.toLowerCase().includes(needle) ||
+            definition.description.toLowerCase().includes(needle)
+          )
+        }),
+      }))
+      .filter((category) => category.items.length > 0)
+  }, [query])
+
+  const count = groups.reduce((sum, group) => sum + group.items.length, 0)
+
+  const handleClick = (type: string) => {
+    if (running) {
+      return
+    }
+    const blocks = useProjectStore.getState().project.blocks
+    const index = blocks.length
+    addBlock(type, {
+      x: 140 + (index % 6) * 220,
+      y: 100 + Math.floor(index / 6) * 150,
+    })
+  }
+
+  const handleDragStart = (event: DragEvent<HTMLButtonElement>, type: string) => {
+    event.dataTransfer.setData('application/x-sim-block', type)
+    event.dataTransfer.effectAllowed = 'move'
+  }
+
   return (
     <aside className="panel palette" aria-label="元件库">
       <header className="panel-header">
         <h2>元件库</h2>
-        <span className="panel-count">{totalItems}</span>
+        <span className="panel-count">{count}</span>
       </header>
 
       <label className="palette-search">
         <span className="sr-only">搜索元件</span>
-        <input type="search" placeholder="搜索元件（M1）" disabled />
+        <input
+          type="search"
+          placeholder="搜索元件"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
       </label>
 
       <div className="palette-body">
-        {paletteCategories.map((category) => (
+        {groups.map((category) => (
           <section
             className="palette-category"
             key={category.id}
@@ -30,24 +80,31 @@ export default function Palette() {
             </header>
             <ul className="palette-items">
               {category.items.map((item) => (
-                <li key={item.id}>
+                <li key={item.type}>
                   <button
                     className="palette-item"
                     type="button"
-                    disabled
-                    title={`${item.label}：拖拽将在 M1 实现`}
+                    draggable={!running}
+                    disabled={running}
+                    title={running ? '运行中不可修改拓扑' : `${item.description}（拖拽或单击添加）`}
+                    onClick={() => handleClick(item.type)}
+                    onDragStart={(event) => handleDragStart(event, item.type)}
                   >
                     <span className="item-grip" aria-hidden="true" />
-                    {item.label}
+                    <span className="item-label">{item.label}</span>
+                    <span className="item-type">{item.type}</span>
                   </button>
                 </li>
               ))}
             </ul>
           </section>
         ))}
+        {groups.length === 0 && <p className="palette-no-result">没有匹配的元件</p>}
       </div>
 
-      <p className="palette-hint">静态元件库（M0）· 拖拽与连线在 M1 实现</p>
+      <p className="palette-hint">
+        {running ? '运行中：暂停后可编辑拓扑' : '拖拽到画布，或单击快速添加'}
+      </p>
     </aside>
   )
 }

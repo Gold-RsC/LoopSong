@@ -7,16 +7,16 @@ interface AboutDialogProps {
 
 const components = [
   { name: 'React / React DOM', license: 'MIT', url: 'https://react.dev/' },
+  { name: 'React Flow', license: 'MIT', url: 'https://reactflow.dev/' },
+  { name: 'Zustand', license: 'MIT', url: 'https://github.com/pmndrs/zustand' },
+  { name: 'Immer', license: 'MIT', url: 'https://immerjs.github.io/immer/' },
+  { name: 'zod', license: 'MIT', url: 'https://zod.dev/' },
   { name: 'Vite', license: 'MIT', url: 'https://vite.dev/' },
   { name: 'TypeScript', license: 'Apache-2.0', url: 'https://www.typescriptlang.org/' },
   { name: 'Vitest', license: 'MIT', url: 'https://vitest.dev/' },
+  { name: 'Playwright', license: 'Apache-2.0', url: 'https://playwright.dev/' },
   { name: 'ESLint', license: 'MIT', url: 'https://eslint.org/' },
   { name: 'Prettier', license: 'MIT', url: 'https://prettier.io/' },
-  {
-    name: 'license-checker',
-    license: 'BSD-3-Clause',
-    url: 'https://github.com/davglass/license-checker',
-  },
 ]
 
 export default function AboutDialog({ open, onClose }: AboutDialogProps) {
@@ -62,7 +62,7 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
             <strong>控制系统仿真器</strong> v{__APP_VERSION__} · 浏览器端可视化控制仿真与调参工具
           </p>
           <p className="muted">
-            当前处于 M0（脚手架）阶段，仿真引擎、控制器与示波器将在后续里程碑接入。
+            当前处于 M1（画布 / 编辑器）阶段，仿真引擎、控制器与示波器将在后续里程碑接入。
           </p>
 
           <h3>许可证</h3>
