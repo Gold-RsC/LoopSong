@@ -1,0 +1,9 @@
+dist/
+coverage/
+node_modules/
+package-lock.json
+LICENSES/
+playwright-report/
+test-results/
+# 策划书是需求源文件，保持原文格式
+策划书.md
