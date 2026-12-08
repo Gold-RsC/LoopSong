@@ -2,9 +2,11 @@
 
 本项目（可视化控制系统仿真器）以 **MIT** 许可证发布，完整许可证见 [LICENSE](./LICENSE)。
 
-本文件登记 **直接使用** 的第三方 npm 依赖及其许可证；随构建产物分发的运行时传递依赖也一并登记。间接依赖的许可证类型由 `npm run license:check`（license-checker）审计，仅允许 MIT / ISC / Apache-2.0 / BSD / 0BSD / CC0-1.0 / Unlicense 等宽松许可证。
+本文件登记 **直接使用** 的第三方 npm 依赖及其许可证；随构建产物分发的运行时传递依赖也一并登记。分发依赖由 `npm run license:check`（license-checker `--production`）审计，仅允许 MIT / ISC / Apache-2.0 / BSD / 0BSD / CC0-1.0 / Unlicense 等宽松许可证。
 
 > 本文件在 M0 阶段依据 `package.json` 与各包内的许可证文件生成。新增、升级或移除依赖时必须同步更新本文件与 `LICENSES/`。
+
+构建 / 开发工具链的间接依赖不随应用产物分发，其许可证保留在各自 npm 包内。M0 全量依赖审查未发现 GPL / AGPL；其中 MPL-2.0（lightningcss）与 CC-BY（caniuse-lite 等）仅用于构建期。
 
 ## 运行时依赖（随应用分发）
 
