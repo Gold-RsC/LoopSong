@@ -8,12 +8,12 @@ import Palette from './editor/Palette'
 import ProjectSettingsDialog from './editor/ProjectSettingsDialog'
 import Toolbar from './editor/Toolbar'
 import {
-  isProjectLoaded,
   loadEngineProject,
   pauseEngine,
   resetEngine,
   startEngine,
   stepEngine,
+  syncEngineProject,
 } from './engine/client'
 import { createVcmExample } from './examples/vcmProject'
 import { decodeProject, ProjectFormatError } from './schema/project'
@@ -77,10 +77,7 @@ export default function App() {
 
   const ensureEngine = useCallback(async (): Promise<boolean> => {
     const current = useProjectStore.getState().project
-    if (isProjectLoaded(current) && useEngineStore.getState().status.compiled) {
-      return true
-    }
-    const result = await loadEngineProject(current)
+    const result = await syncEngineProject(current)
     if (!result.ok) {
       pushNotice(
         result.issues.find((issue) => issue.severity === 'error')?.message ?? '工程编译失败',
@@ -126,7 +123,7 @@ export default function App() {
       if (useEngineStore.getState().status.running) {
         return
       }
-      void loadEngineProject(project)
+      void syncEngineProject(project)
     }, 150)
     return () => window.clearTimeout(timer)
   }, [project])
@@ -219,10 +216,8 @@ export default function App() {
       <Toolbar
         onSave={handleSave}
         onLoad={handleOpenFileDialog}
-        onLoadExample={handleLoadExample}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenDiagnostics={() => setDiagnosticsOpen(true)}
-        onOpenAbout={() => setAboutOpen(true)}
       />
       <NoticeBar />
 
@@ -248,7 +243,18 @@ export default function App() {
 
       <ScopePanel />
 
-      <ProjectSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <ProjectSettingsDialog
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onLoadExample={() => {
+          setSettingsOpen(false)
+          handleLoadExample()
+        }}
+        onOpenAbout={() => {
+          setSettingsOpen(false)
+          setAboutOpen(true)
+        }}
+      />
       <DiagnosticsDialog open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>

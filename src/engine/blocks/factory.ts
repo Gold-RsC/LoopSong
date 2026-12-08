@@ -8,7 +8,6 @@ import {
 } from './basic'
 import { createControllerBlock } from './controllers'
 import {
-  createBridgeGainBlock,
   createFirstOrderBlock,
   createIntegratorBlock,
   createLcBlock,
@@ -46,8 +45,6 @@ export function createRuntimeBlock(ctx: BlockContext): RuntimeBlock {
       return createStateSpaceBlock(ctx)
     case 'saturation':
       return createSaturationBlock(ctx)
-    case 'bridgeGain':
-      return createBridgeGainBlock(ctx)
     case 'unitDelay':
       return createUnitDelayBlock(ctx)
     default:

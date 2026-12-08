@@ -5,9 +5,21 @@ import { useProjectStore } from '../store/projectStore'
 interface ProjectSettingsDialogProps {
   open: boolean
   onClose: () => void
+  onLoadExample: () => void
+  onOpenAbout: () => void
 }
 
-function ProjectSettingsContent({ onClose }: { onClose: () => void }) {
+interface ProjectSettingsContentProps {
+  onClose: () => void
+  onLoadExample: () => void
+  onOpenAbout: () => void
+}
+
+function ProjectSettingsContent({
+  onClose,
+  onLoadExample,
+  onOpenAbout,
+}: ProjectSettingsContentProps) {
   const project = useProjectStore((state) => state.project)
   const setGlobal = useProjectStore((state) => state.setGlobal)
   const setMetaName = useProjectStore((state) => state.setMetaName)
@@ -118,6 +130,15 @@ function ProjectSettingsContent({ onClose }: { onClose: () => void }) {
           </label>
 
           {error && <p className="field-error">{error}</p>}
+
+          <div className="settings-tools">
+            <button className="btn" type="button" onClick={onLoadExample}>
+              载入 VCM 闭环示例
+            </button>
+            <button className="btn" type="button" onClick={onOpenAbout}>
+              关于 / 开源致谢
+            </button>
+          </div>
         </div>
 
         <footer className="modal-footer">
@@ -133,9 +154,20 @@ function ProjectSettingsContent({ onClose }: { onClose: () => void }) {
   )
 }
 
-export default function ProjectSettingsDialog({ open, onClose }: ProjectSettingsDialogProps) {
+export default function ProjectSettingsDialog({
+  open,
+  onClose,
+  onLoadExample,
+  onOpenAbout,
+}: ProjectSettingsDialogProps) {
   if (!open) {
     return null
   }
-  return <ProjectSettingsContent onClose={onClose} />
+  return (
+    <ProjectSettingsContent
+      onClose={onClose}
+      onLoadExample={onLoadExample}
+      onOpenAbout={onOpenAbout}
+    />
+  )
 }

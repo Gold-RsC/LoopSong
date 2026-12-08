@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 const project = {
@@ -151,5 +152,39 @@ test.describe('键盘运行控制', () => {
     await expect
       .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), { timeout: 3000 })
       .toBe(0)
+  })
+})
+
+test.describe('运行中参数修改', () => {
+  test('修改增益后 tick 连续且波形幅值同步变化', async ({ page }, testInfo) => {
+    await loadProject(page, testInfo)
+    const tickLocator = page.locator('.status-metric').filter({ hasText: 'tick' }).first()
+
+    await page.getByRole('button', { name: '开始', exact: true }).click()
+    await expect(page.locator('.status-chip.status-running')).toContainText('运行中')
+    await expect
+      .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), { timeout: 5000 })
+      .toBeGreaterThan(200)
+
+    await page.locator('.flow-node[data-block-id="gain"]').click()
+    const beforeTick = parseTick((await tickLocator.textContent()) ?? '')
+    const gainField = page.locator('.inspector-content .field-row').filter({ hasText: '增益 K' })
+    await gainField.locator('input').fill('5')
+
+    await page.waitForTimeout(400)
+    const afterTick = parseTick((await tickLocator.textContent()) ?? '')
+    expect(afterTick).toBeGreaterThanOrEqual(beforeTick)
+    expect(afterTick).toBeGreaterThan(beforeTick)
+
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出 CSV', exact: true }).click()
+    const download = await downloadPromise
+    const csvPath = testInfo.outputPath('runtime-param.csv')
+    await download.saveAs(csvPath)
+    const rows = (await readFile(csvPath, 'utf8')).trim().split(/\r?\n/).slice(1).slice(-1000)
+    const peak = Math.max(...rows.map((row) => Math.abs(Number(row.split(',')[1]))))
+    expect(peak).toBeGreaterThan(4.5)
+
+    await page.getByRole('button', { name: '暂停', exact: true }).click()
   })
 })

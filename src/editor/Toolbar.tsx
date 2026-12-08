@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import {
-  isProjectLoaded,
-  loadEngineProject,
   pauseEngine,
   resetEngine,
   startEngine,
   stepEngine,
+  syncEngineProject,
 } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
@@ -15,19 +14,15 @@ import { useUiStore } from '../store/uiStore'
 interface ToolbarProps {
   onSave: () => void
   onLoad: () => void
-  onLoadExample: () => void
   onOpenSettings: () => void
   onOpenDiagnostics: () => void
-  onOpenAbout: () => void
 }
 
 export default function Toolbar({
   onSave,
   onLoad,
-  onLoadExample,
   onOpenSettings,
   onOpenDiagnostics,
-  onOpenAbout,
 }: ToolbarProps) {
   const status = useEngineStore((state) => state.status)
   const issues = useEngineStore((state) => state.issues)
@@ -55,10 +50,7 @@ export default function Toolbar({
 
   const ensureLoaded = async (): Promise<boolean> => {
     const current = useProjectStore.getState().project
-    if (isProjectLoaded(current) && useEngineStore.getState().status.compiled) {
-      return true
-    }
-    const result = await loadEngineProject(current)
+    const result = await syncEngineProject(current)
     if (!result.ok) {
       const message =
         result.issues.find((issue) => issue.severity === 'error')?.message ?? '工程编译失败'
@@ -125,8 +117,8 @@ export default function Toolbar({
           />
         </svg>
         <div>
-          <h1>控制系统仿真器</h1>
-          <span className="brand-sub">Control Simulator · v{__APP_VERSION__}</span>
+          <h1>LoopSong</h1>
+          <span className="brand-sub">控制系统仿真器 · v{__APP_VERSION__}</span>
         </div>
       </div>
 
@@ -241,9 +233,6 @@ export default function Toolbar({
         <button className="btn" type="button" onClick={onLoad} title="加载工程 JSON（Ctrl+O）">
           加载
         </button>
-        <button className="btn" type="button" onClick={onLoadExample} title="载入 VCM 闭环示例">
-          示例
-        </button>
         <button className="btn" type="button" onClick={onOpenSettings} title="工程设置与 tickRate">
           设置
         </button>
@@ -255,9 +244,6 @@ export default function Toolbar({
           aria-label={theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题'}
         >
           {theme === 'dark' ? '☀' : '☾'}
-        </button>
-        <button className="btn btn-primary" type="button" onClick={onOpenAbout}>
-          关于 / 致谢
         </button>
       </div>
     </header>

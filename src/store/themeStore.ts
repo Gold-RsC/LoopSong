@@ -2,7 +2,7 @@ import { create } from 'zustand'
 
 export type Theme = 'dark' | 'light'
 
-const STORAGE_KEY = 'simulation.theme'
+const STORAGE_KEY = 'loopsong.theme'
 
 function readStoredTheme(): Theme {
   if (typeof window === 'undefined') {

@@ -111,10 +111,10 @@ export function createVcmExample(): Project {
       },
       {
         id: 'bridge',
-        type: 'bridgeGain',
-        name: '桥增益',
+        type: 'gain',
+        name: '桥增益（K = Vdc）',
         position: { x: 1250, y: 140 },
-        params: { vdc: 48 },
+        params: { k: 48 },
         trigger: { period: 1, offset: 0, priority: 0 },
       },
       {

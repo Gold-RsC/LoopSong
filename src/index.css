@@ -1731,3 +1731,120 @@ button:disabled {
 .flow-node-param-live .flow-node-param-value {
   color: var(--accent);
 }
+
+.settings-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.flow-port-has-param {
+  justify-content: flex-start;
+}
+
+.flow-port-param {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.flow-port-param em {
+  margin-left: 1px;
+  color: var(--text-faint);
+  font-size: 9px;
+  font-style: normal;
+}
+
+.flow-port-param-connected::before {
+  content: '•';
+  margin-right: 2px;
+  color: var(--accent);
+}
+
+.flow-port-param-live {
+  color: var(--accent);
+}
+
+/* ── 示波器控制栏 ─────────────────────────── */
+
+.scope-panel {
+  height: 258px;
+}
+
+.scope-controlbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 5px 14px;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel-2);
+}
+
+.scope-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.scope-select {
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+}
+
+.scope-number {
+  width: 72px;
+  font-family: var(--mono);
+}
+
+.scope-select:disabled {
+  opacity: 0.5;
+}
+
+.scope-trigger-status {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  font-family: var(--mono);
+}
+
+.channel-chip-toggle {
+  padding: 1px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.channel-chip-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.channel-chip-off {
+  opacity: 0.35;
+  text-decoration: line-through;
+}
+
+.channel-chip-off .channel-dot {
+  filter: grayscale(1);
+}

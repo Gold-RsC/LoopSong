@@ -13,9 +13,10 @@ interface UPlotChartProps {
   time: number[]
   channels: number[][]
   paused: boolean
+  yScale: number
 }
 
-export default function UPlotChart({ series, time, channels, paused }: UPlotChartProps) {
+export default function UPlotChart({ series, time, channels, paused, yScale }: UPlotChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const plotRef = useRef<uPlot | null>(null)
   const dataRef = useRef({ time, channels })
@@ -43,7 +44,16 @@ export default function UPlotChart({ series, time, channels, paused }: UPlotChar
         padding: [8, 10, 4, 6],
         legend: { show: true, live: true },
         cursor: { drag: { x: true, y: false, setScale: false } },
-        scales: { x: { time: false } },
+        scales: {
+          x: { time: false },
+          y: {
+            range: (_self, dataMin, dataMax) => {
+              const center = (dataMin + dataMax) / 2
+              const half = Math.max((dataMax - dataMin) / 2, 1e-9) * yScale
+              return [center - half, center + half]
+            },
+          },
+        },
         axes: [
           {
             stroke: lightTheme ? '#7b899b' : '#6b7688',
@@ -86,7 +96,7 @@ export default function UPlotChart({ series, time, channels, paused }: UPlotChar
       chart.destroy()
       plotRef.current = null
     }
-  }, [series, lightTheme])
+  }, [series, lightTheme, yScale])
 
   useEffect(() => {
     const chart = plotRef.current

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+import { loadExample, openAbout } from './helpers'
 
 const invalidProject = {
   version: 1,
@@ -108,7 +109,7 @@ test.describe('M6 界面与质量控制', () => {
 
   test('关于页列出完整第三方组件与许可证', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: '关于 / 致谢' }).click()
+    await openAbout(page)
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('第三方组件')
@@ -171,7 +172,7 @@ test.describe('亮色 / 暗色主题', () => {
 test('亮色主题下示例画布与示波器显示正常', async ({ page }, testInfo) => {
   await page.goto('/')
   await page.getByRole('button', { name: '切换到亮色主题' }).click()
-  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await loadExample(page)
   await expect(page.locator('.react-flow__node')).toHaveCount(10)
   await page.getByRole('button', { name: '开始', exact: true }).click()
   await expect(page.locator('.status-chip.status-running')).toContainText('运行中')
@@ -193,7 +194,7 @@ test('P-only 未连接用红点提示，不弹提示条', async ({ page }) => {
 
 test('节点直接显示参数，触发字段带 tick / ms 单位', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await loadExample(page)
 
   const piParams = page.locator('.flow-node[data-block-id="pi-voltage"] .flow-node-params')
   await expect(piParams).toContainText('Kp')
@@ -206,4 +207,37 @@ test('节点直接显示参数，触发字段带 tick / ms 单位', async ({ pag
   const inspector = page.locator('.inspector-content')
   await expect(inspector).toContainText('tick')
   await expect(inspector).toContainText('ms')
+})
+
+test('示波器支持通道开关、时基、Y 倍率与触发', async ({ page }, testInfo) => {
+  await page.goto('/')
+  await loadExample(page)
+  await page.getByRole('button', { name: '开始', exact: true }).click()
+  await expect(page.locator('.status-chip.status-running')).toContainText('运行中')
+  await expect(page.locator('.uplot')).toBeVisible()
+
+  const channels = page.locator('.scope-channels .channel-chip-toggle')
+  await expect(channels).toHaveCount(4)
+  await channels.first().click()
+  await expect(channels.first()).toHaveClass(/channel-chip-off/)
+  await channels.first().click()
+  await expect(channels.first()).not.toHaveClass(/channel-chip-off/)
+
+  await page.getByLabel('时基').selectOption('0.01')
+  await page.getByLabel('Y 倍率').selectOption('2')
+  await expect(page.getByLabel('时基')).toHaveValue('0.01')
+  await expect(page.getByLabel('Y 倍率')).toHaveValue('2')
+
+  await page.getByLabel('触发模式').selectOption('normal')
+  await page.getByLabel('触发边沿').selectOption('falling')
+  await page.getByLabel('触发电平').fill('1000')
+  await expect(page.locator('.scope-trigger-status')).toContainText('等待触发')
+  await page.getByLabel('触发电平').fill('0')
+  await expect(page.locator('.scope-trigger-status')).toContainText('已触发')
+
+  await page.getByLabel('触发模式').selectOption('free')
+  await expect(page.locator('.scope-trigger-status')).toContainText('自由运行')
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: testInfo.outputPath('scope-controls.png'), fullPage: true })
+  await page.getByRole('button', { name: '暂停', exact: true }).click()
 })

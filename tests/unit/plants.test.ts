@@ -125,13 +125,13 @@ describe('数学 / 被控对象块', () => {
     )
   })
 
-  it('饱和、桥增益与单位延迟', () => {
+  it('饱和、增益与单位延迟', () => {
     const simulation = compileOrThrow(
       projectWith(
         [
           block({ id: 'v', type: 'variable', params: { initial: 5 } }),
           block({ id: 'sat', type: 'saturation', params: { min: -1, max: 1 } }),
-          block({ id: 'bridge', type: 'bridgeGain', params: { vdc: 48 } }),
+          block({ id: 'bridge', type: 'gain', params: { k: 48 } }),
           block({ id: 'delay', type: 'unitDelay', params: {} }),
         ],
         [

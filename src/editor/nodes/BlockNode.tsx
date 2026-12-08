@@ -144,8 +144,21 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
       <div className="flow-node-body">
         {definition.inputs.map((port) => {
           const missing = !port.optional && !connectedPorts.has(port.id)
+          const paramKey = definition.inputParamMap?.[port.id]
+          const paramField = paramKey
+            ? definition.fields.find((field) => field.key === paramKey)
+            : undefined
+          const connectedParam = Boolean(paramKey && connectedPorts.has(port.id))
+          const liveValue =
+            connectedParam && paramKey && liveParams && paramKey in liveParams
+              ? liveParams[paramKey]
+              : undefined
+          const displayValue = paramKey ? (liveValue ?? block.params[paramKey]) : undefined
           return (
-            <div className="flow-port flow-port-input" key={`in-${port.id}`}>
+            <div
+              className={`flow-port flow-port-input${paramField ? ' flow-port-has-param' : ''}`}
+              key={`in-${port.id}`}
+            >
               <Handle
                 className="flow-handle"
                 type="target"
@@ -155,7 +168,25 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
               />
               <span className="flow-port-label">{port.label}</span>
               {missing && <span className="flow-port-required" title="必需输入未连接" />}
-              {port.unit && <span className="flow-port-unit">{port.unit}</span>}
+              {paramField ? (
+                <span
+                  className={`flow-port-param${connectedParam ? ' flow-port-param-connected' : ''}${
+                    liveValue !== undefined ? ' flow-port-param-live' : ''
+                  }`}
+                  title={
+                    connectedParam
+                      ? liveValue !== undefined
+                        ? '当前跟随连接输入更新'
+                        : '参数端口已连接：首次触发使用设定值作为初值'
+                      : '可直接设定；连接后以设定值为初值'
+                  }
+                >
+                  {formatParamValue(paramField, displayValue)}
+                  {paramField.kind === 'number' && paramField.unit && <em>{paramField.unit}</em>}
+                </span>
+              ) : (
+                port.unit && <span className="flow-port-unit">{port.unit}</span>
+              )}
             </div>
           )
         })}

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+import { loadExample, openAbout } from './helpers'
 
 test.describe('M1 画布编辑器', () => {
   test('添加、撤销、示例、保存与加载', async ({ page }, testInfo) => {
@@ -7,7 +8,7 @@ test.describe('M1 画布编辑器', () => {
     page.on('pageerror', (error) => pageErrors.push(error.message))
 
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: '控制系统仿真器' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'LoopSong' })).toBeVisible()
     await expect(page.locator('.canvas')).toBeVisible()
 
     await page.getByRole('button', { name: /函数发生器/ }).click()
@@ -22,13 +23,13 @@ test.describe('M1 画布编辑器', () => {
     await page.keyboard.press('Control+Shift+z')
     await expect(page.locator('.react-flow__node')).toHaveCount(1)
 
-    await page.getByRole('button', { name: '示例', exact: true }).click()
+    await loadExample(page)
     await expect(page.locator('.react-flow__node')).toHaveCount(10)
     await expect(page.locator('.react-flow__edge')).toHaveCount(15)
     await page.waitForTimeout(300)
     await page.screenshot({ path: testInfo.outputPath('editor.png'), fullPage: true })
 
-    await page.getByRole('button', { name: '关于 / 致谢' }).click()
+    await openAbout(page)
     await expect(page.getByRole('dialog')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toBeHidden()
@@ -69,7 +70,7 @@ test.describe('M1 画布编辑器', () => {
 test.describe('选中与快捷键', () => {
   test('点击选中元件，Delete / Backspace 删除，Ctrl+Z 撤销', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: '示例', exact: true }).click()
+    await loadExample(page)
     await expect(page.locator('.react-flow__node')).toHaveCount(10)
 
     await page.locator('.flow-node[data-block-id="pi-voltage"]').click()
@@ -92,7 +93,7 @@ test.describe('选中与快捷键', () => {
 
 test('从输出手柄拖到输入手柄可新增连线', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await loadExample(page)
   await expect(page.locator('.react-flow__node')).toHaveCount(10)
   await expect(page.locator('.react-flow__edge')).toHaveCount(15)
 
@@ -119,7 +120,7 @@ test('从输出手柄拖到输入手柄可新增连线', async ({ page }) => {
 
 test('点击现有连线选中并可删除 / 撤销', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await loadExample(page)
   await expect(page.locator('.react-flow__edge')).toHaveCount(15)
 
   const interaction = page.locator('.react-flow__edge-interaction').first()
@@ -148,7 +149,7 @@ test('点击现有连线选中并可删除 / 撤销', async ({ page }) => {
 
 test('拖拽连线时源节点持续高亮，拖到目标节点即可连接', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await loadExample(page)
   await expect(page.locator('.react-flow__edge')).toHaveCount(15)
 
   const source = page.locator(
@@ -179,7 +180,7 @@ test('拖拽连线时源节点持续高亮，拖到目标节点即可连接', as
 
 test('点击输出手柄后点击目标节点完成连线，起点持续高亮', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await loadExample(page)
   await expect(page.locator('.react-flow__edge')).toHaveCount(15)
 
   const source = page.locator(

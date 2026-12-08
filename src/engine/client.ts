@@ -6,10 +6,32 @@ import type { EngineApi, StartResult } from './api'
 import { idleStatus, type CompileResult } from './types'
 
 let api: Comlink.Remote<EngineApi> | null = null
+let loadedProject: Project | null = null
 let loadedSignature: string | null = null
 
 function projectSignature(project: Project): string {
   return JSON.stringify(project)
+}
+
+function structureKey(project: Project): string {
+  return JSON.stringify({
+    global: project.global,
+    blocks: project.blocks.map((block) => ({
+      id: block.id,
+      type: block.type,
+      trigger: block.trigger,
+    })),
+    connections: project.connections.map((connection) => ({
+      id: connection.id,
+      from: connection.from,
+      to: connection.to,
+    })),
+  })
+}
+
+function rememberProject(project: Project): void {
+  loadedProject = structuredClone(project)
+  loadedSignature = projectSignature(project)
 }
 
 function getApi(): Comlink.Remote<EngineApi> {
@@ -37,7 +59,7 @@ export function isProjectLoaded(project: Project): boolean {
 export async function loadEngineProject(project: Project): Promise<CompileResult> {
   try {
     const result = await getApi().load(project)
-    loadedSignature = projectSignature(project)
+    rememberProject(project)
     useEngineStore.getState().setIssues(result.issues)
     return result
   } catch (error) {
@@ -48,6 +70,37 @@ export async function loadEngineProject(project: Project): Promise<CompileResult
       ...idleStatus(project.global.tickRate, project.global.mode),
       error: message,
     })
+    return { ok: false, issues }
+  }
+}
+
+/**
+ * 仅参数变化时通过 updateParams 增量下发，避免重新编译 / tick 归零；
+ * 拓扑、触发或全局设置变化才重新加载工程。
+ */
+export async function syncEngineProject(project: Project): Promise<CompileResult> {
+  if (
+    !loadedProject ||
+    !useEngineStore.getState().status.compiled ||
+    structureKey(loadedProject) !== structureKey(project)
+  ) {
+    return loadEngineProject(project)
+  }
+
+  const previous = loadedProject
+  try {
+    for (const block of project.blocks) {
+      const cached = previous.blocks.find((candidate) => candidate.id === block.id)
+      if (!cached || JSON.stringify(cached.params) !== JSON.stringify(block.params)) {
+        await getApi().updateParams(block.id, block.params)
+      }
+    }
+    rememberProject(project)
+    return { ok: true, issues: useEngineStore.getState().issues }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '参数同步失败'
+    const issues: ValidationIssue[] = [{ severity: 'error', message }]
+    useEngineStore.getState().setIssues(issues)
     return { ok: false, issues }
   }
 }
@@ -90,6 +143,13 @@ export async function updateEngineParams(
 ): Promise<void> {
   try {
     await getApi().updateParams(blockId, patch)
+    if (loadedProject) {
+      const block = loadedProject.blocks.find((candidate) => candidate.id === blockId)
+      if (block) {
+        block.params = { ...block.params, ...patch }
+        loadedSignature = projectSignature(loadedProject)
+      }
+    }
   } catch {
     // Worker 已销毁时忽略
   }

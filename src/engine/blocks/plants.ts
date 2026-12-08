@@ -190,24 +190,6 @@ export function createSaturationBlock(ctx: BlockContext): RuntimeBlock {
   return blockImpl
 }
 
-export function createBridgeGainBlock(ctx: BlockContext): RuntimeBlock {
-  const block = blockShell(ctx)
-
-  const blockImpl: RuntimeBlock = {
-    ...block,
-    reset: () => {
-      blockImpl.outputValues[0] = 0
-      blockImpl.initialOutputs[0] = 0
-    },
-    step: ({ inputs }: StepArgs) => {
-      const vdc = paramNumber(blockImpl.params, 'vdc', 48)
-      blockImpl.outputValues[0] = inputs[0] * vdc
-    },
-  }
-
-  return blockImpl
-}
-
 export function createUnitDelayBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
   let previous = 0

@@ -55,6 +55,8 @@ export interface BlockDefinition {
   continuous?: boolean
   /** 直接显示在节点上的参数键。 */
   nodeFields?: string[]
+  /** 输入端口 → 对应可编辑参数键；参数值显示在端口旁。 */
+  inputParamMap?: Record<string, string>
 }
 
 export const blockCategories: BlockCategory[] = [
@@ -429,17 +431,6 @@ export const blockDefinitions: BlockDefinition[] = [
     ],
   },
   {
-    type: 'bridgeGain',
-    label: '桥增益',
-    category: 'math',
-    description: '调制量 → 桥平均电压 y = u·Vdc。',
-    inputs: [{ id: 'u', label: 'u', unit: '调制' }],
-    outputs: [{ id: 'y', label: 'y', unit: '电压' }],
-    defaultTrigger: trigger(),
-    defaultParams: { vdc: 48 },
-    fields: [{ kind: 'number', key: 'vdc', label: 'Vdc', unit: 'V', step: 1 }],
-  },
-  {
     type: 'unitDelay',
     label: '单位延迟',
     category: 'math',
@@ -478,8 +469,8 @@ export const blockDefinitions: BlockDefinition[] = [
 ]
 
 const nodeFieldMap: Record<string, string[]> = {
-  variable: ['initial', 'noiseVariance', 'noiseSeed'],
-  function: ['waveform', 'amplitude', 'frequency', 'phase', 'offset', 'softStart'],
+  variable: ['noiseVariance', 'noiseSeed'],
+  function: ['waveform', 'softStart'],
   pOnly: ['kp'],
   pi: ['kp', 'ki'],
   pd: ['kp', 'kd', 'tf'],
@@ -493,13 +484,23 @@ const nodeFieldMap: Record<string, string[]> = {
   lc: ['l', 'c', 'r'],
   stateSpace: ['d'],
   saturation: ['min', 'max'],
-  bridgeGain: ['vdc'],
   unitDelay: [],
   scope: ['timeWindow'],
 }
 
+const inputParamMapMap: Record<string, Record<string, string>> = {
+  variable: { set: 'initial' },
+  function: {
+    amplitude: 'amplitude',
+    frequency: 'frequency',
+    phase: 'phase',
+    offset: 'offset',
+  },
+}
+
 for (const definition of blockDefinitions) {
   definition.nodeFields = nodeFieldMap[definition.type] ?? []
+  definition.inputParamMap = inputParamMapMap[definition.type] ?? {}
 }
 
 const definitionMap = new Map(blockDefinitions.map((definition) => [definition.type, definition]))
