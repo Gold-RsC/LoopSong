@@ -1,0 +1,150 @@
+import { readFile } from 'node:fs/promises'
+import { expect, test } from '@playwright/test'
+
+const invalidProject = {
+  version: 1,
+  meta: {
+    name: 'M6 校验错误',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+  global: { tickRate: 20000, mode: 'realtime' },
+  blocks: [
+    {
+      id: 'gain',
+      type: 'gain',
+      name: '孤立增益',
+      position: { x: 120, y: 160 },
+      params: { k: 1 },
+      trigger: { period: 1, offset: 0, priority: 0 },
+    },
+  ],
+  connections: [],
+}
+
+const runnableProject = {
+  version: 1,
+  meta: {
+    name: 'M6 FPS',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+  global: { tickRate: 20000, mode: 'realtime' },
+  blocks: [
+    {
+      id: 'fn',
+      type: 'function',
+      name: '正弦源',
+      position: { x: 80, y: 160 },
+      params: { waveform: 'sine', amplitude: 1, frequency: 50 },
+      trigger: { period: 1, offset: 0, priority: 0 },
+    },
+    {
+      id: 'scope',
+      type: 'scope',
+      name: '示波器',
+      position: { x: 420, y: 80 },
+      params: { bufferSize: 10000, timeWindow: 0.02 },
+      trigger: { period: 1, offset: 0, priority: 0 },
+    },
+  ],
+  connections: [
+    {
+      id: 'c1',
+      from: { blockId: 'fn', port: 'y' },
+      to: { blockId: 'scope', port: 'ch1' },
+    },
+  ],
+}
+
+async function loadJson(
+  page: import('@playwright/test').Page,
+  name: string,
+  data: unknown,
+  nodes: number,
+) {
+  await page.goto('/')
+  await page.locator('input[type="file"]').setInputFiles({
+    name,
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(data), 'utf8'),
+  })
+  await expect(page.locator('.react-flow__node')).toHaveCount(nodes)
+}
+
+test.describe('M6 界面与质量控制', () => {
+  test('工程设置修改 tickRate 并写入保存文件', async ({ page }, testInfo) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    const tickRateInput = page.locator('.modal input[type="number"]')
+    await tickRateInput.fill('10000')
+    await page.getByRole('button', { name: '应用', exact: true }).click()
+    await expect(page.getByRole('dialog')).toBeHidden()
+    await expect(page.locator('.run-status')).toContainText('10,000')
+
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    const download = await downloadPromise
+    const path = testInfo.outputPath('settings.json')
+    await download.saveAs(path)
+    const saved = JSON.parse(await readFile(path, 'utf8')) as {
+      global: { tickRate: number }
+    }
+    expect(saved.global.tickRate).toBe(10000)
+  })
+
+  test('校验错误高亮元件并打开诊断', async ({ page }) => {
+    await loadJson(page, 'invalid.json', invalidProject, 1)
+    await expect(page.locator('.flow-node-error')).toBeVisible()
+    await expect(page.locator('.status-chip.status-issues')).toContainText('错误')
+
+    await page.locator('.status-chip.status-issues').click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page.getByRole('dialog')).toContainText('必需输入 u 未连接')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toBeHidden()
+  })
+
+  test('关于页列出完整第三方组件与许可证', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: '关于 / 致谢' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('第三方组件')
+    await expect(dialog).toContainText('uPlot')
+    await expect(dialog).toContainText('@xyflow/react')
+    await expect(dialog).toContainText('comlink')
+    const rows = dialog.locator('.license-table tbody tr')
+    expect(await rows.count()).toBeGreaterThan(40)
+    await page.keyboard.press('Escape')
+  })
+
+  test('仿真运行时 UI 保持 30 FPS 以上', async ({ page }) => {
+    await loadJson(page, 'fps.json', runnableProject, 2)
+    await page.getByRole('button', { name: '开始', exact: true }).click()
+    await expect(page.locator('.status-chip.status-running')).toContainText('运行中')
+    await expect(page.locator('.uplot')).toBeVisible()
+
+    const frames = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let count = 0
+          const start = performance.now()
+          const step = () => {
+            count += 1
+            if (performance.now() - start >= 1200) {
+              resolve(count)
+              return
+            }
+            requestAnimationFrame(step)
+          }
+          requestAnimationFrame(step)
+        }),
+    )
+    const fps = frames / 1.2
+    console.log(`[e2e] UI FPS ≈ ${fps.toFixed(1)}`)
+    expect(fps).toBeGreaterThan(30)
+    await page.getByRole('button', { name: '暂停', exact: true }).click()
+  })
+})

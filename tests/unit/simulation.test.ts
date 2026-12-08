@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { compileProject } from '../../src/engine/compile'
+import { SimulationError } from '../../src/engine/simulation'
 import type { BlockInstance, Connection, Project } from '../../src/schema/project'
 
 function block(
@@ -160,6 +161,28 @@ describe('仿真引擎', () => {
 
     expect(run(42)).toEqual(run(42))
     expect(run(42)).not.toEqual(run(43))
+  })
+
+  it('输出 NaN / Inf 时抛出 SimulationError', () => {
+    const project = projectWith(
+      [
+        block({ id: 'v1', type: 'variable', params: { initial: Number.MAX_VALUE } }),
+        block({ id: 'g1', type: 'gain', params: { k: 10 } }),
+      ],
+      [
+        {
+          id: 'c1',
+          from: { blockId: 'v1', port: 'v' },
+          to: { blockId: 'g1', port: 'u' },
+        },
+      ],
+    )
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+    expect(() => simulation.advance(1)).toThrow(SimulationError)
   })
 
   it('非法参数与未连接必需输入阻止编译', () => {
