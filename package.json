@@ -4,6 +4,21 @@
   "version": "1.3.0",
   "description": "LoopSong — 浏览器端可视化控制系统仿真与调参工具",
   "license": "MIT",
+  "author": "Gold_RsC",
+  "keywords": [
+    "control-systems",
+    "simulation",
+    "pid",
+    "qpr",
+    "react",
+    "typescript",
+    "vite",
+    "web-worker",
+    "dian-sai"
+  ],
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -1,0 +1,73 @@
+name: Bug 反馈
+description: 提交可复现的缺陷或异常行为
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量提供可复现步骤和最小工程，方便定位问题。
+        如果是安全问题，请勿在本模板中公开细节，改为通过 GitHub Security Advisories 私下报告。
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 发生了什么？期望行为是什么？
+      placeholder: 例如：示波器切到 Normal 模式后没有触发，但状态仍显示已触发。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请按顺序列出操作步骤
+      placeholder: |
+        1. 打开示例「...」
+        2. 点击开始
+        3. 修改...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 可附上报错文本、截图或 CSV 片段
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: 环境
+      description: 操作系统、浏览器、Node.js 版本、LoopSong 版本
+      placeholder: Windows 11 / Edge 131 / Node 24 / v1.3.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 工程 JSON、截图、录屏、控制台日志等
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 Issue，确认不是重复问题
+          required: true
+        - label: 我已尽可能提供可复现步骤
+          required: true
