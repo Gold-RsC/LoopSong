@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AboutDialog from './editor/AboutDialog'
 import Canvas from './editor/Canvas'
+import DiagnosticsDialog from './editor/DiagnosticsDialog'
 import Inspector from './editor/Inspector'
 import NoticeBar from './editor/NoticeBar'
 import Palette from './editor/Palette'
 import ProjectSettingsDialog from './editor/ProjectSettingsDialog'
 import Toolbar from './editor/Toolbar'
+import {
+  isProjectLoaded,
+  loadEngineProject,
+  pauseEngine,
+  resetEngine,
+  startEngine,
+  stepEngine,
+} from './engine/client'
 import { createVcmExample } from './examples/vcmProject'
 import { decodeProject, ProjectFormatError } from './schema/project'
 import { validateProject } from './schema/validate'
@@ -18,9 +27,12 @@ import ScopePanel from './scope/ScopePanel'
 export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const pushNoticeLines = useUiStore((state) => state.pushNoticeLines)
+  const project = useProjectStore((state) => state.project)
+  const engineError = useEngineStore((state) => state.status.error)
 
   const handleSave = useCallback(() => {
     downloadProject(useProjectStore.getState().project)
@@ -35,16 +47,16 @@ export default function App() {
     async (file: File) => {
       try {
         const text = await readFileAsText(file)
-        const project = decodeProject(text)
-        useProjectStore.getState().loadProject(project)
-        const issues = validateProject(project)
-        if (issues.length > 0) {
-          pushNoticeLines(
-            issues.map((issue) => issue.message),
-            issues.some((issue) => issue.severity === 'error') ? 'warning' : 'info',
-          )
-        }
-        pushNotice(`已加载工程「${project.meta.name}」`, 'info')
+        const loaded = decodeProject(text)
+        const issues = validateProject(loaded)
+        void pauseEngine()
+        useProjectStore.getState().loadProject(loaded)
+        void loadEngineProject(loaded)
+        const suffix = issues.length > 0 ? `，发现 ${issues.length} 个待处理问题` : ''
+        pushNotice(
+          `已加载工程「${loaded.meta.name}」${suffix}`,
+          issues.some((issue) => issue.severity === 'error') ? 'warning' : 'info',
+        )
       } catch (error) {
         if (error instanceof ProjectFormatError) {
           pushNoticeLines(error.issues, 'error')
@@ -57,9 +69,74 @@ export default function App() {
   )
 
   const handleLoadExample = useCallback(() => {
-    useProjectStore.getState().loadProject(createVcmExample())
+    const example = createVcmExample()
+    void pauseEngine()
+    useProjectStore.getState().loadProject(example)
+    void loadEngineProject(example)
     pushNotice('已载入「逆变器 VCM 闭环」示例', 'info')
   }, [pushNotice])
+
+  const ensureEngine = useCallback(async (): Promise<boolean> => {
+    const current = useProjectStore.getState().project
+    if (isProjectLoaded(current) && useEngineStore.getState().status.compiled) {
+      return true
+    }
+    const result = await loadEngineProject(current)
+    if (!result.ok) {
+      pushNotice(
+        result.issues.find((issue) => issue.severity === 'error')?.message ?? '工程编译失败',
+        'error',
+      )
+      return false
+    }
+    return true
+  }, [pushNotice])
+
+  const toggleRun = useCallback(async () => {
+    const status = useEngineStore.getState().status
+    if (status.running) {
+      await pauseEngine()
+      return
+    }
+    if (!(await ensureEngine())) {
+      return
+    }
+    const result = await startEngine()
+    if (!result.ok) {
+      pushNotice(result.error ?? '启动仿真失败', 'error')
+    }
+  }, [ensureEngine, pushNotice])
+
+  const singleStep = useCallback(async () => {
+    if (useEngineStore.getState().status.running) {
+      return
+    }
+    if (await ensureEngine()) {
+      await stepEngine(1)
+    }
+  }, [ensureEngine])
+
+  const resetSimulation = useCallback(async () => {
+    if (await ensureEngine()) {
+      await resetEngine()
+    }
+  }, [ensureEngine])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (useEngineStore.getState().status.running) {
+        return
+      }
+      void loadEngineProject(project)
+    }, 150)
+    return () => window.clearTimeout(timer)
+  }, [project])
+
+  useEffect(() => {
+    if (engineError) {
+      pushNotice(engineError, 'error')
+    }
+  }, [engineError, pushNotice])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -105,6 +182,19 @@ export default function App() {
         if (!running && store.selectedBlockId) {
           store.duplicateBlock(store.selectedBlockId)
         }
+      } else if (!modifier && event.key === ' ') {
+        if (target?.tagName === 'BUTTON') {
+          return
+        }
+        event.preventDefault()
+        void toggleRun()
+      } else if (!modifier && (key === 's' || key === 'r')) {
+        event.preventDefault()
+        if (key === 's') {
+          void singleStep()
+        } else {
+          void resetSimulation()
+        }
       } else if (event.key === 'Delete') {
         if (!running && store.selectedBlockId) {
           event.preventDefault()
@@ -114,12 +204,13 @@ export default function App() {
         store.selectBlock(null)
         setAboutOpen(false)
         setSettingsOpen(false)
+        setDiagnosticsOpen(false)
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [handleOpenFileDialog, handleSave])
+  }, [handleOpenFileDialog, handleSave, resetSimulation, singleStep, toggleRun])
 
   return (
     <div className="app">
@@ -128,6 +219,7 @@ export default function App() {
         onLoad={handleOpenFileDialog}
         onLoadExample={handleLoadExample}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenDiagnostics={() => setDiagnosticsOpen(true)}
         onOpenAbout={() => setAboutOpen(true)}
       />
       <NoticeBar />
@@ -155,6 +247,7 @@ export default function App() {
       <ScopePanel />
 
       <ProjectSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <DiagnosticsDialog open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>
   )

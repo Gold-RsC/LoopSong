@@ -1,4 +1,4 @@
-import { getBlockDefinition, type ParamField } from '../blocks/catalog'
+import { getBlockDefinition, resolveParams, type ParamField } from '../blocks/catalog'
 import type { BlockInstance, Project } from './project'
 
 export type IssueSeverity = 'error' | 'warning'
@@ -44,8 +44,11 @@ function validateNumberField(
   }
 }
 
-function validateStateSpace(block: BlockInstance, issues: ValidationIssue[]): void {
-  const params = block.params
+function validateStateSpace(
+  block: BlockInstance,
+  params: Record<string, unknown>,
+  issues: ValidationIssue[],
+): void {
   const a = params.a
   const b = params.b
   const c = params.c
@@ -158,8 +161,10 @@ export function validateProject(project: Project): ValidationIssue[] {
       })
     }
 
+    const params = resolveParams(definition, block.params)
+
     for (const field of definition.fields) {
-      const value = block.params[field.key]
+      const value = params[field.key]
       if (field.kind === 'number') {
         validateNumberField(field, value, issues, block)
       } else if (field.kind === 'select') {
@@ -201,7 +206,7 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
 
     if (block.type === 'sum') {
-      const signs = block.params.signs
+      const signs = params.signs
       if (
         !Array.isArray(signs) ||
         signs.length !== definition.inputs.length ||
@@ -216,14 +221,14 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
 
     if (block.type === 'stateSpace') {
-      validateStateSpace(block, issues)
+      validateStateSpace(block, params, issues)
     }
 
     if (
       ['pOnly', 'pi', 'pd', 'pid', 'pr', 'qpr'].includes(block.type) &&
-      finite(block.params.outMin) &&
-      finite(block.params.outMax) &&
-      block.params.outMin > block.params.outMax
+      finite(params.outMin) &&
+      finite(params.outMax) &&
+      params.outMin > params.outMax
     ) {
       issues.push({
         severity: 'error',
@@ -238,7 +243,7 @@ export function validateProject(project: Project): ValidationIssue[] {
         ['c', '电容 C'],
         ['r', '负载 R'],
       ] as const) {
-        const value = block.params[key]
+        const value = params[key]
         if (finite(value) && value <= 0) {
           issues.push({
             severity: 'error',
@@ -250,7 +255,7 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
 
     if (block.type === 'firstOrder') {
-      const tau = block.params.tau
+      const tau = params.tau
       if (finite(tau) && tau <= 0) {
         issues.push({
           severity: 'error',
@@ -261,8 +266,8 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
 
     if (block.type === 'scope') {
-      const bufferSize = block.params.bufferSize
-      const timeWindow = block.params.timeWindow
+      const bufferSize = params.bufferSize
+      const timeWindow = params.timeWindow
       if (!Number.isInteger(bufferSize) || (bufferSize as number) < 100) {
         issues.push({
           severity: 'error',

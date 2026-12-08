@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { getBlockCategory, getBlockDefinition, type ParamField } from '../blocks/catalog'
+import { updateEngineParams } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 
@@ -262,6 +263,9 @@ export default function Inspector() {
 
   const commitParam = (key: string, value: unknown) => {
     updateBlockParams(block.id, { [key]: value })
+    if (running) {
+      void updateEngineParams(block.id, { [key]: value })
+    }
   }
 
   const commitTrigger = (patch: { period?: number; offset?: number; priority?: number }) => {

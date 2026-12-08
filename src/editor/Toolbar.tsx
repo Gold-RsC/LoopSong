@@ -1,35 +1,46 @@
+import { useState } from 'react'
+import {
+  isProjectLoaded,
+  loadEngineProject,
+  pauseEngine,
+  resetEngine,
+  startEngine,
+  stepEngine,
+} from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
+import { useUiStore } from '../store/uiStore'
 
 interface ToolbarProps {
   onSave: () => void
   onLoad: () => void
   onLoadExample: () => void
   onOpenSettings: () => void
+  onOpenDiagnostics: () => void
   onOpenAbout: () => void
 }
-
-const transportButtons = [
-  { label: '开始', icon: '▶', title: '开始仿真（M2 引擎接入后启用）' },
-  { label: '暂停', icon: '⏸', title: '暂停仿真（M2 引擎接入后启用）' },
-  { label: '单步', icon: '⏭', title: '单步执行 1 tick（M2 引擎接入后启用）' },
-  { label: '复位', icon: '⟲', title: '复位仿真状态（M2 引擎接入后启用）' },
-]
 
 export default function Toolbar({
   onSave,
   onLoad,
   onLoadExample,
   onOpenSettings,
+  onOpenDiagnostics,
   onOpenAbout,
 }: ToolbarProps) {
   const status = useEngineStore((state) => state.status)
+  const issues = useEngineStore((state) => state.issues)
   const project = useProjectStore((state) => state.project)
   const canUndo = useProjectStore((state) => state.past.length > 0)
   const canRedo = useProjectStore((state) => state.future.length > 0)
   const undo = useProjectStore((state) => state.undo)
   const redo = useProjectStore((state) => state.redo)
+  const pushNotice = useUiStore((state) => state.pushNotice)
+  const [busy, setBusy] = useState(false)
+
   const running = status.running
+  const errorCount = issues.filter((issue) => issue.severity === 'error').length
+  const warningCount = issues.length - errorCount
 
   const statusLabel = status.error
     ? '错误'
@@ -38,6 +49,58 @@ export default function Toolbar({
       : status.compiled
         ? '已暂停'
         : '草稿'
+
+  const ensureLoaded = async (): Promise<boolean> => {
+    const current = useProjectStore.getState().project
+    if (isProjectLoaded(current) && useEngineStore.getState().status.compiled) {
+      return true
+    }
+    const result = await loadEngineProject(current)
+    if (!result.ok) {
+      const message =
+        result.issues.find((issue) => issue.severity === 'error')?.message ?? '工程编译失败'
+      pushNotice(message, 'error')
+      return false
+    }
+    return true
+  }
+
+  const handleStart = async () => {
+    setBusy(true)
+    try {
+      if (!(await ensureLoaded())) {
+        return
+      }
+      const result = await startEngine()
+      if (!result.ok) {
+        pushNotice(result.error ?? '启动仿真失败', 'error')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleStep = async () => {
+    setBusy(true)
+    try {
+      if (await ensureLoaded()) {
+        await stepEngine(1)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleReset = async () => {
+    setBusy(true)
+    try {
+      if (await ensureLoaded()) {
+        await resetEngine()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <header className="toolbar">
@@ -65,12 +128,46 @@ export default function Toolbar({
       </div>
 
       <div className="transport" role="group" aria-label="运行控制">
-        {transportButtons.map((button) => (
-          <button key={button.label} className="btn" type="button" disabled title={button.title}>
-            <span aria-hidden="true">{button.icon}</span>
-            {button.label}
-          </button>
-        ))}
+        <button
+          className="btn"
+          type="button"
+          onClick={() => void handleStart()}
+          disabled={running || busy}
+          title="开始 / 继续（Space）"
+        >
+          <span aria-hidden="true">▶</span>
+          开始
+        </button>
+        <button
+          className="btn"
+          type="button"
+          onClick={() => void pauseEngine()}
+          disabled={!running}
+          title="暂停（Space）"
+        >
+          <span aria-hidden="true">⏸</span>
+          暂停
+        </button>
+        <button
+          className="btn"
+          type="button"
+          onClick={() => void handleStep()}
+          disabled={running || busy}
+          title="单步执行 1 tick（S）"
+        >
+          <span aria-hidden="true">⏭</span>
+          单步
+        </button>
+        <button
+          className="btn"
+          type="button"
+          onClick={() => void handleReset()}
+          disabled={busy}
+          title="复位仿真状态（R）"
+        >
+          <span aria-hidden="true">⟲</span>
+          复位
+        </button>
         <span className="transport-divider" aria-hidden="true" />
         <button
           className="btn btn-icon"
@@ -101,6 +198,12 @@ export default function Toolbar({
           <span className="status-dot" aria-hidden="true" />
           {statusLabel}
         </span>
+        {issues.length > 0 && (
+          <button className="status-chip status-issues" type="button" onClick={onOpenDiagnostics}>
+            问题 {issues.length}
+            {errorCount > 0 ? `（错误 ${errorCount}）` : `（警告 ${warningCount}）`}
+          </button>
+        )}
         <span className="status-metric" title={project.meta.name}>
           {project.meta.name}
         </span>
@@ -119,6 +222,11 @@ export default function Toolbar({
         {running && (
           <span className="status-metric">
             <b>{Math.round(status.tps).toLocaleString('zh-CN')}</b> tps
+          </span>
+        )}
+        {status.overrunTicks > 0 && (
+          <span className="status-metric status-warn" title="实时模式落后于目标 tick">
+            overrun {status.overrunTicks.toLocaleString('zh-CN')} tick
           </span>
         )}
       </div>

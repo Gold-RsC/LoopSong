@@ -1,0 +1,19 @@
+import type { Project } from '../schema/project'
+import type { CompileResult, EngineStatus, ScopeFrame } from './types'
+
+export interface StartResult {
+  ok: boolean
+  error?: string
+}
+
+export interface EngineApi {
+  load(project: Project): Promise<CompileResult>
+  start(): Promise<StartResult>
+  pause(): Promise<void>
+  step(count: number): Promise<void>
+  reset(): Promise<void>
+  updateParams(blockId: string, patch: Record<string, unknown>): Promise<void>
+  subscribeStatus(callback: (status: EngineStatus) => void): Promise<void>
+  subscribeScope(callback: (frames: ScopeFrame[]) => void): Promise<void>
+  getScopeCsv(scopeId: string): Promise<string | null>
+}

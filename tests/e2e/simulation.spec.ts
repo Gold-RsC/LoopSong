@@ -1,0 +1,131 @@
+import { expect, test } from '@playwright/test'
+
+const project = {
+  version: 1,
+  meta: {
+    name: 'M2 引擎测试',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+  global: { tickRate: 20000, mode: 'realtime' },
+  blocks: [
+    {
+      id: 'fn',
+      type: 'function',
+      name: '正弦源',
+      position: { x: 60, y: 160 },
+      params: {
+        waveform: 'sine',
+        amplitude: 1,
+        frequency: 50,
+        phase: 0,
+        offset: 0,
+        duty: 0.5,
+        startTime: 0,
+        noiseSeed: 1,
+      },
+      trigger: { period: 1, offset: 0, priority: 0 },
+    },
+    {
+      id: 'gain',
+      type: 'gain',
+      name: '增益',
+      position: { x: 360, y: 160 },
+      params: { k: 2 },
+      trigger: { period: 1, offset: 0, priority: 0 },
+    },
+    {
+      id: 'scope',
+      type: 'scope',
+      name: '示波器',
+      position: { x: 660, y: 80 },
+      params: { bufferSize: 10000, timeWindow: 0.02 },
+      trigger: { period: 1, offset: 0, priority: 0 },
+    },
+  ],
+  connections: [
+    {
+      id: 'c1',
+      from: { blockId: 'fn', port: 'y' },
+      to: { blockId: 'gain', port: 'u' },
+    },
+    {
+      id: 'c2',
+      from: { blockId: 'gain', port: 'y' },
+      to: { blockId: 'scope', port: 'ch1' },
+    },
+  ],
+}
+
+async function loadProject(
+  page: import('@playwright/test').Page,
+  testInfo: import('@playwright/test').TestInfo,
+) {
+  const path = testInfo.outputPath('m2-project.json')
+  await page.goto('/')
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'm2-project.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(project), 'utf8'),
+  })
+  await expect(page.locator('.react-flow__node')).toHaveCount(3)
+  await expect(page.locator('.status-chip.status-issues')).toHaveCount(0)
+  return path
+}
+
+function parseTick(text: string): number {
+  const match = /tick\s+([\d,]+)/.exec(text)
+  return match ? Number(match[1].replace(/,/g, '')) : NaN
+}
+
+test.describe('M2 仿真引擎与示波器', () => {
+  test('运行、暂停、单步与复位', async ({ page }, testInfo) => {
+    await loadProject(page, testInfo)
+    await expect(page.locator('.scope-chips, .scope-channels')).toContainText('增益')
+
+    await page.getByRole('button', { name: '开始', exact: true }).click()
+    await expect(page.locator('.status-chip.status-running')).toContainText('运行中')
+    await expect(page.locator('.uplot')).toBeVisible()
+
+    const tickLocator = page.locator('.status-metric').filter({ hasText: 'tick' }).first()
+    await expect
+      .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), { timeout: 5000 })
+      .toBeGreaterThan(100)
+
+    await page.screenshot({ path: testInfo.outputPath('running.png'), fullPage: true })
+
+    await page.getByRole('button', { name: '暂停', exact: true }).click()
+    await expect(page.locator('.status-chip.status-running')).toHaveCount(0)
+    const pausedTick = parseTick((await tickLocator.textContent()) ?? '')
+    await page.waitForTimeout(350)
+    expect(parseTick((await tickLocator.textContent()) ?? '')).toBe(pausedTick)
+
+    await page.getByRole('button', { name: '单步', exact: true }).click()
+    await expect
+      .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), { timeout: 3000 })
+      .toBe(pausedTick + 1)
+
+    await page.getByRole('button', { name: '复位', exact: true }).click()
+    await expect
+      .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), { timeout: 3000 })
+      .toBe(0)
+  })
+
+  test('20k 吞吐在实时模式下不掉队', async ({ page }, testInfo) => {
+    await loadProject(page, testInfo)
+    await expect(page.locator('.scope-chips, .scope-channels')).toContainText('增益')
+
+    await page.getByRole('button', { name: '开始', exact: true }).click()
+    const tickLocator = page.locator('.status-metric').filter({ hasText: 'tick' }).first()
+    const start = Date.now()
+    await expect
+      .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), {
+        timeout: 8000,
+        intervals: [200],
+      })
+      .toBeGreaterThanOrEqual(15000)
+    const elapsed = Date.now() - start
+    expect(elapsed).toBeLessThan(2500)
+    await page.getByRole('button', { name: '暂停', exact: true }).click()
+  })
+})

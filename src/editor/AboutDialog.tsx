@@ -11,6 +11,9 @@ const components = [
   { name: 'Zustand', license: 'MIT', url: 'https://github.com/pmndrs/zustand' },
   { name: 'Immer', license: 'MIT', url: 'https://immerjs.github.io/immer/' },
   { name: 'zod', license: 'MIT', url: 'https://zod.dev/' },
+  { name: 'uPlot', license: 'MIT', url: 'https://github.com/leeoniya/uPlot' },
+  { name: 'Comlink', license: 'Apache-2.0', url: 'https://github.com/GoogleChromeLabs/comlink' },
+  { name: 'seedrandom', license: 'MIT', url: 'https://github.com/davidbau/seedrandom' },
   { name: 'Vite', license: 'MIT', url: 'https://vite.dev/' },
   { name: 'TypeScript', license: 'Apache-2.0', url: 'https://www.typescriptlang.org/' },
   { name: 'Vitest', license: 'MIT', url: 'https://vitest.dev/' },
@@ -62,7 +65,7 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
             <strong>控制系统仿真器</strong> v{__APP_VERSION__} · 浏览器端可视化控制仿真与调参工具
           </p>
           <p className="muted">
-            当前处于 M1（画布 / 编辑器）阶段，仿真引擎、控制器与示波器将在后续里程碑接入。
+            当前处于 M2（Worker 引擎 / 示波器）阶段，控制器与被控对象将在后续里程碑接入。
           </p>
 
           <h3>许可证</h3>

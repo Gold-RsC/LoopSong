@@ -1,0 +1,97 @@
+import { useEffect, useRef } from 'react'
+import uPlot from 'uplot'
+
+export interface ScopeSeries {
+  key: string
+  label: string
+  color: string
+}
+
+interface UPlotChartProps {
+  series: ScopeSeries[]
+  time: number[]
+  channels: number[][]
+  paused: boolean
+}
+
+export default function UPlotChart({ series, time, channels, paused }: UPlotChartProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const plotRef = useRef<uPlot | null>(null)
+  const dataRef = useRef({ time, channels })
+
+  useEffect(() => {
+    dataRef.current = { time, channels }
+  }, [time, channels])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) {
+      return
+    }
+
+    const width = Math.max(200, container.clientWidth)
+    const height = Math.max(80, container.clientHeight)
+    const initial = dataRef.current
+
+    const chart = new uPlot(
+      {
+        width,
+        height,
+        padding: [8, 10, 4, 6],
+        legend: { show: true, live: true },
+        cursor: { drag: { x: true, y: false, setScale: false } },
+        scales: { x: { time: false } },
+        axes: [
+          {
+            stroke: '#6b7688',
+            grid: { stroke: 'rgba(78, 168, 255, 0.07)' },
+            ticks: { stroke: '#2a3342' },
+          },
+          {
+            stroke: '#6b7688',
+            grid: { stroke: 'rgba(78, 168, 255, 0.07)' },
+            ticks: { stroke: '#2a3342' },
+          },
+        ],
+        series: [
+          {
+            label: 't (s)',
+            value: (_self, value) => (value == null ? '' : Number(value).toFixed(4)),
+          },
+          ...series.map((entry) => ({
+            label: entry.label,
+            stroke: entry.color,
+            width: 1.2,
+            points: { show: false },
+          })),
+        ],
+      },
+      [initial.time, ...initial.channels],
+      container,
+    )
+
+    plotRef.current = chart
+    const observer = new ResizeObserver(() => {
+      const nextWidth = Math.max(200, container.clientWidth)
+      const nextHeight = Math.max(80, container.clientHeight)
+      chart.setSize({ width: nextWidth, height: nextHeight })
+    })
+    observer.observe(container)
+
+    return () => {
+      observer.disconnect()
+      chart.destroy()
+      plotRef.current = null
+    }
+  }, [series])
+
+  useEffect(() => {
+    const chart = plotRef.current
+    if (!chart || paused) {
+      return
+    }
+    chart.setData([time, ...channels])
+  }, [time, channels, paused])
+
+  return <div ref={containerRef} className="scope-chart" />
+}

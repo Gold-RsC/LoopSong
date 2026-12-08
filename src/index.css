@@ -1247,3 +1247,149 @@ button:disabled {
   font-size: 11.5px;
   text-align: center;
 }
+
+/* ── M2 引擎状态与诊断 ────────────────────── */
+
+.status-chip.status-issues {
+  border: 1px solid rgba(245, 177, 76, 0.3);
+  background: rgba(245, 177, 76, 0.1);
+  color: var(--warn);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.status-chip.status-issues:hover {
+  background: rgba(245, 177, 76, 0.18);
+}
+
+.status-metric.status-warn {
+  color: var(--warn);
+}
+
+.diagnostics-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diagnostic-item {
+  display: flex;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg-panel-2);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.diagnostic-level {
+  flex: none;
+  height: fit-content;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+}
+
+.diagnostic-error .diagnostic-level {
+  background: rgba(255, 107, 107, 0.15);
+  color: #ff9a9a;
+}
+
+.diagnostic-warning .diagnostic-level {
+  background: rgba(245, 177, 76, 0.15);
+  color: #f0c98a;
+}
+
+.diagnostic-body strong {
+  color: var(--text);
+}
+
+/* ── 示波器（uPlot）───────────────────────── */
+
+.scope-panel {
+  height: 212px;
+}
+
+.scope-tabs {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.scope-tab {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel-2);
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.scope-tab-active {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.scope-channels {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  flex-wrap: nowrap;
+}
+
+.channel-chip {
+  flex: none;
+  max-width: 190px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.scope-plot {
+  position: relative;
+  display: block;
+  padding: 0;
+}
+
+.scope-chart {
+  width: 100%;
+  height: 100%;
+}
+
+.scope-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.scope-empty-overlay {
+  background: rgba(12, 16, 22, 0.35);
+}
+
+.scope-chart .u-legend {
+  color: var(--text-dim);
+  font-size: 10.5px;
+  font-family: var(--mono);
+}
+
+.scope-chart .u-legend th,
+.scope-chart .u-legend td {
+  border-color: var(--border) !important;
+}
+
+.scope-chart .u-select {
+  background: rgba(78, 168, 255, 0.12);
+}
