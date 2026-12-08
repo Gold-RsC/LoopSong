@@ -8,6 +8,9 @@
 
 把 `函数发生器 → PID / QPR → 被控对象 → 示波器` 拖成一张图，实时观察波形，边跑边调参。
 
+**[在线体验 LoopSong →](https://gold-rsc.github.io/LoopSong/)**
+
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-online-3ecf8e.svg)](https://gold-rsc.github.io/LoopSong/)
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-1.3.0-4ea8ff.svg)](package.json)
@@ -17,7 +20,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff.svg?logo=vite&logoColor=white)](package.json)
 
-[功能](#功能) · [快速开始](#快速开始) · [示例库](#示例库) · [操作速查](#操作速查) · [架构](#架构) · [控制算法](#控制算法) · [贡献](#贡献) · [GitHub](https://github.com/Gold-RsC/LoopSong)
+[在线 Demo](https://gold-rsc.github.io/LoopSong/) · [功能](#功能) · [快速开始](#快速开始) · [示例库](#示例库) · [操作速查](#操作速查) · [架构](#架构) · [控制算法](#控制算法) · [贡献](#贡献) · [GitHub](https://github.com/Gold-RsC/LoopSong)
 
 </div>
 
@@ -87,6 +90,8 @@ PLAYWRIGHT_CHANNEL=chromium npm run test:e2e
 `dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。构建产物约 634 KB（gzip 约 210 KB），无需后端服务。
 
 ### 部署到 GitHub Pages
+
+**在线体验：<https://gold-rsc.github.io/LoopSong/>**
 
 仓库包含 `.github/workflows/deploy.yml`，推送 `main` 或手动运行 **Deploy to GitHub Pages** 即可构建并发布 `dist/`：
 
