@@ -20,9 +20,10 @@ npm run dev
 ```bash
 npm run dev            # 开发服务器
 npm run build          # 类型检查 + 生产构建
-npm run test           # Vitest 单元 / 集成 / 示例测试
+npm run test           # Vitest 单元 / 集成 / 示例测试（67 项）
+npm run test:all       # 单元测试 + 性能基准
 npm run test:e2e       # Playwright E2E
-npm run test:bench     # 20k tick/s 吞吐基准
+npm run test:bench     # 20k tick/s 吞吐基准（100 / 200 块）
 npm run lint           # ESLint
 npm run format         # Prettier 写入
 npm run format:check   # Prettier 检查

@@ -8,7 +8,8 @@
 - 引擎直接运行（Node / Vitest），排除浏览器与 UI 干扰；
 - 编译后先预热 1,000 tick，`reset()` 后计时 **20,000 tick**；
 - 断言 tick 顺序推进到 20,000，且墙钟耗时 < 1,000 ms；
-- 命令：`npm run test:bench`（100 块）与 `npx vitest run tests/bench/throughput-large.test.ts`（200 块）。
+- 命令：`npm run test:bench`（同时运行 100 块与 200 块场景）。
+- 性能基准依赖机器性能，不作为 GitHub Actions 共享 runner 的门禁；CI 只运行单元测试与 E2E。
 
 ## 场景与结果（2026-12-08，v1.3.0）
 
