@@ -1,7 +1,7 @@
 {
   "name": "simulation",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "浏览器端可视化控制系统仿真与调参工具",
   "license": "MIT",
   "type": "module",
@@ -17,7 +17,8 @@
     "license:check": "license-checker --production --excludePrivatePackages --onlyAllow \"MIT;ISC;Apache-2.0;BSD-2-Clause;BSD-3-Clause;0BSD;CC0-1.0;Unlicense\"",
     "test:e2e": "playwright test",
     "notices": "node scripts/generate-notices.mjs",
-    "test:bench": "vitest run tests/bench/throughput.test.ts --reporter=verbose"
+    "test:bench": "vitest run tests/bench/throughput.test.ts --reporter=verbose",
+    "verify": "npm run lint && npm run test && npm run build && npm run license:check"
   },
   "dependencies": {
     "@xyflow/react": "^13.0.3",

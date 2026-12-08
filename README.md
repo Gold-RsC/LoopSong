@@ -2,7 +2,7 @@
 
 浏览器端可视化控制系统仿真 / 调参工具：节点连线画布、Scratch 式拖拽手感、20k tick/s 顺序吞吐、PID / QPR 控制器、变量 / 函数发生器 / 示波器。
 
-> **当前状态：M5（函数发生器 / 变量 / 持久化）完成。** 下一步进入 M6（性能 / 测试 / 文档 / 许可证收尾）。
+> **当前状态：v1.0.0，M0–M6 全部完成。** MVP 功能、20k 吞吐、测试、文档与许可证检查均已验收。
 > 需求与决策以 [策划书.md](./策划书.md) 为准。
 
 ## 目标特性
@@ -40,7 +40,8 @@ npm run test:e2e       # Playwright E2E（默认使用系统 Edge）
 npm run lint           # ESLint
 npm run format         # Prettier 格式化
 npm run license:check  # 生产依赖许可证审计（license-checker）
-npm run notices        # 重新生成 THIRD_PARTY_NOTICES.md 与 LICENSES/
+npm run notices        # 重新生成 THIRD_PARTY_NOTICES.md、LICENSES/ 与关于页清单
+npm run verify         # lint + test + build + license:check
 ```
 
 E2E 默认使用系统 Microsoft Edge（`channel: 'msedge'`）。如果机器上没有 Edge，可安装 Playwright Chromium 后使用 `PLAYWRIGHT_CHANNEL=chromium npm run test:e2e`。
@@ -54,6 +55,8 @@ simulation/
     main.tsx              # 入口
     App.tsx               # 布局装配、快捷键、工程文件操作
     index.css             # 深色主题、三栏布局、节点与表单样式
+    about/
+      thirdParty.ts       # 由 npm run notices 生成的组件清单（关于页使用）
     blocks/
       catalog.ts          # 元件目录：端口、默认参数、属性字段
     schema/
@@ -104,11 +107,11 @@ simulation/
     generate-notices.mjs  # 第三方许可证清单生成
   tests/
     unit/                 # Vitest 单元测试
-    bench/                # 20k 吞吐基准
+    bench/                # 20k 吞吐基准（100 块 / 200 块）
     e2e/                  # Playwright E2E
+  .github/workflows/ci.yml # CI：lint / test / build / license / E2E
+  BENCHMARK.md            # 吞吐与 UI 响应性结果
 ```
-
-控制器与被控对象实现将在 M3 / M4 加入 `engine/blocks/`。
 
 ## 里程碑
 
@@ -120,7 +123,37 @@ simulation/
 | M3     | PID / PR / QPR 控制器                           | ✅ 完成 |
 | M4     | 被控对象 / 示波器完善                           | ✅ 完成 |
 | M5     | 函数发生器 / 变量 / 持久化                      | ✅ 完成 |
-| M6     | 性能 / 测试 / 文档 / 许可证检查                 | 计划中  |
+| M6     | 性能 / 测试 / 文档 / 许可证检查                 | ✅ 完成 |
+
+## 验收结果（2026-12-08，v1.0.0）
+
+| 项目                            | 结果                                                      |
+| ------------------------------- | --------------------------------------------------------- |
+| `npm run build`                 | ✅ 类型检查 + 静态构建通过                                |
+| `npm run test`                  | ✅ 54 项单元 / 集成 / 基准测试                            |
+| `npm run test:e2e`              | ✅ 10 项 Playwright E2E（Edge）                           |
+| `npm run lint` / `format:check` | ✅ 无错误                                                 |
+| `npm run license:check`         | ✅ 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证 |
+| 20k 吞吐（100 块 / 8 通道）     | ✅ 约 158 ms（要求 ≤ 1000 ms）                            |
+| 20k 吞吐（200 块 / 16 通道）    | ✅ 约 371 ms                                              |
+| 生产构建预览                    | ✅ `vite preview` 页面与 JS 资源均 HTTP 200               |
+| VCM 示例                        | ✅ 约 23.8 V RMS / 50 Hz，参考与输出基本重合              |
+| 确定性                          | ✅ 复位 / 保存加载后 CSV 前 200 点逐点一致                |
+
+详见 [BENCHMARK.md](./BENCHMARK.md)。
+
+## 已知限制
+
+- **所有连线含 1 tick 延迟**（双缓冲设计，策划书 7.3）；反馈调参时需考虑。
+- 连续块（积分 / 一阶 / LC / 状态空间）每 tick 更新，`period` 固定为 1、`offset` 固定为 0。
+- 表达式发生器属于策划书开放问题，MVP 未实现；固定波形覆盖当前需求。
+- 示波器自由采样 / 环形缓冲 / 降采样 / 暂停显示 / CSV 已实现；触发模式与 RMS 测量为可选项，暂未实现。
+- 状态空间为 SISO + Euler；未做 RK4 / MIMO。
+- 运行中只允许修改参数；拓扑、触发与全局设置需暂停后修改。
+- localStorage 自动保存为策划书可选项，当前未启用；工程通过 JSON 手动保存 / 加载。
+- 工程格式固定为 `version: 1`；未来结构变更需补充迁移函数。
+- MVP 无后端、无多用户、无代码生成（策划书范围外）。
+- 前端 bundle 约 600 KB（React Flow 占比较大），静态部署可接受。
 
 ## 编辑器操作
 
@@ -161,7 +194,7 @@ simulation/
 - 本项目以 **MIT** 许可证开源，全文见 [LICENSE](./LICENSE)。
 - 第三方组件清单：[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
 - 第三方许可证全文：[LICENSES/](./LICENSES/)。
-- 应用内「关于 / 致谢」页同步展示许可证信息。
+- 应用内「关于 / 致谢」页展示全部 50 个运行时依赖（含传递依赖）与直接构建工具的许可证、版本与来源；该清单由 `npm run notices` 生成。
 - 本项目不允许混入 GPL / AGPL 代码；商业软件仅作行为与交互参考，不复制、不反编译。
 
 新增依赖后运行 `npm run notices` 重新生成清单，并运行 `npm run license:check`。
