@@ -12,18 +12,18 @@ import {
   type IsValidConnection,
   type OnEdgesChange,
   type OnNodesChange,
-  type OnSelectionChangeFunc,
 } from '@xyflow/react'
 import { getBlockDefinition } from '../blocks/catalog'
 import { createId } from '../lib/id'
 import type { BlockInstance, Connection as ProjectConnection } from '../schema/project'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
+import { useThemeStore } from '../store/themeStore'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
 
 const nodeTypes = { block: BlockNode }
 
-const edgeStyle = { stroke: '#415066', strokeWidth: 1.5 }
+const edgeStyle = { stroke: 'var(--edge-color)', strokeWidth: 1.5 }
 
 function buildNodes(blocks: BlockInstance[], selectedBlockId: string | null): BlockFlowNode[] {
   return blocks.map((block) => ({
@@ -59,6 +59,8 @@ function CanvasInner() {
   const endEdit = useProjectStore((state) => state.endEdit)
   const running = useEngineStore((state) => state.status.running)
   const fitViewRequest = useProjectStore((state) => state.fitViewRequest)
+  const theme = useThemeStore((state) => state.theme)
+  const lightTheme = theme === 'light'
 
   const { screenToFlowPosition, fitView } = useReactFlow<BlockFlowNode>()
 
@@ -88,13 +90,19 @@ function CanvasInner() {
           updateBlockPosition(change.id, change.position)
         } else if (change.type === 'remove') {
           removed.push(change.id)
+        } else if (change.type === 'select') {
+          if (change.selected) {
+            selectBlock(change.id)
+          } else if (useProjectStore.getState().selectedBlockId === change.id) {
+            selectBlock(null)
+          }
         }
       }
       if (removed.length > 0) {
         removeBlocks(removed)
       }
     },
-    [removeBlocks, updateBlockPosition],
+    [removeBlocks, selectBlock, updateBlockPosition],
   )
 
   const onEdgesChange: OnEdgesChange<Edge> = useCallback(
@@ -155,13 +163,6 @@ function CanvasInner() {
     [addConnection, isValidConnection],
   )
 
-  const onSelectionChange: OnSelectionChangeFunc = useCallback(
-    ({ nodes: selectedNodes }) => {
-      selectBlock(selectedNodes.length === 1 ? selectedNodes[0].id : null)
-    },
-    [selectBlock],
-  )
-
   const onDrop = useCallback(
     (event: DragEvent<HTMLDivElement>) => {
       event.preventDefault()
@@ -192,7 +193,8 @@ function CanvasInner() {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
-        onSelectionChange={onSelectionChange}
+        onNodeClick={(_event, node) => selectBlock(node.id)}
+        onPaneClick={() => selectBlock(null)}
         onNodeDragStart={beginEdit}
         onNodeDragStop={endEdit}
         onDrop={onDrop}
@@ -210,16 +212,23 @@ function CanvasInner() {
         edgesReconnectable={!running}
         proOptions={{ hideAttribution: false }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#1e2632" />
-        <Controls position="bottom-right" showInteractive={false} />
-        <MiniMap
-          position="top-right"
-          pannable
-          zoomable
-          nodeColor="#2a3342"
-          maskColor="rgba(6, 9, 13, 0.72)"
-          className="canvas-minimap"
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={22}
+          size={1}
+          color={lightTheme ? '#c6d2e2' : '#1e2632'}
         />
+        <Controls position="bottom-right" showInteractive={false} />
+        {project.blocks.length > 0 && (
+          <MiniMap
+            position="top-right"
+            pannable
+            zoomable
+            nodeColor={lightTheme ? '#c7d2de' : '#2a3342'}
+            maskColor={lightTheme ? 'rgba(255, 255, 255, 0.72)' : 'rgba(6, 9, 13, 0.72)'}
+            className="canvas-minimap"
+          />
+        )}
       </ReactFlow>
 
       {project.blocks.length === 0 && (

@@ -151,6 +151,11 @@ export default function App() {
         return
       }
 
+      // 弹窗打开时把按键交给弹窗自身处理（Esc 关闭等）
+      if (target?.closest('[role="dialog"]')) {
+        return
+      }
+
       const modifier = event.ctrlKey || event.metaKey
       const key = event.key.toLowerCase()
       const store = useProjectStore.getState()
@@ -183,9 +188,6 @@ export default function App() {
           store.duplicateBlock(store.selectedBlockId)
         }
       } else if (!modifier && event.key === ' ') {
-        if (target?.tagName === 'BUTTON') {
-          return
-        }
         event.preventDefault()
         void toggleRun()
       } else if (!modifier && (key === 's' || key === 'r')) {
@@ -195,7 +197,7 @@ export default function App() {
         } else {
           void resetSimulation()
         }
-      } else if (event.key === 'Delete') {
+      } else if (event.key === 'Delete' || event.key === 'Backspace') {
         if (!running && store.selectedBlockId) {
           event.preventDefault()
           store.removeBlocks([store.selectedBlockId])

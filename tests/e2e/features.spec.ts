@@ -148,3 +148,35 @@ test.describe('M6 界面与质量控制', () => {
     await page.getByRole('button', { name: '暂停', exact: true }).click()
   })
 })
+
+test.describe('亮色 / 暗色主题', () => {
+  test('可切换并持久化', async ({ page }, testInfo) => {
+    await page.goto('/')
+    const html = page.locator('html')
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+
+    await page.getByRole('button', { name: '切换到亮色主题' }).click()
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    await page.waitForTimeout(200)
+    await page.screenshot({ path: testInfo.outputPath('light-theme.png'), fullPage: true })
+
+    await page.reload()
+    await expect(html).toHaveAttribute('data-theme', 'light')
+
+    await page.getByRole('button', { name: '切换到暗色主题' }).click()
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+  })
+})
+
+test('亮色主题下示例画布与示波器显示正常', async ({ page }, testInfo) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '切换到亮色主题' }).click()
+  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(10)
+  await page.getByRole('button', { name: '开始', exact: true }).click()
+  await expect(page.locator('.status-chip.status-running')).toContainText('运行中')
+  await expect(page.locator('.uplot')).toBeVisible()
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: testInfo.outputPath('light-example.png'), fullPage: true })
+  await page.getByRole('button', { name: '暂停', exact: true }).click()
+})

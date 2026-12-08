@@ -16,8 +16,74 @@
   --warn: #f5b14c;
   --canvas-bg: #0b0e13;
   --grid-dot: #1e2632;
+  --toolbar-bg: linear-gradient(180deg, #171d26, #12171f);
+  --canvas-vignette: radial-gradient(ellipse at center, transparent 25%, rgba(8, 10, 14, 0.6) 100%);
+  --canvas-empty-bg: rgba(17, 22, 30, 0.72);
+  --scope-plot-bg: #0c1016;
+  --scope-grid: rgba(78, 168, 255, 0.055);
+  --scope-empty-bg: rgba(12, 16, 22, 0.35);
+  --modal-backdrop: rgba(5, 8, 12, 0.66);
+  --modal-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+  --node-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  --node-shadow-selected: 0 14px 34px rgba(0, 0, 0, 0.45);
+  --handle-ring: #0b0e13;
+  --edge-color: #415066;
+  --minimap-bg: #10151c;
+  --minimap-mask: rgba(6, 9, 13, 0.72);
+  --attribution-bg: rgba(10, 13, 18, 0.65);
+  --notice-bg: #12171f;
+  --danger: #ff6b6b;
+  --danger-text: #ff9a9a;
+  --danger-text-soft: #ff8b8b;
+  --info-text: #a9cdf5;
+  --warn-text: #f0c98a;
   --radius: 8px;
   --mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', monospace;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f3f6fa;
+  --bg-panel: #ffffff;
+  --bg-panel-2: #f4f7fb;
+  --bg-elevated: #eaf0f7;
+  --bg-hover: #e2e9f3;
+  --border: #d5dfea;
+  --border-strong: #b7c5d6;
+  --text: #16202c;
+  --text-dim: #4c5c70;
+  --text-faint: #7b899b;
+  --accent: #1f78d1;
+  --accent-strong: #1a6ec4;
+  --ok: #137a52;
+  --warn: #9a6500;
+  --canvas-bg: #eef3f9;
+  --grid-dot: #c6d2e2;
+  --toolbar-bg: linear-gradient(180deg, #ffffff, #eef3f9);
+  --canvas-vignette: radial-gradient(
+    ellipse at center,
+    transparent 35%,
+    rgba(214, 224, 236, 0.45) 100%
+  );
+  --canvas-empty-bg: rgba(255, 255, 255, 0.82);
+  --scope-plot-bg: #fbfcfe;
+  --scope-grid: rgba(31, 120, 209, 0.08);
+  --scope-empty-bg: rgba(251, 252, 254, 0.65);
+  --modal-backdrop: rgba(20, 32, 48, 0.35);
+  --modal-shadow: 0 24px 80px rgba(31, 45, 61, 0.18);
+  --node-shadow: 0 10px 28px rgba(31, 45, 61, 0.12);
+  --node-shadow-selected: 0 14px 34px rgba(31, 45, 61, 0.18);
+  --handle-ring: #ffffff;
+  --edge-color: #93a4b8;
+  --minimap-bg: #ffffff;
+  --minimap-mask: rgba(255, 255, 255, 0.72);
+  --attribution-bg: rgba(255, 255, 255, 0.7);
+  --notice-bg: #f7f9fc;
+  --danger: #c0392b;
+  --danger-text: #b42318;
+  --danger-text-soft: #b42318;
+  --info-text: #1d4f91;
+  --warn-text: #7a5200;
 }
 
 * {
@@ -85,7 +151,7 @@ button:disabled {
   gap: 18px;
   height: 56px;
   padding: 0 14px;
-  background: linear-gradient(180deg, #171d26, #12171f);
+  background: var(--toolbar-bg);
   border-bottom: 1px solid var(--border);
   flex: none;
 }
@@ -120,6 +186,7 @@ button:disabled {
 
 .transport {
   display: flex;
+  flex: none;
   gap: 6px;
 }
 
@@ -127,6 +194,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
   padding: 6px 11px;
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -417,7 +485,7 @@ button:disabled {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at center, transparent 25%, rgba(8, 10, 14, 0.6) 100%);
+  background: var(--canvas-vignette);
   pointer-events: none;
 }
 
@@ -428,7 +496,7 @@ button:disabled {
   text-align: center;
   border: 1px dashed var(--border-strong);
   border-radius: 12px;
-  background: rgba(17, 22, 30, 0.72);
+  background: var(--canvas-empty-bg);
   pointer-events: none;
   z-index: 4;
 }
@@ -639,10 +707,10 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #0c1016;
+  background-color: var(--scope-plot-bg);
   background-image:
-    linear-gradient(rgba(78, 168, 255, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(78, 168, 255, 0.055) 1px, transparent 1px);
+    linear-gradient(var(--scope-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--scope-grid) 1px, transparent 1px);
   background-size: 64px 32px;
 }
 
@@ -661,7 +729,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(5, 8, 12, 0.66);
+  background: var(--modal-backdrop);
   backdrop-filter: blur(3px);
 }
 
@@ -674,7 +742,7 @@ button:disabled {
   background: var(--bg-panel);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--modal-shadow);
 }
 
 .modal-header {
@@ -813,7 +881,7 @@ button:disabled {
   border: 1px solid var(--border-strong);
   border-radius: 9px;
   background: var(--bg-panel);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--node-shadow);
   transition:
     border-color 0.15s,
     box-shadow 0.15s;
@@ -824,7 +892,7 @@ button:disabled {
   border-color: var(--node-color);
   box-shadow:
     0 0 0 1px var(--node-color),
-    0 14px 34px rgba(0, 0, 0, 0.45);
+    var(--node-shadow-selected);
 }
 
 .flow-node-header {
@@ -901,7 +969,7 @@ button:disabled {
 .flow-port .react-flow__handle {
   width: 9px;
   height: 9px;
-  border: 2px solid #0b0e13;
+  border: 2px solid var(--handle-ring);
   background: var(--node-color);
 }
 
@@ -918,7 +986,7 @@ button:disabled {
 }
 
 .react-flow__edge-path {
-  stroke: #415066;
+  stroke: var(--edge-color);
 }
 
 .react-flow__edge.selected .react-flow__edge-path {
@@ -946,11 +1014,11 @@ button:disabled {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #10151c;
+  background: var(--minimap-bg);
 }
 
 .react-flow__attribution {
-  background: rgba(10, 13, 18, 0.65);
+  background: var(--attribution-bg);
   color: var(--text-faint);
 }
 
@@ -968,7 +1036,7 @@ button:disabled {
   max-height: 128px;
   padding: 6px 14px;
   overflow-y: auto;
-  background: #12171f;
+  background: var(--notice-bg);
   border-bottom: 1px solid var(--border);
 }
 
@@ -984,17 +1052,17 @@ button:disabled {
 
 .notice-info {
   background: rgba(78, 168, 255, 0.08);
-  color: #a9cdf5;
+  color: var(--info-text);
 }
 
 .notice-warning {
   background: rgba(245, 177, 76, 0.1);
-  color: #f0c98a;
+  color: var(--warn-text);
 }
 
 .notice-error {
   background: rgba(255, 107, 107, 0.1);
-  color: #ffb0b0;
+  color: var(--danger-text);
 }
 
 .notice-message {
@@ -1028,7 +1096,7 @@ button:disabled {
 .btn-danger {
   border-color: rgba(255, 107, 107, 0.38);
   background: rgba(255, 107, 107, 0.08);
-  color: #ff9a9a;
+  color: var(--danger-text);
 }
 
 .btn-danger:hover:not(:disabled) {
@@ -1058,7 +1126,7 @@ button:disabled {
 
 .status-chip.status-error {
   background: rgba(255, 107, 107, 0.1);
-  color: #ff8b8b;
+  color: var(--danger-text-soft);
   border-color: rgba(255, 107, 107, 0.3);
 }
 
@@ -1197,7 +1265,7 @@ button:disabled {
 
 .field-error {
   margin: 0;
-  color: #ff8b8b;
+  color: var(--danger-text-soft);
   font-size: 10.5px;
   line-height: 1.5;
 }
@@ -1296,12 +1364,12 @@ button:disabled {
 
 .diagnostic-error .diagnostic-level {
   background: rgba(255, 107, 107, 0.15);
-  color: #ff9a9a;
+  color: var(--danger-text);
 }
 
 .diagnostic-warning .diagnostic-level {
   background: rgba(245, 177, 76, 0.15);
-  color: #f0c98a;
+  color: var(--warn-text);
 }
 
 .diagnostic-body strong {
@@ -1376,7 +1444,7 @@ button:disabled {
 }
 
 .scope-empty-overlay {
-  background: rgba(12, 16, 22, 0.35);
+  background: var(--scope-empty-bg);
 }
 
 .scope-chart .u-legend {
@@ -1423,12 +1491,12 @@ button:disabled {
 
 .flow-node-issue-error {
   background: rgba(255, 107, 107, 0.2);
-  color: #ff9a9a;
+  color: var(--danger-text);
 }
 
 .flow-node-issue-warning {
   background: rgba(245, 177, 76, 0.2);
-  color: #f0c98a;
+  color: var(--warn-text);
 }
 
 .license-version {
@@ -1436,4 +1504,113 @@ button:disabled {
   font-size: 10.5px;
   color: var(--text-dim);
   white-space: nowrap;
+}
+
+/* ── 连线 / 悬停反馈 ──────────────────────── */
+
+.flow-port .react-flow__handle {
+  transition:
+    box-shadow 0.12s,
+    background 0.12s,
+    transform 0.12s;
+}
+
+.flow-port .react-flow__handle:hover {
+  transform: scale(1.25);
+}
+
+.flow-port .react-flow__handle.connecting {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(78, 168, 255, 0.28);
+}
+
+.flow-port .react-flow__handle.valid {
+  background: var(--ok);
+  box-shadow: 0 0 0 4px rgba(62, 207, 142, 0.28);
+}
+
+.react-flow__connection-path {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.react-flow__edge:hover .react-flow__edge-path {
+  stroke: var(--accent);
+}
+
+.flow-node:hover {
+  border-color: var(--border-strong);
+}
+
+.theme-toggle {
+  font-size: 15px;
+}
+
+/* ── 亮色主题补充 ─────────────────────────── */
+
+:root[data-theme='light'] .btn-danger {
+  border-color: rgba(180, 35, 24, 0.35);
+  background: rgba(180, 35, 24, 0.06);
+  color: var(--danger-text);
+}
+
+:root[data-theme='light'] .btn-danger:hover:not(:disabled) {
+  background: rgba(180, 35, 24, 0.12);
+  border-color: rgba(180, 35, 24, 0.5);
+}
+
+:root[data-theme='light'] .notice-close:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+:root[data-theme='light'] .flow-node-error {
+  box-shadow:
+    0 0 0 1px rgba(180, 35, 24, 0.55),
+    var(--node-shadow);
+}
+
+:root[data-theme='light'] .flow-node-warning {
+  box-shadow:
+    0 0 0 1px rgba(154, 101, 0, 0.45),
+    var(--node-shadow);
+}
+
+:root[data-theme='light'] .status-metric.status-warn {
+  color: var(--warn);
+}
+
+:root[data-theme='light'] .scope-chart .u-legend {
+  color: var(--text-dim);
+}
+
+:root[data-theme='light'] .react-flow__attribution {
+  color: var(--text-faint);
+}
+
+.flow-node {
+  cursor: grab;
+}
+
+.react-flow__node.dragging .flow-node {
+  cursor: grabbing;
+}
+
+/* ── 工具栏自适应 ─────────────────────────── */
+
+@media (max-width: 1700px) {
+  .run-status .status-project {
+    display: none;
+  }
+}
+
+@media (max-width: 1500px) {
+  .run-status .status-time {
+    display: none;
+  }
+}
+
+@media (max-width: 1350px) {
+  .run-status .status-mode {
+    display: none;
+  }
 }

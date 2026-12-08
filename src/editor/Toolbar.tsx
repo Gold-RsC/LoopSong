@@ -9,6 +9,7 @@ import {
 } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
+import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
 
 interface ToolbarProps {
@@ -36,6 +37,8 @@ export default function Toolbar({
   const undo = useProjectStore((state) => state.undo)
   const redo = useProjectStore((state) => state.redo)
   const pushNotice = useUiStore((state) => state.pushNotice)
+  const theme = useThemeStore((state) => state.theme)
+  const toggleTheme = useThemeStore((state) => state.toggleTheme)
   const [busy, setBusy] = useState(false)
 
   const running = status.running
@@ -204,19 +207,19 @@ export default function Toolbar({
             {errorCount > 0 ? `（错误 ${errorCount}）` : `（警告 ${warningCount}）`}
           </button>
         )}
-        <span className="status-metric" title={project.meta.name}>
+        <span className="status-metric status-project" title={project.meta.name}>
           {project.meta.name}
         </span>
         <span className="status-metric">
           tick <b>{status.tick.toLocaleString('zh-CN')}</b>
         </span>
-        <span className="status-metric">
+        <span className="status-metric status-time">
           时间 <b>{status.time.toFixed(4)} s</b>
         </span>
         <span className="status-metric">
           <b>{project.global.tickRate.toLocaleString('zh-CN')}</b> tick/s
         </span>
-        <span className="status-metric">
+        <span className="status-metric status-mode">
           模式 <b>{project.global.mode === 'realtime' ? '实时' : '尽快'}</b>
         </span>
         {running && (
@@ -243,6 +246,15 @@ export default function Toolbar({
         </button>
         <button className="btn" type="button" onClick={onOpenSettings} title="工程设置与 tickRate">
           设置
+        </button>
+        <button
+          className="btn btn-icon theme-toggle"
+          type="button"
+          onClick={toggleTheme}
+          title={theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题'}
+          aria-label={theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题'}
+        >
+          {theme === 'dark' ? '☀' : '☾'}
         </button>
         <button className="btn btn-primary" type="button" onClick={onOpenAbout}>
           关于 / 致谢

@@ -4,10 +4,11 @@ import { getEngineScopeCsv } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { downloadText } from '../store/persistence'
 import { useProjectStore } from '../store/projectStore'
+import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
 import UPlotChart, { type ScopeSeries } from './UPlotChart'
 
-const CHANNEL_COLORS = [
+const DARK_CHANNEL_COLORS = [
   '#f2b94b',
   '#4ea8ff',
   '#d977f0',
@@ -18,6 +19,17 @@ const CHANNEL_COLORS = [
   '#ffa94d',
 ]
 
+const LIGHT_CHANNEL_COLORS = [
+  '#b77900',
+  '#1669c9',
+  '#9c27b0',
+  '#0f8a5f',
+  '#d33f3f',
+  '#0f766e',
+  '#6d4aff',
+  '#c2410c',
+]
+
 export default function ScopePanel() {
   const project = useProjectStore((state) => state.project)
   const frames = useEngineStore((state) => state.scopeFrames)
@@ -25,6 +37,8 @@ export default function ScopePanel() {
   const scopePaused = useEngineStore((state) => state.scopePaused)
   const setScopePaused = useEngineStore((state) => state.setScopePaused)
   const pushNotice = useUiStore((state) => state.pushNotice)
+  const theme = useThemeStore((state) => state.theme)
+  const channelColors = theme === 'light' ? LIGHT_CHANNEL_COLORS : DARK_CHANNEL_COLORS
   const [selectedScopeId, setSelectedScopeId] = useState<string | null>(null)
 
   const scopes = useMemo(
@@ -49,10 +63,10 @@ export default function ScopePanel() {
       return {
         key: connection.to.port,
         label: `${source?.name ?? '?'} · ${connection.from.port}`,
-        color: CHANNEL_COLORS[index % CHANNEL_COLORS.length],
+        color: channelColors[index % channelColors.length],
       }
     })
-  }, [activeScope, project.blocks, project.connections])
+  }, [activeScope, channelColors, project.blocks, project.connections])
 
   const frame = activeScope
     ? frames.find((candidate) => candidate.scopeId === activeScope.id)

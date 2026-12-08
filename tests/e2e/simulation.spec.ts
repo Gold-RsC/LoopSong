@@ -129,3 +129,27 @@ test.describe('M2 仿真引擎与示波器', () => {
     await page.getByRole('button', { name: '暂停', exact: true }).click()
   })
 })
+
+test.describe('键盘运行控制', () => {
+  test('Space 开始/暂停，S 单步，R 复位', async ({ page }, testInfo) => {
+    await loadProject(page, testInfo)
+    await page.locator('.react-flow__pane').click({ position: { x: 400, y: 300 } })
+    const tickLocator = page.locator('.status-metric').filter({ hasText: 'tick' }).first()
+
+    await page.keyboard.press('Space')
+    await expect(page.locator('.status-chip.status-running')).toContainText('运行中')
+    await page.keyboard.press('Space')
+    await expect(page.locator('.status-chip.status-running')).toHaveCount(0)
+
+    const pausedTick = parseTick((await tickLocator.textContent()) ?? '')
+    await page.keyboard.press('s')
+    await expect
+      .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), { timeout: 3000 })
+      .toBe(pausedTick + 1)
+
+    await page.keyboard.press('r')
+    await expect
+      .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), { timeout: 3000 })
+      .toBe(0)
+  })
+})

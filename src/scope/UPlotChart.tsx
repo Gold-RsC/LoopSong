@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import uPlot from 'uplot'
+import { useThemeStore } from '../store/themeStore'
 
 export interface ScopeSeries {
   key: string
@@ -18,6 +19,8 @@ export default function UPlotChart({ series, time, channels, paused }: UPlotChar
   const containerRef = useRef<HTMLDivElement>(null)
   const plotRef = useRef<uPlot | null>(null)
   const dataRef = useRef({ time, channels })
+  const theme = useThemeStore((state) => state.theme)
+  const lightTheme = theme === 'light'
 
   useEffect(() => {
     dataRef.current = { time, channels }
@@ -43,14 +46,14 @@ export default function UPlotChart({ series, time, channels, paused }: UPlotChar
         scales: { x: { time: false } },
         axes: [
           {
-            stroke: '#6b7688',
-            grid: { stroke: 'rgba(78, 168, 255, 0.07)' },
-            ticks: { stroke: '#2a3342' },
+            stroke: lightTheme ? '#7b899b' : '#6b7688',
+            grid: { stroke: lightTheme ? 'rgba(31, 120, 209, 0.1)' : 'rgba(78, 168, 255, 0.07)' },
+            ticks: { stroke: lightTheme ? '#d5dfea' : '#2a3342' },
           },
           {
-            stroke: '#6b7688',
-            grid: { stroke: 'rgba(78, 168, 255, 0.07)' },
-            ticks: { stroke: '#2a3342' },
+            stroke: lightTheme ? '#7b899b' : '#6b7688',
+            grid: { stroke: lightTheme ? 'rgba(31, 120, 209, 0.1)' : 'rgba(78, 168, 255, 0.07)' },
+            ticks: { stroke: lightTheme ? '#d5dfea' : '#2a3342' },
           },
         ],
         series: [
@@ -83,7 +86,7 @@ export default function UPlotChart({ series, time, channels, paused }: UPlotChar
       chart.destroy()
       plotRef.current = null
     }
-  }, [series])
+  }, [series, lightTheme])
 
   useEffect(() => {
     const chart = plotRef.current

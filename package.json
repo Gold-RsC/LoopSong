@@ -1,7 +1,7 @@
 {
   "name": "simulation",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "浏览器端可视化控制系统仿真与调参工具",
   "license": "MIT",
   "type": "module",

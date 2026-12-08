@@ -65,3 +65,54 @@ test.describe('M1 画布编辑器', () => {
     await expect(page.locator('.flow-node[data-block-type="gain"]')).toBeVisible()
   })
 })
+
+test.describe('选中与快捷键', () => {
+  test('点击选中元件，Delete / Backspace 删除，Ctrl+Z 撤销', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: '示例', exact: true }).click()
+    await expect(page.locator('.react-flow__node')).toHaveCount(10)
+
+    await page.locator('.flow-node[data-block-id="pi-voltage"]').click()
+    await expect(page.locator('.flow-node-selected')).toHaveCount(1)
+    await expect(page.locator('.inspector-content')).toContainText('pi-voltage')
+
+    await page.keyboard.press('Delete')
+    await expect(page.locator('.react-flow__node')).toHaveCount(9)
+    await expect(page.locator('.inspector-content')).toHaveCount(0)
+
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('.react-flow__node')).toHaveCount(10)
+
+    await page.locator('.flow-node[data-block-id="qpr-current"]').click()
+    await expect(page.locator('.flow-node-selected')).toHaveCount(1)
+    await page.keyboard.press('Backspace')
+    await expect(page.locator('.react-flow__node')).toHaveCount(9)
+  })
+})
+
+test('从输出手柄拖到输入手柄可新增连线', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '示例', exact: true }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(10)
+  await expect(page.locator('.react-flow__edge')).toHaveCount(15)
+
+  const source = page.locator(
+    '.react-flow__handle.source[data-nodeid="lc-filter"][data-handleid="i"]',
+  )
+  const target = page.locator(
+    '.react-flow__handle.target[data-nodeid="pi-voltage"][data-handleid="ff"]',
+  )
+  const sourceBox = await source.boundingBox()
+  const targetBox = await target.boundingBox()
+  if (!sourceBox || !targetBox) {
+    throw new Error('未找到手柄')
+  }
+
+  await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, {
+    steps: 12,
+  })
+  await page.mouse.up()
+  await expect(page.locator('.react-flow__edge')).toHaveCount(16)
+})
