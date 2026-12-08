@@ -1393,3 +1393,47 @@ button:disabled {
 .scope-chart .u-select {
   background: rgba(78, 168, 255, 0.12);
 }
+
+/* ── M6 校验高亮与关于页 ─────────────────── */
+
+.flow-node-error {
+  border-color: #ff6b6b;
+  box-shadow:
+    0 0 0 1px rgba(255, 107, 107, 0.6),
+    0 14px 34px rgba(0, 0, 0, 0.45);
+}
+
+.flow-node-warning {
+  border-color: var(--warn);
+  box-shadow:
+    0 0 0 1px rgba(245, 177, 76, 0.45),
+    0 14px 34px rgba(0, 0, 0, 0.45);
+}
+
+.flow-node-issue {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.flow-node-issue-error {
+  background: rgba(255, 107, 107, 0.2);
+  color: #ff9a9a;
+}
+
+.flow-node-issue-warning {
+  background: rgba(245, 177, 76, 0.2);
+  color: #f0c98a;
+}
+
+.license-version {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}

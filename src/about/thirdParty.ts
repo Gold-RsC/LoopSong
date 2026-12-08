@@ -1,0 +1,311 @@
+// 此文件由 npm run notices（scripts/generate-notices.mjs）生成，请勿手工修改。
+
+export interface ThirdPartyComponent {
+  name: string
+  version: string
+  license: string
+  source: string
+}
+
+export const thirdPartyComponents: ThirdPartyComponent[] = [
+  {
+    name: '@eslint/js',
+    version: '10.0.1',
+    license: 'MIT',
+    source: 'https://github.com/eslint/eslint',
+  },
+  {
+    name: '@playwright/test',
+    version: '1.65.2',
+    license: 'Apache-2.0',
+    source: 'https://github.com/microsoft/playwright',
+  },
+  {
+    name: '@types/d3-color',
+    version: '3.1.3',
+    license: 'MIT',
+    source: 'https://github.com/DefinitelyTyped/DefinitelyTyped',
+  },
+  {
+    name: '@types/d3-drag',
+    version: '3.0.7',
+    license: 'MIT',
+    source: 'https://github.com/DefinitelyTyped/DefinitelyTyped',
+  },
+  {
+    name: '@types/d3-interpolate',
+    version: '3.0.4',
+    license: 'MIT',
+    source: 'https://github.com/DefinitelyTyped/DefinitelyTyped',
+  },
+  {
+    name: '@types/d3-selection',
+    version: '3.0.14',
+    license: 'MIT',
+    source: 'https://github.com/DefinitelyTyped/DefinitelyTyped',
+  },
+  {
+    name: '@types/d3-transition',
+    version: '3.0.9',
+    license: 'MIT',
+    source: 'https://github.com/DefinitelyTyped/DefinitelyTyped',
+  },
+  {
+    name: '@types/d3-zoom',
+    version: '3.0.9',
+    license: 'MIT',
+    source: 'https://github.com/DefinitelyTyped/DefinitelyTyped',
+  },
+  {
+    name: '@types/node',
+    version: '26.6.11',
+    license: 'MIT',
+    source: 'https://github.com/DefinitelyTyped/DefinitelyTyped',
+  },
+  {
+    name: '@types/prop-types',
+    version: '15.7.15',
+    license: 'MIT',
+    source: 'https://github.com/DefinitelyTyped/DefinitelyTyped',
+  },
+  {
+    name: '@types/react',
+    version: '18.3.32',
+    license: 'MIT',
+    source: 'https://github.com/DefinitelyTyped/DefinitelyTyped',
+  },
+  {
+    name: '@types/react-dom',
+    version: '18.3.7',
+    license: 'MIT',
+    source: 'https://github.com/DefinitelyTyped/DefinitelyTyped',
+  },
+  {
+    name: '@types/seedrandom',
+    version: '3.0.8',
+    license: 'MIT',
+    source: 'https://github.com/DefinitelyTyped/DefinitelyTyped',
+  },
+  {
+    name: '@vitejs/plugin-react',
+    version: '6.3.1',
+    license: 'MIT',
+    source: 'https://github.com/vitejs/vite-plugin-react',
+  },
+  {
+    name: '@xyflow/react',
+    version: '13.0.3',
+    license: 'MIT',
+    source: 'https://github.com/xyflow/xyflow',
+  },
+  {
+    name: '@xyflow/system',
+    version: '1.0.1',
+    license: 'MIT',
+    source: 'https://github.com/xyflow/xyflow',
+  },
+  {
+    name: 'classcat',
+    version: '5.0.5',
+    license: 'MIT',
+    source: 'https://github.com/jorgebucaran/classcat',
+  },
+  {
+    name: 'comlink',
+    version: '4.4.2',
+    license: 'Apache-2.0',
+    source: 'https://github.com/GoogleChromeLabs/comlink',
+  },
+  {
+    name: 'csstype',
+    version: '3.2.4',
+    license: 'MIT',
+    source: 'https://github.com/frenic/csstype',
+  },
+  {
+    name: 'd3-color',
+    version: '3.1.1',
+    license: 'ISC',
+    source: 'https://github.com/d3/d3-color',
+  },
+  {
+    name: 'd3-dispatch',
+    version: '3.0.2',
+    license: 'ISC',
+    source: 'https://github.com/d3/d3-dispatch',
+  },
+  {
+    name: 'd3-drag',
+    version: '3.0.1',
+    license: 'ISC',
+    source: 'https://github.com/d3/d3-drag',
+  },
+  {
+    name: 'd3-ease',
+    version: '3.0.2',
+    license: 'BSD-3-Clause',
+    source: 'https://github.com/d3/d3-ease',
+  },
+  {
+    name: 'd3-interpolate',
+    version: '3.0.2',
+    license: 'ISC',
+    source: 'https://github.com/d3/d3-interpolate',
+  },
+  {
+    name: 'd3-selection',
+    version: '3.0.1',
+    license: 'ISC',
+    source: 'https://github.com/d3/d3-selection',
+  },
+  {
+    name: 'd3-timer',
+    version: '3.0.2',
+    license: 'ISC',
+    source: 'https://github.com/d3/d3-timer',
+  },
+  {
+    name: 'd3-transition',
+    version: '3.0.2',
+    license: 'ISC',
+    source: 'https://github.com/d3/d3-transition',
+  },
+  {
+    name: 'd3-zoom',
+    version: '3.0.1',
+    license: 'ISC',
+    source: 'https://github.com/d3/d3-zoom',
+  },
+  {
+    name: 'eslint',
+    version: '10.16.0',
+    license: 'MIT',
+    source: 'https://github.com/eslint/eslint',
+  },
+  {
+    name: 'eslint-config-prettier',
+    version: '10.1.9',
+    license: 'MIT',
+    source: 'https://github.com/prettier/eslint-config-prettier',
+  },
+  {
+    name: 'eslint-plugin-react-hooks',
+    version: '7.1.1',
+    license: 'MIT',
+    source: 'https://github.com/facebook/react',
+  },
+  {
+    name: 'eslint-plugin-react-refresh',
+    version: '0.5.8',
+    license: 'MIT',
+    source: 'https://github.com/ArnaudBarre/eslint-plugin-react-refresh',
+  },
+  {
+    name: 'globals',
+    version: '17.15.0',
+    license: 'MIT',
+    source: 'https://github.com/sindresorhus/globals',
+  },
+  {
+    name: 'immer',
+    version: '11.2.14',
+    license: 'MIT',
+    source: 'https://github.com/immerjs/immer',
+  },
+  {
+    name: 'js-tokens',
+    version: '4.0.0',
+    license: 'MIT',
+    source: 'https://github.com/lydell/js-tokens',
+  },
+  {
+    name: 'license-checker',
+    version: '25.0.1',
+    license: 'BSD-3-Clause',
+    source: 'https://github.com/davglass/license-checker',
+  },
+  {
+    name: 'loose-envify',
+    version: '1.4.0',
+    license: 'MIT',
+    source: 'https://github.com/zertosh/loose-envify',
+  },
+  {
+    name: 'prettier',
+    version: '3.10.2',
+    license: 'MIT',
+    source: 'https://github.com/prettier/prettier',
+  },
+  {
+    name: 'react',
+    version: '18.3.1',
+    license: 'MIT',
+    source: 'https://github.com/facebook/react',
+  },
+  {
+    name: 'react-compiler-runtime',
+    version: '1.0.0',
+    license: 'MIT',
+    source: 'https://github.com/facebook/react',
+  },
+  {
+    name: 'react-dom',
+    version: '18.3.1',
+    license: 'MIT',
+    source: 'https://github.com/facebook/react',
+  },
+  {
+    name: 'scheduler',
+    version: '0.23.2',
+    license: 'MIT',
+    source: 'https://github.com/facebook/react',
+  },
+  {
+    name: 'seedrandom',
+    version: '3.0.5',
+    license: 'MIT',
+    source: 'https://github.com/davidbau/seedrandom',
+  },
+  {
+    name: 'typescript',
+    version: '6.0.3',
+    license: 'Apache-2.0',
+    source: 'https://github.com/microsoft/TypeScript',
+  },
+  {
+    name: 'typescript-eslint',
+    version: '8.75.0',
+    license: 'MIT',
+    source: 'https://github.com/typescript-eslint/typescript-eslint',
+  },
+  {
+    name: 'uplot',
+    version: '1.6.32',
+    license: 'MIT',
+    source: 'https://github.com/leeoniya/uPlot',
+  },
+  {
+    name: 'vite',
+    version: '8.4.1',
+    license: 'MIT',
+    source: 'https://github.com/vitejs/vite',
+  },
+  {
+    name: 'vitest',
+    version: '5.1.2',
+    license: 'MIT',
+    source: 'https://github.com/vitest-dev/vitest',
+  },
+  {
+    name: 'zod',
+    version: '4.6.7',
+    license: 'MIT',
+    source: 'https://github.com/colinhacks/zod',
+  },
+  {
+    name: 'zustand',
+    version: '5.1.0',
+    license: 'MIT',
+    source: 'https://github.com/pmndrs/zustand',
+  },
+]

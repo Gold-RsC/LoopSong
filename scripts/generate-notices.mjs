@@ -108,6 +108,8 @@ function copyLicense(name, spdx) {
   return { target: targetRelative, full: target }
 }
 
+const aboutComponents = []
+
 function entry(name, transitive) {
   const meta = readPackage(name)
   if (!meta) {
@@ -115,6 +117,12 @@ function entry(name, transitive) {
   }
   const spdx = String(meta.license ?? 'UNKNOWN')
   const { target, full } = copyLicense(name, spdx)
+  aboutComponents.push({
+    name,
+    version: meta.version,
+    license: spdx,
+    source: sourceUrl(meta),
+  })
   return [
     `### ${name} ${meta.version}`,
     '',
@@ -159,6 +167,29 @@ output += `## 许可策略
 `
 
 writeFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), output)
+
+const aboutDir = path.join(root, 'src', 'about')
+mkdirSync(aboutDir, { recursive: true })
+aboutComponents.sort((left, right) => left.name.localeCompare(right.name))
+writeFileSync(
+  path.join(aboutDir, 'thirdParty.ts'),
+  `// 此文件由 npm run notices（scripts/generate-notices.mjs）生成，请勿手工修改。
+
+export interface ThirdPartyComponent {
+  name: string
+  version: string
+  license: string
+  source: string
+}
+
+export const thirdPartyComponents: ThirdPartyComponent[] = ${JSON.stringify(
+    aboutComponents,
+    null,
+    2,
+  )}
+`,
+)
+
 console.log(
-  `THIRD_PARTY_NOTICES.md 已生成：运行时 ${runtime.length} 个，开发 ${dev.length} 个直接依赖`,
+  `THIRD_PARTY_NOTICES.md / src/about/thirdParty.ts 已生成：运行时 ${runtime.length} 个，开发 ${dev.length} 个直接依赖`,
 )

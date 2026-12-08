@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import { getBlockCategory, getBlockDefinition } from '../../blocks/catalog'
+import { useEngineStore } from '../../store/engineStore'
 import { useProjectStore } from '../../store/projectStore'
 
 export type BlockFlowNode = Node<{ blockId: string }, 'block'>
@@ -9,6 +10,19 @@ export default function BlockNode({ id, selected }: NodeProps<BlockFlowNode>) {
   const block = useProjectStore((state) =>
     state.project.blocks.find((candidate) => candidate.id === id),
   )
+  const issueLevel = useEngineStore((state) => {
+    let level: 'error' | 'warning' | null = null
+    for (const issue of state.issues) {
+      if (issue.blockId !== id) {
+        continue
+      }
+      if (issue.severity === 'error') {
+        return 'error'
+      }
+      level = 'warning'
+    }
+    return level
+  })
 
   if (!block) {
     return null
@@ -24,7 +38,9 @@ export default function BlockNode({ id, selected }: NodeProps<BlockFlowNode>) {
 
   return (
     <div
-      className={`flow-node${selected ? ' flow-node-selected' : ''}`}
+      className={`flow-node${selected ? ' flow-node-selected' : ''}${
+        issueLevel ? ` flow-node-${issueLevel}` : ''
+      }`}
       style={style}
       data-testid="block-node"
       data-block-id={block.id}
@@ -35,6 +51,14 @@ export default function BlockNode({ id, selected }: NodeProps<BlockFlowNode>) {
         <span className="flow-node-title" title={block.name}>
           {block.name}
         </span>
+        {issueLevel && (
+          <span
+            className={`flow-node-issue flow-node-issue-${issueLevel}`}
+            title={issueLevel === 'error' ? '存在校验错误' : '存在校验警告'}
+          >
+            !
+          </span>
+        )}
         <span className="flow-node-type">{definition.label}</span>
       </header>
 

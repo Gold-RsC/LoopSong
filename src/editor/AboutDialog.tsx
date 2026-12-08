@@ -1,26 +1,10 @@
 import { useEffect } from 'react'
+import { thirdPartyComponents } from '../about/thirdParty'
 
 interface AboutDialogProps {
   open: boolean
   onClose: () => void
 }
-
-const components = [
-  { name: 'React / React DOM', license: 'MIT', url: 'https://react.dev/' },
-  { name: 'React Flow', license: 'MIT', url: 'https://reactflow.dev/' },
-  { name: 'Zustand', license: 'MIT', url: 'https://github.com/pmndrs/zustand' },
-  { name: 'Immer', license: 'MIT', url: 'https://immerjs.github.io/immer/' },
-  { name: 'zod', license: 'MIT', url: 'https://zod.dev/' },
-  { name: 'uPlot', license: 'MIT', url: 'https://github.com/leeoniya/uPlot' },
-  { name: 'Comlink', license: 'Apache-2.0', url: 'https://github.com/GoogleChromeLabs/comlink' },
-  { name: 'seedrandom', license: 'MIT', url: 'https://github.com/davidbau/seedrandom' },
-  { name: 'Vite', license: 'MIT', url: 'https://vite.dev/' },
-  { name: 'TypeScript', license: 'Apache-2.0', url: 'https://www.typescriptlang.org/' },
-  { name: 'Vitest', license: 'MIT', url: 'https://vitest.dev/' },
-  { name: 'Playwright', license: 'Apache-2.0', url: 'https://playwright.dev/' },
-  { name: 'ESLint', license: 'MIT', url: 'https://eslint.org/' },
-  { name: 'Prettier', license: 'MIT', url: 'https://prettier.io/' },
-]
 
 export default function AboutDialog({ open, onClose }: AboutDialogProps) {
   useEffect(() => {
@@ -64,34 +48,34 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
           <p className="modal-lead">
             <strong>控制系统仿真器</strong> v{__APP_VERSION__} · 浏览器端可视化控制仿真与调参工具
           </p>
-          <p className="muted">
-            当前处于 M5（函数发生器 / 变量 / 持久化）阶段，下一步进行 M6 性能与文档收尾。
-          </p>
+          <p className="muted">当前处于 M6（性能 / 测试 / 文档）阶段，已完成 MVP 功能与验收。</p>
 
           <h3>许可证</h3>
           <p>
             本项目以 <strong>MIT</strong> 许可证开源，完整许可证见仓库根目录 <code>LICENSE</code>。
           </p>
 
-          <h3>第三方组件</h3>
+          <h3>第三方组件（{thirdPartyComponents.length}）</h3>
           <table className="license-table">
             <thead>
               <tr>
                 <th>组件</th>
+                <th>版本</th>
                 <th>许可证</th>
-                <th>链接</th>
+                <th>来源</th>
               </tr>
             </thead>
             <tbody>
-              {components.map((component) => (
-                <tr key={component.name}>
+              {thirdPartyComponents.map((component) => (
+                <tr key={`${component.name}@${component.version}`}>
                   <td>{component.name}</td>
+                  <td className="license-version">{component.version}</td>
                   <td>
                     <span className="license-tag">{component.license}</span>
                   </td>
                   <td>
-                    <a href={component.url} target="_blank" rel="noreferrer">
-                      {component.url.replace(/^https?:\/\//, '')}
+                    <a href={component.source} target="_blank" rel="noreferrer">
+                      {component.source.replace(/^https?:\/\//, '')}
                     </a>
                   </td>
                 </tr>
@@ -100,8 +84,10 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
           </table>
 
           <p className="muted">
-            完整清单（含构建 / 测试工具与许可证全文）见 <code>THIRD_PARTY_NOTICES.md</code> 与{' '}
-            <code>LICENSES/</code>；M6 将把完整列表内嵌到本页。
+            本表由 <code>npm run notices</code>{' '}
+            从安装包元数据自动生成，覆盖运行时依赖（含传递依赖）与直接构建 / 测试工具。许可证全文见{' '}
+            <code>THIRD_PARTY_NOTICES.md</code> 与 <code>LICENSES/</code>；全量依赖审计由{' '}
+            <code>npm run license:check</code> 执行。
           </p>
         </div>
 
