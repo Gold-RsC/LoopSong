@@ -1,0 +1,22 @@
+# 提交格式：<gitmoji> <type>: <简要说明>
+#
+# 常用类型：
+#   :sparkles: feat:      新功能
+#   :bug: fix:            修复缺陷
+#   :memo: docs:          文档
+#   :recycle: refactor:   重构（行为不变）
+#   :zap: perf:           性能优化
+#   :white_check_mark: test: 测试
+#   :lipstick: style:     界面 / 格式（不改逻辑）
+#   :wrench: chore:       构建 / 配置 / 杂项
+#   :package: build:      依赖 / 打包
+#   :tada: init:          初始化
+#   :bookmark: release:   版本发布
+#   :rewind: revert:      回滚
+#   :boom: BREAKING CHANGE: 不兼容变更
+#
+# 示例：
+#   :sparkles: feat: 新增 QPR 控制器块
+#   :bug: fix: 修复示波器 offset 越界时的采样
+#
+# 正文可省略；每行建议不超过 72 字符。
