@@ -38,6 +38,7 @@ const SHORT_LABELS: Record<string, string> = {
   waveform: '波形',
   timeWindow: '窗口',
   signs: '符号',
+  method: '算法',
   d: 'D',
 }
 

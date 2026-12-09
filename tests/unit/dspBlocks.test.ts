@@ -103,6 +103,33 @@ describe('DSP 基础块', () => {
     expect(frame.channels[2].data[0]).toBeCloseTo((3 * Math.PI) / 2)
   })
 
+  it('正弦查表模式与模板 512 点 LUT 误差范围内一致', () => {
+    const angle = 0.123
+    const project = projectWith(
+      [
+        block('angle', 'constant', { value: angle }),
+        block('trig', 'sinCos', { method: 'lut' }),
+        block('scope', 'scope', { bufferSize: 100, timeWindow: 1 }),
+      ],
+      [
+        connection('c1', ['angle', 'v'], ['trig', 'theta']),
+        connection('c2', ['trig', 'sin'], ['scope', 'ch1']),
+        connection('c3', ['trig', 'cos'], ['scope', 'ch2']),
+      ],
+    )
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+    simulation.advance(1)
+    const frame = simulation.getScopeFrames()[0]
+    expect(frame.channels[0].data[0]).toBeCloseTo(Math.sin(angle), 5)
+    expect(frame.channels[1].data[0]).toBeCloseTo(Math.cos(angle), 5)
+    expect(Math.abs(frame.channels[0].data[0] - Math.sin(angle))).toBeLessThan(2e-5)
+    expect(Math.abs(frame.channels[1].data[0] - Math.cos(angle))).toBeLessThan(2e-5)
+  })
+
   it('开方、反正切、比较与选择按定义工作', () => {
     const project = projectWith(
       [

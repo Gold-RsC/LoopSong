@@ -92,6 +92,14 @@ describe('电赛仿真库', () => {
       expect(entry.blocks.length).toBeGreaterThan(5)
       expect(entry.connections.length).toBeGreaterThan(5)
     }
+
+    const harmonic = library.find((entry) => entry.id === 'builtin.diansai-harmonic')
+    expect(harmonic?.params.some((param) => param.id === 'q')).toBe(false)
+    for (const id of ['builtin.diansai-sin-analyzer', 'builtin.diansai-power-meter']) {
+      const entry = library.find((candidate) => candidate.id === id)
+      expect(entry?.blocks.some((block) => block.type === 'min')).toBe(true)
+      expect(entry?.blocks.some((block) => block.type === 'max')).toBe(true)
+    }
   })
 
   it('滑动平均与模板 filter/sliding 的 5 点窗口一致', () => {
@@ -135,7 +143,7 @@ describe('电赛仿真库', () => {
     expect(fo).toBeCloseTo(50, 1)
     expect(theta).toBeGreaterThanOrEqual(0)
     expect(theta).toBeLessThan(Math.PI * 2)
-    expect(sin * sin + cos * cos).toBeCloseTo(1, 6)
+    expect(sin * sin + cos * cos).toBeCloseTo(1, 5)
     expect(Math.abs(uQ)).toBeLessThan(0.01)
     expect(uD).toBeCloseTo(-1, 2)
   })

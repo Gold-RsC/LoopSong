@@ -9,10 +9,22 @@ import type {
  * 电赛仿真库：把 STM32 模板中的 filter / sin_analyzer / spll / power_meter
  * 用元件库里的基础块重新搭建。复杂 DSP 算法只使用最小块 + 通用数学块，
  * 不引入 LC、状态空间、电机等“成品”对象。
+ *
+ * 与模板的对应关系：
+ * - 采样频率直接取当前工程 tickRate（clock.dt），对应 C 的 measure_freq /
+ *   sample_freq / isr_freq；这些值在嵌入式工程中必须与实际调用频率一致。
+ * - 系数、状态更新顺序和差分方程逐项对齐模板；仿真使用 double，C 模板使用
+ *   float32，因此极小量级上会有浮点精度差异。
+ * - sin_analyzer / power_meter 只使用 SOGI 的 α/β 分量；模板里同步更新但不参与
+ *   输出的 PLL 环路不重复搭建，α/β 不受该环路影响。
+ * - data_ready 在 C 中是每个基波周期置位的电平，由消费者清零；仿真组件没有
+ *   消费者清零接口，因此输出 1 tick 脉冲，等价于消费者在每个 tick 检查并清零。
  */
 
-const TWO_PI = Math.PI * 2
-const INV_SQRT2 = 0.7071067811865476
+/** 模板 mbase.h 使用 MATH_PI 3.1415926f，这里保持同一常数。 */
+const MATH_PI = 3.1415926
+const TWO_PI = MATH_PI * 2
+const INV_SQRT2 = 0.70710678
 
 type NumberBinding = number | { $param: string }
 type Params = Record<string, unknown>
@@ -187,8 +199,13 @@ function sampleHold(g: Graph, u: Sig, enable: Sig, initial: NumberBinding, name:
   return { id, port: 'y' }
 }
 
-function sinCos(g: Graph, angle: Sig, name: string): { sin: Sig; cos: Sig; angle: Sig } {
-  const id = g.add('sinCos', name)
+function sinCos(
+  g: Graph,
+  angle: Sig,
+  name: string,
+  params: Params = {},
+): { sin: Sig; cos: Sig; angle: Sig } {
+  const id = g.add('sinCos', name, params)
   g.link(angle, id, 'theta')
   return {
     sin: { id, port: 'sin' },
@@ -208,6 +225,17 @@ function atan2(g: Graph, y: Sig, x: Sig, name: string): Sig {
   g.link(y, id, 'y')
   g.link(x, id, 'x')
   return { id, port: 'theta' }
+}
+
+/** 与模板 clamp(x, min, max) 一致。 */
+function clampSignal(g: Graph, value: Sig, min: Sig, max: Sig, name: string): Sig {
+  const lowerId = g.add('max', `${name} 下限`)
+  g.link(value, lowerId, 'a')
+  g.link(min, lowerId, 'b')
+  const upperId = g.add('min', `${name} 上限`)
+  g.link({ id: lowerId, port: 'y' }, upperId, 'a')
+  g.link(max, upperId, 'b')
+  return { id: upperId, port: 'y' }
 }
 
 function numberParam(
@@ -433,13 +461,12 @@ function harmonicFilter(): ComponentDefinition {
   return component(
     'builtin.diansai-harmonic',
     '谐波抑制滤波（2/3/5次）',
-    '与模板 filter/harmonic 一致：三个二阶陷波器级联，按 gain_2 / gain_3 / gain_5 抑制 2、3、5 次谐波。',
+    '与模板 filter/harmonic 一致：三个二阶陷波器级联，Q 固定为 30，按 gain_2 / gain_3 / gain_5 抑制 2、3、5 次谐波。',
     [
       numberParam('gain_2', '2 次抑制', 1, undefined, 0.01, 0, 1),
       numberParam('gain_3', '3 次抑制', 1, undefined, 0.01, 0, 1),
       numberParam('gain_5', '5 次抑制', 1, undefined, 0.01, 0, 1),
       numberParam('grid_freq', '基波频率', 50, 'Hz', 1, 0.1),
-      numberParam('q', '陷波 Q', 30, undefined, 1, 1),
       numberParam('out_min', '输出下限', -1e6, undefined, 1),
       numberParam('out_max', '输出上限', 1e6, undefined, 1),
       numberParam('initial_value', '初始值', 0, undefined, 0.1),
@@ -449,7 +476,7 @@ function harmonicFilter(): ComponentDefinition {
     (g) => {
       const input = g.input('in1', 'x')
       const gridFreq = g.param('grid_freq', '基波频率')
-      const q = g.param('q', '陷波 Q')
+      const q = g.constant(30, '陷波 Q=30')
       const gain2 = g.param('gain_2', '2 次抑制')
       const gain3 = g.param('gain_3', '3 次抑制')
       const gain5 = g.param('gain_5', '5 次抑制')
@@ -564,8 +591,17 @@ function spll(): ComponentDefinition {
 
       const fo = sum(g, [[gridFreq], [ylf]], 'fo')
       const thetaStep = mul(g, mul(g, fo, twoPi, '2π·fo'), dt, 'Δθ')
-      const thetaAcc = accumulator(g, thetaStep, null, 0, 'θ 累加')
-      const trig = sinCos(g, thetaAcc.y, 'sin/cos')
+      const thetaPrev = delayOut(g, 0, 'θ[n−1]')
+      const thetaRaw = sum(g, [[thetaPrev], [thetaStep]], 'θ 累加')
+      const thetaNext = select(
+        g,
+        compare(g, thetaRaw, twoPi, 'ge', 'θ≥2π'),
+        sum(g, [[thetaRaw], [twoPi, -1]], 'θ−2π'),
+        thetaRaw,
+        'θ[0,2π)',
+      )
+      g.link(thetaNext, thetaPrev.id, 'u')
+      const trig = sinCos(g, thetaNext, 'sin/cos（模板 LUT）', { method: 'lut' })
       g.link(trig.sin, sinPrev.id, 'u')
       g.link(trig.cos, cosPrev.id, 'u')
 
@@ -576,7 +612,7 @@ function spll(): ComponentDefinition {
       const outUQ = g.output('out5', 'u_Q')
       const outUD = g.output('out6', 'u_D')
       g.link(fo, outFo.id, 'u')
-      g.link(trig.angle, outTheta.id, 'u')
+      g.link(thetaNext, outTheta.id, 'u')
       g.link(trig.sin, outSin.id, 'u')
       g.link(trig.cos, outCos.id, 'u')
       g.link(uQ, outUQ.id, 'u')
@@ -624,7 +660,8 @@ function sinAnalyzer(): ComponentDefinition {
       const magEps = g.constant(1e-9, '幅值 ε')
       const twoPi = g.constant(TWO_PI, '常数 2π')
 
-      const { alpha, beta } = addSogi(g, sample, gridFreq, dt, 'SOGI')
+      const sogiFreq = clampSignal(g, gridFreq, minFreq, maxFreq, 'SOGI 频率限幅')
+      const { alpha, beta } = addSogi(g, sample, sogiFreq, dt, 'SOGI')
       const magSq = sum(g, [[mul(g, alpha, alpha, 'α²')], [mul(g, beta, beta, 'β²')]], '|αβ|²')
 
       const thetaRaw = atan2(g, alpha, gain(g, beta, -1, '−β'), 'atan2(α,−β)')
@@ -652,20 +689,25 @@ function sinAnalyzer(): ComponentDefinition {
         '上升过零',
       )
 
-      const ampAcc = accumulator(g, magSq, zc, 0, 'Σ|αβ|²')
-      const sqAcc = accumulator(g, mul(g, sample, sample, 'u²'), zc, 0, 'Σu²')
-      const dcAcc = accumulator(g, sample, zc, 0, 'Σu')
-      const countAcc = accumulator(g, one, zc, 0, 'Σ1')
-      const zcAcc = accumulator(g, zc, null, 0, '周期计数')
+      const countPrev = delayOut(g, 0, 'n[n−1]')
+      const nPositive = compare(g, countPrev, zero, 'gt', 'n>0')
+      const zcValid = mul(g, zc, nPositive, '有效过零')
+      const countNext = select(g, zcValid, one, sum(g, [[countPrev], [one]], 'n+1'), 'n[n]')
+      g.link(countNext, countPrev.id, 'u')
+      const n = countPrev
 
-      const n = countAcc.prev
+      const ampAcc = accumulator(g, magSq, zcValid, 0, 'Σ|αβ|²')
+      const sqAcc = accumulator(g, mul(g, sample, sample, 'u²'), zcValid, 0, 'Σu²')
+      const dcAcc = accumulator(g, sample, zcValid, 0, 'Σu')
+      const zcAcc = accumulator(g, zcValid, null, 0, '周期计数')
+
       const amp = sqrt(g, div(g, ampAcc.prev, n, 'Σ|αβ|²/n'), 'amp')
       const rmsNew = mul(g, amp, invSqrt2, 'rms')
       const rmsTotalNew = sqrt(g, div(g, sqAcc.prev, n, 'Σu²/n'), 'rms_total')
       const dcNew = div(g, dcAcc.prev, n, 'dc_offset')
 
       const settled = compare(g, zcAcc.prev, two, 'ge', '已过 2 周期')
-      const processed = mul(g, zc, settled, '处理脉冲')
+      const processed = mul(g, zcValid, settled, '处理脉冲')
 
       const freqSumState = delayOut(g, 0, 'Σn 状态')
       const freqCyclesState = delayOut(g, 0, '周期数状态')
@@ -777,8 +819,9 @@ function powerMeter(): ComponentDefinition {
       const half = g.constant(0.5, '常数 0.5')
       const eps = g.constant(1e-6, '幅值 ε')
 
-      const voltage = addSogi(g, v, gridFreq, dt, '电压 SOGI')
-      const current = addSogi(g, i, gridFreq, dt, '电流 SOGI')
+      const sogiFreq = clampSignal(g, gridFreq, minFreq, maxFreq, 'SOGI 频率限幅')
+      const voltage = addSogi(g, v, sogiFreq, dt, '电压 SOGI')
+      const current = addSogi(g, i, sogiFreq, dt, '电流 SOGI')
 
       const pInst = sum(
         g,
@@ -821,14 +864,19 @@ function powerMeter(): ComponentDefinition {
         '电压上升过零',
       )
 
-      const pAcc = accumulator(g, pInst, zc, 0, 'Σp')
-      const qAcc = accumulator(g, qInst, zc, 0, 'Σq')
-      const vSqAcc = accumulator(g, vMagSq, zc, 0, 'Σ|vαβ|²')
-      const iSqAcc = accumulator(g, iMagSq, zc, 0, 'Σ|iαβ|²')
-      const countAcc = accumulator(g, one, zc, 0, 'Σ1')
-      const zcAcc = accumulator(g, zc, null, 0, '周期计数')
+      const countPrev = delayOut(g, 0, 'n[n−1]')
+      const nPositive = compare(g, countPrev, zero, 'gt', 'n>0')
+      const zcValid = mul(g, zc, nPositive, '有效过零')
+      const countNext = select(g, zcValid, one, sum(g, [[countPrev], [one]], 'n+1'), 'n[n]')
+      g.link(countNext, countPrev.id, 'u')
+      const n = countPrev
 
-      const n = countAcc.prev
+      const pAcc = accumulator(g, pInst, zcValid, 0, 'Σp')
+      const qAcc = accumulator(g, qInst, zcValid, 0, 'Σq')
+      const vSqAcc = accumulator(g, vMagSq, zcValid, 0, 'Σ|vαβ|²')
+      const iSqAcc = accumulator(g, iMagSq, zcValid, 0, 'Σ|iαβ|²')
+      const zcAcc = accumulator(g, zcValid, null, 0, '周期计数')
+
       const twoN = mul(g, two, n, '2n')
       const pNew = mul(g, half, div(g, pAcc.prev, n, 'Σp/n'), 'P')
       const qNew = mul(g, half, div(g, qAcc.prev, n, 'Σq/n'), 'Q')
@@ -844,7 +892,7 @@ function powerMeter(): ComponentDefinition {
       )
 
       const settled = compare(g, zcAcc.prev, two, 'ge', '已过 2 周期')
-      const processed = mul(g, zc, settled, '处理脉冲')
+      const processed = mul(g, zcValid, settled, '处理脉冲')
 
       const freqSumState = delayOut(g, 0, 'Σn 状态')
       const freqCyclesState = delayOut(g, 0, '周期数状态')

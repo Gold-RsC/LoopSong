@@ -474,7 +474,7 @@ export const blockDefinitions: BlockDefinition[] = [
     type: 'sinCos',
     label: '正弦 / 余弦',
     category: 'math',
-    description: '输入角度 θ，输出 sin θ、cos θ 与归一化到 [0, 2π) 的角度。',
+    description: '输入角度 θ，输出 sin θ、cos θ 与归一化到 [0, 2π) 的角度；可选模板 512 点查表。',
     inputs: [{ id: 'theta', label: 'θ', unit: 'rad' }],
     outputs: [
       { id: 'sin', label: 'sin' },
@@ -482,9 +482,20 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'angle', label: 'θ 归一化', unit: 'rad' },
     ],
     defaultTrigger: trigger(),
-    defaultParams: {},
-    fields: [],
+    defaultParams: { method: 'exact' },
+    fields: [
+      {
+        kind: 'select',
+        key: 'method',
+        label: '计算方式',
+        options: [
+          { value: 'exact', label: '精确 sin / cos' },
+          { value: 'lut', label: '512 点查表（C 模板）' },
+        ],
+      },
+    ],
     continuous: true,
+    nodeFields: ['method'],
   },
   {
     type: 'sqrt',
@@ -862,6 +873,7 @@ const nodeFieldMap: Record<string, string[]> = {
   constant: ['value'],
   compare: ['mode'],
   round: ['mode'],
+  sinCos: ['method'],
   accumulator: ['initial'],
   sampleHold: ['initial'],
   unitDelay: ['initial'],

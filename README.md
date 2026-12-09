@@ -157,16 +157,24 @@ VCM（电压源模式）示例拓扑：
 
 「电赛仿真库」把 STM32 模板里的交流测量与滤波模块封装为可直接拖入的组件；内部全部由求和、增益、乘法、除法、单位延迟、正弦 / 余弦、开方、atan2 等可见基础块搭建。
 
-| 组件                    | 主要参数                             | 输出                                                             |
-| ----------------------- | ------------------------------------ | ---------------------------------------------------------------- |
-| 滑动平均滤波（5点）     | initial、out_min、out_max            | y                                                                |
-| Kalman 滤波             | Q、R、out_min、out_max、initial      | y                                                                |
-| 谐波抑制滤波（2/3/5次） | gain_2、gain_3、gain_5、grid_freq、Q | y                                                                |
-| SOGI 单相锁相环         | grid_freq、ωn、ζ                     | fo、θ、sin、cos、u_Q、u_D                                        |
-| 正弦分析器              | grid_freq、min/max_freq、幅值门限    | rms、freq、amplitude、theta、rms_total、dc_offset、ready、locked |
-| 单相功率计              | grid_freq、min/max_freq              | P、Q、S、PF、Vrms、Irms、freq、ready、locked                     |
+| 组件                    | 主要参数                          | 输出                                                             |
+| ----------------------- | --------------------------------- | ---------------------------------------------------------------- |
+| 滑动平均滤波（5点）     | initial、out_min、out_max         | y                                                                |
+| Kalman 滤波             | Q、R、out_min、out_max、initial   | y                                                                |
+| 谐波抑制滤波（2/3/5次） | gain_2、gain_3、gain_5、grid_freq | y                                                                |
+| SOGI 单相锁相环         | grid_freq、ωn、ζ                  | fo、θ、sin、cos、u_Q、u_D                                        |
+| 正弦分析器              | grid_freq、min/max_freq、幅值门限 | rms、freq、amplitude、theta、rms_total、dc_offset、ready、locked |
+| 单相功率计              | grid_freq、min/max_freq           | P、Q、S、PF、Vrms、Irms、freq、ready、locked                     |
 
-这些组件的采样步长直接取当前工程的 `tickRate`（通过「仿真时钟」块的 `dt`），不需要再单独填写采样频率。`SOGI 单相锁相环` 与模板一致，`u_D` 在锁定时约为输入基波峰值；`正弦分析器` 与 `单相功率计` 的 `data_ready` 为每基波周期一个 tick 的脉冲。
+这些组件的采样步长直接取当前工程的 `tickRate`（通过「仿真时钟」块的 `dt`），对应模板里的 `measure_freq` / `sample_freq` / `isr_freq`，不需要再单独填写采样频率。`SOGI 单相锁相环` 与模板一致，`u_D` 在锁定时约为输入基波峰值；`正弦分析器` 与 `单相功率计` 的 `data_ready` 为每基波周期一个 tick 的脉冲。
+
+与模板逐项对齐的细节：
+
+- `sin_analyzer` / `power_meter` 的 SOGI 额定频率按模板 `clamp(GRID_FREQUENCY, min_freq, max_freq)` 限幅。
+- `filter/harmonic` 的陷波 Q 固定为模板的 `HARMONIC_FILTER_Q = 30`，不开放调节。
+- 过零处理增加 `sample_count > 0` 门控，与模板一致。
+- SPL 的相位状态按模板在 `θ ≥ 2π` 时减一次 `2π`，正弦 / 余弦使用模板 `dsp/sin_lut` 的 512 点查表 + 线性插值。
+- 仿真使用 double 精度，C 模板使用 float32，因此极小量级上会有浮点差异；算法顺序、系数公式与状态更新顺序保持一致。
 
 元件库按信号源、数学、逻辑、控制器、示波器分类。数学类提供求和、增益、乘除、开方、幂、指数、对数、绝对值、最值、取整、取余、符号、正弦 / 余弦、atan2 等；逻辑类提供比较、选择、逻辑与、或、非、异或；另有常量、仿真时钟、累加器、采样保持等基础块。单位延迟支持初值，并可直接作为反馈环中的唯一延迟。
 
@@ -262,16 +270,16 @@ docs/screenshots/  # README 展示图
 
 ## 质量与性能
 
-| 项目                              | 结果                                                     |
-| --------------------------------- | -------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **112 项通过**（含 11 个示例与 15 个组件预设稳定性测试） |
-| Playwright E2E                    | **33 项通过**（Edge / CI 使用 Chromium）                 |
-| 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）    |
-| 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                          |
-| 20k 吞吐（200 块 / 16 通道）      | **约 371 ms**                                            |
-| `lint` / `format:check` / `build` | 全部通过                                                 |
-| 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证   |
-| 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                  |
+| 项目                              | 结果                                                             |
+| --------------------------------- | ---------------------------------------------------------------- |
+| 单元 / 集成 / 示例 / 组件测试     | **119 项通过**（含 11 个示例、15 个组件预设与 6 项模板逐行对照） |
+| Playwright E2E                    | **33 项通过**（Edge / CI 使用 Chromium）                         |
+| 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）            |
+| 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                  |
+| 20k 吞吐（200 块 / 16 通道）      | **约 371 ms**                                                    |
+| `lint` / `format:check` / `build` | 全部通过                                                         |
+| 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证           |
+| 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                          |
 
 CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、91 项单元测试、构建、许可证审计和 32 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 

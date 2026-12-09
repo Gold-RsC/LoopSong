@@ -3,8 +3,32 @@ import { blockShell, type BlockContext, type RuntimeBlock } from '../runtime'
 
 const TWO_PI = Math.PI * 2
 
-function wrapAngle(angle: number): number {
-  return ((angle % TWO_PI) + TWO_PI) % TWO_PI
+/** 与模板 mbase.h 的 MATH_PI（3.1415926f）保持一致。 */
+const TEMPLATE_PI = 3.1415926
+const TEMPLATE_TWO_PI = TEMPLATE_PI * 2
+
+const SIN_LUT_SIZE = 512
+const SIN_LUT_SCALE = SIN_LUT_SIZE / TEMPLATE_TWO_PI
+const SIN_LUT = Float32Array.from({ length: SIN_LUT_SIZE }, (_, index) =>
+  Math.sin((2 * Math.PI * index) / SIN_LUT_SIZE),
+)
+
+function wrapAngle(angle: number, period = TWO_PI): number {
+  return ((angle % period) + period) % period
+}
+
+/** 与模板 dsp/sin_lut 的 Sin_Lut_Get 一致：512 点表 + 线性插值。 */
+function sinLutWrapped(theta: number): number {
+  const pos = theta * SIN_LUT_SCALE
+  const index = Math.floor(pos)
+  const frac = pos - index
+  const y0 = SIN_LUT[index & (SIN_LUT_SIZE - 1)]
+  const y1 = SIN_LUT[(index + 1) & (SIN_LUT_SIZE - 1)]
+  return y0 + (y1 - y0) * frac
+}
+
+function sinLut(theta: number): number {
+  return sinLutWrapped(wrapAngle(theta, TEMPLATE_TWO_PI))
 }
 
 export function createSinCosBlock(ctx: BlockContext): RuntimeBlock {
@@ -19,6 +43,14 @@ export function createSinCosBlock(ctx: BlockContext): RuntimeBlock {
     },
     step: ({ inputs }) => {
       const angle = inputs[0]
+      const method = paramString(block.params, 'method', 'exact')
+      if (method === 'lut') {
+        const wrapped = wrapAngle(angle, TEMPLATE_TWO_PI)
+        block.outputValues[0] = sinLutWrapped(wrapped)
+        block.outputValues[1] = sinLut(angle + TEMPLATE_PI / 2)
+        block.outputValues[2] = wrapped
+        return
+      }
       block.outputValues[0] = Math.sin(angle)
       block.outputValues[1] = Math.cos(angle)
       block.outputValues[2] = wrapAngle(angle)
