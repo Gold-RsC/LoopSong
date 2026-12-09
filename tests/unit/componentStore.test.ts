@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { compileProject } from '../../src/engine/compile'
 import { createEmptyProject } from '../../src/schema/project'
+import { builtinComponents } from '../../src/components/presets'
 import { hasErrors, validateProject } from '../../src/schema/validate'
 import { useProjectStore } from '../../src/store/projectStore'
 
@@ -49,5 +50,30 @@ describe('组件工程操作', () => {
     }
     simulation.advance(1)
     expect(simulation.getScopeFrames()[0].channels[0].data[0]).toBeCloseTo(6)
+  })
+})
+
+describe('内置组件空定义修复', () => {
+  it('进入空的内置组件定义时从内置预设恢复内部图', () => {
+    const source = builtinComponents.find((component) => component.id === 'builtin.second-order')
+    expect(source).toBeDefined()
+    if (!source) {
+      return
+    }
+    const project = createEmptyProject('空组件')
+    project.components = [
+      {
+        ...structuredClone(source),
+        blocks: [],
+        connections: [],
+      },
+    ]
+    useProjectStore.getState().loadProject(project)
+    useProjectStore.getState().enterComponent(source.id)
+    const repaired = useProjectStore
+      .getState()
+      .project.components.find((component) => component.id === source.id)
+    expect(repaired?.blocks.length).toBeGreaterThan(0)
+    expect(repaired?.connections.length).toBeGreaterThan(0)
   })
 })

@@ -2,6 +2,7 @@ import { current, type Draft } from 'immer'
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import { getBlockDefinition } from '../blocks/catalog'
+import { builtinComponents } from '../components/presets'
 import { createId } from '../lib/id'
 import {
   createEmptyProject,
@@ -32,6 +33,7 @@ export interface ProjectState {
   future: Project[]
   editing: boolean
   fitViewRequest: number
+  requestFitView: () => void
   editStack: string[]
   addBlock: (type: string, position: { x: number; y: number }) => string | null
   duplicateBlocks: (ids: string[]) => string[]
@@ -151,6 +153,11 @@ export const useProjectStore = create<ProjectState>()(
     future: [],
     editing: false,
     fitViewRequest: 0,
+    requestFitView: () => {
+      set((state) => {
+        state.fitViewRequest += 1
+      })
+    },
     editStack: [],
 
     addBlock: (type, position) => {
@@ -496,8 +503,20 @@ export const useProjectStore = create<ProjectState>()(
 
     enterComponent: (componentId) => {
       set((state) => {
-        if (!state.project.components.some((component) => component.id === componentId)) {
+        let component = state.project.components.find((entry) => entry.id === componentId)
+        if (!component) {
           return
+        }
+        if (component.id.startsWith('builtin.') && component.blocks.length === 0) {
+          const builtin = builtinComponents.find((entry) => entry.id === componentId)
+          if (builtin) {
+            pushHistory(state)
+            component = structuredClone(builtin)
+            const index = state.project.components.findIndex((entry) => entry.id === componentId)
+            if (index >= 0) {
+              state.project.components[index] = component
+            }
+          }
         }
         state.editStack.push(componentId)
         state.selectedBlockIds = []
@@ -547,9 +566,18 @@ export const useProjectStore = create<ProjectState>()(
       let added = false
       set((state) => {
         let component = state.project.components.find((entry) => entry.id === componentId)
-        if (!component && definition) {
-          state.project.components.push(structuredClone(definition))
-          component = state.project.components[state.project.components.length - 1]
+        if (
+          definition &&
+          (!component || (component.blocks.length === 0 && definition.blocks.length > 0))
+        ) {
+          if (!component) {
+            state.project.components.push(structuredClone(definition))
+            component = state.project.components[state.project.components.length - 1]
+          } else {
+            const index = state.project.components.findIndex((entry) => entry.id === componentId)
+            state.project.components[index] = structuredClone(definition)
+            component = state.project.components[index]
+          }
         }
         if (!component) {
           return

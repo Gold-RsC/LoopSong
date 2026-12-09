@@ -33,6 +33,7 @@ export default function ComponentEditor() {
   const editStack = useProjectStore((state) => state.editStack)
   const exitComponent = useProjectStore((state) => state.exitComponent)
   const exitComponentEditor = useProjectStore((state) => state.exitComponentEditor)
+  const requestFitView = useProjectStore((state) => state.requestFitView)
   const updateComponentMeta = useProjectStore((state) => state.updateComponentMeta)
   const updateComponentPort = useProjectStore((state) => state.updateComponentPort)
   const addComponentPort = useProjectStore((state) => state.addComponentPort)
@@ -58,10 +59,15 @@ export default function ComponentEditor() {
   )
 
   useEffect(() => {
-    if (componentId) {
-      void pauseEngine()
+    if (!componentId) {
+      return
     }
-  }, [componentId])
+    void pauseEngine()
+    const timers = [0, 80, 240, 500].map((delay) =>
+      window.setTimeout(() => requestFitView(), delay),
+    )
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
+  }, [componentId, requestFitView])
 
   if (!component) {
     return null
@@ -186,6 +192,9 @@ export default function ComponentEditor() {
             />
           </div>
           <div className="component-editor-actions">
+            <button className="btn btn-small" type="button" onClick={requestFitView}>
+              适应视图
+            </button>
             <button className="btn btn-small" type="button" onClick={handleExport}>
               导出组件库
             </button>

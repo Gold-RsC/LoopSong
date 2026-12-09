@@ -221,6 +221,13 @@ describe('用户组件展开与运行', () => {
 })
 
 describe('内置组件预设', () => {
+  it('所有预设内部都有实际元件与连线', () => {
+    for (const preset of builtinComponents) {
+      expect(preset.blocks.length, preset.name).toBeGreaterThan(0)
+      expect(preset.connections.length, preset.name).toBeGreaterThan(0)
+    }
+  })
+
   it('所有预设都通过组件校验', () => {
     for (const preset of builtinComponents) {
       const project = projectWith([], [], [preset])

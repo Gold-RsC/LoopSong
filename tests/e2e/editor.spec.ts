@@ -386,6 +386,22 @@ test('元件库隐藏非最小块，组件库展示组件预设', async ({ page 
   await expect(componentNode).toContainText('LC 滤波器')
 })
 
+test('内置二阶组件内部有完整实现并可见', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('tab', { name: '组件库' }).click()
+  await page
+    .locator('.component-library')
+    .getByRole('button', { name: /二阶系统/ })
+    .first()
+    .click()
+  const componentNode = page.locator('.flow-node[data-block-type="component"]').first()
+  await doubleClickNode(page, componentNode.locator('.flow-node-body'))
+  const editor = page.locator('.component-editor-card')
+  await expect(editor).toBeVisible()
+  await expect(editor.locator('.flow-node')).toHaveCount(16)
+  await expect(editor.getByRole('button', { name: '适应视图' })).toBeVisible()
+})
+
 test('点击组件外部保存并退出组件编辑器', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: '组件库' }).click()
