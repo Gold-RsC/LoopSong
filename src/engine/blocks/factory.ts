@@ -10,12 +10,22 @@ import {
 } from './basic'
 import { createComponentAliasBlock, createComponentParamBlock } from './components'
 import { createControllerBlock } from './controllers'
+import { createAndBlock, createNotBlock, createOrBlock, createXorBlock } from './logic'
 import {
+  createAbsBlock,
   createAccumulatorBlock,
   createAtan2Block,
   createCompareBlock,
+  createExpBlock,
+  createLnBlock,
+  createMaxBlock,
+  createMinBlock,
+  createModBlock,
+  createPowBlock,
+  createRoundBlock,
   createSampleHoldBlock,
   createSelectBlock,
+  createSignBlock,
   createSinCosBlock,
   createSqrtBlock,
 } from './math'
@@ -75,6 +85,32 @@ export function createRuntimeBlock(ctx: BlockContext): RuntimeBlock {
       return createCompareBlock(ctx)
     case 'select':
       return createSelectBlock(ctx)
+    case 'abs':
+      return createAbsBlock(ctx)
+    case 'min':
+      return createMinBlock(ctx)
+    case 'max':
+      return createMaxBlock(ctx)
+    case 'pow':
+      return createPowBlock(ctx)
+    case 'exp':
+      return createExpBlock(ctx)
+    case 'ln':
+      return createLnBlock(ctx)
+    case 'round':
+      return createRoundBlock(ctx)
+    case 'mod':
+      return createModBlock(ctx)
+    case 'sign':
+      return createSignBlock(ctx)
+    case 'and':
+      return createAndBlock(ctx)
+    case 'or':
+      return createOrBlock(ctx)
+    case 'not':
+      return createNotBlock(ctx)
+    case 'xor':
+      return createXorBlock(ctx)
     case 'accumulator':
       return createAccumulatorBlock(ctx)
     case 'sampleHold':

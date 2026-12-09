@@ -117,6 +117,171 @@ export function createSelectBlock(ctx: BlockContext): RuntimeBlock {
   }
 }
 
+export function createAbsBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  return {
+    ...block,
+    continuous: true,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.initialOutputs[0] = 0
+    },
+    step: ({ inputs }) => {
+      block.outputValues[0] = Math.abs(inputs[0])
+    },
+  }
+}
+
+export function createMinBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  return {
+    ...block,
+    continuous: true,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.initialOutputs[0] = 0
+    },
+    step: ({ inputs }) => {
+      block.outputValues[0] = Math.min(inputs[0], inputs[1])
+    },
+  }
+}
+
+export function createMaxBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  return {
+    ...block,
+    continuous: true,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.initialOutputs[0] = 0
+    },
+    step: ({ inputs }) => {
+      block.outputValues[0] = Math.max(inputs[0], inputs[1])
+    },
+  }
+}
+
+export function createPowBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  return {
+    ...block,
+    continuous: true,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.initialOutputs[0] = 0
+    },
+    step: ({ inputs }) => {
+      const result = Math.pow(inputs[0], inputs[1])
+      block.outputValues[0] = Number.isFinite(result) ? result : 0
+    },
+  }
+}
+
+export function createExpBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  return {
+    ...block,
+    continuous: true,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.initialOutputs[0] = 0
+    },
+    step: ({ inputs }) => {
+      block.outputValues[0] = Math.exp(Math.min(709, inputs[0]))
+    },
+  }
+}
+
+export function createLnBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  return {
+    ...block,
+    continuous: true,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.initialOutputs[0] = 0
+    },
+    step: ({ inputs }) => {
+      block.outputValues[0] = inputs[0] > 0 ? Math.log(inputs[0]) : 0
+    },
+  }
+}
+
+export function createRoundBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  return {
+    ...block,
+    continuous: true,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.initialOutputs[0] = 0
+    },
+    step: ({ inputs }) => {
+      const mode = paramString(block.params, 'mode', 'floor')
+      switch (mode) {
+        case 'ceil':
+          block.outputValues[0] = Math.ceil(inputs[0])
+          break
+        case 'round':
+          block.outputValues[0] = Math.round(inputs[0])
+          break
+        case 'trunc':
+          block.outputValues[0] = Math.trunc(inputs[0])
+          break
+        case 'floor':
+        default:
+          block.outputValues[0] = Math.floor(inputs[0])
+          break
+      }
+    },
+  }
+}
+
+export function createModBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  return {
+    ...block,
+    continuous: true,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.initialOutputs[0] = 0
+    },
+    step: ({ inputs }) => {
+      if (inputs[1] === 0) {
+        block.outputValues[0] = 0
+        return
+      }
+      const result = inputs[0] - inputs[1] * Math.floor(inputs[0] / inputs[1])
+      block.outputValues[0] = Number.isFinite(result) ? result : 0
+    },
+  }
+}
+
+export function createSignBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  return {
+    ...block,
+    continuous: true,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.initialOutputs[0] = 0
+    },
+    step: ({ inputs }) => {
+      block.outputValues[0] = Math.sign(inputs[0])
+    },
+  }
+}
+
 export function createAccumulatorBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
   let state = paramNumber(ctx.params, 'initial', 0)

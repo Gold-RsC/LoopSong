@@ -8,10 +8,11 @@ import {
 } from '../../src/blocks/catalog'
 
 describe('元件目录', () => {
-  it('包含信号源、数学对象、控制器、示波器与组件五类', () => {
+  it('包含信号源、数学、逻辑、控制器、示波器与组件六类', () => {
     expect(blockCategories.map((category) => category.id)).toEqual([
       'source',
       'math',
+      'logic',
       'controller',
       'scope',
       'component',

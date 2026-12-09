@@ -417,6 +417,12 @@ test('元件库隐藏非最小块，组件库展示组件预设', async ({ page 
   await expect(palette.getByRole('button', { name: '状态空间', exact: true })).toHaveCount(0)
   await expect(palette.getByRole('button', { name: '一阶', exact: true })).toHaveCount(0)
 
+  const logicCategory = palette.locator('.palette-category').filter({ hasText: '逻辑' })
+  await expect(logicCategory).toBeVisible()
+  await expect(logicCategory.getByRole('button', { name: /选择/ })).toBeVisible()
+  await expect(logicCategory.getByRole('button', { name: /逻辑与/ })).toBeVisible()
+  await expect(palette.getByRole('button', { name: /绝对值/ })).toBeVisible()
+
   await page.getByRole('tab', { name: '组件库' }).click()
   const componentLibrary = page.locator('.component-library')
   const preset = componentLibrary.getByRole('button', { name: /LC 滤波器/ }).first()

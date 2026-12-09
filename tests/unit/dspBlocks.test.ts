@@ -181,4 +181,107 @@ describe('DSP 基础块', () => {
     expect(Array.from(frame.channels[1].data)).toEqual([0, 1, 2])
     expect(Array.from(frame.channels[2].data)).toEqual([7, 7, 7])
   })
+
+  it('常用数学函数按定义输出', () => {
+    const project = projectWith(
+      [
+        block('neg3', 'constant', { value: -3 }),
+        block('two', 'constant', { value: 2 }),
+        block('twoPointSeven', 'constant', { value: 2.7 }),
+        block('three', 'constant', { value: 3 }),
+        block('five', 'constant', { value: 5 }),
+        block('zero', 'constant', { value: 0 }),
+        block('e', 'constant', { value: Math.E }),
+        block('abs', 'abs'),
+        block('min', 'min'),
+        block('max', 'max'),
+        block('pow', 'pow'),
+        block('exp', 'exp'),
+        block('ln', 'ln'),
+        block('floor', 'round', { mode: 'floor' }),
+        block('ceil', 'round', { mode: 'ceil' }),
+        block('mod', 'mod'),
+        block('sign', 'sign'),
+      ],
+      [
+        connection('c1', ['neg3', 'v'], ['abs', 'u']),
+        connection('c2', ['two', 'v'], ['min', 'a']),
+        connection('c3', ['five', 'v'], ['min', 'b']),
+        connection('c4', ['two', 'v'], ['max', 'a']),
+        connection('c5', ['five', 'v'], ['max', 'b']),
+        connection('c6', ['two', 'v'], ['pow', 'a']),
+        connection('c7', ['three', 'v'], ['pow', 'b']),
+        connection('c8', ['zero', 'v'], ['exp', 'u']),
+        connection('c9', ['e', 'v'], ['ln', 'u']),
+        connection('c10', ['twoPointSeven', 'v'], ['floor', 'u']),
+        connection('c11', ['twoPointSeven', 'v'], ['ceil', 'u']),
+        connection('c12', ['five', 'v'], ['mod', 'a']),
+        connection('c13', ['three', 'v'], ['mod', 'b']),
+        connection('c14', ['neg3', 'v'], ['sign', 'u']),
+      ],
+    )
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+    simulation.advance(1)
+    const value = (id: string) =>
+      simulation.blocks.find((entry) => entry.id === id)?.outputValues[0]
+    expect(value('abs')).toBe(3)
+    expect(value('min')).toBe(2)
+    expect(value('max')).toBe(5)
+    expect(value('pow')).toBe(8)
+    expect(value('exp')).toBe(1)
+    expect(value('ln')).toBeCloseTo(1)
+    expect(value('floor')).toBe(2)
+    expect(value('ceil')).toBe(3)
+    expect(value('mod')).toBe(2)
+    expect(value('sign')).toBe(-1)
+  })
+
+  it('逻辑比较、选择与门电路按 0 / 1 语义工作', () => {
+    const project = projectWith(
+      [
+        block('one', 'constant', { value: 1 }),
+        block('zero', 'constant', { value: 0 }),
+        block('two', 'constant', { value: 2 }),
+        block('five', 'constant', { value: 5 }),
+        block('cmp', 'compare', { mode: 'lt' }),
+        block('sel', 'select'),
+        block('and', 'and'),
+        block('or', 'or'),
+        block('not', 'not'),
+        block('xor', 'xor'),
+      ],
+      [
+        connection('c1', ['two', 'v'], ['cmp', 'a']),
+        connection('c2', ['five', 'v'], ['cmp', 'b']),
+        connection('c3', ['cmp', 'y'], ['sel', 'cond']),
+        connection('c4', ['five', 'v'], ['sel', 'a']),
+        connection('c5', ['two', 'v'], ['sel', 'b']),
+        connection('c6', ['one', 'v'], ['and', 'a']),
+        connection('c7', ['one', 'v'], ['and', 'b']),
+        connection('c8', ['zero', 'v'], ['or', 'a']),
+        connection('c9', ['one', 'v'], ['or', 'b']),
+        connection('c10', ['zero', 'v'], ['not', 'u']),
+        connection('c11', ['one', 'v'], ['xor', 'a']),
+        connection('c12', ['one', 'v'], ['xor', 'b']),
+      ],
+    )
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+    simulation.advance(1)
+    const value = (id: string) =>
+      simulation.blocks.find((entry) => entry.id === id)?.outputValues[0]
+    expect(value('cmp')).toBe(1)
+    expect(value('sel')).toBe(5)
+    expect(value('and')).toBe(1)
+    expect(value('or')).toBe(1)
+    expect(value('not')).toBe(1)
+    expect(value('xor')).toBe(0)
+  })
 })
