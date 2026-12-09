@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { compileProject } from '../../src/engine/compile'
 import { hasErrors, validateProject } from '../../src/schema/validate'
 import { builtinComponents } from '../../src/components/presets'
+import { getBlockDefinition } from '../../src/blocks/catalog'
 import { buildComponentPackage, parseComponentPackage } from '../../src/components/library'
 import type {
   BlockInstance,
@@ -227,6 +228,19 @@ describe('内置组件预设', () => {
       expect(errors, `${preset.name}: ${errors.map((issue) => issue.message).join('; ')}`).toEqual(
         [],
       )
+    }
+  })
+
+  it('预设内部只使用元件库或组件接口中的块', () => {
+    const special = new Set(['componentInput', 'componentOutput', 'componentParam'])
+    for (const preset of builtinComponents) {
+      for (const internal of preset.blocks) {
+        const definition = getBlockDefinition(internal.type)
+        expect(definition, `${preset.name} 使用了未知块 ${internal.type}`).toBeDefined()
+        if (!special.has(internal.type)) {
+          expect(definition?.hidden, `${preset.name} 使用了隐藏块 ${internal.type}`).not.toBe(true)
+        }
+      }
     }
   })
 

@@ -74,58 +74,6 @@ describe('数学 / 被控对象块', () => {
     )
   })
 
-  it('一阶惯性环节趋近稳态', () => {
-    const simulation = compileOrThrow(
-      projectWith(
-        [
-          block({ id: 'v', type: 'variable', params: { initial: 1 } }),
-          block({ id: 'f', type: 'firstOrder', params: { k: 1, tau: 0.01 } }),
-        ],
-        [connect('c1', 'v', 'v', 'f', 'u')],
-      ),
-    )
-    simulation.advance(2000)
-    expect(simulation.blocks.find((entry) => entry.id === 'f')?.outputValues[0]).toBeGreaterThan(
-      0.99,
-    )
-  })
-
-  it('LC 对象同时输出电容电压与电感电流', () => {
-    const simulation = compileOrThrow(
-      projectWith(
-        [
-          block({ id: 'v', type: 'variable', params: { initial: 48 } }),
-          block({ id: 'lc', type: 'lc', params: { l: 0.002, c: 0.00001, r: 12 } }),
-        ],
-        [connect('c1', 'v', 'v', 'lc', 'u')],
-      ),
-    )
-    simulation.advance(1000)
-    const lc = simulation.blocks.find((entry) => entry.id === 'lc')
-    expect(lc?.outputValues[0]).toBeCloseTo(48, 0)
-    expect(lc?.outputValues[1]).toBeCloseTo(4, 0)
-  })
-
-  it('状态空间一阶系统收敛到 1', () => {
-    const simulation = compileOrThrow(
-      projectWith(
-        [
-          block({ id: 'v', type: 'variable', params: { initial: 1 } }),
-          block({
-            id: 'ss',
-            type: 'stateSpace',
-            params: { a: [[-1000]], b: [1000], c: [1], d: 0 },
-          }),
-        ],
-        [connect('c1', 'v', 'v', 'ss', 'u')],
-      ),
-    )
-    simulation.advance(1000)
-    expect(simulation.blocks.find((entry) => entry.id === 'ss')?.outputValues[0]).toBeGreaterThan(
-      0.99,
-    )
-  })
-
   it('饱和、增益与单位延迟', () => {
     const simulation = compileOrThrow(
       projectWith(

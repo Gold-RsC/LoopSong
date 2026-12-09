@@ -9,13 +9,10 @@ import {
 import { createComponentAliasBlock, createComponentParamBlock } from './components'
 import { createControllerBlock } from './controllers'
 import {
-  createDcMotorBlock,
-  createFirstOrderBlock,
+  createDivideBlock,
   createIntegratorBlock,
-  createLcBlock,
+  createMultiplyBlock,
   createSaturationBlock,
-  createSecondOrderBlock,
-  createStateSpaceBlock,
   createUnitDelayBlock,
 } from './plants'
 
@@ -45,16 +42,10 @@ export function createRuntimeBlock(ctx: BlockContext): RuntimeBlock {
       return createControllerBlock(ctx)
     case 'integrator':
       return createIntegratorBlock(ctx)
-    case 'firstOrder':
-      return createFirstOrderBlock(ctx)
-    case 'lc':
-      return createLcBlock(ctx)
-    case 'stateSpace':
-      return createStateSpaceBlock(ctx)
-    case 'secondOrder':
-      return createSecondOrderBlock(ctx)
-    case 'dcMotor':
-      return createDcMotorBlock(ctx)
+    case 'multiply':
+      return createMultiplyBlock(ctx)
+    case 'divide':
+      return createDivideBlock(ctx)
     case 'saturation':
       return createSaturationBlock(ctx)
     case 'unitDelay':

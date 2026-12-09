@@ -593,7 +593,7 @@ export const exampleProjects: ExampleProject[] = [
   {
     id: 'motor-speed',
     name: '直流电机调速',
-    description: '速度环 PI + 电枢/机械状态空间模型，24V 输出限幅。',
+    description: '速度环 PI + 直流电机组件，24V 输出限幅。',
     create: createMotorSpeedExample,
   },
   {
@@ -623,7 +623,7 @@ export const exampleProjects: ExampleProject[] = [
   {
     id: 'motor-cascade',
     name: '直流电机双闭环调速',
-    description: '转速外环 + 电流内环，电枢/机械状态空间模型，观察限流与调速过程。',
+    description: '转速外环 + 电流内环 + 直流电机组件，观察限流与调速过程。',
     create: createMotorCascadeExample,
   },
   {

@@ -58,66 +58,6 @@ function validateNumberField(
   }
 }
 
-function validateStateSpace(
-  block: BlockInstance,
-  params: Record<string, unknown>,
-  issues: ValidationIssue[],
-): void {
-  const a = params.a
-  const b = params.b
-  const c = params.c
-  const d = params.d
-
-  const isMatrix = (value: unknown): value is number[][] =>
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every((row) => Array.isArray(row) && row.length > 0 && row.every(finite))
-
-  if (!isMatrix(a)) {
-    issues.push({
-      severity: 'error',
-      message: `「${block.name}」矩阵 A 必须是二维数值数组`,
-      blockId: block.id,
-    })
-    return
-  }
-
-  const n = a.length
-  if (a.some((row) => row.length !== n)) {
-    issues.push({
-      severity: 'error',
-      message: `「${block.name}」矩阵 A 必须是 n×n 方阵`,
-      blockId: block.id,
-    })
-    return
-  }
-
-  const isVectorLength = (value: unknown): value is number[] =>
-    Array.isArray(value) && value.length === n && value.every(finite)
-
-  if (!isVectorLength(b)) {
-    issues.push({
-      severity: 'error',
-      message: `「${block.name}」向量 B 长度必须为 ${n}`,
-      blockId: block.id,
-    })
-  }
-  if (!isVectorLength(c)) {
-    issues.push({
-      severity: 'error',
-      message: `「${block.name}」向量 C 长度必须为 ${n}`,
-      blockId: block.id,
-    })
-  }
-  if (!finite(d)) {
-    issues.push({
-      severity: 'error',
-      message: `「${block.name}」直通项 D 必须是有限数值`,
-      blockId: block.id,
-    })
-  }
-}
-
 function validateBoundValue(
   field: ParamField,
   rawValue: unknown,
@@ -322,10 +262,6 @@ function validateGraph(
       }
     }
 
-    if (block.type === 'stateSpace') {
-      validateStateSpace(block, semanticParams, issues)
-    }
-
     if (
       ['pOnly', 'pi', 'pd', 'pid', 'pr', 'qpr'].includes(block.type) &&
       finite(semanticParams.outMin) &&
@@ -337,34 +273,6 @@ function validateGraph(
         message: `「${block.name}」输出下限不能大于上限`,
         blockId: block.id,
       })
-    }
-
-    if (block.type === 'lc') {
-      for (const [key, label] of [
-        ['l', '电感 L'],
-        ['c', '电容 C'],
-        ['r', '负载 R'],
-      ] as const) {
-        const value = semanticParams[key]
-        if (finite(value) && value <= 0) {
-          issues.push({
-            severity: 'error',
-            message: `「${block.name}」${label} 必须大于 0`,
-            blockId: block.id,
-          })
-        }
-      }
-    }
-
-    if (block.type === 'firstOrder') {
-      const tau = semanticParams.tau
-      if (finite(tau) && tau <= 0) {
-        issues.push({
-          severity: 'error',
-          message: `「${block.name}」时间常数 τ 必须大于 0`,
-          blockId: block.id,
-        })
-      }
     }
 
     if (block.type === 'scope') {
