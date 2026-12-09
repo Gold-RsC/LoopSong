@@ -365,8 +365,24 @@ test('组件库可以导入包含多个组件的库并按库分组', async ({ pa
   })
   const componentLibrary = page.locator('.component-library')
   await expect(componentLibrary).toContainText('测试组件库')
-  await expect(componentLibrary.getByRole('button', { name: /导入组件 A/ })).toBeVisible()
-  await expect(componentLibrary.getByRole('button', { name: /导入组件 B/ })).toBeVisible()
+  await expect(
+    componentLibrary.locator('.palette-item').filter({ hasText: '导入组件 A' }),
+  ).toBeVisible()
+  await expect(
+    componentLibrary.locator('.palette-item').filter({ hasText: '导入组件 B' }),
+  ).toBeVisible()
+
+  page.on('dialog', (dialog) => void dialog.accept())
+  await componentLibrary.getByRole('button', { name: '删除组件 导入组件 A' }).click()
+  await expect(
+    componentLibrary.locator('.palette-item').filter({ hasText: '导入组件 A' }),
+  ).toHaveCount(0)
+  await expect(
+    componentLibrary.locator('.palette-item').filter({ hasText: '导入组件 B' }),
+  ).toBeVisible()
+
+  await componentLibrary.getByRole('button', { name: '删除组件库 测试组件库' }).click()
+  await expect(componentLibrary).not.toContainText('测试组件库')
 })
 
 test('元件库隐藏非最小块，组件库展示组件预设', async ({ page }) => {

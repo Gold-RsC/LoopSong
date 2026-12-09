@@ -77,3 +77,41 @@ describe('内置组件空定义修复', () => {
     expect(repaired?.connections.length).toBeGreaterThan(0)
   })
 })
+
+describe('删除组件定义', () => {
+  it('未使用的组件定义可以直接删除', () => {
+    const source = builtinComponents.find((component) => component.id === 'builtin.first-order')
+    if (!source) {
+      throw new Error('缺少预设')
+    }
+    const project = createEmptyProject('删除组件')
+    project.components = [structuredClone(source)]
+    useProjectStore.getState().loadProject(project)
+    const result = useProjectStore.getState().removeComponentDefinition(source.id)
+    expect(result).toEqual({ removed: true })
+    expect(useProjectStore.getState().project.components).toHaveLength(0)
+  })
+
+  it('正在被实例使用的组件定义不会被删除', () => {
+    const source = builtinComponents.find((component) => component.id === 'builtin.first-order')
+    if (!source) {
+      throw new Error('缺少预设')
+    }
+    const project = createEmptyProject('使用组件')
+    project.components = [structuredClone(source)]
+    project.blocks = [
+      {
+        id: 'inst',
+        type: 'component',
+        name: '一阶',
+        position: { x: 0, y: 0 },
+        params: { componentId: source.id },
+        trigger: { period: 1, offset: 0, priority: 0 },
+      },
+    ]
+    useProjectStore.getState().loadProject(project)
+    const result = useProjectStore.getState().removeComponentDefinition(source.id)
+    expect(result).toEqual({ removed: false, reason: 'used' })
+    expect(useProjectStore.getState().project.components).toHaveLength(1)
+  })
+})

@@ -20,7 +20,18 @@ export function loadLocalComponents(): ComponentDefinition[] {
       return []
     }
     const parsed = z.array(componentDefinitionSchema).safeParse(JSON.parse(raw))
-    return parsed.success ? parsed.data : []
+    if (!parsed.success) {
+      return []
+    }
+    const normalized = parsed.data.map((component) =>
+      component.libraryId
+        ? component
+        : { ...component, libraryId: 'local', libraryName: '本地组件' },
+    )
+    if (JSON.stringify(normalized) !== JSON.stringify(parsed.data)) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
+    }
+    return normalized
   } catch {
     return []
   }
@@ -51,6 +62,14 @@ export function upsertLocalComponent(component: ComponentDefinition): ComponentD
 
 export function removeLocalComponent(componentId: string): ComponentDefinition[] {
   const next = loadLocalComponents().filter((component) => component.id !== componentId)
+  saveLocalComponents(next)
+  return next
+}
+
+export function removeLocalLibrary(libraryId: string): ComponentDefinition[] {
+  const next = loadLocalComponents().filter(
+    (component) => (component.libraryId ?? 'local') !== libraryId,
+  )
   saveLocalComponents(next)
   return next
 }

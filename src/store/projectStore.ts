@@ -63,6 +63,7 @@ export interface ProjectState {
   exitComponent: () => void
   exitComponentEditor: () => void
   upsertComponentDefinition: (component: ComponentDefinition) => void
+  removeComponentDefinition: (id: string) => { removed: boolean; reason?: 'used' | 'missing' }
   addComponentInstance: (
     componentId: string,
     position: { x: number; y: number },
@@ -559,6 +560,27 @@ export const useProjectStore = create<ProjectState>()(
           state.project.components.push(structuredClone(component))
         }
       })
+    },
+
+    removeComponentDefinition: (id) => {
+      const state = useProjectStore.getState()
+      const component = state.project.components.find((entry) => entry.id === id)
+      if (!component) {
+        return { removed: false, reason: 'missing' }
+      }
+      const used = [state.project, ...state.project.components].some((graph) =>
+        graph.blocks.some(
+          (block) => block.type === COMPONENT_BLOCK_TYPE && block.params.componentId === id,
+        ),
+      )
+      if (used) {
+        return { removed: false, reason: 'used' }
+      }
+      set((draft) => {
+        pushHistory(draft)
+        draft.project.components = draft.project.components.filter((entry) => entry.id !== id)
+      })
+      return { removed: true }
     },
 
     addComponentInstance: (componentId, position, definition) => {

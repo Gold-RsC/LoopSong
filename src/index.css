@@ -2257,3 +2257,39 @@ button:disabled {
 .component-library-group .cat-dot {
   background: #ff9f6b;
 }
+
+.component-item-row {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.component-item-row .palette-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.component-delete-btn {
+  flex: none;
+  width: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.component-delete-btn:hover:not(:disabled) {
+  border-color: rgba(255, 122, 122, 0.35);
+  background: rgba(255, 122, 122, 0.12);
+  color: #ff7a7a;
+}
+
+.component-delete-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

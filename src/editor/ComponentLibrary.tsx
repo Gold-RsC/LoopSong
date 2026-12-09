@@ -4,6 +4,8 @@ import {
   COMPONENTS_CHANGED_EVENT,
   loadLocalComponents,
   parseComponentLibraryPackage,
+  removeLocalComponent,
+  removeLocalLibrary,
   upsertLocalComponent,
 } from '../components/library'
 import { builtinComponents } from '../components/presets'
@@ -47,6 +49,7 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
   const project = useProjectStore((state) => state.project)
   const editStack = useProjectStore((state) => state.editStack)
   const addComponentInstance = useProjectStore((state) => state.addComponentInstance)
+  const removeComponentDefinition = useProjectStore((state) => state.removeComponentDefinition)
   const running = useEngineStore((state) => state.status.running)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const currentComponentId = editStack[editStack.length - 1]
@@ -107,6 +110,104 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
   }, [currentComponentId, localComponents, project.components, query])
 
   const count = groups.reduce((sum, group) => sum + group.components.length, 0)
+  const localIds = useMemo(
+    () => new Set(localComponents.map((component) => component.id)),
+    [localComponents],
+  )
+
+  const isReferenced = (componentId: string): boolean => {
+    const state = useProjectStore.getState()
+    const all = [...builtinComponents, ...loadLocalComponents(), ...state.project.components]
+    return all.some(
+      (component) =>
+        component.id !== componentId &&
+        component.blocks.some(
+          (block) => block.type === 'component' && block.params.componentId === componentId,
+        ),
+    )
+  }
+
+  const handleDeleteComponent = (component: ComponentDefinition) => {
+    if (running) {
+      pushNotice('运行中不可删除组件，请先暂停', 'warning')
+      return
+    }
+    if (component.id.startsWith('builtin.')) {
+      pushNotice('内置组件不可删除', 'warning')
+      return
+    }
+    if (isReferenced(component.id)) {
+      pushNotice(`组件「${component.name}」正被其他组件引用，请先删除依赖它的组件`, 'warning')
+      return
+    }
+    if (
+      !window.confirm(
+        `删除组件「${component.name}」？
+本地组件库中的副本会被移除；当前工程未使用的定义也会删除。`,
+      )
+    ) {
+      return
+    }
+    if (localIds.has(component.id)) {
+      removeLocalComponent(component.id)
+    }
+    const result = removeComponentDefinition(component.id)
+    setLocalComponents(loadLocalComponents())
+    if (result.reason === 'used') {
+      pushNotice(`已从本地库移除「${component.name}」，当前工程仍在使用，工程内保留副本`, 'info')
+    } else {
+      pushNotice(`已删除组件「${component.name}」`, 'info')
+    }
+  }
+
+  const handleDeleteLibrary = (group: ComponentGroup) => {
+    if (running) {
+      pushNotice('运行中不可删除组件库，请先暂停', 'warning')
+      return
+    }
+    const libraryComponents = localComponents.filter(
+      (component) => (component.libraryId ?? 'local') === group.id,
+    )
+    if (libraryComponents.length === 0) {
+      pushNotice('该分组没有可删除的本地组件', 'warning')
+      return
+    }
+    const ids = new Set(libraryComponents.map((component) => component.id))
+    const referencedByOutside = localComponents.some(
+      (component) =>
+        !ids.has(component.id) &&
+        component.blocks.some(
+          (block) => block.type === 'component' && ids.has(String(block.params.componentId)),
+        ),
+    )
+    if (referencedByOutside) {
+      pushNotice('该库中的组件被其他库的组件引用，请先删除依赖它的组件', 'warning')
+      return
+    }
+    if (
+      !window.confirm(
+        `删除组件库「${group.name}」及其 ${libraryComponents.length} 个本地组件？
+当前工程正在使用的组件会保留工程副本。`,
+      )
+    ) {
+      return
+    }
+    removeLocalLibrary(group.id)
+    let kept = 0
+    for (const component of libraryComponents) {
+      const result = removeComponentDefinition(component.id)
+      if (result.reason === 'used') {
+        kept += 1
+      }
+    }
+    setLocalComponents(loadLocalComponents())
+    pushNotice(
+      kept > 0
+        ? `已删除组件库「${group.name}」的 ${libraryComponents.length} 个本地组件，${kept} 个使用中的组件保留在工程内`
+        : `已删除组件库「${group.name}」（${libraryComponents.length} 个本地组件）`,
+      'info',
+    )
+  }
 
   const handleAdd = (component: ComponentDefinition) => {
     if (running) {
@@ -224,10 +325,25 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
               <span className="cat-dot" aria-hidden="true" />
               <h3>{group.name}</h3>
               <span className="cat-count">{group.components.length}</span>
+              {group.id !== 'builtin' &&
+                localComponents.some(
+                  (component) => (component.libraryId ?? 'local') === group.id,
+                ) && (
+                  <button
+                    className="component-delete-btn"
+                    type="button"
+                    disabled={running}
+                    aria-label={`删除组件库 ${group.name}`}
+                    title="删除组件库"
+                    onClick={() => handleDeleteLibrary(group)}
+                  >
+                    ×
+                  </button>
+                )}
             </header>
             <ul className="palette-items">
               {group.components.map((component) => (
-                <li key={component.id}>
+                <li className="component-item-row" key={component.id}>
                   <button
                     className="palette-item"
                     type="button"
@@ -243,6 +359,18 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
                     <span className="item-label">{component.name}</span>
                     <span className="item-type">组件</span>
                   </button>
+                  {!component.id.startsWith('builtin.') && (
+                    <button
+                      className="component-delete-btn"
+                      type="button"
+                      disabled={running}
+                      aria-label={`删除组件 ${component.name}`}
+                      title="删除组件"
+                      onClick={() => handleDeleteComponent(component)}
+                    >
+                      ×
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
