@@ -1,3 +1,4 @@
+import { builtinComponents } from '../components/presets'
 import type { Project } from '../schema/project'
 
 export function createVcmExample(): Project {
@@ -119,10 +120,15 @@ export function createVcmExample(): Project {
       },
       {
         id: 'lc-filter',
-        type: 'lc',
+        type: 'component',
         name: 'LC 滤波器',
         position: { x: 1500, y: 140 },
-        params: { l: 0.002, c: capacitance, r: resistance },
+        params: {
+          componentId: 'builtin.lc',
+          L: 0.002,
+          C: capacitance,
+          R: resistance,
+        },
         trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
@@ -142,7 +148,7 @@ export function createVcmExample(): Project {
       },
       {
         id: 'c-uc-pi',
-        from: { blockId: 'lc-filter', port: 'y' },
+        from: { blockId: 'lc-filter', port: 'out1' },
         to: { blockId: 'pi-voltage', port: 'y' },
       },
       {
@@ -177,7 +183,7 @@ export function createVcmExample(): Project {
       },
       {
         id: 'c-il-qpr',
-        from: { blockId: 'lc-filter', port: 'i' },
+        from: { blockId: 'lc-filter', port: 'out2' },
         to: { blockId: 'qpr-current', port: 'y' },
       },
       {
@@ -188,7 +194,7 @@ export function createVcmExample(): Project {
       {
         id: 'c-bridge-lc',
         from: { blockId: 'bridge', port: 'y' },
-        to: { blockId: 'lc-filter', port: 'u' },
+        to: { blockId: 'lc-filter', port: 'in1' },
       },
       {
         id: 'c-ref-scope',
@@ -197,12 +203,12 @@ export function createVcmExample(): Project {
       },
       {
         id: 'c-uc-scope',
-        from: { blockId: 'lc-filter', port: 'y' },
+        from: { blockId: 'lc-filter', port: 'out1' },
         to: { blockId: 'scope-main', port: 'ch2' },
       },
       {
         id: 'c-il-scope',
-        from: { blockId: 'lc-filter', port: 'i' },
+        from: { blockId: 'lc-filter', port: 'out2' },
         to: { blockId: 'scope-main', port: 'ch3' },
       },
       {
@@ -211,6 +217,6 @@ export function createVcmExample(): Project {
         to: { blockId: 'scope-main', port: 'ch4' },
       },
     ],
-    components: [],
+    components: [structuredClone(builtinComponents.find((entry) => entry.id === 'builtin.lc')!)],
   }
 }

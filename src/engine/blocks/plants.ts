@@ -170,6 +170,73 @@ export function createStateSpaceBlock(ctx: BlockContext): RuntimeBlock {
   return blockImpl
 }
 
+export function createSecondOrderBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+  let position = 0
+  let velocity = 0
+
+  const blockImpl: RuntimeBlock = {
+    ...block,
+    continuous: true,
+    reset: () => {
+      position = 0
+      velocity = 0
+      blockImpl.outputValues[0] = 0
+      blockImpl.outputValues[1] = 0
+      blockImpl.initialOutputs[0] = 0
+      blockImpl.initialOutputs[1] = 0
+    },
+    step: ({ dt, inputs }: StepArgs) => {
+      const wn = Math.max(1e-6, paramNumber(blockImpl.params, 'wn', 62.83))
+      const zeta = Math.max(0, paramNumber(blockImpl.params, 'zeta', 0.707))
+      const gain = paramNumber(blockImpl.params, 'k', 1)
+      const acceleration =
+        gain * wn * wn * inputs[0] - 2 * zeta * wn * velocity - wn * wn * position
+      velocity += acceleration * dt
+      position += velocity * dt
+      blockImpl.outputValues[0] = position
+      blockImpl.outputValues[1] = velocity
+    },
+  }
+
+  return blockImpl
+}
+
+export function createDcMotorBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+  let speed = 0
+  let current = 0
+
+  const blockImpl: RuntimeBlock = {
+    ...block,
+    continuous: true,
+    reset: () => {
+      speed = 0
+      current = 0
+      blockImpl.outputValues[0] = 0
+      blockImpl.outputValues[1] = 0
+      blockImpl.initialOutputs[0] = 0
+      blockImpl.initialOutputs[1] = 0
+    },
+    step: ({ dt, inputs }: StepArgs) => {
+      const resistance = Math.max(1e-6, paramNumber(blockImpl.params, 'r', 1))
+      const inductance = Math.max(1e-9, paramNumber(blockImpl.params, 'l', 0.001))
+      const ke = paramNumber(blockImpl.params, 'ke', 0.01)
+      const kt = paramNumber(blockImpl.params, 'kt', 0.01)
+      const inertia = Math.max(1e-9, paramNumber(blockImpl.params, 'j', 0.0001))
+      const damping = Math.max(0, paramNumber(blockImpl.params, 'b', 0.00001))
+
+      // 半隐式 Euler：先更新电流，再用新电流更新转速
+      current += ((inputs[0] - resistance * current - ke * speed) / inductance) * dt
+      speed += ((kt * current - damping * speed) / inertia) * dt
+      blockImpl.outputValues[0] = speed
+      blockImpl.outputValues[1] = current
+    },
+  }
+
+  return blockImpl
+}
+
 export function createSaturationBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
 

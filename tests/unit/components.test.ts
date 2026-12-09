@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compileProject } from '../../src/engine/compile'
 import { hasErrors, validateProject } from '../../src/schema/validate'
+import { builtinComponents } from '../../src/components/presets'
 import { buildComponentPackage, parseComponentPackage } from '../../src/components/library'
 import type {
   BlockInstance,
@@ -215,6 +216,52 @@ describe('用户组件展开与运行', () => {
     }
     simulation.advance(1)
     expect(simulation.getScopeFrames()[0].channels[0].data[0]).toBeCloseTo(6)
+  })
+})
+
+describe('内置组件预设', () => {
+  it('所有预设都通过组件校验', () => {
+    for (const preset of builtinComponents) {
+      const project = projectWith([], [], [preset])
+      const errors = validateProject(project).filter((issue) => issue.severity === 'error')
+      expect(errors, `${preset.name}: ${errors.map((issue) => issue.message).join('; ')}`).toEqual(
+        [],
+      )
+    }
+  })
+
+  it.each(builtinComponents)('$name 可以实例化并运行', (preset) => {
+    const inputPort = preset.inputs[0]
+    const outputPort = preset.outputs[0]
+    expect(inputPort).toBeDefined()
+    expect(outputPort).toBeDefined()
+    if (!inputPort || !outputPort) {
+      return
+    }
+    const project = projectWith(
+      [
+        block('v', 'variable', { initial: 1 }),
+        block('inst', 'component', { componentId: preset.id }),
+        block('scope', 'scope', { bufferSize: 1000, timeWindow: 1 }),
+      ],
+      [
+        connection('c1', ['v', 'v'], ['inst', inputPort.id]),
+        connection('c2', ['inst', outputPort.id], ['scope', 'ch1']),
+      ],
+      [preset],
+    )
+    expect(hasErrors(validateProject(project))).toBe(false)
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+    simulation.advance(100)
+    const frame = simulation.getScopeFrames()[0]
+    expect(frame.channels).toHaveLength(1)
+    for (const value of frame.channels[0].data) {
+      expect(Number.isFinite(value)).toBe(true)
+    }
   })
 })
 

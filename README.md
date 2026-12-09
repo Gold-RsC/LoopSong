@@ -6,7 +6,7 @@
 
 **浏览器里的控制系统仿真与调参工作台**
 
-把 `函数发生器 → PID / QPR → 被控对象 → 示波器` 拖成一张图，实时观察波形，边跑边调参。
+把 `函数发生器 → PID / QPR → 被控对象 → 示波器` 拖成一张图；也可以把任意子图封装成可复用组件，实时观察波形，边跑边调参。
 
 **[在线体验 LoopSong →](https://gold-rsc.github.io/LoopSong/)**
 
@@ -14,8 +14,8 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-1.3.0-4ea8ff.svg)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-70%20passed-3ecf8e.svg)](#质量与性能)
-[![E2E](https://img.shields.io/badge/e2e-24%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-87%20passed-3ecf8e.svg)](#质量与性能)
+[![E2E](https://img.shields.io/badge/e2e-27%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff.svg?logo=vite&logoColor=white)](package.json)
@@ -44,14 +44,15 @@ LoopSong 是一个**纯浏览器端**的控制系统仿真与调参工具，面�
 
 ## 功能
 
-| 模块        | 能力                                                                                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 画布 / 编辑 | React Flow 节点画布，拖拽或单击添加元件；端口拖线、点击端口再点目标节点均可连线；连线可选中删除；100 步撤销 / 重做；亮色 / 暗色主题。             |
-| 控制器      | P-only、增量式 PI、PD、PID、PR、QPR；`period` / `offset` 触发；输出限幅即抗饱和；前馈、复位初值、微分低通与微分对象可配置。                       |
-| 信号与对象  | 变量（确定性噪声）、函数发生器（正弦 / 方波 / 三角 / 锯齿 / 脉冲 / 阶跃 / 斜坡 / 噪声等）、求和、增益、积分、一阶、LC、状态空间、饱和、单位延迟。 |
-| 示波器      | 8 通道；通道开关；时基 / Y 倍率 / 触发电平任意输入；Auto / Normal / Free 触发（边沿 / 电平 / 源）；引擎侧固定 30% 预触发；暂停显示与 CSV 导出。   |
-| 示例库      | 11 个电赛常见搭法，覆盖电源、逆变、电机、温控、信号与噪声滤波。                                                                                   |
-| 工程管理    | JSON 保存 / 加载、zod 校验、语义诊断、未连接必需端口红点提示；运行中增量下发参数，波形即时更新且 tick 不归零。                                    |
+| 模块        | 能力                                                                                                                                                            |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 画布 / 编辑 | React Flow 节点画布，拖拽或单击添加元件；端口拖线、点击端口再点目标节点均可连线；连线可选中删除；100 步撤销 / 重做；亮色 / 暗色主题。                           |
+| 控制器      | P-only、增量式 PI、PD、PID、PR、QPR；`period` / `offset` 触发；输出限幅即抗饱和；前馈、复位初值、微分低通与微分对象可配置。                                     |
+| 信号与对象  | 最小块：变量（确定性噪声）、函数发生器（正弦 / 方波 / 三角 / 锯齿 / 脉冲 / 阶跃 / 斜坡 / 噪声等）、求和、增益、积分、饱和、单位延迟。复杂对象通过组件预设提供。 |
+| 用户组件    | 用选区创建组件；自定义接口数量与参数名称；组件可嵌套；点击标题进入组件编辑器，点击外部保存退出；保存到本地组件库、导出组件包。                                  |
+| 示波器      | 8 通道；通道开关；时基 / Y 倍率 / 触发电平任意输入；Auto / Normal / Free 触发（边沿 / 电平 / 源）；引擎侧固定 30% 预触发；暂停显示与 CSV 导出。                 |
+| 示例库      | 11 个电赛常见搭法，覆盖电源、逆变、电机、温控、信号与噪声滤波。                                                                                                 |
+| 工程管理    | JSON 保存 / 加载、zod 校验、语义诊断、未连接必需端口红点提示；运行中增量下发参数，波形即时更新且 tick 不归零。                                                  |
 
 ## 快速开始
 
@@ -74,7 +75,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例测试（70 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（87 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -134,6 +135,30 @@ VCM（电压源模式）示例拓扑：
 
 所有示例都有单元测试：编译无错误、运行 2 s、输出有限值，并校验关键稳态结果。
 
+## 组件系统
+
+界面里的「元件」只保留最小块；LC 滤波器、一阶惯性、二阶系统、直流电机、状态空间等复杂对象全部封装为组件预设。组件实例只暴露输入/输出接口和参数，内部图不占画布。
+
+| 内置组件                   | 主要参数           | 输出       |
+| -------------------------- | ------------------ | ---------- |
+| 一阶惯性环节               | K、τ               | y          |
+| 一阶低通滤波器（τ）        | τ                  | y          |
+| 二阶系统                   | ωn、ζ、K           | y、v       |
+| 二阶欠阻尼对象             | ωn、ζ、K           | y          |
+| LC 滤波器                  | L、C、R            | u_c、i_L   |
+| Buck 输出滤波器            | Vin、L、C、R       | u_o、i_L   |
+| 直流电机                   | R、L、Ke、Kt、J、B | ω、i       |
+| 状态空间（自定义 A/B/C/D） | A、B、C、D         | y          |
+| 双积分器                   | K                  | 位置、速度 |
+
+组件操作：
+
+1. **创建**：多选元件 → 属性面板「用所选元件创建组件」。跨边界的连线会自动变成输入/输出接口。
+2. **编辑**：点击组件标题进入组件编辑器；顶部修改组件名、接口和参数，画布中把接口块与内部块相连。
+3. **参数绑定**：选中内部块后，在属性面板把数值/JSON 参数绑定到组件参数，实例上改参数即可驱动内部块。
+4. **嵌套**：在组件编辑器里继续放置其他组件；面包屑显示层级，「返回上层」退回父组件，点击编辑器外部保存并退出。
+5. **复用**：点「保存到本地」写入 localStorage；「导出组件包」会递归包含嵌套依赖，可在其他工程中复用。
+
 ## 操作速查
 
 | 操作                 | 方式                                                                                   |
@@ -169,7 +194,8 @@ flowchart LR
 - **调度**：最小堆按 `period` / `offset` / 优先级调度；连续块每 tick 更新。
 - **信号**：无环连线按拓扑序在同一 tick 内传播；反馈环回边读取上一 tick 的快照，避免无解代数环，也可用单位延迟块显式表达。
 - **示波器**：环形缓冲保留历史采样；触发检测在引擎侧完成，触发点固定在窗口 30% 预触发位置；UI 只负责渲染与 CSV。
-- **校验**：工程 JSON 使用 zod 解码，再做连线、必需输入、参数范围等语义校验。
+- **组件**：组件定义随工程保存；编译时递归展开组件实例，接口块同 tick 透传，内部块参数可绑定到组件参数；嵌套组件用前缀隔离。
+- **校验**：工程 JSON 使用 zod 解码，再做连线、必需输入、参数范围、组件接口/循环引用等语义校验。
 
 <details>
 <summary><strong>目录结构</strong></summary>
@@ -181,10 +207,11 @@ src/
     blocks/        # 运行时块实现
   editor/          # 画布、工具栏、属性面板、示例库与对话框
   scope/           # 示波器面板与 uPlot 绘制
-  examples/        # VCM 工程与 11 个电赛示例
+  examples/        # VCM 工程与 11 个电赛示例（均使用组件封装对象）
   store/           # Zustand 工程 / 引擎 / UI 状态
   schema/          # 工程 JSON 类型、zod 校验、语义校验
   blocks/          # 元件目录与参数定义
+  components/      # 用户组件：定义、预设、本地库与导出包
 tests/
   unit/            # Vitest 单元 / 集成 / 示例稳定性
   bench/           # 20k tick/s 吞吐基准
@@ -210,8 +237,8 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                   |
 | --------------------------------- | ------------------------------------------------------ |
-| 单元 / 集成 / 示例测试            | **70 项通过**（含 11 个示例稳定性测试）                |
-| Playwright E2E                    | **24 项通过**（Edge / CI 使用 Chromium）               |
+| 单元 / 集成 / 示例 / 组件测试     | **87 项通过**（含 11 个示例与 9 个组件预设稳定性测试） |
+| Playwright E2E                    | **27 项通过**（Edge / CI 使用 Chromium）               |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）  |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                        |
 | 20k 吞吐（200 块 / 16 通道）      | **约 371 ms**                                          |
@@ -219,7 +246,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证 |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、70 项单元测试、构建、许可证审计和 24 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、87 项单元测试、构建、许可证审计和 27 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 
@@ -227,6 +254,7 @@ CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 
 - 连续块（积分 / 一阶 / LC / 状态空间）每 tick 更新，`period` 固定为 1、`offset` 固定为 0。
 - 状态空间为 SISO + Euler，未做 RK4 / MIMO。
 - 表达式发生器、示波器 RMS 自动测量尚未实现。
+- 组件内部暂不支持示波器；组件参数可绑定内部块参数，但嵌套组件的实例参数暂不支持跨层绑定。
 - 运行中可改参数和示波器触发；拓扑、块触发与全局设置需暂停后修改。
 - 工程通过 JSON 手动保存 / 加载，localStorage 自动保存未启用。
 - MVP 无后端、多用户和代码生成；工程格式固定为 `version: 1`。

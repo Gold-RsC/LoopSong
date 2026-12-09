@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react'
 import { COMPONENTS_CHANGED_EVENT, loadLocalComponents } from '../components/library'
+import { builtinComponents } from '../components/presets'
 import type { ComponentDefinition } from '../schema/project'
 import { blockCategories, blockDefinitions } from '../blocks/catalog'
 import { useEngineStore } from '../store/engineStore'
@@ -30,6 +31,9 @@ export default function Palette() {
 
   const componentItems = useMemo(() => {
     const byId = new Map<string, ComponentDefinition>()
+    for (const component of builtinComponents) {
+      byId.set(component.id, component)
+    }
     for (const component of localComponents) {
       byId.set(component.id, component)
     }

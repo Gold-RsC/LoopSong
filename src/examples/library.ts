@@ -1,4 +1,5 @@
 import type { BlockInstance, Connection, Project } from '../schema/project'
+import { builtinComponents } from '../components/presets'
 import { createVcmExample } from './vcmProject'
 
 export interface ExampleProject {
@@ -39,7 +40,14 @@ function link(id: string, from: [string, string], to: [string, string]): Connect
   }
 }
 
-function project(name: string, blocks: BlockInstance[], connections: Connection[]): Project {
+const builtinById = new Map(builtinComponents.map((component) => [component.id, component]))
+
+function project(
+  name: string,
+  blocks: BlockInstance[],
+  connections: Connection[],
+  componentIds: string[] = [],
+): Project {
   const now = new Date().toISOString()
   return {
     version: 1,
@@ -47,7 +55,9 @@ function project(name: string, blocks: BlockInstance[], connections: Connection[
     global: { tickRate: 20000, mode: 'realtime' },
     blocks,
     connections,
-    components: [],
+    components: [...new Set(componentIds)].map((id) =>
+      structuredClone(builtinById.get(id) as (typeof builtinComponents)[number]),
+    ),
   }
 }
 
@@ -72,10 +82,11 @@ function createBuckVoltageExample(): Project {
         ffEnabled: false,
       }),
       block('vin', 'gain', '输入电压 Vin', 520, 160, { k: 24 }),
-      block('lc', 'lc', 'Buck LC 滤波', 780, 160, {
-        l: 0.0001,
-        c: 0.00047,
-        r: 2,
+      block('lc', 'component', 'Buck LC 滤波', 780, 160, {
+        componentId: 'builtin.lc',
+        L: 0.0001,
+        C: 0.00047,
+        R: 2,
       }),
       block('scope', 'scope', '输出电压 / 占空比', 1040, 40, {
         bufferSize: 30000,
@@ -84,13 +95,14 @@ function createBuckVoltageExample(): Project {
     ],
     [
       link('c1', ['ref', 'y'], ['pi', 'r']),
-      link('c2', ['lc', 'y'], ['pi', 'y']),
+      link('c2', ['lc', 'out1'], ['pi', 'y']),
       link('c3', ['pi', 'u'], ['vin', 'u']),
-      link('c4', ['vin', 'y'], ['lc', 'u']),
+      link('c4', ['vin', 'y'], ['lc', 'in1']),
       link('c5', ['ref', 'y'], ['scope', 'ch1']),
-      link('c6', ['lc', 'y'], ['scope', 'ch2']),
+      link('c6', ['lc', 'out1'], ['scope', 'ch2']),
       link('c7', ['pi', 'u'], ['scope', 'ch3']),
     ],
+    ['builtin.lc'],
   )
 }
 
@@ -115,10 +127,11 @@ function createBuckCurrentExample(): Project {
         ffEnabled: false,
       }),
       block('vin', 'gain', '输入电压 Vin', 520, 160, { k: 24 }),
-      block('lc', 'lc', 'Buck LC 滤波', 780, 160, {
-        l: 0.0001,
-        c: 0.00047,
-        r: 2,
+      block('lc', 'component', 'Buck LC 滤波', 780, 160, {
+        componentId: 'builtin.lc',
+        L: 0.0001,
+        C: 0.00047,
+        R: 2,
       }),
       block('scope', 'scope', '电流 / 占空比', 1040, 40, {
         bufferSize: 30000,
@@ -127,13 +140,14 @@ function createBuckCurrentExample(): Project {
     ],
     [
       link('c1', ['ref', 'y'], ['pi', 'r']),
-      link('c2', ['lc', 'i'], ['pi', 'y']),
+      link('c2', ['lc', 'out2'], ['pi', 'y']),
       link('c3', ['pi', 'u'], ['vin', 'u']),
-      link('c4', ['vin', 'y'], ['lc', 'u']),
+      link('c4', ['vin', 'y'], ['lc', 'in1']),
       link('c5', ['ref', 'y'], ['scope', 'ch1']),
-      link('c6', ['lc', 'i'], ['scope', 'ch2']),
+      link('c6', ['lc', 'out2'], ['scope', 'ch2']),
       link('c7', ['pi', 'u'], ['scope', 'ch3']),
     ],
+    ['builtin.lc'],
   )
 }
 
@@ -157,14 +171,14 @@ function createMotorSpeedExample(): Project {
         initialOutput: 0,
         ffEnabled: false,
       }),
-      block('motor', 'stateSpace', '直流电机（电枢+机械）', 520, 140, {
-        a: [
-          [-1000, -10],
-          [100, -0.1],
-        ],
-        b: [1000, 0],
-        c: [0, 1],
-        d: 0,
+      block('motor', 'component', '直流电机（电枢+机械）', 520, 140, {
+        componentId: 'builtin.dc-motor',
+        R: 1,
+        L: 0.001,
+        Ke: 0.01,
+        Kt: 0.01,
+        J: 0.0001,
+        B: 0.00001,
       }),
       block('scope', 'scope', '转速 / 电枢电压', 780, 30, {
         bufferSize: 30000,
@@ -173,12 +187,13 @@ function createMotorSpeedExample(): Project {
     ],
     [
       link('c1', ['ref', 'y'], ['pi', 'r']),
-      link('c2', ['motor', 'y'], ['pi', 'y']),
-      link('c3', ['pi', 'u'], ['motor', 'u']),
+      link('c2', ['motor', 'out1'], ['pi', 'y']),
+      link('c3', ['pi', 'u'], ['motor', 'in1']),
       link('c4', ['ref', 'y'], ['scope', 'ch1']),
-      link('c5', ['motor', 'y'], ['scope', 'ch2']),
+      link('c5', ['motor', 'out1'], ['scope', 'ch2']),
       link('c6', ['pi', 'u'], ['scope', 'ch3']),
     ],
+    ['builtin.dc-motor'],
   )
 }
 
@@ -205,8 +220,9 @@ function createTemperatureExample(): Project {
         initialOutput: 0,
         ffEnabled: false,
       }),
-      block('plant', 'firstOrder', '加热对象（τ=0.5 s）', 520, 160, {
-        k: 1,
+      block('plant', 'component', '加热对象（τ=0.5 s）', 520, 160, {
+        componentId: 'builtin.first-order',
+        K: 1,
         tau: 0.5,
       }),
       block('scope', 'scope', '温度 / 加热功率', 780, 40, {
@@ -216,12 +232,13 @@ function createTemperatureExample(): Project {
     ],
     [
       link('c1', ['ref', 'y'], ['pid', 'r']),
-      link('c2', ['plant', 'y'], ['pid', 'y']),
-      link('c3', ['pid', 'u'], ['plant', 'u']),
+      link('c2', ['plant', 'out1'], ['pid', 'y']),
+      link('c3', ['pid', 'u'], ['plant', 'in1']),
       link('c4', ['ref', 'y'], ['scope', 'ch1']),
-      link('c5', ['plant', 'y'], ['scope', 'ch2']),
+      link('c5', ['plant', 'out1'], ['scope', 'ch2']),
       link('c6', ['pid', 'u'], ['scope', 'ch3']),
     ],
+    ['builtin.first-order'],
   )
 }
 
@@ -248,14 +265,11 @@ function createSecondOrderExample(): Project {
         initialOutput: 0,
         ffEnabled: false,
       }),
-      block('plant', 'stateSpace', '二阶对象（ωn=10, ζ=0.1）', 520, 150, {
-        a: [
-          [0, 1],
-          [-100, -2],
-        ],
-        b: [0, 100],
-        c: [1, 0],
-        d: 0,
+      block('plant', 'component', '二阶对象（ωn=10, ζ=0.1）', 520, 150, {
+        componentId: 'builtin.second-order-underdamped',
+        wn: 10,
+        zeta: 0.1,
+        K: 1,
       }),
       block('scope', 'scope', '阶跃响应', 780, 40, {
         bufferSize: 40000,
@@ -264,12 +278,13 @@ function createSecondOrderExample(): Project {
     ],
     [
       link('c1', ['ref', 'y'], ['pid', 'r']),
-      link('c2', ['plant', 'y'], ['pid', 'y']),
-      link('c3', ['pid', 'u'], ['plant', 'u']),
+      link('c2', ['plant', 'out1'], ['pid', 'y']),
+      link('c3', ['pid', 'u'], ['plant', 'in1']),
       link('c4', ['ref', 'y'], ['scope', 'ch1']),
-      link('c5', ['plant', 'y'], ['scope', 'ch2']),
+      link('c5', ['plant', 'out1'], ['scope', 'ch2']),
       link('c6', ['pid', 'u'], ['scope', 'ch3']),
     ],
+    ['builtin.second-order-underdamped'],
   )
 }
 
@@ -302,10 +317,11 @@ function createBuckCascadeExample(): Project {
         ffEnabled: false,
       }),
       block('vin', 'gain', '输入电压 Vin', 780, 160, { k: 24 }),
-      block('lc', 'lc', 'Buck LC 滤波', 1040, 160, {
-        l: 0.0001,
-        c: 0.00047,
-        r: 2,
+      block('lc', 'component', 'Buck LC 滤波', 1040, 160, {
+        componentId: 'builtin.lc',
+        L: 0.0001,
+        C: 0.00047,
+        R: 2,
       }),
       block('scope', 'scope', '电压 / 电流双闭环', 1300, 40, {
         bufferSize: 40000,
@@ -318,24 +334,20 @@ function createBuckCascadeExample(): Project {
     ],
     [
       link('c1', ['ref', 'y'], ['vpi', 'r']),
-      link('c2', ['lc', 'y'], ['vpi', 'y']),
+      link('c2', ['lc', 'out1'], ['vpi', 'y']),
       link('c3', ['vpi', 'u'], ['ipi', 'r']),
-      link('c4', ['lc', 'i'], ['ipi', 'y']),
+      link('c4', ['lc', 'out2'], ['ipi', 'y']),
       link('c5', ['ipi', 'u'], ['vin', 'u']),
-      link('c6', ['vin', 'y'], ['lc', 'u']),
+      link('c6', ['vin', 'y'], ['lc', 'in1']),
       link('c7', ['ref', 'y'], ['scope', 'ch1']),
-      link('c8', ['lc', 'y'], ['scope', 'ch2']),
+      link('c8', ['lc', 'out1'], ['scope', 'ch2']),
       link('c9', ['vpi', 'u'], ['scope', 'ch3']),
-      link('c10', ['lc', 'i'], ['scope', 'ch4']),
+      link('c10', ['lc', 'out2'], ['scope', 'ch4']),
       link('c11', ['ipi', 'u'], ['scope', 'ch5']),
     ],
+    ['builtin.lc'],
   )
 }
-
-const MOTOR_A = [
-  [-1000, -10],
-  [100, -0.1],
-]
 
 function createMotorCascadeExample(): Project {
   return project(
@@ -365,17 +377,14 @@ function createMotorCascadeExample(): Project {
         initialOutput: 0,
         ffEnabled: false,
       }),
-      block('motor-current', 'stateSpace', '电枢电流模型', 780, 40, {
-        a: MOTOR_A,
-        b: [1000, 0],
-        c: [1, 0],
-        d: 0,
-      }),
-      block('motor-speed', 'stateSpace', '电机转速模型', 780, 280, {
-        a: MOTOR_A,
-        b: [1000, 0],
-        c: [0, 1],
-        d: 0,
+      block('motor', 'component', '直流电机（电枢+机械）', 780, 160, {
+        componentId: 'builtin.dc-motor',
+        R: 1,
+        L: 0.001,
+        Ke: 0.01,
+        Kt: 0.01,
+        J: 0.0001,
+        B: 0.00001,
       }),
       block('scope', 'scope', '转速 / 电流 / 电压', 1040, 140, {
         bufferSize: 40000,
@@ -388,17 +397,17 @@ function createMotorCascadeExample(): Project {
     ],
     [
       link('c1', ['ref', 'y'], ['spi', 'r']),
-      link('c2', ['motor-speed', 'y'], ['spi', 'y']),
+      link('c2', ['motor', 'out1'], ['spi', 'y']),
       link('c3', ['spi', 'u'], ['ipi', 'r']),
-      link('c4', ['motor-current', 'y'], ['ipi', 'y']),
-      link('c5', ['ipi', 'u'], ['motor-current', 'u']),
-      link('c6', ['ipi', 'u'], ['motor-speed', 'u']),
+      link('c4', ['motor', 'out2'], ['ipi', 'y']),
+      link('c5', ['ipi', 'u'], ['motor', 'in1']),
       link('c7', ['ref', 'y'], ['scope', 'ch1']),
-      link('c8', ['motor-speed', 'y'], ['scope', 'ch2']),
+      link('c8', ['motor', 'out1'], ['scope', 'ch2']),
       link('c9', ['spi', 'u'], ['scope', 'ch3']),
-      link('c10', ['motor-current', 'y'], ['scope', 'ch4']),
+      link('c10', ['motor', 'out2'], ['scope', 'ch4']),
       link('c11', ['ipi', 'u'], ['scope', 'ch5']),
     ],
+    ['builtin.dc-motor'],
   )
 }
 
@@ -429,11 +438,14 @@ function createMotorPositionExample(): Project {
         initialOutput: 0,
         ffEnabled: false,
       }),
-      block('motor', 'stateSpace', '直流电机（转速输出）', 780, 140, {
-        a: MOTOR_A,
-        b: [1000, 0],
-        c: [0, 1],
-        d: 0,
+      block('motor', 'component', '直流电机（转速输出）', 780, 140, {
+        componentId: 'builtin.dc-motor',
+        R: 1,
+        L: 0.001,
+        Ke: 0.01,
+        Kt: 0.01,
+        J: 0.0001,
+        B: 0.00001,
       }),
       block('pos', 'integrator', '转速积分 → 位置', 780, 320, { initial: 0 }),
       block('scope', 'scope', '位置 / 转速', 1040, 60, {
@@ -449,14 +461,15 @@ function createMotorPositionExample(): Project {
       link('c1', ['ref', 'y'], ['pp', 'r']),
       link('c2', ['pos', 'y'], ['pp', 'y']),
       link('c3', ['pp', 'u'], ['spi', 'r']),
-      link('c4', ['motor', 'y'], ['spi', 'y']),
-      link('c5', ['spi', 'u'], ['motor', 'u']),
-      link('c6', ['motor', 'y'], ['pos', 'u']),
+      link('c4', ['motor', 'out1'], ['spi', 'y']),
+      link('c5', ['spi', 'u'], ['motor', 'in1']),
+      link('c6', ['motor', 'out1'], ['pos', 'u']),
       link('c7', ['ref', 'y'], ['scope', 'ch1']),
       link('c8', ['pos', 'y'], ['scope', 'ch2']),
-      link('c9', ['motor', 'y'], ['scope', 'ch3']),
+      link('c9', ['motor', 'out1'], ['scope', 'ch3']),
       link('c10', ['spi', 'u'], ['scope', 'ch4']),
     ],
+    ['builtin.dc-motor'],
   )
 }
 
@@ -485,14 +498,11 @@ function createSignalFilterExample(): Project {
       block('sum', 'sum', '正弦 + 噪声', 260, 160, {
         signs: [1, 1, 0, 0],
       }),
-      block('lp', 'stateSpace', '100Hz 二阶低通（ζ=0.707）', 520, 160, {
-        a: [
-          [0, 1],
-          [-wn * wn, -2 * zeta * wn],
-        ],
-        b: [0, wn * wn],
-        c: [1, 0],
-        d: 0,
+      block('lp', 'component', '100Hz 二阶低通（ζ=0.707）', 520, 160, {
+        componentId: 'builtin.second-order',
+        wn,
+        zeta,
+        K: 1,
       }),
       block('scope', 'scope', '滤波前后对比', 780, 40, {
         bufferSize: 40000,
@@ -506,11 +516,12 @@ function createSignalFilterExample(): Project {
     [
       link('c1', ['sine', 'y'], ['sum', 'a']),
       link('c2', ['noise', 'y'], ['sum', 'b']),
-      link('c3', ['sum', 'y'], ['lp', 'u']),
+      link('c3', ['sum', 'y'], ['lp', 'in1']),
       link('c4', ['sine', 'y'], ['scope', 'ch1']),
       link('c5', ['sum', 'y'], ['scope', 'ch2']),
-      link('c6', ['lp', 'y'], ['scope', 'ch3']),
+      link('c6', ['lp', 'out1'], ['scope', 'ch3']),
     ],
+    ['builtin.second-order'],
   )
 }
 
@@ -536,10 +547,11 @@ function createGridCurrentExample(): Project {
         ffEnabled: false,
       }),
       block('bridge', 'gain', '桥电压增益', 520, 160, { k: 400 }),
-      block('l', 'lc', '并网 LCL/LC 滤波', 780, 150, {
-        l: 0.002,
-        c: 0.00001,
-        r: 12,
+      block('l', 'component', '并网 LCL/LC 滤波', 780, 150, {
+        componentId: 'builtin.lc',
+        L: 0.002,
+        C: 0.00001,
+        R: 12,
       }),
       block('scope', 'scope', '电流跟踪', 1040, 40, {
         bufferSize: 30000,
@@ -548,13 +560,14 @@ function createGridCurrentExample(): Project {
     ],
     [
       link('c1', ['ref', 'y'], ['qpr', 'r']),
-      link('c2', ['l', 'i'], ['qpr', 'y']),
+      link('c2', ['l', 'out2'], ['qpr', 'y']),
       link('c3', ['qpr', 'u'], ['bridge', 'u']),
-      link('c4', ['bridge', 'y'], ['l', 'u']),
+      link('c4', ['bridge', 'y'], ['l', 'in1']),
       link('c5', ['ref', 'y'], ['scope', 'ch1']),
-      link('c6', ['l', 'i'], ['scope', 'ch2']),
+      link('c6', ['l', 'out2'], ['scope', 'ch2']),
       link('c7', ['qpr', 'u'], ['scope', 'ch3']),
     ],
+    ['builtin.lc'],
   )
 }
 

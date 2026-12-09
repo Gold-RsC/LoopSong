@@ -98,7 +98,7 @@ test('从输出手柄拖到输入手柄可新增连线', async ({ page }) => {
   await expect(page.locator('.react-flow__edge')).toHaveCount(15)
 
   const source = page.locator(
-    '.react-flow__handle.source[data-nodeid="lc-filter"][data-handleid="i"]',
+    '.react-flow__handle.source[data-nodeid="lc-filter"][data-handleid="out2"]',
   )
   const target = page.locator(
     '.react-flow__handle.target[data-nodeid="pi-voltage"][data-handleid="ff"]',
@@ -248,6 +248,49 @@ test('从选区创建组件、编辑接口参数并返回上层', async ({ page 
   await componentNode.locator('.flow-node-title').click()
   await expect(editor).toBeVisible()
   await expect(editor.getByLabel('组件名称')).toHaveValue('测试组件')
+
+  const nestedPreset = editor.getByRole('button', { name: /一阶惯性环节/ }).first()
+  await nestedPreset.click()
+  const nestedNode = editor.locator('.flow-node[data-block-type="component"]')
+  await expect(nestedNode).toHaveCount(1)
+  await nestedNode.locator('.flow-node-title').click()
+  await expect(editor.locator('.component-editor-breadcrumb')).toContainText('测试组件')
+  await expect(editor.locator('.component-editor-breadcrumb')).toContainText('一阶惯性环节')
+
+  await editor.getByRole('button', { name: '返回上层' }).click()
+  await expect(editor.getByLabel('组件名称')).toHaveValue('测试组件')
   await editor.getByRole('button', { name: '完成编辑' }).click()
   await expect(editor).toBeHidden()
+})
+
+test('元件库隐藏非最小块并展示组件预设', async ({ page }) => {
+  await page.goto('/')
+  const palette = page.locator('.palette')
+  await expect(palette.getByRole('button', { name: 'LC', exact: true })).toHaveCount(0)
+  await expect(palette.getByRole('button', { name: '状态空间', exact: true })).toHaveCount(0)
+  await expect(palette.getByRole('button', { name: '一阶', exact: true })).toHaveCount(0)
+
+  const preset = palette.getByRole('button', { name: /LC 滤波器/ }).first()
+  await expect(preset).toBeVisible()
+  await preset.click()
+  const componentNode = page.locator('.flow-node[data-block-type="component"]')
+  await expect(componentNode).toHaveCount(1)
+  await expect(componentNode).toContainText('LC 滤波器')
+})
+
+test('点击组件外部保存并退出组件编辑器', async ({ page }) => {
+  await page.goto('/')
+  const preset = page
+    .locator('.palette')
+    .getByRole('button', { name: /LC 滤波器/ })
+    .first()
+  await preset.click()
+  const componentNode = page.locator('.flow-node[data-block-type="component"]')
+  await componentNode.locator('.flow-node-title').click()
+  const editor = page.locator('.component-editor-card')
+  await expect(editor).toBeVisible()
+
+  await page.locator('.component-editor-backdrop').click({ position: { x: 4, y: 4 } })
+  await expect(editor).toBeHidden()
+  await expect(componentNode).toHaveCount(1)
 })

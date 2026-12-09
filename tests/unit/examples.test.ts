@@ -6,12 +6,6 @@ import { exampleProjects } from '../../src/examples/library'
 
 const TICKS_2S = 40000
 
-function blockOutput(simulation: Simulation, id: string, index = 0): number {
-  const block = simulation.blocks.find((entry) => entry.id === id)
-  expect(block).toBeDefined()
-  return block?.outputValues[index] ?? Number.NaN
-}
-
 function firstScope(simulation: Simulation): ScopeFrame {
   const frames = simulation.getScopeFrames()
   expect(frames).toHaveLength(1)
@@ -32,45 +26,53 @@ function rms(data: Float32Array): number {
   return Math.sqrt(sum / Math.max(1, data.length))
 }
 
-const checks: Record<string, (simulation: Simulation, frame: ScopeFrame) => void> = {
-  vcm: (_simulation, frame) => {
+function lastValue(frame: ScopeFrame, portId: string): number {
+  const data = channelData(frame, portId)
+  return data[data.length - 1] ?? Number.NaN
+}
+
+const checks: Record<string, (frame: ScopeFrame) => void> = {
+  vcm: (frame) => {
     const ucRms = rms(channelData(frame, 'ch2'))
     expect(ucRms).toBeGreaterThan(20)
     expect(ucRms).toBeLessThan(28)
   },
-  'buck-voltage': (simulation) => {
-    expect(blockOutput(simulation, 'lc', 0)).toBeCloseTo(12, 1)
+  'buck-voltage': (frame) => {
+    expect(lastValue(frame, 'ch2')).toBeCloseTo(12, 1)
   },
-  'buck-current': (simulation) => {
-    expect(blockOutput(simulation, 'lc', 1)).toBeCloseTo(2, 1)
+  'buck-current': (frame) => {
+    expect(lastValue(frame, 'ch2')).toBeCloseTo(2, 1)
   },
-  'motor-speed': (simulation) => {
-    expect(blockOutput(simulation, 'motor', 0)).toBeCloseTo(100, 0)
+  'motor-speed': (frame) => {
+    expect(lastValue(frame, 'ch2')).toBeCloseTo(100, 0)
   },
-  temperature: (simulation) => {
-    const value = blockOutput(simulation, 'plant', 0)
+  temperature: (frame) => {
+    const value = lastValue(frame, 'ch2')
     expect(value).toBeGreaterThan(55)
     expect(value).toBeLessThan(65)
   },
-  'second-order': (simulation) => {
-    expect(blockOutput(simulation, 'plant', 0)).toBeCloseTo(1, 2)
+  'second-order': (frame) => {
+    expect(lastValue(frame, 'ch2')).toBeCloseTo(1, 2)
   },
-  'grid-current': (_simulation, frame) => {
+  'grid-current': (frame) => {
     const currentRms = rms(channelData(frame, 'ch2'))
     expect(currentRms).toBeGreaterThan(1.8)
     expect(currentRms).toBeLessThan(2.1)
   },
-  'buck-cascade': (simulation) => {
-    expect(blockOutput(simulation, 'lc', 0)).toBeCloseTo(12, 1)
-    expect(blockOutput(simulation, 'lc', 1)).toBeCloseTo(6, 1)
+  'buck-cascade': (frame) => {
+    expect(lastValue(frame, 'ch2')).toBeCloseTo(12, 1)
+    expect(lastValue(frame, 'ch4')).toBeCloseTo(6, 1)
   },
-  'motor-cascade': (simulation) => {
-    expect(blockOutput(simulation, 'motor-speed', 0)).toBeCloseTo(100, 0)
+  'motor-cascade': (frame) => {
+    expect(lastValue(frame, 'ch2')).toBeCloseTo(100, 0)
+    const current = lastValue(frame, 'ch4')
+    expect(current).toBeGreaterThan(0)
+    expect(current).toBeLessThan(0.5)
   },
-  'motor-position': (simulation) => {
-    expect(blockOutput(simulation, 'pos', 0)).toBeCloseTo(1, 2)
+  'motor-position': (frame) => {
+    expect(lastValue(frame, 'ch2')).toBeCloseTo(1, 2)
   },
-  'signal-filter': (_simulation, frame) => {
+  'signal-filter': (frame) => {
     const filteredRms = rms(channelData(frame, 'ch3'))
     const noisyRms = rms(channelData(frame, 'ch2'))
     expect(filteredRms).toBeLessThan(noisyRms)
@@ -106,6 +108,6 @@ describe('示例库', () => {
       }
     }
 
-    checks[example.id]?.(simulation, frame)
+    checks[example.id]?.(frame)
   })
 })
