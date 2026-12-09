@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-09
+
 ### Fixed
 
 - 电赛仿真库与 STM32 模板逐项对齐：SOGI 额定频率按 `clamp(GRID_FREQUENCY, min_freq, max_freq)` 限幅。

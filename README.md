@@ -13,7 +13,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-online-3ecf8e.svg)](https://gold-rsc.github.io/LoopSong/)
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.4.0-4ea8ff.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-1.4.1-4ea8ff.svg)](package.json)
 [![Tests](https://img.shields.io/badge/unit%20tests-91%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-32%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
