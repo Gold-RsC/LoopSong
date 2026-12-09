@@ -25,10 +25,16 @@ export class Simulation {
   private scheduler: Scheduler
   private executionOrder: RuntimeBlock[]
   private dueMask: Uint8Array
+  private paramHandlers: Map<string, (patch: Record<string, unknown>) => void>
 
-  constructor(blocks: RuntimeBlock[], tickRate: number) {
+  constructor(
+    blocks: RuntimeBlock[],
+    tickRate: number,
+    paramHandlers = new Map<string, (patch: Record<string, unknown>) => void>(),
+  ) {
     this.blocks = blocks
     this.tickRate = tickRate
+    this.paramHandlers = paramHandlers
     const signalCount = blocks.reduce((sum, block) => sum + block.outputValues.length, 0)
     this.values = new Float64Array(signalCount)
     this.delayed = new Float64Array(signalCount)
@@ -68,6 +74,11 @@ export class Simulation {
   }
 
   updateParams(blockId: string, patch: Record<string, unknown>): void {
+    const handler = this.paramHandlers.get(blockId)
+    if (handler) {
+      handler(patch)
+      return
+    }
     const block = this.blocks.find((candidate) => candidate.id === blockId)
     if (!block) {
       return

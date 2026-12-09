@@ -1,7 +1,8 @@
-import { getBlockDefinition, resolveParams } from '../blocks/catalog'
+import { resolveParams } from '../blocks/catalog'
 import type { Connection, Project } from '../schema/project'
 import { hasErrors, validateProject, type ValidationIssue } from '../schema/validate'
 import { createRuntimeBlock } from './blocks/factory'
+import { expandProject } from './expand'
 import type { RuntimeBlock } from './runtime'
 import { Simulation } from './simulation'
 
@@ -16,36 +17,35 @@ export function compileProject(project: Project): Compilation {
     return { simulation: null, issues }
   }
 
+  let expanded
+  try {
+    expanded = expandProject(project)
+  } catch (error) {
+    issues.push({
+      severity: 'error',
+      message: error instanceof Error ? error.message : '组件展开失败',
+    })
+    return { simulation: null, issues }
+  }
+
   const outputIndex = new Map<string, number>()
   let signalCount = 0
-  for (const block of project.blocks) {
-    const definition = getBlockDefinition(block.type)
-    if (!definition) {
-      continue
-    }
-    for (const port of definition.outputs) {
+  for (const block of expanded.blocks) {
+    for (const port of block.definition.outputs) {
       outputIndex.set(`${block.id}:${port.id}`, signalCount)
       signalCount += 1
     }
   }
 
   const incoming = new Map<string, { blockId: string; port: string }>()
-  for (const connection of project.connections) {
+  for (const connection of expanded.connections) {
     incoming.set(`${connection.to.blockId}:${connection.to.port}`, connection.from)
   }
 
+  const inputPortIndex = new Map<string, number>()
   const runtimeBlocks: RuntimeBlock[] = []
-  for (const block of project.blocks) {
-    const definition = getBlockDefinition(block.type)
-    if (!definition) {
-      issues.push({
-        severity: 'error',
-        message: `未知元件类型「${block.type}」`,
-        blockId: block.id,
-      })
-      continue
-    }
-
+  for (const block of expanded.blocks) {
+    const definition = block.definition
     const connected = definition.inputs.map((port) => incoming.has(`${block.id}:${port.id}`))
 
     let runtime: RuntimeBlock
@@ -76,7 +76,9 @@ export function compileProject(project: Project): Compilation {
 
     for (let index = 0; index < definition.inputs.length; index += 1) {
       const port = definition.inputs[index]
-      const source = incoming.get(`${block.id}:${port.id}`)
+      const key = `${block.id}:${port.id}`
+      inputPortIndex.set(key, index)
+      const source = incoming.get(key)
       const sourceIndex = source ? outputIndex.get(`${source.blockId}:${source.port}`) : undefined
       runtime.inputSources[index] = sourceIndex ?? -1
     }
@@ -93,10 +95,40 @@ export function compileProject(project: Project): Compilation {
     return { simulation: null, issues }
   }
 
-  markTopology(runtimeBlocks, project.connections)
+  markTopology(runtimeBlocks, expanded.connections, inputPortIndex)
+
+  const runtimeById = new Map(runtimeBlocks.map((block) => [block.id, block]))
+  const paramHandlers = new Map<string, (patch: Record<string, unknown>) => void>()
+  for (const binding of expanded.bindings) {
+    paramHandlers.set(binding.instanceId, (patch) => {
+      binding.params = { ...binding.params, ...patch }
+      for (const source of binding.paramSources) {
+        const runtime = runtimeById.get(source.blockId)
+        if (!runtime) {
+          continue
+        }
+        runtime.params = {
+          ...runtime.params,
+          value: binding.params[source.paramId] ?? 0,
+        }
+        runtime.onParamsChanged?.(runtime.params)
+      }
+      for (const target of binding.boundTargets) {
+        const runtime = runtimeById.get(target.blockId)
+        if (!runtime) {
+          continue
+        }
+        runtime.params = {
+          ...runtime.params,
+          [target.paramKey]: binding.params[target.paramId],
+        }
+        runtime.onParamsChanged?.(runtime.params)
+      }
+    })
+  }
 
   return {
-    simulation: new Simulation(runtimeBlocks, project.global.tickRate),
+    simulation: new Simulation(runtimeBlocks, project.global.tickRate, paramHandlers),
     issues,
   }
 }
@@ -105,7 +137,11 @@ export function compileProject(project: Project): Compilation {
  * 对运行时块做拓扑排序：无环连线在同 tick 即时传播；
  * DFS 遇到回边时把该输入标记为“上一 tick”，用于反馈环。
  */
-export function markTopology(runtimeBlocks: RuntimeBlock[], connections: Connection[]): void {
+export function markTopology(
+  runtimeBlocks: RuntimeBlock[],
+  connections: Connection[],
+  inputPortIndex: Map<string, number>,
+): void {
   const byId = new Map(runtimeBlocks.map((block) => [block.id, block]))
   const outgoing = new Map<string, Array<{ target: RuntimeBlock; inputIndex: number }>>()
 
@@ -115,9 +151,7 @@ export function markTopology(runtimeBlocks: RuntimeBlock[], connections: Connect
     if (!source || !target) {
       continue
     }
-    const targetDefinition = getBlockDefinition(target.type)
-    const inputIndex =
-      targetDefinition?.inputs.findIndex((port) => port.id === connection.to.port) ?? -1
+    const inputIndex = inputPortIndex.get(`${target.id}:${connection.to.port}`) ?? -1
     if (inputIndex < 0) {
       continue
     }

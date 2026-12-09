@@ -211,5 +211,6 @@ export function createVcmExample(): Project {
         to: { blockId: 'scope-main', port: 'ch4' },
       },
     ],
+    components: [],
   }
 }

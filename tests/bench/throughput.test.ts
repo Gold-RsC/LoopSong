@@ -74,6 +74,7 @@ function buildProject(): Project {
     global: { tickRate: TICK_RATE, mode: 'max' },
     blocks,
     connections,
+    components: [],
   }
 }
 

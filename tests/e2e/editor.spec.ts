@@ -210,3 +210,44 @@ test('Ctrl+A 全选所有元件并支持批量删除 / 撤销', async ({ page })
   await page.keyboard.press('Control+z')
   await expect(page.locator('.react-flow__node')).toHaveCount(10)
 })
+
+test('从选区创建组件、编辑接口参数并返回上层', async ({ page }) => {
+  await page.goto('/')
+  await loadExample(page)
+
+  await page.locator('.flow-node[data-block-id="pi-voltage"] .flow-node-body').click()
+  await page
+    .locator('.flow-node[data-block-id="qpr-current"] .flow-node-body')
+    .click({ modifiers: ['Control'] })
+  await expect(page.locator('.flow-node-selected')).toHaveCount(2)
+
+  await page.getByRole('button', { name: '用所选元件创建组件' }).click()
+  const editor = page.locator('.component-editor-card')
+  await expect(editor).toBeVisible()
+  await expect(editor.locator('.component-config')).toContainText('输入接口')
+  await expect(editor.locator('.component-config')).toContainText('输出接口')
+
+  await editor.getByLabel('组件名称').fill('测试组件')
+  await editor.getByRole('button', { name: '+ 参数' }).click()
+  await expect(editor.locator('.component-param-row')).toHaveCount(1)
+  await editor.getByRole('button', { name: '保存到本地' }).click()
+
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('loopsong.component-library.v1') ?? '[]').map(
+      (component: { name: string }) => component.name,
+    ),
+  )
+  expect(saved).toContain('测试组件')
+
+  await editor.getByRole('button', { name: '完成编辑' }).click()
+  await expect(editor).toBeHidden()
+  const componentNode = page
+    .locator('.flow-node[data-block-type="component"]')
+    .filter({ hasText: '测试组件' })
+  await expect(componentNode).toHaveCount(1)
+  await componentNode.locator('.flow-node-title').click()
+  await expect(editor).toBeVisible()
+  await expect(editor.getByLabel('组件名称')).toHaveValue('测试组件')
+  await editor.getByRole('button', { name: '完成编辑' }).click()
+  await expect(editor).toBeHidden()
+})

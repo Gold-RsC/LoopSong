@@ -26,6 +26,7 @@ function structureKey(project: Project): string {
       from: connection.from,
       to: connection.to,
     })),
+    components: project.components,
   })
 }
 

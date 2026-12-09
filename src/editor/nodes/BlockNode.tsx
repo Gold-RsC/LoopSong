@@ -1,8 +1,13 @@
-import type { CSSProperties } from 'react'
+import { useMemo, type CSSProperties } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { getBlockCategory, getBlockDefinition, type ParamField } from '../../blocks/catalog'
+import { getBlockCategory, type ParamField } from '../../blocks/catalog'
+import {
+  COMPONENT_INPUT_TYPE,
+  COMPONENT_OUTPUT_TYPE,
+  getDefinitionForBlock,
+} from '../../components/definitions'
 import { useEngineStore } from '../../store/engineStore'
-import { useProjectStore } from '../../store/projectStore'
+import { currentGraphOf, useProjectStore } from '../../store/projectStore'
 
 export type BlockFlowNode = Node<{ blockId: string; connecting?: boolean }, 'block'>
 
@@ -72,15 +77,18 @@ function formatParamValue(field: ParamField, value: unknown): string {
 }
 
 export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
-  const block = useProjectStore((state) =>
-    state.project.blocks.find((candidate) => candidate.id === id),
-  )
-  const connectedPortKey = useProjectStore((state) =>
-    state.project.connections
-      .filter((connection) => connection.to.blockId === id)
-      .map((connection) => connection.to.port)
-      .sort()
-      .join('|'),
+  const project = useProjectStore((state) => state.project)
+  const editStack = useProjectStore((state) => state.editStack)
+  const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
+  const block = graph.blocks.find((candidate) => candidate.id === id)
+  const connectedPortKey = useMemo(
+    () =>
+      graph.connections
+        .filter((connection) => connection.to.blockId === id)
+        .map((connection) => connection.to.port)
+        .sort()
+        .join('|'),
+    [graph.connections, id],
   )
   const issueLevel = useEngineStore((state) => {
     let level: 'error' | 'warning' | null = null
@@ -98,12 +106,13 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   const liveParams = useEngineStore((state) => state.status.liveParams[id])
   const running = useEngineStore((state) => state.status.running)
   const startConnection = useProjectStore((state) => state.startConnection)
+  const enterComponent = useProjectStore((state) => state.enterComponent)
 
   if (!block) {
     return null
   }
 
-  const definition = getBlockDefinition(block.type)
+  const definition = getDefinitionForBlock(block, project.components)
   if (!definition) {
     return null
   }
@@ -127,7 +136,21 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     >
       <header className="flow-node-header">
         <span className="flow-node-dot" aria-hidden="true" />
-        <span className="flow-node-title" title={block.name}>
+        <span
+          className={`flow-node-title${block.type === 'component' ? ' flow-node-title-open' : ''}`}
+          title={block.type === 'component' ? '点击进入组件编辑' : block.name}
+          onClick={(event) => {
+            if (block.type !== 'component') {
+              return
+            }
+            event.stopPropagation()
+            const componentId =
+              typeof block.params.componentId === 'string' ? block.params.componentId : ''
+            if (componentId) {
+              enterComponent(componentId)
+            }
+          }}
+        >
           {block.name}
         </span>
         {issueLevel && (
@@ -143,6 +166,9 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
 
       <div className="flow-node-body">
         {definition.inputs.map((port) => {
+          if (block.type === COMPONENT_INPUT_TYPE) {
+            return null
+          }
           const missing = !port.optional && !connectedPorts.has(port.id)
           const paramKey = definition.inputParamMap?.[port.id]
           const paramField = paramKey
@@ -191,25 +217,27 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
           )
         })}
 
-        {definition.outputs.map((port) => (
-          <div className="flow-port flow-port-output" key={`out-${port.id}`}>
-            {port.unit && <span className="flow-port-unit">{port.unit}</span>}
-            <span className="flow-port-label">{port.label}</span>
-            <Handle
-              className="flow-handle"
-              type="source"
-              position={Position.Right}
-              id={port.id}
-              isConnectable
-              onClick={(event) => {
-                event.stopPropagation()
-                if (!running) {
-                  startConnection(id, port.id)
-                }
-              }}
-            />
-          </div>
-        ))}
+        {definition.outputs.map((port) =>
+          block.type === COMPONENT_OUTPUT_TYPE ? null : (
+            <div className="flow-port flow-port-output" key={`out-${port.id}`}>
+              {port.unit && <span className="flow-port-unit">{port.unit}</span>}
+              <span className="flow-port-label">{port.label}</span>
+              <Handle
+                className="flow-handle"
+                type="source"
+                position={Position.Right}
+                id={port.id}
+                isConnectable
+                onClick={(event) => {
+                  event.stopPropagation()
+                  if (!running) {
+                    startConnection(id, port.id)
+                  }
+                }}
+              />
+            </div>
+          ),
+        )}
       </div>
 
       {nodeFields.length > 0 && (

@@ -15,11 +15,11 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react'
-import { getBlockDefinition } from '../blocks/catalog'
+import { getDefinitionForBlock } from '../components/definitions'
 import { createId } from '../lib/id'
 import type { BlockInstance, Connection as ProjectConnection } from '../schema/project'
 import { useEngineStore } from '../store/engineStore'
-import { useProjectStore } from '../store/projectStore'
+import { currentGraphOf, useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
@@ -54,6 +54,8 @@ function buildEdges(connections: ProjectConnection[], selectedConnectionId: stri
 
 function CanvasInner() {
   const project = useProjectStore((state) => state.project)
+  const editStack = useProjectStore((state) => state.editStack)
+  const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
   const selectedBlockIds = useProjectStore((state) => state.selectedBlockIds)
   const selectedConnectionId = useProjectStore((state) => state.selectedConnectionId)
   const pendingConnection = useProjectStore((state) => state.pendingConnection)
@@ -94,12 +96,12 @@ function CanvasInner() {
   }, [fitView, fitViewRequest])
 
   const nodes = useMemo(
-    () => buildNodes(project.blocks, selectedBlockIds, connectingSourceId),
-    [connectingSourceId, project.blocks, selectedBlockIds],
+    () => buildNodes(graph.blocks, selectedBlockIds, connectingSourceId),
+    [connectingSourceId, graph.blocks, selectedBlockIds],
   )
   const edges = useMemo(
-    () => buildEdges(project.connections, selectedConnectionId),
-    [project.connections, selectedConnectionId],
+    () => buildEdges(graph.connections, selectedConnectionId),
+    [graph.connections, selectedConnectionId],
   )
 
   const onNodesChange: OnNodesChange<BlockFlowNode> = useCallback(
@@ -151,14 +153,15 @@ function CanvasInner() {
     ) {
       return false
     }
-    const current = useProjectStore.getState().project
+    const state = useProjectStore.getState()
+    const current = currentGraphOf(state.project, state.editStack)
     const source = current.blocks.find((block) => block.id === connection.source)
     const target = current.blocks.find((block) => block.id === connection.target)
     if (!source || !target) {
       return false
     }
-    const sourceDefinition = getBlockDefinition(source.type)
-    const targetDefinition = getBlockDefinition(target.type)
+    const sourceDefinition = getDefinitionForBlock(source, state.project.components)
+    const targetDefinition = getDefinitionForBlock(target, state.project.components)
     if (!sourceDefinition || !targetDefinition) {
       return false
     }
@@ -192,14 +195,15 @@ function CanvasInner() {
       if (useEngineStore.getState().status.running) {
         return false
       }
-      const current = useProjectStore.getState().project
+      const state = useProjectStore.getState()
+      const current = currentGraphOf(state.project, state.editStack)
       const source = current.blocks.find((block) => block.id === sourceBlockId)
       const target = current.blocks.find((block) => block.id === targetId)
       if (!source || !target || source.id === target.id) {
         return false
       }
-      const sourceDefinition = getBlockDefinition(source.type)
-      const targetDefinition = getBlockDefinition(target.type)
+      const sourceDefinition = getDefinitionForBlock(source, state.project.components)
+      const targetDefinition = getDefinitionForBlock(target, state.project.components)
       if (!sourceDefinition || !targetDefinition) {
         return false
       }
@@ -342,7 +346,7 @@ function CanvasInner() {
           color={lightTheme ? '#c6d2e2' : '#1e2632'}
         />
         <Controls position="bottom-right" showInteractive={false} />
-        {project.blocks.length > 0 && (
+        {graph.blocks.length > 0 && (
           <MiniMap
             position="top-right"
             pannable
@@ -357,7 +361,7 @@ function CanvasInner() {
         )}
       </ReactFlow>
 
-      {project.blocks.length === 0 && (
+      {graph.blocks.length === 0 && (
         <div className="canvas-empty" aria-hidden="true">
           <div className="canvas-empty-graphic">
             <span className="node-node" />
@@ -379,7 +383,7 @@ function CanvasInner() {
               : '连线：拖到端口 / 节点，或点击输出手柄再点目标节点'}
         </span>
         <span>
-          元件 {project.blocks.length} · 连线 {project.connections.length}
+          元件 {graph.blocks.length} · 连线 {graph.connections.length}
         </span>
       </div>
     </section>

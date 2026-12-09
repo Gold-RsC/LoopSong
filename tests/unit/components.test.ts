@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest'
+import { compileProject } from '../../src/engine/compile'
+import { hasErrors, validateProject } from '../../src/schema/validate'
+import { buildComponentPackage, parseComponentPackage } from '../../src/components/library'
+import type {
+  BlockInstance,
+  ComponentDefinition,
+  Connection,
+  Project,
+} from '../../src/schema/project'
+
+function block(id: string, type: string, params: Record<string, unknown> = {}): BlockInstance {
+  return {
+    id,
+    type,
+    name: id,
+    position: { x: 0, y: 0 },
+    params,
+    trigger: { period: 1, offset: 0, priority: 0 },
+  }
+}
+
+function connection(id: string, from: [string, string], to: [string, string]): Connection {
+  return {
+    id,
+    from: { blockId: from[0], port: from[1] },
+    to: { blockId: to[0], port: to[1] },
+  }
+}
+
+function projectWith(
+  blocks: BlockInstance[],
+  connections: Connection[],
+  components: ComponentDefinition[],
+): Project {
+  return {
+    version: 1,
+    meta: { name: 'component-test', createdAt: '', updatedAt: '' },
+    global: { tickRate: 20000, mode: 'max' },
+    blocks,
+    connections,
+    components,
+  }
+}
+
+function doubleComponent(): ComponentDefinition {
+  return {
+    id: 'double',
+    name: '双倍',
+    description: '',
+    inputs: [{ id: 'in1', label: '输入' }],
+    outputs: [{ id: 'out1', label: '输出' }],
+    params: [],
+    blocks: [
+      block('in', 'componentInput', { portId: 'in1' }),
+      block('gain', 'gain', { k: 2 }),
+      block('out', 'componentOutput', { portId: 'out1' }),
+    ],
+    connections: [
+      connection('c1', ['in', 'y'], ['gain', 'u']),
+      connection('c2', ['gain', 'y'], ['out', 'u']),
+    ],
+  }
+}
+
+function rootWith(
+  component: ComponentDefinition,
+  instanceParams: Record<string, unknown>,
+): Project {
+  return projectWith(
+    [
+      block('v', 'variable', { initial: 3 }),
+      block('inst', 'component', { componentId: component.id, ...instanceParams }),
+      block('scope', 'scope', { bufferSize: 1000, timeWindow: 1 }),
+    ],
+    [
+      connection('c1', ['v', 'v'], ['inst', 'in1']),
+      connection('c2', ['inst', 'out1'], ['scope', 'ch1']),
+    ],
+    [component],
+  )
+}
+
+describe('用户组件展开与运行', () => {
+  it('组件内部无环连线在同一 tick 内传播到外部', () => {
+    const project = rootWith(doubleComponent(), {})
+    const issues = validateProject(project)
+    expect(issues.filter((issue) => issue.severity === 'error')).toEqual([])
+
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+    simulation.advance(1)
+    const frame = simulation.getScopeFrames()[0]
+    expect(frame.channels[0].data[0]).toBeCloseTo(6)
+  })
+
+  it('组件参数绑定到内部块参数，运行中修改即时生效', () => {
+    const component: ComponentDefinition = {
+      id: 'scaled',
+      name: '比例',
+      description: '',
+      inputs: [{ id: 'in1', label: '输入' }],
+      outputs: [{ id: 'out1', label: '输出' }],
+      params: [
+        {
+          id: 'gain',
+          label: '增益',
+          kind: 'number',
+          defaultValue: 2,
+        },
+      ],
+      blocks: [
+        block('in', 'componentInput', { portId: 'in1' }),
+        block('gain', 'gain', { k: { $param: 'gain' } }),
+        block('out', 'componentOutput', { portId: 'out1' }),
+      ],
+      connections: [
+        connection('c1', ['in', 'y'], ['gain', 'u']),
+        connection('c2', ['gain', 'y'], ['out', 'u']),
+      ],
+    }
+    const project = rootWith(component, { gain: 5 })
+    expect(hasErrors(validateProject(project))).toBe(false)
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+
+    simulation.advance(1)
+    expect(simulation.getScopeFrames()[0].channels[0].data[0]).toBeCloseTo(15)
+    simulation.updateParams('inst', { gain: 7 })
+    simulation.advance(1)
+    expect(simulation.getScopeFrames()[0].channels[0].data[1]).toBeCloseTo(21)
+  })
+
+  it('组件参数源输出实例参数值', () => {
+    const component: ComponentDefinition = {
+      id: 'constant',
+      name: '常数',
+      description: '',
+      inputs: [],
+      outputs: [{ id: 'out1', label: '输出' }],
+      params: [
+        {
+          id: 'value',
+          label: '数值',
+          kind: 'number',
+          defaultValue: 1,
+        },
+      ],
+      blocks: [
+        block('param', 'componentParam', { paramId: 'value' }),
+        block('out', 'componentOutput', { portId: 'out1' }),
+      ],
+      connections: [connection('c1', ['param', 'v'], ['out', 'u'])],
+    }
+    const project = projectWith(
+      [
+        block('inst', 'component', { componentId: 'constant', value: 4.2 }),
+        block('scope', 'scope', { bufferSize: 1000, timeWindow: 1 }),
+      ],
+      [connection('c1', ['inst', 'out1'], ['scope', 'ch1'])],
+      [component],
+    )
+    expect(hasErrors(validateProject(project))).toBe(false)
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+    simulation.advance(1)
+    expect(simulation.getScopeFrames()[0].channels[0].data[0]).toBeCloseTo(4.2)
+  })
+
+  it('组件可以嵌套组件', () => {
+    const inner = doubleComponent()
+    const outer: ComponentDefinition = {
+      id: 'outer',
+      name: '外层',
+      description: '',
+      inputs: [{ id: 'in1', label: '输入' }],
+      outputs: [{ id: 'out1', label: '输出' }],
+      params: [],
+      blocks: [
+        block('in', 'componentInput', { portId: 'in1' }),
+        block('nested', 'component', { componentId: inner.id }),
+        block('out', 'componentOutput', { portId: 'out1' }),
+      ],
+      connections: [
+        connection('c1', ['in', 'y'], ['nested', 'in1']),
+        connection('c2', ['nested', 'out1'], ['out', 'u']),
+      ],
+    }
+    const project = projectWith(
+      [
+        block('v', 'variable', { initial: 3 }),
+        block('inst', 'component', { componentId: outer.id }),
+        block('scope', 'scope', { bufferSize: 1000, timeWindow: 1 }),
+      ],
+      [
+        connection('c1', ['v', 'v'], ['inst', 'in1']),
+        connection('c2', ['inst', 'out1'], ['scope', 'ch1']),
+      ],
+      [outer, inner],
+    )
+    expect(hasErrors(validateProject(project))).toBe(false)
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+    simulation.advance(1)
+    expect(simulation.getScopeFrames()[0].channels[0].data[0]).toBeCloseTo(6)
+  })
+})
+
+describe('组件包导出', () => {
+  it('导出包含嵌套依赖并可重新解析', () => {
+    const inner = doubleComponent()
+    const outer: ComponentDefinition = {
+      id: 'outer-package',
+      name: '外层包',
+      description: '',
+      inputs: [{ id: 'in1', label: '输入' }],
+      outputs: [{ id: 'out1', label: '输出' }],
+      params: [],
+      blocks: [
+        block('in', 'componentInput', { portId: 'in1' }),
+        block('nested', 'component', { componentId: inner.id }),
+        block('out', 'componentOutput', { portId: 'out1' }),
+      ],
+      connections: [
+        connection('c1', ['in', 'y'], ['nested', 'in1']),
+        connection('c2', ['nested', 'out1'], ['out', 'u']),
+      ],
+    }
+    const pkg = buildComponentPackage(outer, [outer, inner])
+    expect(pkg.components.map((component) => component.id)).toEqual(['outer-package', 'double'])
+    const parsed = parseComponentPackage(JSON.stringify(pkg))
+    expect(parsed).toHaveLength(2)
+    expect(parsed[0].name).toBe('外层包')
+  })
+})

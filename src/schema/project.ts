@@ -50,17 +50,51 @@ export const globalSchema = z.object({
   mode: z.enum(['realtime', 'max']),
 })
 
+export const componentPortSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1).max(80),
+  unit: z.string().max(40).optional(),
+})
+
+export const componentParamSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1).max(80),
+  kind: z.enum(['number', 'text', 'boolean', 'select', 'json']),
+  defaultValue: z.unknown(),
+  unit: z.string().max(40).optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  step: z.number().optional(),
+  options: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
+  help: z.string().max(300).optional(),
+})
+
+export const componentDefinitionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(120),
+  description: z.string().max(1000).default(''),
+  inputs: z.array(componentPortSchema),
+  outputs: z.array(componentPortSchema),
+  params: z.array(componentParamSchema),
+  blocks: z.array(blockInstanceSchema),
+  connections: z.array(connectionSchema),
+})
+
 export const projectSchema = z.object({
   version: z.literal(1),
   meta: projectMetaSchema,
   global: globalSchema,
   blocks: z.array(blockInstanceSchema),
   connections: z.array(connectionSchema),
+  components: z.array(componentDefinitionSchema).default([]),
 })
 
 export type TriggerConfig = z.infer<typeof triggerSchema>
 export type BlockInstance = z.infer<typeof blockInstanceSchema>
 export type Connection = z.infer<typeof connectionSchema>
+export type ComponentPort = z.infer<typeof componentPortSchema>
+export type ComponentParam = z.infer<typeof componentParamSchema>
+export type ComponentDefinition = z.infer<typeof componentDefinitionSchema>
 export type ProjectMeta = z.infer<typeof projectMetaSchema>
 export type GlobalConfig = z.infer<typeof globalSchema>
 export type Project = z.infer<typeof projectSchema>
@@ -73,6 +107,7 @@ export function createEmptyProject(name = '未命名工程'): Project {
     global: { tickRate: 20000, mode: 'realtime' },
     blocks: [],
     connections: [],
+    components: [],
   }
 }
 

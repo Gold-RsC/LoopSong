@@ -1,0 +1,168 @@
+import { getBlockDefinition, type BlockDefinition, type ParamField } from '../blocks/catalog'
+import type { BlockInstance, ComponentDefinition, ComponentParam } from '../schema/project'
+
+export const COMPONENT_BLOCK_TYPE = 'component'
+export const COMPONENT_INPUT_TYPE = 'componentInput'
+export const COMPONENT_OUTPUT_TYPE = 'componentOutput'
+export const COMPONENT_PARAM_TYPE = 'componentParam'
+
+export interface ParamBinding {
+  $param: string
+}
+
+export function isParamBinding(value: unknown): value is ParamBinding {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    typeof (value as { $param?: unknown }).$param === 'string'
+  )
+}
+
+export function isComponentBlock(block: BlockInstance): boolean {
+  return block.type === COMPONENT_BLOCK_TYPE
+}
+
+export function findComponentDefinition(
+  components: ComponentDefinition[],
+  id: string | undefined,
+): ComponentDefinition | undefined {
+  if (!id) {
+    return undefined
+  }
+  return components.find((component) => component.id === id)
+}
+
+export function componentParamToField(param: ComponentParam): ParamField {
+  const common = { key: param.id, label: param.label, help: param.help }
+  switch (param.kind) {
+    case 'boolean':
+      return { kind: 'boolean', ...common }
+    case 'text':
+      return { kind: 'text', ...common }
+    case 'json':
+      return { kind: 'json', ...common }
+    case 'select':
+      return {
+        kind: 'select',
+        ...common,
+        options: param.options ?? [],
+      }
+    case 'number':
+    default:
+      return {
+        kind: 'number',
+        ...common,
+        unit: param.unit,
+        min: param.min,
+        max: param.max,
+        step: param.step,
+      }
+  }
+}
+
+export function componentDefaultParams(component: ComponentDefinition): Record<string, unknown> {
+  const params: Record<string, unknown> = { componentId: component.id }
+  for (const param of component.params) {
+    params[param.id] = structuredClone(param.defaultValue)
+  }
+  return params
+}
+
+export function componentToBlockDefinition(component: ComponentDefinition): BlockDefinition {
+  return {
+    type: COMPONENT_BLOCK_TYPE,
+    label: component.name,
+    category: 'component',
+    description: component.description || '用户自定义组件',
+    inputs: component.inputs.map((port) => ({
+      id: port.id,
+      label: port.label,
+      unit: port.unit,
+    })),
+    outputs: component.outputs.map((port) => ({
+      id: port.id,
+      label: port.label,
+      unit: port.unit,
+    })),
+    defaultTrigger: { period: 1, offset: 0, priority: 0 },
+    defaultParams: componentDefaultParams(component),
+    fields: component.params.map(componentParamToField),
+    continuous: true,
+    hideTrigger: true,
+    isComponent: true,
+    nodeFields: component.params.slice(0, 4).map((param) => param.id),
+  }
+}
+
+export function getDefinitionForBlock(
+  block: BlockInstance,
+  components: ComponentDefinition[],
+): BlockDefinition | undefined {
+  if (block.type === COMPONENT_BLOCK_TYPE) {
+    const component = findComponentDefinition(
+      components,
+      typeof block.params.componentId === 'string' ? block.params.componentId : undefined,
+    )
+    return component ? componentToBlockDefinition(component) : undefined
+  }
+  return getBlockDefinition(block.type)
+}
+
+export function getResolvedComponentParams(
+  block: BlockInstance,
+  component: ComponentDefinition,
+  parentParams?: Record<string, unknown>,
+): Record<string, unknown> {
+  const resolved: Record<string, unknown> = {}
+  for (const param of component.params) {
+    const raw = Object.prototype.hasOwnProperty.call(block.params, param.id)
+      ? block.params[param.id]
+      : param.defaultValue
+    resolved[param.id] =
+      parentParams && isParamBinding(raw) ? parentParams[raw.$param] : structuredClone(raw)
+  }
+  return resolved
+}
+
+export function resolveBindings(
+  params: Record<string, unknown>,
+  context: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!context) {
+    return params
+  }
+  const resolved: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(params)) {
+    resolved[key] = isParamBinding(value) ? context[value.$param] : value
+  }
+  return resolved
+}
+
+/** 收集组件定义依赖的其他组件，导出时一并打包。 */
+export function collectComponentDependencies(
+  component: ComponentDefinition,
+  all: ComponentDefinition[],
+): ComponentDefinition[] {
+  const result: ComponentDefinition[] = []
+  const visited = new Set<string>()
+  const visit = (current: ComponentDefinition): void => {
+    if (visited.has(current.id)) {
+      return
+    }
+    visited.add(current.id)
+    result.push(current)
+    for (const block of current.blocks) {
+      if (block.type !== COMPONENT_BLOCK_TYPE) {
+        continue
+      }
+      const id = typeof block.params.componentId === 'string' ? block.params.componentId : ''
+      const dependency = all.find((candidate) => candidate.id === id)
+      if (dependency) {
+        visit(dependency)
+      }
+    }
+  }
+  visit(component)
+  return result
+}

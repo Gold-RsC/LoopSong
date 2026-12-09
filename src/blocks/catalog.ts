@@ -1,4 +1,4 @@
-export type BlockCategoryId = 'source' | 'math' | 'controller' | 'scope'
+export type BlockCategoryId = 'source' | 'math' | 'controller' | 'scope' | 'component'
 
 export interface BlockCategory {
   id: BlockCategoryId
@@ -57,6 +57,12 @@ export interface BlockDefinition {
   nodeFields?: string[]
   /** 输入端口 → 对应可编辑参数键；参数值显示在端口旁。 */
   inputParamMap?: Record<string, string>
+  /** 内部/组件专用块，不在主元件库显示。 */
+  hidden?: boolean
+  /** 组件实例的动态定义。 */
+  isComponent?: boolean
+  /** 组件实例内部块各自触发，隐藏实例触发设置。 */
+  hideTrigger?: boolean
 }
 
 export const blockCategories: BlockCategory[] = [
@@ -64,6 +70,7 @@ export const blockCategories: BlockCategory[] = [
   { id: 'math', label: '数学 / 对象', color: '#9b8cff' },
   { id: 'controller', label: '控制器', color: '#4ea8ff' },
   { id: 'scope', label: '示波器', color: '#3ecf8e' },
+  { id: 'component', label: '组件', color: '#ff9f6b' },
 ]
 
 const trigger = (): TriggerDef => ({ period: 1, offset: 0, priority: 0 })
@@ -486,6 +493,45 @@ export const blockDefinitions: BlockDefinition[] = [
         step: 0.001,
       },
     ],
+  },
+  {
+    type: 'componentInput',
+    label: '组件输入接口',
+    category: 'component',
+    description: '把组件实例的外部输入引入内部图。仅用于组件内部。',
+    hidden: true,
+    continuous: true,
+    inputs: [{ id: 'in', label: '外部输入' }],
+    outputs: [{ id: 'y', label: 'y' }],
+    defaultTrigger: trigger(),
+    defaultParams: { portId: '' },
+    fields: [],
+  },
+  {
+    type: 'componentOutput',
+    label: '组件输出接口',
+    category: 'component',
+    description: '把内部信号引到组件实例的外部输出。仅用于组件内部。',
+    hidden: true,
+    continuous: true,
+    inputs: [{ id: 'u', label: '内部信号' }],
+    outputs: [{ id: 'y', label: 'y' }],
+    defaultTrigger: trigger(),
+    defaultParams: { portId: '' },
+    fields: [],
+  },
+  {
+    type: 'componentParam',
+    label: '组件参数源',
+    category: 'component',
+    description: '输出当前组件实例的参数值，可连到内部块。仅用于组件内部。',
+    hidden: true,
+    continuous: true,
+    inputs: [],
+    outputs: [{ id: 'v', label: 'v' }],
+    defaultTrigger: trigger(),
+    defaultParams: { paramId: '' },
+    fields: [],
   },
 ]
 

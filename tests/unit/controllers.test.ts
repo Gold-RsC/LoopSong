@@ -183,6 +183,7 @@ describe('控制器与引擎集成', () => {
       global: { tickRate: TICK_RATE, mode: 'max' },
       blocks,
       connections,
+      components: [],
     }
 
     const { simulation, issues } = compileProject(project)

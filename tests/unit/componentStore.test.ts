@@ -1,0 +1,53 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { compileProject } from '../../src/engine/compile'
+import { createEmptyProject } from '../../src/schema/project'
+import { hasErrors, validateProject } from '../../src/schema/validate'
+import { useProjectStore } from '../../src/store/projectStore'
+
+describe('组件工程操作', () => {
+  beforeEach(() => {
+    useProjectStore.getState().loadProject(createEmptyProject('组件测试'))
+  })
+
+  it('从选区创建组件并保留外部连线', () => {
+    const store = useProjectStore.getState()
+    const variable = store.addBlock('variable', { x: 0, y: 0 })
+    const gain = store.addBlock('gain', { x: 160, y: 0 })
+    const scope = store.addBlock('scope', { x: 360, y: 0 })
+    if (!variable || !gain || !scope) {
+      throw new Error('创建元件失败')
+    }
+    useProjectStore.getState().updateBlockParams(variable, { initial: 2 })
+    useProjectStore.getState().updateBlockParams(gain, { k: 3 })
+    useProjectStore.getState().addConnection({
+      id: 'c1',
+      from: { blockId: variable, port: 'v' },
+      to: { blockId: gain, port: 'u' },
+    })
+    useProjectStore.getState().addConnection({
+      id: 'c2',
+      from: { blockId: gain, port: 'y' },
+      to: { blockId: scope, port: 'ch1' },
+    })
+    useProjectStore.getState().selectBlocks([variable, gain])
+
+    const result = useProjectStore.getState().createComponentFromSelection()
+    expect(result.ok).toBe(true)
+    const project = useProjectStore.getState().project
+    expect(project.components).toHaveLength(1)
+    expect(project.blocks).toHaveLength(2)
+    expect(project.blocks.some((block) => block.type === 'component')).toBe(true)
+    expect(project.connections).toHaveLength(1)
+    expect(useProjectStore.getState().editStack).toHaveLength(1)
+
+    useProjectStore.getState().exitComponentEditor()
+    expect(hasErrors(validateProject(project))).toBe(false)
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+    simulation.advance(1)
+    expect(simulation.getScopeFrames()[0].channels[0].data[0]).toBeCloseTo(6)
+  })
+})

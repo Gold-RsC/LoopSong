@@ -28,6 +28,7 @@ function projectWith(blocks: BlockInstance[], connections: Connection[]): Projec
     global: { tickRate: TICK_RATE, mode: 'max' },
     blocks,
     connections,
+    components: [],
   }
 }
 

@@ -1,8 +1,11 @@
-import { useState, type ReactNode } from 'react'
-import { getBlockCategory, getBlockDefinition, type ParamField } from '../blocks/catalog'
+import { useMemo, useState, type ReactNode } from 'react'
+import { getBlockCategory, type ParamField } from '../blocks/catalog'
+import { getDefinitionForBlock, isParamBinding } from '../components/definitions'
+import type { ComponentParam } from '../schema/project'
 import { updateEngineParams } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
-import { useProjectStore } from '../store/projectStore'
+import { currentGraphOf, useProjectStore } from '../store/projectStore'
+import { useUiStore } from '../store/uiStore'
 
 interface NumberInputProps {
   value: number
@@ -107,6 +110,9 @@ interface ParamFieldEditorProps {
   field: ParamField
   value: unknown
   disabled: boolean
+  componentParams?: ComponentParam[]
+  boundParamId?: string | null
+  onBind?: (key: string, paramId: string | null) => void
   onCommit: (key: string, value: unknown) => void
   onFocus: () => void
   onBlur: () => void
@@ -116,10 +122,23 @@ function ParamFieldEditor({
   field,
   value,
   disabled,
+  componentParams,
+  boundParamId,
+  onBind,
   onCommit,
   onFocus,
   onBlur,
 }: ParamFieldEditorProps) {
+  const bindable =
+    componentParams &&
+    onBind &&
+    (field.kind === 'number' ||
+      field.kind === 'json' ||
+      field.kind === 'text' ||
+      field.kind === 'boolean')
+  const boundParam = boundParamId
+    ? componentParams?.find((param) => param.id === boundParamId)
+    : undefined
   let control: ReactNode
 
   if (field.kind === 'number' && typeof value === 'number') {
@@ -192,7 +211,36 @@ function ParamFieldEditor({
         {field.label}
         {field.kind === 'number' && field.unit && <em className="field-unit"> {field.unit}</em>}
       </span>
-      <span className="field-control">{control}</span>
+      {bindable && (
+        <span className="field-binding">
+          <span>绑定</span>
+          <select
+            className="field-input field-binding-select"
+            value={boundParamId ?? ''}
+            disabled={disabled}
+            aria-label={`${field.label} 绑定组件参数`}
+            onChange={(event) => onBind?.(field.key, event.target.value || null)}
+          >
+            <option value="">不绑定</option>
+            {componentParams
+              .filter((param) =>
+                field.kind === 'json' ? param.kind === 'json' : param.kind === field.kind,
+              )
+              .map((param) => (
+                <option key={param.id} value={param.id}>
+                  {param.label}
+                </option>
+              ))}
+          </select>
+        </span>
+      )}
+      <span className="field-control">
+        {boundParam ? (
+          <span className="field-bound-value">跟随组件参数「{boundParam.label}」</span>
+        ) : (
+          control
+        )}
+      </span>
       {field.help && <span className="field-help">{field.help}</span>}
     </label>
   )
@@ -201,9 +249,12 @@ function ParamFieldEditor({
 export default function Inspector() {
   const selectedBlockIds = useProjectStore((state) => state.selectedBlockIds)
   const selectedConnectionId = useProjectStore((state) => state.selectedConnectionId)
-  const blocks = useProjectStore((state) => state.project.blocks)
-  const connections = useProjectStore((state) => state.project.connections)
-  const tickRate = useProjectStore((state) => state.project.global.tickRate)
+  const project = useProjectStore((state) => state.project)
+  const editStack = useProjectStore((state) => state.editStack)
+  const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
+  const blocks = graph.blocks
+  const connections = graph.connections
+  const tickRate = project.global.tickRate
   const block =
     selectedBlockIds.length === 1
       ? blocks.find((candidate) => candidate.id === selectedBlockIds[0])
@@ -215,6 +266,11 @@ export default function Inspector() {
   const removeConnections = useProjectStore((state) => state.removeConnections)
   const beginEdit = useProjectStore((state) => state.beginEdit)
   const endEdit = useProjectStore((state) => state.endEdit)
+  const createComponentFromSelection = useProjectStore(
+    (state) => state.createComponentFromSelection,
+  )
+  const enterComponent = useProjectStore((state) => state.enterComponent)
+  const pushNotice = useUiStore((state) => state.pushNotice)
   const running = useEngineStore((state) => state.status.running)
 
   const connection = selectedConnectionId
@@ -295,6 +351,19 @@ export default function Inspector() {
           </div>
           <p className="field-help">可拖动多选元件，或按 Delete 删除全部选中元件。</p>
           <button
+            className="btn btn-primary"
+            type="button"
+            disabled={running}
+            onClick={() => {
+              const result = createComponentFromSelection()
+              if (!result.ok) {
+                pushNotice(result.error, 'warning')
+              }
+            }}
+          >
+            用所选元件创建组件
+          </button>
+          <button
             className="btn btn-danger inspector-delete"
             type="button"
             disabled={running}
@@ -348,13 +417,14 @@ export default function Inspector() {
     )
   }
 
-  const definition = getBlockDefinition(block.type)
+  const definition = getDefinitionForBlock(block, project.components)
   if (!definition) {
     return null
   }
 
   const category = getBlockCategory(definition.category)
   const triggerLocked = running || definition.continuous === true
+  const triggerHidden = definition.hideTrigger === true
 
   const commitParam = (key: string, value: unknown) => {
     updateBlockParams(block.id, { [key]: value })
@@ -402,7 +472,10 @@ export default function Inspector() {
             触发
             {definition.continuous && <span className="badge">连续</span>}
           </h3>
-          <div className="field-grid">
+          {triggerHidden && (
+            <p className="field-help">组件实例的触发由内部块决定，拓扑在组件编辑器中配置。</p>
+          )}
+          <div className="field-grid" hidden={triggerHidden}>
             <label className="field-row">
               <span className="field-label">
                 周期 period <em className="field-unit">tick</em>
@@ -462,7 +535,7 @@ export default function Inspector() {
               </span>
             </label>
           </div>
-          <p className="field-help">
+          <p className="field-help" hidden={triggerHidden}>
             period / offset 单位为 tick（当前 tickRate = {tickRate.toLocaleString('zh-CN')}）：
             period ≈ {((block.trigger.period / tickRate) * 1000).toFixed(4)} ms，offset ≈{' '}
             {((block.trigger.offset / tickRate) * 1000).toFixed(4)} ms。
@@ -485,19 +558,57 @@ export default function Inspector() {
           {definition.fields.length === 0 ? (
             <p className="field-help">该元件没有可编辑参数。</p>
           ) : (
-            definition.fields.map((field) => (
-              <ParamFieldEditor
-                key={field.key}
-                field={field}
-                value={block.params[field.key]}
-                disabled={false}
-                onCommit={commitParam}
-                onFocus={beginEdit}
-                onBlur={endEdit}
-              />
-            ))
+            definition.fields.map((field) => {
+              const rawValue = block.params[field.key]
+              const binding = isParamBinding(rawValue) ? rawValue : null
+              const componentParams =
+                graph.component && !definition.isComponent ? graph.component.params : undefined
+              return (
+                <ParamFieldEditor
+                  key={field.key}
+                  field={field}
+                  value={binding ? null : rawValue}
+                  disabled={false}
+                  componentParams={componentParams}
+                  boundParamId={binding?.$param ?? null}
+                  onBind={(key, paramId) => {
+                    if (paramId) {
+                      commitParam(key, { $param: paramId })
+                    } else {
+                      const fallback = definition.defaultParams[key]
+                      commitParam(
+                        key,
+                        fallback === undefined
+                          ? field.kind === 'number'
+                            ? 0
+                            : null
+                          : structuredClone(fallback),
+                      )
+                    }
+                  }}
+                  onCommit={commitParam}
+                  onFocus={beginEdit}
+                  onBlur={endEdit}
+                />
+              )
+            })
           )}
         </section>
+
+        {definition.isComponent && typeof block.params.componentId === 'string' && (
+          <section className="inspector-section-block">
+            <h3>组件</h3>
+            <p className="field-help">点击组件标题或下方按钮可进入内部编辑；组件可继续嵌套。</p>
+            <button
+              className="btn"
+              type="button"
+              disabled={running}
+              onClick={() => enterComponent(block.params.componentId as string)}
+            >
+              进入组件编辑
+            </button>
+          </section>
+        )}
 
         <section className="inspector-section-block">
           <h3>说明</h3>

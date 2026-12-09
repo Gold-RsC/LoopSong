@@ -1926,3 +1926,265 @@ button:disabled {
 .example-card .btn {
   align-self: flex-start;
 }
+
+/* ── 组件编辑器 ───────────────────────────── */
+
+.flow-node-title-open {
+  cursor: pointer;
+}
+
+.flow-node-title-open:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.component-editor-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+  background: rgba(4, 7, 12, 0.62);
+  backdrop-filter: blur(4px);
+  animation: component-backdrop-in 160ms ease-out;
+}
+
+.component-editor-card {
+  display: flex;
+  flex-direction: column;
+  width: min(1500px, 100%);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: 0 32px 90px rgba(0, 0, 0, 0.45);
+  animation: component-card-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.component-editor-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.component-editor-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 34%;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.component-editor-breadcrumb button {
+  max-width: 120px;
+  overflow: hidden;
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.component-editor-breadcrumb button:hover {
+  color: var(--accent);
+}
+
+.component-breadcrumb-sep {
+  opacity: 0.45;
+}
+
+.component-editor-title-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.component-editor-badge {
+  flex: none;
+  padding: 3px 7px;
+  border: 1px solid rgba(255, 159, 107, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 159, 107, 0.1);
+  color: #ffb08a;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.component-title-input {
+  width: 210px;
+  min-width: 120px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.component-description-input {
+  flex: 1;
+  min-width: 120px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 11px;
+}
+
+.component-title-input:focus,
+.component-description-input:focus {
+  border-color: var(--border-strong);
+  background: var(--bg-input);
+  outline: none;
+}
+
+.component-editor-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.component-config {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-height: 238px;
+  padding: 10px 14px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel-2);
+}
+
+.component-config-group {
+  min-width: 0;
+}
+
+.component-config-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.component-config-heading h3 {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.component-config-empty {
+  margin: 4px 0;
+  color: var(--text-faint);
+  font-size: 10.5px;
+}
+
+.component-config-row,
+.component-param-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+
+.component-port-id {
+  flex: none;
+  width: 38px;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+}
+
+.component-config-row .field-input,
+.component-param-row .field-input {
+  min-width: 0;
+  padding: 4px 6px;
+  font-size: 11px;
+}
+
+.component-param-label {
+  flex: 1.2;
+}
+
+.component-param-kind {
+  flex: 0.9;
+}
+
+.component-param-default {
+  flex: 1;
+}
+
+.component-editor-workspace {
+  flex: 1;
+  min-height: 0;
+}
+
+@keyframes component-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes component-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.field-binding {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  color: var(--text-faint);
+  font-size: 9.5px;
+}
+
+.field-binding-select {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 5px;
+  font-size: 10.5px;
+}
+
+.field-bound-value {
+  display: block;
+  padding: 5px 7px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 5px;
+  background: rgba(78, 168, 255, 0.06);
+  color: var(--accent);
+  font-size: 10.5px;
+}

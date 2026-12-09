@@ -1,0 +1,410 @@
+import { useEffect, useMemo } from 'react'
+import { buildComponentPackage, upsertLocalComponent } from '../components/library'
+import { collectComponentDependencies } from '../components/definitions'
+import { pauseEngine } from '../engine/client'
+import { downloadText, sanitizeFileName } from '../store/persistence'
+import { useProjectStore } from '../store/projectStore'
+import { useUiStore } from '../store/uiStore'
+import Canvas from './Canvas'
+import Inspector from './Inspector'
+import Palette from './Palette'
+
+function defaultValueForKind(kind: string): unknown {
+  if (kind === 'boolean') {
+    return false
+  }
+  if (kind === 'text') {
+    return ''
+  }
+  if (kind === 'json') {
+    return null
+  }
+  if (kind === 'select') {
+    return ''
+  }
+  return 0
+}
+
+export default function ComponentEditor() {
+  const project = useProjectStore((state) => state.project)
+  const editStack = useProjectStore((state) => state.editStack)
+  const exitComponent = useProjectStore((state) => state.exitComponent)
+  const exitComponentEditor = useProjectStore((state) => state.exitComponentEditor)
+  const updateComponentMeta = useProjectStore((state) => state.updateComponentMeta)
+  const updateComponentPort = useProjectStore((state) => state.updateComponentPort)
+  const addComponentPort = useProjectStore((state) => state.addComponentPort)
+  const removeComponentPort = useProjectStore((state) => state.removeComponentPort)
+  const addComponentParam = useProjectStore((state) => state.addComponentParam)
+  const removeComponentParam = useProjectStore((state) => state.removeComponentParam)
+  const updateComponentParam = useProjectStore((state) => state.updateComponentParam)
+  const beginEdit = useProjectStore((state) => state.beginEdit)
+  const endEdit = useProjectStore((state) => state.endEdit)
+  const pushNotice = useUiStore((state) => state.pushNotice)
+
+  const componentId = editStack[editStack.length - 1]
+  const component = useMemo(
+    () => project.components.find((entry) => entry.id === componentId),
+    [componentId, project.components],
+  )
+  const breadcrumb = useMemo(
+    () =>
+      editStack
+        .map((id) => project.components.find((entry) => entry.id === id))
+        .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry)),
+    [editStack, project.components],
+  )
+
+  useEffect(() => {
+    if (componentId) {
+      void pauseEngine()
+    }
+  }, [componentId])
+
+  if (!component) {
+    return null
+  }
+
+  const saveToLibrary = () => {
+    const dependencies = collectComponentDependencies(component, project.components)
+    for (const dependency of dependencies) {
+      upsertLocalComponent(dependency)
+    }
+    return dependencies.length
+  }
+
+  const handleBackdrop = () => {
+    saveToLibrary()
+    if (editStack.length > 1) {
+      exitComponent()
+    } else {
+      exitComponentEditor()
+    }
+  }
+
+  const handleBack = () => {
+    saveToLibrary()
+    if (editStack.length > 1) {
+      exitComponent()
+    } else {
+      exitComponentEditor()
+    }
+  }
+
+  const handleBreadcrumb = (index: number) => {
+    saveToLibrary()
+    if (index < 0) {
+      exitComponentEditor()
+      return
+    }
+    while (useProjectStore.getState().editStack.length > index + 1) {
+      exitComponent()
+    }
+  }
+
+  const handleExport = () => {
+    const pkg = buildComponentPackage(component, project.components)
+    downloadText(
+      `${sanitizeFileName(component.name)}.component.json`,
+      JSON.stringify(pkg, null, 2),
+      'application/json',
+    )
+    pushNotice(`已导出组件包「${component.name}」`, 'info')
+  }
+
+  return (
+    <div
+      className="component-editor-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          handleBackdrop()
+        }
+      }}
+    >
+      <div
+        className="component-editor-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="component-editor-title"
+      >
+        <header className="component-editor-header">
+          <div className="component-editor-breadcrumb" aria-label="组件层级">
+            <button type="button" onClick={() => handleBreadcrumb(-1)}>
+              工程
+            </button>
+            {breadcrumb.map((entry, index) => (
+              <span key={entry.id}>
+                <span className="component-breadcrumb-sep">/</span>
+                <button type="button" onClick={() => handleBreadcrumb(index)}>
+                  {entry.name}
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="component-editor-title-row">
+            <span className="component-editor-badge">组件编辑</span>
+            <input
+              id="component-editor-title"
+              className="component-title-input"
+              value={component.name}
+              aria-label="组件名称"
+              onFocus={beginEdit}
+              onBlur={endEdit}
+              onChange={(event) => updateComponentMeta(component.id, { name: event.target.value })}
+            />
+            <input
+              className="component-description-input"
+              value={component.description}
+              aria-label="组件说明"
+              placeholder="组件说明"
+              onFocus={beginEdit}
+              onBlur={endEdit}
+              onChange={(event) =>
+                updateComponentMeta(component.id, {
+                  description: event.target.value,
+                })
+              }
+            />
+          </div>
+          <div className="component-editor-actions">
+            <button className="btn btn-small" type="button" onClick={handleExport}>
+              导出组件包
+            </button>
+            <button
+              className="btn btn-small"
+              type="button"
+              onClick={() => {
+                saveToLibrary()
+                pushNotice(`已保存「${component.name}」到本地组件库`, 'info')
+              }}
+            >
+              保存到本地
+            </button>
+            <button className="btn btn-small" type="button" onClick={handleBack}>
+              返回上层
+            </button>
+            <button
+              className="btn btn-small btn-primary"
+              type="button"
+              onClick={() => {
+                saveToLibrary()
+                exitComponentEditor()
+              }}
+            >
+              完成编辑
+            </button>
+          </div>
+        </header>
+
+        <section className="component-config" aria-label="组件接口与参数">
+          <div className="component-config-group">
+            <div className="component-config-heading">
+              <h3>输入接口</h3>
+              <button
+                className="btn btn-small"
+                type="button"
+                onClick={() => addComponentPort(component.id, 'input')}
+              >
+                + 输入
+              </button>
+            </div>
+            {component.inputs.length === 0 && (
+              <p className="component-config-empty">还没有输入接口</p>
+            )}
+            {component.inputs.map((port) => (
+              <div className="component-config-row" key={port.id}>
+                <span className="component-port-id">{port.id}</span>
+                <input
+                  className="field-input"
+                  value={port.label}
+                  aria-label={`输入接口 ${port.id} 名称`}
+                  onFocus={beginEdit}
+                  onBlur={endEdit}
+                  onChange={(event) =>
+                    updateComponentPort(component.id, 'input', port.id, {
+                      label: event.target.value,
+                    })
+                  }
+                />
+                <button
+                  className="icon-btn"
+                  type="button"
+                  aria-label={`删除输入 ${port.id}`}
+                  onClick={() => removeComponentPort(component.id, 'input', port.id)}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="component-config-group">
+            <div className="component-config-heading">
+              <h3>输出接口</h3>
+              <button
+                className="btn btn-small"
+                type="button"
+                onClick={() => addComponentPort(component.id, 'output')}
+              >
+                + 输出
+              </button>
+            </div>
+            {component.outputs.length === 0 && (
+              <p className="component-config-empty">还没有输出接口</p>
+            )}
+            {component.outputs.map((port) => (
+              <div className="component-config-row" key={port.id}>
+                <span className="component-port-id">{port.id}</span>
+                <input
+                  className="field-input"
+                  value={port.label}
+                  aria-label={`输出接口 ${port.id} 名称`}
+                  onFocus={beginEdit}
+                  onBlur={endEdit}
+                  onChange={(event) =>
+                    updateComponentPort(component.id, 'output', port.id, {
+                      label: event.target.value,
+                    })
+                  }
+                />
+                <button
+                  className="icon-btn"
+                  type="button"
+                  aria-label={`删除输出 ${port.id}`}
+                  onClick={() => removeComponentPort(component.id, 'output', port.id)}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="component-config-group component-config-params">
+            <div className="component-config-heading">
+              <h3>组件参数</h3>
+              <button
+                className="btn btn-small"
+                type="button"
+                onClick={() => addComponentParam(component.id)}
+              >
+                + 参数
+              </button>
+            </div>
+            {component.params.length === 0 && <p className="component-config-empty">还没有参数</p>}
+            {component.params.map((param) => (
+              <div className="component-param-row" key={param.id}>
+                <span className="component-port-id">{param.id}</span>
+                <input
+                  className="field-input component-param-label"
+                  value={param.label}
+                  aria-label={`参数 ${param.id} 名称`}
+                  onFocus={beginEdit}
+                  onBlur={endEdit}
+                  onChange={(event) =>
+                    updateComponentParam(component.id, param.id, {
+                      label: event.target.value,
+                    })
+                  }
+                />
+                <select
+                  className="field-input component-param-kind"
+                  value={param.kind}
+                  aria-label={`参数 ${param.id} 类型`}
+                  onChange={(event) => {
+                    const kind = event.target.value as typeof param.kind
+                    updateComponentParam(component.id, param.id, {
+                      kind,
+                      defaultValue: defaultValueForKind(kind),
+                    })
+                  }}
+                >
+                  <option value="number">数值</option>
+                  <option value="text">文本</option>
+                  <option value="boolean">布尔</option>
+                  <option value="json">JSON</option>
+                  {param.kind === 'select' && <option value="select">选择</option>}
+                </select>
+                {param.kind === 'number' && (
+                  <input
+                    className="field-input component-param-default"
+                    type="number"
+                    value={Number(param.defaultValue) || 0}
+                    aria-label={`参数 ${param.id} 默认值`}
+                    onFocus={beginEdit}
+                    onBlur={endEdit}
+                    onChange={(event) =>
+                      updateComponentParam(component.id, param.id, {
+                        defaultValue: Number(event.target.value),
+                      })
+                    }
+                  />
+                )}
+                {param.kind === 'text' && (
+                  <input
+                    className="field-input component-param-default"
+                    value={typeof param.defaultValue === 'string' ? param.defaultValue : ''}
+                    aria-label={`参数 ${param.id} 默认值`}
+                    onFocus={beginEdit}
+                    onBlur={endEdit}
+                    onChange={(event) =>
+                      updateComponentParam(component.id, param.id, {
+                        defaultValue: event.target.value,
+                      })
+                    }
+                  />
+                )}
+                {param.kind === 'boolean' && (
+                  <label className="field-checkbox component-param-default">
+                    <input
+                      type="checkbox"
+                      checked={param.defaultValue === true}
+                      aria-label={`参数 ${param.id} 默认值`}
+                      onChange={(event) =>
+                        updateComponentParam(component.id, param.id, {
+                          defaultValue: event.target.checked,
+                        })
+                      }
+                    />
+                    <span>{param.defaultValue === true ? '真' : '假'}</span>
+                  </label>
+                )}
+                {(param.kind === 'json' || param.kind === 'select') && (
+                  <input
+                    className="field-input component-param-default"
+                    defaultValue={JSON.stringify(param.defaultValue ?? null)}
+                    aria-label={`参数 ${param.id} 默认值`}
+                    onFocus={beginEdit}
+                    onBlur={(event) => {
+                      endEdit()
+                      try {
+                        updateComponentParam(component.id, param.id, {
+                          defaultValue: JSON.parse(event.target.value),
+                        })
+                      } catch {
+                        pushNotice(`参数「${param.label}」的默认值不是合法 JSON`, 'warning')
+                      }
+                    }}
+                  />
+                )}
+                <button
+                  className="icon-btn"
+                  type="button"
+                  aria-label={`删除参数 ${param.id}`}
+                  onClick={() => removeComponentParam(component.id, param.id)}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <div className="workspace component-editor-workspace">
+          <Palette />
+          <Canvas />
+          <Inspector />
+        </div>
+      </div>
+    </div>
+  )
+}

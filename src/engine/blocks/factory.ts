@@ -6,6 +6,7 @@ import {
   createSumBlock,
   createVariableBlock,
 } from './basic'
+import { createComponentAliasBlock, createComponentParamBlock } from './components'
 import { createControllerBlock } from './controllers'
 import {
   createFirstOrderBlock,
@@ -28,6 +29,11 @@ export function createRuntimeBlock(ctx: BlockContext): RuntimeBlock {
       return createGainBlock(ctx)
     case 'scope':
       return createScopeBlock(ctx)
+    case 'componentInput':
+    case 'componentOutput':
+      return createComponentAliasBlock(ctx)
+    case 'componentParam':
+      return createComponentParamBlock(ctx)
     case 'pOnly':
     case 'pi':
     case 'pd':

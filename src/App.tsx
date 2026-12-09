@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AboutDialog from './editor/AboutDialog'
 import Canvas from './editor/Canvas'
+import ComponentEditor from './editor/ComponentEditor'
 import DiagnosticsDialog from './editor/DiagnosticsDialog'
 import ExampleLibraryDialog from './editor/ExampleLibraryDialog'
 import Inspector from './editor/Inspector'
@@ -204,6 +205,10 @@ export default function App() {
           }
         }
       } else if (event.key === 'Escape') {
+        if (store.editStack.length > 0) {
+          event.preventDefault()
+          store.exitComponent()
+        }
         store.cancelConnection()
         store.selectBlocks([])
         store.selectConnection(null)
@@ -271,6 +276,7 @@ export default function App() {
         }}
       />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <ComponentEditor />
     </div>
   )
 }

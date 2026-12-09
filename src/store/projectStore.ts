@@ -6,10 +6,20 @@ import { createId } from '../lib/id'
 import {
   createEmptyProject,
   type BlockInstance,
+  type ComponentDefinition,
+  type ComponentParam,
+  type ComponentPort,
   type Connection,
   type Project,
   type TriggerConfig,
 } from '../schema/project'
+import {
+  COMPONENT_BLOCK_TYPE,
+  COMPONENT_INPUT_TYPE,
+  COMPONENT_OUTPUT_TYPE,
+  COMPONENT_PARAM_TYPE,
+  componentDefaultParams,
+} from '../components/definitions'
 
 const HISTORY_LIMIT = 100
 
@@ -22,6 +32,7 @@ export interface ProjectState {
   future: Project[]
   editing: boolean
   fitViewRequest: number
+  editStack: string[]
   addBlock: (type: string, position: { x: number; y: number }) => string | null
   duplicateBlocks: (ids: string[]) => string[]
   removeBlocks: (ids: string[]) => void
@@ -46,6 +57,36 @@ export interface ProjectState {
   newProject: () => void
   setGlobal: (patch: Partial<Project['global']>) => void
   setMetaName: (name: string) => void
+  enterComponent: (componentId: string) => void
+  exitComponent: () => void
+  exitComponentEditor: () => void
+  upsertComponentDefinition: (component: ComponentDefinition) => void
+  addComponentInstance: (
+    componentId: string,
+    position: { x: number; y: number },
+    definition?: ComponentDefinition,
+  ) => string | null
+  createComponentFromSelection: () =>
+    { ok: true; componentId: string } | { ok: false; error: string }
+  updateComponentMeta: (
+    id: string,
+    patch: Partial<Pick<ComponentDefinition, 'name' | 'description'>>,
+  ) => void
+  addComponentPort: (componentId: string, direction: 'input' | 'output') => string | null
+  removeComponentPort: (componentId: string, direction: 'input' | 'output', portId: string) => void
+  updateComponentPort: (
+    componentId: string,
+    direction: 'input' | 'output',
+    portId: string,
+    patch: Partial<ComponentPort>,
+  ) => void
+  addComponentParam: (componentId: string) => string | null
+  removeComponentParam: (componentId: string, paramId: string) => void
+  updateComponentParam: (
+    componentId: string,
+    paramId: string,
+    patch: Partial<ComponentParam>,
+  ) => void
 }
 
 function pushHistory(state: Draft<ProjectState>): void {
@@ -59,8 +100,45 @@ function pushHistory(state: Draft<ProjectState>): void {
   state.future = []
 }
 
+function currentGraph(state: Draft<ProjectState>): {
+  blocks: Draft<BlockInstance>[]
+  connections: Draft<Connection>[]
+} {
+  const componentId = state.editStack[state.editStack.length - 1]
+  const component = componentId
+    ? state.project.components.find((candidate) => candidate.id === componentId)
+    : undefined
+  return component ?? state.project
+}
+
+export interface CurrentGraph {
+  blocks: BlockInstance[]
+  connections: Connection[]
+  component: ComponentDefinition | null
+}
+
+export function currentGraphOf(project: Project, editStack: string[]): CurrentGraph {
+  const componentId = editStack[editStack.length - 1]
+  const component = componentId
+    ? project.components.find((candidate) => candidate.id === componentId)
+    : undefined
+  if (component) {
+    return { blocks: component.blocks, connections: component.connections, component }
+  }
+  return { blocks: project.blocks, connections: project.connections, component: null }
+}
+
 function findBlock(state: Draft<ProjectState>, id: string): Draft<BlockInstance> | undefined {
-  return state.project.blocks.find((block) => block.id === id)
+  return currentGraph(state).blocks.find((block) => block.id === id)
+}
+
+interface GraphLike {
+  blocks: BlockInstance[]
+  connections: Connection[]
+}
+
+function allGraphs(project: Project): GraphLike[] {
+  return [project, ...project.components]
 }
 
 export const useProjectStore = create<ProjectState>()(
@@ -73,6 +151,7 @@ export const useProjectStore = create<ProjectState>()(
     future: [],
     editing: false,
     fitViewRequest: 0,
+    editStack: [],
 
     addBlock: (type, position) => {
       const definition = getBlockDefinition(type)
@@ -82,8 +161,9 @@ export const useProjectStore = create<ProjectState>()(
       const id = createId('b')
       set((state) => {
         pushHistory(state)
-        const count = state.project.blocks.filter((block) => block.type === type).length + 1
-        state.project.blocks.push({
+        const graph = currentGraph(state)
+        const count = graph.blocks.filter((block) => block.type === type).length + 1
+        graph.blocks.push({
           id,
           type,
           name: `${definition.label} ${count}`,
@@ -105,7 +185,8 @@ export const useProjectStore = create<ProjectState>()(
       }
       set((state) => {
         const wanted = new Set(uniqueIds)
-        const sources = state.project.blocks.filter((block) => wanted.has(block.id))
+        const graph = currentGraph(state)
+        const sources = graph.blocks.filter((block) => wanted.has(block.id))
         if (sources.length === 0) {
           return
         }
@@ -115,20 +196,20 @@ export const useProjectStore = create<ProjectState>()(
           const newId = createId('b')
           idMap.set(source.id, newId)
           newIds.push(newId)
-          state.project.blocks.push({
+          graph.blocks.push({
             ...structuredClone(current(source)),
             id: newId,
             name: `${source.name} 副本`,
             position: { x: source.position.x + 32, y: source.position.y + 32 },
           })
         }
-        for (const connection of state.project.connections) {
+        for (const connection of graph.connections) {
           const fromBlock = idMap.get(connection.from.blockId)
           const toBlock = idMap.get(connection.to.blockId)
           if (!fromBlock || !toBlock) {
             continue
           }
-          state.project.connections.push({
+          graph.connections.push({
             ...structuredClone(current(connection)),
             id: createId('c'),
             from: { blockId: fromBlock, port: connection.from.port },
@@ -148,16 +229,17 @@ export const useProjectStore = create<ProjectState>()(
       const removing = new Set(ids)
       set((state) => {
         pushHistory(state)
+        const graph = currentGraph(state)
         const removedConnections = new Set(
-          state.project.connections
+          graph.connections
             .filter(
               (connection) =>
                 removing.has(connection.from.blockId) || removing.has(connection.to.blockId),
             )
             .map((connection) => connection.id),
         )
-        state.project.blocks = state.project.blocks.filter((block) => !removing.has(block.id))
-        state.project.connections = state.project.connections.filter(
+        graph.blocks = graph.blocks.filter((block) => !removing.has(block.id))
+        graph.connections = graph.connections.filter(
           (connection) => !removedConnections.has(connection.id),
         )
         state.selectedBlockIds = state.selectedBlockIds.filter((id) => !removing.has(id))
@@ -215,7 +297,7 @@ export const useProjectStore = create<ProjectState>()(
     addConnection: (connection) => {
       set((state) => {
         pushHistory(state)
-        state.project.connections.push(connection)
+        currentGraph(state).connections.push(connection)
         state.selectedConnectionId = connection.id
         state.selectedBlockIds = []
       })
@@ -228,9 +310,8 @@ export const useProjectStore = create<ProjectState>()(
       const removing = new Set(ids)
       set((state) => {
         pushHistory(state)
-        state.project.connections = state.project.connections.filter(
-          (connection) => !removing.has(connection.id),
-        )
+        const graph = currentGraph(state)
+        graph.connections = graph.connections.filter((connection) => !removing.has(connection.id))
         if (state.selectedConnectionId && removing.has(state.selectedConnectionId)) {
           state.selectedConnectionId = null
         }
@@ -269,7 +350,7 @@ export const useProjectStore = create<ProjectState>()(
 
     selectBlocks: (ids) => {
       set((state) => {
-        const existing = new Set(state.project.blocks.map((block) => block.id))
+        const existing = new Set(currentGraph(state).blocks.map((block) => block.id))
         state.selectedBlockIds = [...new Set(ids)].filter((id) => existing.has(id))
         state.selectedConnectionId = null
       })
@@ -277,7 +358,7 @@ export const useProjectStore = create<ProjectState>()(
 
     selectAllBlocks: () => {
       set((state) => {
-        state.selectedBlockIds = state.project.blocks.map((block) => block.id)
+        state.selectedBlockIds = currentGraph(state).blocks.map((block) => block.id)
         state.selectedConnectionId = null
         state.pendingConnection = null
       })
@@ -335,20 +416,19 @@ export const useProjectStore = create<ProjectState>()(
         }
         state.project = previous
         state.editing = false
+        const graph = currentGraph(state)
         state.selectedBlockIds = state.selectedBlockIds.filter((id) =>
-          state.project.blocks.some((block) => block.id === id),
+          graph.blocks.some((block) => block.id === id),
         )
         if (
           state.selectedConnectionId &&
-          !state.project.connections.some(
-            (connection) => connection.id === state.selectedConnectionId,
-          )
+          !graph.connections.some((connection) => connection.id === state.selectedConnectionId)
         ) {
           state.selectedConnectionId = null
         }
         if (
           state.pendingConnection &&
-          !state.project.blocks.some((block) => block.id === state.pendingConnection?.blockId)
+          !graph.blocks.some((block) => block.id === state.pendingConnection?.blockId)
         ) {
           state.pendingConnection = null
         }
@@ -367,20 +447,19 @@ export const useProjectStore = create<ProjectState>()(
         }
         state.project = next
         state.editing = false
+        const graph = currentGraph(state)
         state.selectedBlockIds = state.selectedBlockIds.filter((id) =>
-          state.project.blocks.some((block) => block.id === id),
+          graph.blocks.some((block) => block.id === id),
         )
         if (
           state.selectedConnectionId &&
-          !state.project.connections.some(
-            (connection) => connection.id === state.selectedConnectionId,
-          )
+          !graph.connections.some((connection) => connection.id === state.selectedConnectionId)
         ) {
           state.selectedConnectionId = null
         }
         if (
           state.pendingConnection &&
-          !state.project.blocks.some((block) => block.id === state.pendingConnection?.blockId)
+          !graph.blocks.some((block) => block.id === state.pendingConnection?.blockId)
         ) {
           state.pendingConnection = null
         }
@@ -396,6 +475,7 @@ export const useProjectStore = create<ProjectState>()(
         state.past = []
         state.future = []
         state.editing = false
+        state.editStack = []
         state.fitViewRequest += 1
       })
     },
@@ -409,7 +489,498 @@ export const useProjectStore = create<ProjectState>()(
         state.past = []
         state.future = []
         state.editing = false
+        state.editStack = []
         state.fitViewRequest += 1
+      })
+    },
+
+    enterComponent: (componentId) => {
+      set((state) => {
+        if (!state.project.components.some((component) => component.id === componentId)) {
+          return
+        }
+        state.editStack.push(componentId)
+        state.selectedBlockIds = []
+        state.selectedConnectionId = null
+        state.pendingConnection = null
+        state.fitViewRequest += 1
+      })
+    },
+
+    exitComponent: () => {
+      set((state) => {
+        if (state.editStack.length === 0) {
+          return
+        }
+        state.editStack.pop()
+        state.selectedBlockIds = []
+        state.selectedConnectionId = null
+        state.pendingConnection = null
+        state.fitViewRequest += 1
+      })
+    },
+
+    exitComponentEditor: () => {
+      set((state) => {
+        state.editStack = []
+        state.selectedBlockIds = []
+        state.selectedConnectionId = null
+        state.pendingConnection = null
+        state.fitViewRequest += 1
+      })
+    },
+
+    upsertComponentDefinition: (component) => {
+      set((state) => {
+        pushHistory(state)
+        const index = state.project.components.findIndex((entry) => entry.id === component.id)
+        if (index >= 0) {
+          state.project.components[index] = structuredClone(component)
+        } else {
+          state.project.components.push(structuredClone(component))
+        }
+      })
+    },
+
+    addComponentInstance: (componentId, position, definition) => {
+      const id = createId('b')
+      let added = false
+      set((state) => {
+        let component = state.project.components.find((entry) => entry.id === componentId)
+        if (!component && definition) {
+          state.project.components.push(structuredClone(definition))
+          component = state.project.components[state.project.components.length - 1]
+        }
+        if (!component) {
+          return
+        }
+        pushHistory(state)
+        const graph = currentGraph(state)
+        const count =
+          graph.blocks.filter(
+            (block) =>
+              block.type === COMPONENT_BLOCK_TYPE && block.params.componentId === componentId,
+          ).length + 1
+        graph.blocks.push({
+          id,
+          type: COMPONENT_BLOCK_TYPE,
+          name: `${component.name} ${count}`,
+          position,
+          params: componentDefaultParams(component),
+          trigger: { period: 1, offset: 0, priority: 0 },
+        })
+        state.selectedBlockIds = [id]
+        state.selectedConnectionId = null
+        added = true
+      })
+      return added ? id : null
+    },
+
+    createComponentFromSelection: () => {
+      const state = useProjectStore.getState()
+      const graph = currentGraphOf(state.project, state.editStack)
+      const selectedIds = new Set(state.selectedBlockIds)
+      const selectedBlocks = graph.blocks.filter((block) => selectedIds.has(block.id))
+      if (selectedBlocks.length === 0) {
+        return { ok: false, error: '请先选择至少一个元件' }
+      }
+      if (selectedBlocks.some((block) => block.type === 'scope')) {
+        return { ok: false, error: '组件内部暂不支持示波器' }
+      }
+      if (
+        selectedBlocks.some(
+          (block) =>
+            block.type === COMPONENT_INPUT_TYPE ||
+            block.type === COMPONENT_OUTPUT_TYPE ||
+            block.type === COMPONENT_PARAM_TYPE,
+        )
+      ) {
+        return { ok: false, error: '不能把组件接口块再嵌套为组件' }
+      }
+
+      const componentId = createId('comp')
+      const componentName = `组件 ${state.project.components.length + 1}`
+      const minX = Math.min(...selectedBlocks.map((block) => block.position.x))
+      const minY = Math.min(...selectedBlocks.map((block) => block.position.y))
+      const maxX = Math.max(...selectedBlocks.map((block) => block.position.x))
+      const maxY = Math.max(...selectedBlocks.map((block) => block.position.y))
+      const centerX = (minX + maxX) / 2
+      const centerY = (minY + maxY) / 2
+
+      const internalBlocks: BlockInstance[] = selectedBlocks.map((block) => ({
+        ...structuredClone(block),
+        position: {
+          x: block.position.x - minX + 180,
+          y: block.position.y - minY + 80,
+        },
+      }))
+      const internalConnections = graph.connections
+        .filter(
+          (connection) =>
+            selectedIds.has(connection.from.blockId) && selectedIds.has(connection.to.blockId),
+        )
+        .map((connection) => structuredClone(connection))
+
+      const incoming = graph.connections.filter(
+        (connection) =>
+          selectedIds.has(connection.to.blockId) && !selectedIds.has(connection.from.blockId),
+      )
+      const outgoing = graph.connections.filter(
+        (connection) =>
+          selectedIds.has(connection.from.blockId) && !selectedIds.has(connection.to.blockId),
+      )
+
+      const inputs: ComponentPort[] = []
+      const outputs: ComponentPort[] = []
+      const extIn: Array<{ from: Connection['from']; portId: string }> = []
+      const extOut: Array<{ portId: string; to: Connection['to'] }> = []
+
+      incoming.forEach((connection, index) => {
+        const targetBlock = selectedBlocks.find((block) => block.id === connection.to.blockId)
+        const portId = `in${index + 1}`
+        const label = `${targetBlock?.name ?? connection.to.blockId}.${connection.to.port}`
+        inputs.push({ id: portId, label })
+        const interfaceId = createId('b')
+        internalBlocks.push({
+          id: interfaceId,
+          type: COMPONENT_INPUT_TYPE,
+          name: `输入 ${label}`,
+          position: { x: 0, y: 110 + index * 90 },
+          params: { portId },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        })
+        internalConnections.push({
+          id: createId('c'),
+          from: { blockId: interfaceId, port: 'y' },
+          to: { blockId: connection.to.blockId, port: connection.to.port },
+        })
+        extIn.push({ from: connection.from, portId })
+      })
+
+      const groupedOut = new Map<string, { from: Connection['from']; to: Connection['to'][] }>()
+      for (const connection of outgoing) {
+        const key = `${connection.from.blockId}:${connection.from.port}`
+        const group = groupedOut.get(key) ?? { from: connection.from, to: [] }
+        group.to.push(connection.to)
+        groupedOut.set(key, group)
+      }
+      let outputIndex = 0
+      for (const group of groupedOut.values()) {
+        outputIndex += 1
+        const sourceBlock = selectedBlocks.find((block) => block.id === group.from.blockId)
+        const portId = `out${outputIndex}`
+        const label = `${sourceBlock?.name ?? group.from.blockId}.${group.from.port}`
+        outputs.push({ id: portId, label })
+        const interfaceId = createId('b')
+        internalBlocks.push({
+          id: interfaceId,
+          type: COMPONENT_OUTPUT_TYPE,
+          name: `输出 ${label}`,
+          position: {
+            x: maxX - minX + 380,
+            y: 110 + (outputIndex - 1) * 90,
+          },
+          params: { portId },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        })
+        internalConnections.push({
+          id: createId('c'),
+          from: { blockId: group.from.blockId, port: group.from.port },
+          to: { blockId: interfaceId, port: 'u' },
+        })
+        for (const target of group.to) {
+          extOut.push({ portId, to: target })
+        }
+      }
+
+      const component: ComponentDefinition = {
+        id: componentId,
+        name: componentName,
+        description: '由选区创建的组件',
+        inputs,
+        outputs,
+        params: [],
+        blocks: internalBlocks,
+        connections: internalConnections,
+      }
+      const instanceId = createId('b')
+      set((draft) => {
+        pushHistory(draft)
+        const parent = currentGraph(draft)
+        parent.blocks = parent.blocks.filter((block) => !selectedIds.has(block.id))
+        parent.connections = parent.connections.filter(
+          (connection) =>
+            !selectedIds.has(connection.from.blockId) && !selectedIds.has(connection.to.blockId),
+        )
+        parent.blocks.push({
+          id: instanceId,
+          type: COMPONENT_BLOCK_TYPE,
+          name: componentName,
+          position: { x: centerX, y: centerY },
+          params: componentDefaultParams(component),
+          trigger: { period: 1, offset: 0, priority: 0 },
+        })
+        draft.project.components.push(component)
+        for (const entry of extIn) {
+          parent.connections.push({
+            id: createId('c'),
+            from: entry.from,
+            to: { blockId: instanceId, port: entry.portId },
+          })
+        }
+        for (const entry of extOut) {
+          parent.connections.push({
+            id: createId('c'),
+            from: { blockId: instanceId, port: entry.portId },
+            to: entry.to,
+          })
+        }
+        draft.editStack.push(componentId)
+        draft.selectedBlockIds = []
+        draft.selectedConnectionId = null
+        draft.pendingConnection = null
+        draft.fitViewRequest += 1
+      })
+      return { ok: true, componentId }
+    },
+
+    updateComponentMeta: (id, patch) => {
+      set((state) => {
+        const component = state.project.components.find((entry) => entry.id === id)
+        if (!component) {
+          return
+        }
+        pushHistory(state)
+        const previousName = component.name
+        component.name = patch.name ?? component.name
+        component.description = patch.description ?? component.description
+        if (component.name !== previousName) {
+          for (const graph of allGraphs(state.project)) {
+            for (const block of graph.blocks) {
+              if (
+                block.type === COMPONENT_BLOCK_TYPE &&
+                block.params.componentId === component.id &&
+                (block.name === previousName || block.name.startsWith(`${previousName} `))
+              ) {
+                block.name = `${component.name}${block.name.slice(previousName.length)}`
+              }
+            }
+          }
+        }
+      })
+    },
+
+    addComponentPort: (componentId, direction) => {
+      let portId: string | null = null
+      set((state) => {
+        const component = state.project.components.find((entry) => entry.id === componentId)
+        if (!component) {
+          return
+        }
+        pushHistory(state)
+        const ports = direction === 'input' ? component.inputs : component.outputs
+        const prefix = direction === 'input' ? 'in' : 'out'
+        let index = 1
+        while (ports.some((port) => port.id === `${prefix}${index}`)) {
+          index += 1
+        }
+        portId = `${prefix}${index}`
+        const label = `${direction === 'input' ? '输入' : '输出'} ${index}`
+        ports.push({ id: portId, label })
+        const type = direction === 'input' ? COMPONENT_INPUT_TYPE : COMPONENT_OUTPUT_TYPE
+        const interfaceId = createId('b')
+        const minX = component.blocks.length
+          ? Math.min(...component.blocks.map((block) => block.position.x))
+          : 0
+        const minY = component.blocks.length
+          ? Math.min(...component.blocks.map((block) => block.position.y))
+          : 0
+        const maxX = component.blocks.length
+          ? Math.max(...component.blocks.map((block) => block.position.x))
+          : 0
+        component.blocks.push({
+          id: interfaceId,
+          type,
+          name: `${direction === 'input' ? '输入' : '输出'} ${label}`,
+          position: {
+            x: direction === 'input' ? minX - 180 : maxX + 220,
+            y: minY + ports.length * 90,
+          },
+          params: { portId },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        })
+      })
+      return portId
+    },
+
+    removeComponentPort: (componentId, direction, portId) => {
+      set((state) => {
+        const component = state.project.components.find((entry) => entry.id === componentId)
+        if (!component) {
+          return
+        }
+        pushHistory(state)
+        if (direction === 'input') {
+          component.inputs = component.inputs.filter((port) => port.id !== portId)
+        } else {
+          component.outputs = component.outputs.filter((port) => port.id !== portId)
+        }
+        const type = direction === 'input' ? COMPONENT_INPUT_TYPE : COMPONENT_OUTPUT_TYPE
+        const blockIds = new Set(
+          component.blocks
+            .filter((block) => block.type === type && block.params.portId === portId)
+            .map((block) => block.id),
+        )
+        component.blocks = component.blocks.filter((block) => !blockIds.has(block.id))
+        component.connections = component.connections.filter(
+          (connection) =>
+            !blockIds.has(connection.from.blockId) && !blockIds.has(connection.to.blockId),
+        )
+        for (const graph of allGraphs(state.project)) {
+          graph.connections = graph.connections.filter((connection) => {
+            const target = graph.blocks.find((block) => block.id === connection.to.blockId)
+            const source = graph.blocks.find((block) => block.id === connection.from.blockId)
+            if (
+              direction === 'input' &&
+              target?.type === COMPONENT_BLOCK_TYPE &&
+              target.params.componentId === componentId &&
+              connection.to.port === portId
+            ) {
+              return false
+            }
+            if (
+              direction === 'output' &&
+              source?.type === COMPONENT_BLOCK_TYPE &&
+              source.params.componentId === componentId &&
+              connection.from.port === portId
+            ) {
+              return false
+            }
+            return true
+          })
+        }
+      })
+    },
+
+    updateComponentPort: (componentId, direction, portId, patch) => {
+      set((state) => {
+        const component = state.project.components.find((entry) => entry.id === componentId)
+        if (!component) {
+          return
+        }
+        pushHistory(state)
+        const ports = direction === 'input' ? component.inputs : component.outputs
+        const port = ports.find((entry) => entry.id === portId)
+        if (port) {
+          port.label = patch.label ?? port.label
+          port.unit = patch.unit ?? port.unit
+          const type = direction === 'input' ? COMPONENT_INPUT_TYPE : COMPONENT_OUTPUT_TYPE
+          for (const block of component.blocks) {
+            if (block.type === type && block.params.portId === portId) {
+              block.name = `${direction === 'input' ? '输入' : '输出'} ${port.label}`
+            }
+          }
+        }
+      })
+    },
+
+    addComponentParam: (componentId) => {
+      let paramId: string | null = null
+      set((state) => {
+        const component = state.project.components.find((entry) => entry.id === componentId)
+        if (!component) {
+          return
+        }
+        pushHistory(state)
+        let index = 1
+        while (component.params.some((param) => param.id === `p${index}`)) {
+          index += 1
+        }
+        paramId = `p${index}`
+        component.params.push({
+          id: paramId,
+          label: `参数 ${index}`,
+          kind: 'number',
+          defaultValue: 0,
+          step: 0.1,
+        })
+        const maxX = component.blocks.length
+          ? Math.max(...component.blocks.map((block) => block.position.x))
+          : 0
+        component.blocks.push({
+          id: createId('b'),
+          type: COMPONENT_PARAM_TYPE,
+          name: `参数 ${index}`,
+          position: { x: maxX + 220, y: 110 + component.params.length * 90 },
+          params: { paramId },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        })
+      })
+      return paramId
+    },
+
+    removeComponentParam: (componentId, paramId) => {
+      set((state) => {
+        const component = state.project.components.find((entry) => entry.id === componentId)
+        if (!component) {
+          return
+        }
+        const param = component.params.find((entry) => entry.id === paramId)
+        if (!param) {
+          return
+        }
+        pushHistory(state)
+        component.params = component.params.filter((entry) => entry.id !== paramId)
+        const blockIds = new Set(
+          component.blocks
+            .filter(
+              (block) => block.type === COMPONENT_PARAM_TYPE && block.params.paramId === paramId,
+            )
+            .map((block) => block.id),
+        )
+        component.blocks = component.blocks.filter((block) => !blockIds.has(block.id))
+        component.connections = component.connections.filter(
+          (connection) =>
+            !blockIds.has(connection.from.blockId) && !blockIds.has(connection.to.blockId),
+        )
+        for (const block of component.blocks) {
+          for (const [key, value] of Object.entries(block.params)) {
+            if (
+              typeof value === 'object' &&
+              value !== null &&
+              (value as { $param?: unknown }).$param === paramId
+            ) {
+              block.params[key] = structuredClone(param.defaultValue)
+            }
+          }
+        }
+        for (const graph of allGraphs(state.project)) {
+          for (const block of graph.blocks) {
+            if (block.type === COMPONENT_BLOCK_TYPE && block.params.componentId === componentId) {
+              delete block.params[paramId]
+            }
+          }
+        }
+      })
+    },
+
+    updateComponentParam: (componentId, paramId, patch) => {
+      set((state) => {
+        const component = state.project.components.find((entry) => entry.id === componentId)
+        if (!component) {
+          return
+        }
+        const param = component.params.find((entry) => entry.id === paramId)
+        if (!param) {
+          return
+        }
+        pushHistory(state)
+        Object.assign(param, patch)
+        for (const block of component.blocks) {
+          if (block.type === COMPONENT_PARAM_TYPE && block.params.paramId === paramId) {
+            block.name = `参数 ${param.label}`
+          }
+        }
       })
     },
 

@@ -20,6 +20,7 @@ describe('工程数据模型', () => {
     const decoded = decodeProject(encodeProject(project))
     expect(decoded.blocks).toHaveLength(project.blocks.length)
     expect(decoded.connections).toHaveLength(project.connections.length)
+    expect(decoded.components).toHaveLength(project.components.length)
     expect(decoded.global).toEqual(project.global)
   })
 
@@ -75,5 +76,15 @@ describe('工程数据模型', () => {
     ]
     const issues = validateProject(project)
     expect(issues.some((issue) => issue.message.includes('变量名'))).toBe(true)
+  })
+})
+
+describe('旧工程兼容', () => {
+  it('缺少 components 字段的 v1 工程自动补空数组', () => {
+    const project = createEmptyProject('旧工程')
+    const raw = { ...project } as Record<string, unknown>
+    delete raw.components
+    const decoded = decodeProject(JSON.stringify(raw))
+    expect(decoded.components).toEqual([])
   })
 })

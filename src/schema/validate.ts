@@ -1,5 +1,19 @@
-import { getBlockDefinition, resolveParams, type ParamField } from '../blocks/catalog'
-import type { BlockInstance, Project } from './project'
+import { resolveParams, type ParamField } from '../blocks/catalog'
+import {
+  COMPONENT_BLOCK_TYPE,
+  COMPONENT_INPUT_TYPE,
+  COMPONENT_OUTPUT_TYPE,
+  COMPONENT_PARAM_TYPE,
+  getDefinitionForBlock,
+  isParamBinding,
+} from '../components/definitions'
+import type {
+  BlockInstance,
+  ComponentDefinition,
+  ComponentParam,
+  Connection,
+  Project,
+} from './project'
 
 export type IssueSeverity = 'error' | 'warning'
 
@@ -104,28 +118,101 @@ function validateStateSpace(
   }
 }
 
-export function validateProject(project: Project): ValidationIssue[] {
-  const issues: ValidationIssue[] = []
-
-  if (!Number.isInteger(project.global.tickRate) || project.global.tickRate < 1) {
-    issues.push({ severity: 'error', message: '全局 tickRate 必须是正整数' })
+function validateBoundValue(
+  field: ParamField,
+  rawValue: unknown,
+  block: BlockInstance,
+  componentParams: ComponentParam[] | undefined,
+  issues: ValidationIssue[],
+): boolean {
+  if (!isParamBinding(rawValue)) {
+    return false
   }
+  if (!componentParams) {
+    issues.push({
+      severity: 'error',
+      message: `「${block.name}」参数 ${field.label} 不能绑定组件参数（当前不在组件内）`,
+      blockId: block.id,
+    })
+    return true
+  }
+  if (block.type === COMPONENT_BLOCK_TYPE) {
+    issues.push({
+      severity: 'error',
+      message: `「${block.name}」组件实例参数暂不支持绑定`,
+      blockId: block.id,
+    })
+    return true
+  }
+  const target = componentParams.find((param) => param.id === rawValue.$param)
+  if (!target) {
+    issues.push({
+      severity: 'error',
+      message: `「${block.name}」绑定参数 ${rawValue.$param} 不存在`,
+      blockId: block.id,
+    })
+    return true
+  }
+  const expectedKind =
+    field.kind === 'number' ? 'number' : field.kind === 'json' ? null : field.kind
+  if (expectedKind && target.kind !== expectedKind) {
+    issues.push({
+      severity: 'error',
+      message: `「${block.name}」参数 ${field.label} 的绑定类型不匹配`,
+      blockId: block.id,
+    })
+  }
+  return true
+}
 
+interface GraphValidateOptions {
+  components: ComponentDefinition[]
+  componentParams?: ComponentParam[]
+  insideComponent?: boolean
+  label?: string
+}
+
+function validateGraph(
+  blocks: BlockInstance[],
+  connections: Connection[],
+  issues: ValidationIssue[],
+  options: GraphValidateOptions,
+): void {
   const blockIds = new Set<string>()
   const connectionIds = new Set<string>()
   const variableNames = new Map<string, string>()
   const targetPorts = new Map<string, string>()
-
   const blocksById = new Map<string, BlockInstance>()
 
-  for (const block of project.blocks) {
+  for (const block of blocks) {
     if (blockIds.has(block.id)) {
       issues.push({ severity: 'error', message: `重复的元件 id：${block.id}`, blockId: block.id })
     }
     blockIds.add(block.id)
     blocksById.set(block.id, block)
 
-    const definition = getBlockDefinition(block.type)
+    if (
+      (block.type === COMPONENT_INPUT_TYPE ||
+        block.type === COMPONENT_OUTPUT_TYPE ||
+        block.type === COMPONENT_PARAM_TYPE) &&
+      !options.insideComponent
+    ) {
+      issues.push({
+        severity: 'error',
+        message: `组件接口块只能出现在组件编辑器中（${block.name}）`,
+        blockId: block.id,
+      })
+      continue
+    }
+    if (options.insideComponent && block.type === 'scope') {
+      issues.push({
+        severity: 'error',
+        message: `组件内部暂不支持示波器：${block.name}`,
+        blockId: block.id,
+      })
+    }
+
+    const definition = getDefinitionForBlock(block, options.components)
     if (!definition) {
       issues.push({
         severity: 'error',
@@ -162,8 +249,23 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
 
     const params = resolveParams(definition, block.params)
+    const semanticParams: Record<string, unknown> = { ...params }
+    if (options.componentParams) {
+      for (const [key, value] of Object.entries(semanticParams)) {
+        if (isParamBinding(value)) {
+          const param = options.componentParams.find((entry) => entry.id === value.$param)
+          if (param) {
+            semanticParams[key] = structuredClone(param.defaultValue)
+          }
+        }
+      }
+    }
 
     for (const field of definition.fields) {
+      const rawValue = block.params[field.key]
+      if (validateBoundValue(field, rawValue, block, options.componentParams, issues)) {
+        continue
+      }
       const value = params[field.key]
       if (field.kind === 'number') {
         validateNumberField(field, value, issues, block)
@@ -206,7 +308,7 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
 
     if (block.type === 'sum') {
-      const signs = params.signs
+      const signs = semanticParams.signs
       if (
         !Array.isArray(signs) ||
         signs.length !== definition.inputs.length ||
@@ -221,14 +323,14 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
 
     if (block.type === 'stateSpace') {
-      validateStateSpace(block, params, issues)
+      validateStateSpace(block, semanticParams, issues)
     }
 
     if (
       ['pOnly', 'pi', 'pd', 'pid', 'pr', 'qpr'].includes(block.type) &&
-      finite(params.outMin) &&
-      finite(params.outMax) &&
-      params.outMin > params.outMax
+      finite(semanticParams.outMin) &&
+      finite(semanticParams.outMax) &&
+      semanticParams.outMin > semanticParams.outMax
     ) {
       issues.push({
         severity: 'error',
@@ -243,7 +345,7 @@ export function validateProject(project: Project): ValidationIssue[] {
         ['c', '电容 C'],
         ['r', '负载 R'],
       ] as const) {
-        const value = params[key]
+        const value = semanticParams[key]
         if (finite(value) && value <= 0) {
           issues.push({
             severity: 'error',
@@ -255,7 +357,7 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
 
     if (block.type === 'firstOrder') {
-      const tau = params.tau
+      const tau = semanticParams.tau
       if (finite(tau) && tau <= 0) {
         issues.push({
           severity: 'error',
@@ -266,8 +368,8 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
 
     if (block.type === 'scope') {
-      const bufferSize = params.bufferSize
-      const timeWindow = params.timeWindow
+      const bufferSize = semanticParams.bufferSize
+      const timeWindow = semanticParams.timeWindow
       if (!Number.isInteger(bufferSize) || (bufferSize as number) < 100) {
         issues.push({
           severity: 'error',
@@ -285,7 +387,7 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
   }
 
-  for (const connection of project.connections) {
+  for (const connection of connections) {
     if (connectionIds.has(connection.id)) {
       issues.push({
         severity: 'error',
@@ -315,8 +417,8 @@ export function validateProject(project: Project): ValidationIssue[] {
       continue
     }
 
-    const sourceDefinition = getBlockDefinition(source.type)
-    const targetDefinition = getBlockDefinition(target.type)
+    const sourceDefinition = getDefinitionForBlock(source, options.components)
+    const targetDefinition = getDefinitionForBlock(target, options.components)
     if (!sourceDefinition || !targetDefinition) {
       continue
     }
@@ -348,19 +450,22 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
   }
 
-  for (const block of project.blocks) {
-    const definition = getBlockDefinition(block.type)
+  for (const block of blocks) {
+    const definition = getDefinitionForBlock(block, options.components)
     if (!definition) {
       continue
     }
 
     const connectedPorts = new Set(
-      project.connections
+      connections
         .filter((connection) => connection.to.blockId === block.id)
         .map((connection) => connection.to.port),
     )
 
     for (const input of definition.inputs) {
+      if (block.type === COMPONENT_INPUT_TYPE && input.id === 'in') {
+        continue
+      }
       if (!input.optional && !connectedPorts.has(input.id)) {
         issues.push({
           severity: 'error',
@@ -383,6 +488,161 @@ export function validateProject(project: Project): ValidationIssue[] {
       }
     }
   }
+}
+
+function validateComponentDefinition(
+  component: ComponentDefinition,
+  components: ComponentDefinition[],
+  issues: ValidationIssue[],
+): void {
+  const portIds = new Set<string>()
+  for (const port of [...component.inputs, ...component.outputs]) {
+    if (portIds.has(port.id)) {
+      issues.push({
+        severity: 'error',
+        message: `组件「${component.name}」接口 id 重复：${port.id}`,
+      })
+    }
+    portIds.add(port.id)
+  }
+  const paramIds = new Set<string>()
+  for (const param of component.params) {
+    if (param.id === 'componentId' || paramIds.has(param.id)) {
+      issues.push({
+        severity: 'error',
+        message: `组件「${component.name}」参数 id 重复或保留：${param.id}`,
+      })
+    }
+    paramIds.add(param.id)
+  }
+
+  const interfacePorts = new Map<string, string>()
+  const paramSources = new Map<string, string>()
+  for (const block of component.blocks) {
+    if (block.type === COMPONENT_INPUT_TYPE || block.type === COMPONENT_OUTPUT_TYPE) {
+      const portId = typeof block.params.portId === 'string' ? block.params.portId : ''
+      const map = block.type === COMPONENT_INPUT_TYPE ? component.inputs : component.outputs
+      if (!map.some((port) => port.id === portId)) {
+        issues.push({
+          severity: 'error',
+          message: `「${block.name}」引用了不存在的组件接口 ${portId}`,
+          blockId: block.id,
+        })
+      } else if (interfacePorts.has(`${block.type}:${portId}`)) {
+        issues.push({
+          severity: 'error',
+          message: `组件接口 ${portId} 存在多个接口块`,
+          blockId: block.id,
+        })
+      } else {
+        interfacePorts.set(`${block.type}:${portId}`, block.id)
+      }
+    } else if (block.type === COMPONENT_PARAM_TYPE) {
+      const paramId = typeof block.params.paramId === 'string' ? block.params.paramId : ''
+      if (!component.params.some((param) => param.id === paramId)) {
+        issues.push({
+          severity: 'error',
+          message: `「${block.name}」引用了不存在的组件参数 ${paramId}`,
+          blockId: block.id,
+        })
+      } else if (paramSources.has(paramId)) {
+        issues.push({
+          severity: 'error',
+          message: `组件参数 ${paramId} 存在多个参数源`,
+          blockId: block.id,
+        })
+      } else {
+        paramSources.set(paramId, block.id)
+      }
+    }
+  }
+
+  for (const port of component.inputs) {
+    if (!interfacePorts.has(`${COMPONENT_INPUT_TYPE}:${port.id}`)) {
+      issues.push({
+        severity: 'error',
+        message: `组件「${component.name}」输入接口「${port.label}」没有接口块`,
+      })
+    }
+  }
+  for (const port of component.outputs) {
+    if (!interfacePorts.has(`${COMPONENT_OUTPUT_TYPE}:${port.id}`)) {
+      issues.push({
+        severity: 'error',
+        message: `组件「${component.name}」输出接口「${port.label}」没有接口块`,
+      })
+    }
+  }
+
+  validateGraph(component.blocks, component.connections, issues, {
+    components,
+    componentParams: component.params,
+    insideComponent: true,
+    label: component.name,
+  })
+}
+
+function validateComponentCycles(
+  components: ComponentDefinition[],
+  issues: ValidationIssue[],
+): void {
+  const byId = new Map(components.map((component) => [component.id, component]))
+  const state = new Map<string, 0 | 1 | 2>()
+  const visit = (component: ComponentDefinition, path: string[]): void => {
+    const current = state.get(component.id) ?? 0
+    if (current === 2) {
+      return
+    }
+    if (current === 1) {
+      issues.push({
+        severity: 'error',
+        message: `组件存在循环引用：${[...path, component.name].join(' → ')}`,
+      })
+      return
+    }
+    state.set(component.id, 1)
+    for (const block of component.blocks) {
+      if (block.type !== COMPONENT_BLOCK_TYPE) {
+        continue
+      }
+      const id = typeof block.params.componentId === 'string' ? block.params.componentId : ''
+      const child = byId.get(id)
+      if (child) {
+        visit(child, [...path, component.name])
+      }
+    }
+    state.set(component.id, 2)
+  }
+  for (const component of components) {
+    if ((state.get(component.id) ?? 0) === 0) {
+      visit(component, [])
+    }
+  }
+}
+
+export function validateProject(project: Project): ValidationIssue[] {
+  const issues: ValidationIssue[] = []
+
+  if (!Number.isInteger(project.global.tickRate) || project.global.tickRate < 1) {
+    issues.push({ severity: 'error', message: '全局 tickRate 必须是正整数' })
+  }
+
+  const componentIds = new Set<string>()
+  for (const component of project.components) {
+    if (componentIds.has(component.id)) {
+      issues.push({
+        severity: 'error',
+        message: `重复的组件 id：${component.id}`,
+      })
+    }
+    componentIds.add(component.id)
+    validateComponentDefinition(component, project.components, issues)
+  }
+  validateComponentCycles(project.components, issues)
+
+  validateGraph(project.blocks, project.connections, issues, {
+    components: project.components,
+  })
 
   return issues
 }

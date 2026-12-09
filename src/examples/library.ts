@@ -47,6 +47,7 @@ function project(name: string, blocks: BlockInstance[], connections: Connection[
     global: { tickRate: 20000, mode: 'realtime' },
     blocks,
     connections,
+    components: [],
   }
 }
 
