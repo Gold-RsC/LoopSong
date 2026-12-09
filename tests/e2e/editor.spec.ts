@@ -194,3 +194,19 @@ test('点击输出手柄后点击目标节点完成连线，起点持续高亮',
   await expect(page.locator('.flow-node-connecting')).toHaveCount(0)
   await expect(page.locator('.inspector-content')).toContainText('已选中连线')
 })
+
+test('Ctrl+A 全选所有元件并支持批量删除 / 撤销', async ({ page }) => {
+  await page.goto('/')
+  await loadExample(page)
+  await expect(page.locator('.react-flow__node')).toHaveCount(10)
+
+  await page.locator('.react-flow__pane').click({ position: { x: 900, y: 500 } })
+  await page.keyboard.press('Control+a')
+  await expect(page.locator('.flow-node-selected')).toHaveCount(10)
+
+  await page.keyboard.press('Delete')
+  await expect(page.locator('.react-flow__node')).toHaveCount(0)
+
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.react-flow__node')).toHaveCount(10)
+})

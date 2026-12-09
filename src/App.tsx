@@ -177,9 +177,12 @@ export default function App() {
         handleOpenFileDialog()
       } else if (modifier && key === 'd') {
         event.preventDefault()
-        if (!running && store.selectedBlockId) {
-          store.duplicateBlock(store.selectedBlockId)
+        if (!running && store.selectedBlockIds.length > 0) {
+          store.duplicateBlocks(store.selectedBlockIds)
         }
+      } else if (modifier && key === 'a') {
+        event.preventDefault()
+        store.selectAllBlocks()
       } else if (!modifier && event.key === ' ') {
         event.preventDefault()
         void toggleRun()
@@ -195,14 +198,14 @@ export default function App() {
           if (store.selectedConnectionId) {
             event.preventDefault()
             store.removeConnections([store.selectedConnectionId])
-          } else if (store.selectedBlockId) {
+          } else if (store.selectedBlockIds.length > 0) {
             event.preventDefault()
-            store.removeBlocks([store.selectedBlockId])
+            store.removeBlocks(store.selectedBlockIds)
           }
         }
       } else if (event.key === 'Escape') {
         store.cancelConnection()
-        store.selectBlock(null)
+        store.selectBlocks([])
         store.selectConnection(null)
         setAboutOpen(false)
         setSettingsOpen(false)

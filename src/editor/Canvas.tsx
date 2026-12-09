@@ -28,15 +28,16 @@ const nodeTypes = { block: BlockNode }
 
 function buildNodes(
   blocks: BlockInstance[],
-  selectedBlockId: string | null,
+  selectedBlockIds: string[],
   connectingSourceId: string | null,
 ): BlockFlowNode[] {
+  const selected = new Set(selectedBlockIds)
   return blocks.map((block) => ({
     id: block.id,
     type: 'block',
     position: block.position,
     data: { blockId: block.id, connecting: block.id === connectingSourceId },
-    selected: block.id === selectedBlockId,
+    selected: selected.has(block.id),
   }))
 }
 
@@ -53,7 +54,7 @@ function buildEdges(connections: ProjectConnection[], selectedConnectionId: stri
 
 function CanvasInner() {
   const project = useProjectStore((state) => state.project)
-  const selectedBlockId = useProjectStore((state) => state.selectedBlockId)
+  const selectedBlockIds = useProjectStore((state) => state.selectedBlockIds)
   const selectedConnectionId = useProjectStore((state) => state.selectedConnectionId)
   const pendingConnection = useProjectStore((state) => state.pendingConnection)
   const addBlock = useProjectStore((state) => state.addBlock)
@@ -61,7 +62,8 @@ function CanvasInner() {
   const updateBlockPosition = useProjectStore((state) => state.updateBlockPosition)
   const addConnection = useProjectStore((state) => state.addConnection)
   const removeConnections = useProjectStore((state) => state.removeConnections)
-  const selectBlock = useProjectStore((state) => state.selectBlock)
+  const setBlockSelected = useProjectStore((state) => state.setBlockSelected)
+  const selectBlocks = useProjectStore((state) => state.selectBlocks)
   const selectConnection = useProjectStore((state) => state.selectConnection)
   const cancelConnection = useProjectStore((state) => state.cancelConnection)
   const beginEdit = useProjectStore((state) => state.beginEdit)
@@ -92,8 +94,8 @@ function CanvasInner() {
   }, [fitView, fitViewRequest])
 
   const nodes = useMemo(
-    () => buildNodes(project.blocks, selectedBlockId, connectingSourceId),
-    [connectingSourceId, project.blocks, selectedBlockId],
+    () => buildNodes(project.blocks, selectedBlockIds, connectingSourceId),
+    [connectingSourceId, project.blocks, selectedBlockIds],
   )
   const edges = useMemo(
     () => buildEdges(project.connections, selectedConnectionId),
@@ -109,18 +111,14 @@ function CanvasInner() {
         } else if (change.type === 'remove') {
           removed.push(change.id)
         } else if (change.type === 'select') {
-          if (change.selected) {
-            selectBlock(change.id)
-          } else if (useProjectStore.getState().selectedBlockId === change.id) {
-            selectBlock(null)
-          }
+          setBlockSelected(change.id, change.selected)
         }
       }
       if (removed.length > 0) {
         removeBlocks(removed)
       }
     },
-    [removeBlocks, selectBlock, updateBlockPosition],
+    [removeBlocks, setBlockSelected, updateBlockPosition],
   )
 
   const onEdgesChange: OnEdgesChange<Edge> = useCallback(
@@ -303,26 +301,19 @@ function CanvasInner() {
         onConnectEnd={handleConnectEnd}
         onEdgeClick={(_event, edge) => selectConnection(edge.id)}
         onNodeClick={(_event, node) => {
-          if (pendingConnection) {
-            if (pendingConnection.blockId === node.id) {
-              cancelConnection()
-              return
-            }
-            const connected = connectToNode(
-              pendingConnection.blockId,
-              pendingConnection.port,
-              node.id,
-            )
-            cancelConnection()
-            if (connected) {
-              return
-            }
+          if (!pendingConnection) {
+            return
           }
-          selectBlock(node.id)
+          if (pendingConnection.blockId === node.id) {
+            cancelConnection()
+            return
+          }
+          connectToNode(pendingConnection.blockId, pendingConnection.port, node.id)
+          cancelConnection()
         }}
         onPaneClick={() => {
           cancelConnection()
-          selectBlock(null)
+          selectBlocks([])
           selectConnection(null)
         }}
         connectOnClick={false}
@@ -331,6 +322,7 @@ function CanvasInner() {
         onDrop={onDrop}
         onDragOver={onDragOver}
         isValidConnection={isValidConnection}
+        multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
         fitView
         fitViewOptions={{ padding: '8%', maxZoom: 1.2 }}
         minZoom={0.2}

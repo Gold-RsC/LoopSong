@@ -199,16 +199,15 @@ function ParamFieldEditor({
 }
 
 export default function Inspector() {
-  const selectedBlockId = useProjectStore((state) => state.selectedBlockId)
+  const selectedBlockIds = useProjectStore((state) => state.selectedBlockIds)
   const selectedConnectionId = useProjectStore((state) => state.selectedConnectionId)
   const blocks = useProjectStore((state) => state.project.blocks)
   const connections = useProjectStore((state) => state.project.connections)
   const tickRate = useProjectStore((state) => state.project.global.tickRate)
-  const block = useProjectStore((state) =>
-    state.selectedBlockId
-      ? state.project.blocks.find((candidate) => candidate.id === state.selectedBlockId)
-      : undefined,
-  )
+  const block =
+    selectedBlockIds.length === 1
+      ? blocks.find((candidate) => candidate.id === selectedBlockIds[0])
+      : undefined
   const updateBlockName = useProjectStore((state) => state.updateBlockName)
   const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
   const updateBlockTrigger = useProjectStore((state) => state.updateBlockTrigger)
@@ -228,7 +227,7 @@ export default function Inspector() {
     ? blocks.find((candidate) => candidate.id === connection.to.blockId)
     : undefined
 
-  if ((!block || block.id !== selectedBlockId) && connection) {
+  if (selectedBlockIds.length === 0 && connection) {
     return (
       <aside className="panel inspector" aria-label="属性面板">
         <header className="panel-header">
@@ -271,7 +270,44 @@ export default function Inspector() {
     )
   }
 
-  if (!block || block.id !== selectedBlockId) {
+  if (selectedBlockIds.length > 1) {
+    const selected = new Set(selectedBlockIds)
+    const selectedBlocks = blocks.filter((candidate) => selected.has(candidate.id))
+    return (
+      <aside className="panel inspector" aria-label="属性面板">
+        <header className="panel-header">
+          <h2>属性</h2>
+          <span className="panel-count">{selectedBlocks.length} 个元件</span>
+        </header>
+        <div className="inspector-content">
+          <div className="inspector-meta">
+            <span className="cat-dot" style={{ background: 'var(--accent)' }} aria-hidden="true" />
+            <span className="inspector-type">多选</span>
+            <span className="inspector-id">{selectedBlocks.length} 个元件</span>
+          </div>
+          <div className="inspector-selection-list">
+            {selectedBlocks.slice(0, 12).map((selectedBlock) => (
+              <span className="inspector-selection-item" key={selectedBlock.id}>
+                {selectedBlock.name}
+              </span>
+            ))}
+            {selectedBlocks.length > 12 && <span className="inspector-selection-item">…</span>}
+          </div>
+          <p className="field-help">可拖动多选元件，或按 Delete 删除全部选中元件。</p>
+          <button
+            className="btn btn-danger inspector-delete"
+            type="button"
+            disabled={running}
+            onClick={() => removeBlocks(selectedBlockIds)}
+          >
+            删除所选元件
+          </button>
+        </div>
+      </aside>
+    )
+  }
+
+  if (!block) {
     return (
       <aside className="panel inspector" aria-label="属性面板">
         <header className="panel-header">

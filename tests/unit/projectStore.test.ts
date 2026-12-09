@@ -79,10 +79,32 @@ describe('工程状态与撤销重做', () => {
     if (!id) {
       throw new Error('创建元件失败')
     }
-    const copyId = useProjectStore.getState().duplicateBlock(id)
+    const copyIds = useProjectStore.getState().duplicateBlocks([id])
     const blocks = useProjectStore.getState().project.blocks
     expect(blocks).toHaveLength(2)
-    expect(blocks[1].id).toBe(copyId)
+    expect(blocks[1].id).toBe(copyIds[0])
     expect(blocks[1].position).not.toEqual(blocks[0].position)
+  })
+
+  it('全选元件并复制多选内部连线', () => {
+    const store = useProjectStore.getState()
+    const source = store.addBlock('gain', { x: 0, y: 0 })
+    const target = store.addBlock('scope', { x: 200, y: 0 })
+    if (!source || !target) {
+      throw new Error('创建元件失败')
+    }
+    useProjectStore.getState().addConnection({
+      id: 'c1',
+      from: { blockId: source, port: 'y' },
+      to: { blockId: target, port: 'ch1' },
+    })
+    useProjectStore.getState().selectAllBlocks()
+    expect(useProjectStore.getState().selectedBlockIds).toHaveLength(2)
+
+    const copies = useProjectStore.getState().duplicateBlocks([source, target])
+    expect(copies).toHaveLength(2)
+    expect(useProjectStore.getState().project.blocks).toHaveLength(4)
+    expect(useProjectStore.getState().project.connections).toHaveLength(2)
+    expect(useProjectStore.getState().selectedBlockIds).toEqual(copies)
   })
 })

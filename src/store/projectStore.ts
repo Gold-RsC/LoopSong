@@ -15,7 +15,7 @@ const HISTORY_LIMIT = 100
 
 export interface ProjectState {
   project: Project
-  selectedBlockId: string | null
+  selectedBlockIds: string[]
   selectedConnectionId: string | null
   pendingConnection: { blockId: string; port: string } | null
   past: Project[]
@@ -23,7 +23,7 @@ export interface ProjectState {
   editing: boolean
   fitViewRequest: number
   addBlock: (type: string, position: { x: number; y: number }) => string | null
-  duplicateBlock: (id: string) => string | null
+  duplicateBlocks: (ids: string[]) => string[]
   removeBlocks: (ids: string[]) => void
   updateBlockPosition: (id: string, position: { x: number; y: number }) => void
   updateBlockName: (id: string, name: string) => void
@@ -31,7 +31,10 @@ export interface ProjectState {
   updateBlockTrigger: (id: string, patch: Partial<TriggerConfig>) => void
   addConnection: (connection: Connection) => void
   removeConnections: (ids: string[]) => void
-  selectBlock: (id: string | null) => void
+  selectBlock: (id: string | null, additive?: boolean) => void
+  setBlockSelected: (id: string, selected: boolean) => void
+  selectBlocks: (ids: string[]) => void
+  selectAllBlocks: () => void
   selectConnection: (id: string | null) => void
   startConnection: (blockId: string, port: string) => void
   cancelConnection: () => void
@@ -63,7 +66,7 @@ function findBlock(state: Draft<ProjectState>, id: string): Draft<BlockInstance>
 export const useProjectStore = create<ProjectState>()(
   immer((set) => ({
     project: createEmptyProject(),
-    selectedBlockId: null,
+    selectedBlockIds: [],
     selectedConnectionId: null,
     pendingConnection: null,
     past: [],
@@ -88,30 +91,54 @@ export const useProjectStore = create<ProjectState>()(
           params: structuredClone(definition.defaultParams),
           trigger: { ...definition.defaultTrigger },
         })
-        state.selectedBlockId = id
+        state.selectedBlockIds = [id]
         state.selectedConnectionId = null
       })
       return id
     },
 
-    duplicateBlock: (id) => {
-      const source = useProjectStore.getState().project.blocks.find((block) => block.id === id)
-      if (!source) {
-        return null
+    duplicateBlocks: (ids) => {
+      const uniqueIds = [...new Set(ids)]
+      const newIds: string[] = []
+      if (uniqueIds.length === 0) {
+        return newIds
       }
-      const newId = createId('b')
       set((state) => {
+        const wanted = new Set(uniqueIds)
+        const sources = state.project.blocks.filter((block) => wanted.has(block.id))
+        if (sources.length === 0) {
+          return
+        }
         pushHistory(state)
-        state.project.blocks.push({
-          ...structuredClone(source),
-          id: newId,
-          name: `${source.name} 副本`,
-          position: { x: source.position.x + 32, y: source.position.y + 32 },
-        })
-        state.selectedBlockId = newId
+        const idMap = new Map<string, string>()
+        for (const source of sources) {
+          const newId = createId('b')
+          idMap.set(source.id, newId)
+          newIds.push(newId)
+          state.project.blocks.push({
+            ...structuredClone(current(source)),
+            id: newId,
+            name: `${source.name} 副本`,
+            position: { x: source.position.x + 32, y: source.position.y + 32 },
+          })
+        }
+        for (const connection of state.project.connections) {
+          const fromBlock = idMap.get(connection.from.blockId)
+          const toBlock = idMap.get(connection.to.blockId)
+          if (!fromBlock || !toBlock) {
+            continue
+          }
+          state.project.connections.push({
+            ...structuredClone(current(connection)),
+            id: createId('c'),
+            from: { blockId: fromBlock, port: connection.from.port },
+            to: { blockId: toBlock, port: connection.to.port },
+          })
+        }
+        state.selectedBlockIds = newIds
         state.selectedConnectionId = null
       })
-      return newId
+      return newIds
     },
 
     removeBlocks: (ids) => {
@@ -133,9 +160,7 @@ export const useProjectStore = create<ProjectState>()(
         state.project.connections = state.project.connections.filter(
           (connection) => !removedConnections.has(connection.id),
         )
-        if (state.selectedBlockId && removing.has(state.selectedBlockId)) {
-          state.selectedBlockId = null
-        }
+        state.selectedBlockIds = state.selectedBlockIds.filter((id) => !removing.has(id))
         if (state.selectedConnectionId && removedConnections.has(state.selectedConnectionId)) {
           state.selectedConnectionId = null
         }
@@ -192,7 +217,7 @@ export const useProjectStore = create<ProjectState>()(
         pushHistory(state)
         state.project.connections.push(connection)
         state.selectedConnectionId = connection.id
-        state.selectedBlockId = null
+        state.selectedBlockIds = []
       })
     },
 
@@ -212,17 +237,56 @@ export const useProjectStore = create<ProjectState>()(
       })
     },
 
-    selectBlock: (id) => {
+    selectBlock: (id, additive = false) => {
       set((state) => {
-        state.selectedBlockId = id
         state.selectedConnectionId = null
+        if (!id) {
+          state.selectedBlockIds = []
+          return
+        }
+        if (!additive) {
+          state.selectedBlockIds = [id]
+          return
+        }
+        state.selectedBlockIds = state.selectedBlockIds.includes(id)
+          ? state.selectedBlockIds.filter((candidate) => candidate !== id)
+          : [...state.selectedBlockIds, id]
+      })
+    },
+
+    setBlockSelected: (id, selected) => {
+      set((state) => {
+        state.selectedConnectionId = null
+        if (selected) {
+          if (!state.selectedBlockIds.includes(id)) {
+            state.selectedBlockIds.push(id)
+          }
+        } else {
+          state.selectedBlockIds = state.selectedBlockIds.filter((candidate) => candidate !== id)
+        }
+      })
+    },
+
+    selectBlocks: (ids) => {
+      set((state) => {
+        const existing = new Set(state.project.blocks.map((block) => block.id))
+        state.selectedBlockIds = [...new Set(ids)].filter((id) => existing.has(id))
+        state.selectedConnectionId = null
+      })
+    },
+
+    selectAllBlocks: () => {
+      set((state) => {
+        state.selectedBlockIds = state.project.blocks.map((block) => block.id)
+        state.selectedConnectionId = null
+        state.pendingConnection = null
       })
     },
 
     selectConnection: (id) => {
       set((state) => {
         state.selectedConnectionId = id
-        state.selectedBlockId = null
+        state.selectedBlockIds = []
         state.pendingConnection = null
       })
     },
@@ -271,12 +335,9 @@ export const useProjectStore = create<ProjectState>()(
         }
         state.project = previous
         state.editing = false
-        if (
-          state.selectedBlockId &&
-          !state.project.blocks.some((block) => block.id === state.selectedBlockId)
-        ) {
-          state.selectedBlockId = null
-        }
+        state.selectedBlockIds = state.selectedBlockIds.filter((id) =>
+          state.project.blocks.some((block) => block.id === id),
+        )
         if (
           state.selectedConnectionId &&
           !state.project.connections.some(
@@ -306,12 +367,9 @@ export const useProjectStore = create<ProjectState>()(
         }
         state.project = next
         state.editing = false
-        if (
-          state.selectedBlockId &&
-          !state.project.blocks.some((block) => block.id === state.selectedBlockId)
-        ) {
-          state.selectedBlockId = null
-        }
+        state.selectedBlockIds = state.selectedBlockIds.filter((id) =>
+          state.project.blocks.some((block) => block.id === id),
+        )
         if (
           state.selectedConnectionId &&
           !state.project.connections.some(
@@ -332,7 +390,7 @@ export const useProjectStore = create<ProjectState>()(
     loadProject: (project) => {
       set((state) => {
         state.project = project
-        state.selectedBlockId = null
+        state.selectedBlockIds = []
         state.selectedConnectionId = null
         state.pendingConnection = null
         state.past = []
@@ -345,7 +403,7 @@ export const useProjectStore = create<ProjectState>()(
     newProject: () => {
       set((state) => {
         state.project = createEmptyProject()
-        state.selectedBlockId = null
+        state.selectedBlockIds = []
         state.selectedConnectionId = null
         state.pendingConnection = null
         state.past = []

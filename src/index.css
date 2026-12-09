@@ -1167,6 +1167,21 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
+.inspector-selection-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.inspector-selection-item {
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-panel-2);
+  color: var(--text-dim);
+  font-size: 10.5px;
+}
+
 .field-row {
   display: flex;
   flex-direction: column;
