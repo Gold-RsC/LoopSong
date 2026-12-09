@@ -4,7 +4,7 @@ import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 import { usePlacementContext } from './placement'
 
-export default function Palette() {
+export default function Palette({ hideHeader = false }: { hideHeader?: boolean }) {
   const [query, setQuery] = useState('')
   const addBlock = useProjectStore((state) => state.addBlock)
   const running = useEngineStore((state) => state.status.running)
@@ -49,10 +49,12 @@ export default function Palette() {
 
   return (
     <aside className="panel palette" aria-label="元件库">
-      <header className="panel-header">
-        <h2>元件库</h2>
-        <span className="panel-count">{count}</span>
-      </header>
+      {!hideHeader && (
+        <header className="panel-header">
+          <h2>元件库</h2>
+          <span className="panel-count">{count}</span>
+        </header>
+      )}
 
       <label className="palette-search">
         <span className="sr-only">搜索元件</span>

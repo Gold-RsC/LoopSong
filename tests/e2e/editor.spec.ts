@@ -249,6 +249,7 @@ test('从选区创建组件、编辑接口参数并返回上层', async ({ page 
   await expect(editor).toBeVisible()
   await expect(editor.getByLabel('组件名称')).toHaveValue('测试组件')
 
+  await editor.getByRole('tab', { name: '组件库' }).click()
   const nestedPreset = editor.getByRole('button', { name: /一阶惯性环节/ }).first()
   await nestedPreset.click()
   const nestedNode = editor.locator('.flow-node[data-block-type="component"]')
@@ -281,6 +282,7 @@ test('点击元件或组件放置到视口中央', async ({ page }) => {
     expect(Math.abs(gainBox.y + gainBox.height / 2 - centerY)).toBeLessThan(70)
   }
 
+  await page.getByRole('tab', { name: '组件库' }).click()
   await page
     .locator('.component-library')
     .getByRole('button', { name: /LC 滤波器/ })
@@ -297,6 +299,7 @@ test('点击元件或组件放置到视口中央', async ({ page }) => {
 test('组件可以从组件库拖入画布，点击组件主体进入编辑', async ({ page }) => {
   await page.goto('/')
   const canvas = page.locator('.canvas')
+  await page.getByRole('tab', { name: '组件库' }).click()
   const preset = page
     .locator('.component-library')
     .getByRole('button', { name: /LC 滤波器/ })
@@ -318,6 +321,7 @@ test('组件可以从组件库拖入画布，点击组件主体进入编辑', as
 
 test('组件库可以导入包含多个组件的库并按库分组', async ({ page }) => {
   await page.goto('/')
+  await page.getByRole('tab', { name: '组件库' }).click()
   const library = {
     format: 'loopsong-component-library',
     version: 1,
@@ -363,6 +367,7 @@ test('元件库隐藏非最小块，组件库展示组件预设', async ({ page 
   await expect(palette.getByRole('button', { name: '状态空间', exact: true })).toHaveCount(0)
   await expect(palette.getByRole('button', { name: '一阶', exact: true })).toHaveCount(0)
 
+  await page.getByRole('tab', { name: '组件库' }).click()
   const componentLibrary = page.locator('.component-library')
   const preset = componentLibrary.getByRole('button', { name: /LC 滤波器/ }).first()
   await expect(preset).toBeVisible()
@@ -374,6 +379,7 @@ test('元件库隐藏非最小块，组件库展示组件预设', async ({ page 
 
 test('点击组件外部保存并退出组件编辑器', async ({ page }) => {
   await page.goto('/')
+  await page.getByRole('tab', { name: '组件库' }).click()
   const preset = page
     .locator('.component-library')
     .getByRole('button', { name: /LC 滤波器/ })

@@ -278,19 +278,53 @@ button:disabled {
 
 .workspace {
   display: grid;
-  grid-template-columns: 430px minmax(0, 1fr) 272px;
+  grid-template-columns: 240px minmax(0, 1fr) 272px;
   flex: 1;
   min-height: 0;
 }
 
-.side-panels {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
+.library-panel {
   min-height: 0;
+  overflow: hidden;
 }
 
-.side-panels > .panel + .panel {
-  border-left: 1px solid var(--border);
+.library-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.library-tab {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.library-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.library-tab-active {
+  border-color: var(--border-strong);
+  background: var(--bg-panel-2);
+  color: var(--text);
+}
+
+.library-panel > .palette,
+.library-panel > .component-library {
+  flex: 1;
+  min-height: 0;
+  border: none;
+  background: transparent;
 }
 
 .panel {

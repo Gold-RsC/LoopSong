@@ -37,7 +37,7 @@ function libraryName(component: ComponentDefinition): string {
   return component.id.startsWith('builtin.') ? '内置组件' : '工程组件'
 }
 
-export default function ComponentLibrary() {
+export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: boolean }) {
   const [query, setQuery] = useState('')
   const [localComponents, setLocalComponents] = useState<ComponentDefinition[]>(() =>
     loadLocalComponents(),
@@ -172,10 +172,12 @@ export default function ComponentLibrary() {
 
   return (
     <aside className="panel component-library" aria-label="组件库">
-      <header className="panel-header">
-        <h2>组件库</h2>
-        <span className="panel-count">{count}</span>
-      </header>
+      {!hideHeader && (
+        <header className="panel-header">
+          <h2>组件库</h2>
+          <span className="panel-count">{count}</span>
+        </header>
+      )}
 
       <label className="palette-search">
         <span className="sr-only">搜索组件</span>

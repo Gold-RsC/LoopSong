@@ -1,8 +1,7 @@
 import { useRef } from 'react'
 import Canvas from './Canvas'
-import ComponentLibrary from './ComponentLibrary'
 import Inspector from './Inspector'
-import Palette from './Palette'
+import LibraryPanel from './LibraryPanel'
 import { PlacementContext, type PlacementCenter } from './placement'
 
 interface WorkspaceProps {
@@ -15,10 +14,7 @@ export default function Workspace({ className = '' }: WorkspaceProps) {
   return (
     <PlacementContext.Provider value={placementRef}>
       <div className={`workspace${className ? ` ${className}` : ''}`}>
-        <div className="side-panels">
-          <Palette />
-          <ComponentLibrary />
-        </div>
+        <LibraryPanel />
         <Canvas />
         <Inspector />
       </div>
