@@ -69,6 +69,7 @@ export interface ProjectState {
     position: { x: number; y: number },
     definition?: ComponentDefinition,
   ) => string | null
+  createEmptyComponent: (position: { x: number; y: number }) => string | null
   createComponentFromSelection: () =>
     { ok: true; componentId: string } | { ok: false; error: string }
   updateComponentMeta: (
@@ -624,6 +625,46 @@ export const useProjectStore = create<ProjectState>()(
         added = true
       })
       return added ? id : null
+    },
+
+    createEmptyComponent: (position) => {
+      const componentId = createId('comp')
+      const instanceId = createId('b')
+      set((state) => {
+        pushHistory(state)
+        let index = 1
+        while (state.project.components.some((component) => component.name === `新组件 ${index}`)) {
+          index += 1
+        }
+        const name = `新组件 ${index}`
+        const component: ComponentDefinition = {
+          id: componentId,
+          name,
+          description: '空白组件，可自定义接口、参数和内部实现',
+          libraryId: 'local',
+          libraryName: '本地组件',
+          inputs: [],
+          outputs: [],
+          params: [],
+          blocks: [],
+          connections: [],
+        }
+        state.project.components.push(component)
+        currentGraph(state).blocks.push({
+          id: instanceId,
+          type: COMPONENT_BLOCK_TYPE,
+          name,
+          position,
+          params: { componentId },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        })
+        state.editStack.push(componentId)
+        state.selectedBlockIds = []
+        state.selectedConnectionId = null
+        state.pendingConnection = null
+        state.fitViewRequest += 1
+      })
+      return componentId
     },
 
     createComponentFromSelection: () => {

@@ -328,6 +328,27 @@ test('组件可以从组件库拖入画布，双击组件主体进入编辑', as
   await expect(editor.locator('.flow-node-selected')).toHaveCount(count)
 })
 
+test('可新建空白组件并自定义接口、参数和内部块', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('tab', { name: '组件库' }).click()
+  await page.getByRole('button', { name: /新建空白组件/ }).click()
+  const editor = page.locator('.component-editor-card')
+  await expect(editor).toBeVisible()
+  await expect(editor.getByLabel('组件名称')).toHaveValue('新组件 1')
+  await expect(editor.locator('.flow-node')).toHaveCount(0)
+
+  await editor.getByRole('button', { name: '+ 输入' }).click()
+  await editor.getByRole('button', { name: '+ 输出' }).click()
+  await editor.getByRole('button', { name: '+ 参数' }).click()
+  await expect(editor.locator('.flow-node')).toHaveCount(3)
+
+  await editor.getByRole('button', { name: /增益 gain/ }).click()
+  await expect(editor.locator('.flow-node')).toHaveCount(4)
+  await editor.getByRole('button', { name: '完成编辑' }).click()
+  await expect(editor).toBeHidden()
+  await expect(page.locator('.flow-node[data-block-type="component"]')).toHaveCount(1)
+})
+
 test('组件库可以导入包含多个组件的库并按库分组', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: '组件库' }).click()

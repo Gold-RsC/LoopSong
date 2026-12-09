@@ -49,6 +49,7 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
   const project = useProjectStore((state) => state.project)
   const editStack = useProjectStore((state) => state.editStack)
   const addComponentInstance = useProjectStore((state) => state.addComponentInstance)
+  const createEmptyComponent = useProjectStore((state) => state.createEmptyComponent)
   const removeComponentDefinition = useProjectStore((state) => state.removeComponentDefinition)
   const running = useEngineStore((state) => state.status.running)
   const pushNotice = useUiStore((state) => state.pushNotice)
@@ -222,6 +223,14 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
     event.dataTransfer.effectAllowed = 'move'
   }
 
+  const handleCreateEmpty = () => {
+    if (running) {
+      return
+    }
+    const center = placementRef?.current?.() ?? { x: 0, y: 0 }
+    createEmptyComponent({ x: center.x - 110, y: center.y - 70 })
+  }
+
   const handleImport = async (file: File) => {
     try {
       const parsed = parseComponentLibraryPackage(await readFileAsText(file))
@@ -291,6 +300,14 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
       </label>
 
       <div className="component-library-import">
+        <button
+          className="btn btn-small btn-primary component-import-btn"
+          type="button"
+          disabled={running}
+          onClick={handleCreateEmpty}
+        >
+          + 新建空白组件
+        </button>
         <input
           ref={fileInputRef}
           data-testid="component-library-file-input"

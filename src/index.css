@@ -2242,6 +2242,9 @@ button:disabled {
 /* ── 组件库面板 ───────────────────────────── */
 
 .component-library-import {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   padding: 0 10px 8px;
 }
 

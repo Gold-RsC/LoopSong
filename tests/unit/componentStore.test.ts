@@ -115,3 +115,30 @@ describe('删除组件定义', () => {
     expect(useProjectStore.getState().project.components).toHaveLength(1)
   })
 })
+
+describe('空白组件', () => {
+  it('新建空白组件后可添加接口、参数与内部块', () => {
+    const componentId = useProjectStore.getState().createEmptyComponent({ x: 120, y: 80 })
+    expect(componentId).toBeTruthy()
+    if (!componentId) {
+      return
+    }
+    let project = useProjectStore.getState().project
+    const component = project.components.find((entry) => entry.id === componentId)
+    expect(component).toBeDefined()
+    expect(component?.blocks).toHaveLength(0)
+    expect(component?.inputs).toHaveLength(0)
+    expect(useProjectStore.getState().editStack).toEqual([componentId])
+    expect(project.blocks.some((block) => block.params.componentId === componentId)).toBe(true)
+
+    useProjectStore.getState().addComponentPort(componentId, 'input')
+    useProjectStore.getState().addComponentPort(componentId, 'output')
+    useProjectStore.getState().addComponentParam(componentId)
+    project = useProjectStore.getState().project
+    const updated = project.components.find((entry) => entry.id === componentId)
+    expect(updated?.inputs).toHaveLength(1)
+    expect(updated?.outputs).toHaveLength(1)
+    expect(updated?.params).toHaveLength(1)
+    expect(updated?.blocks).toHaveLength(3)
+  })
+})
