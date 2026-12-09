@@ -443,6 +443,28 @@ test('内置二阶组件内部有完整实现并可见', async ({ page }) => {
   await expect(editor.getByRole('button', { name: '适应视图' })).toBeVisible()
 })
 
+test('电赛仿真库提供锁相环等组件并展示内部实现', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('tab', { name: '组件库' }).click()
+  const componentLibrary = page.locator('.component-library')
+  await expect(componentLibrary).toContainText('电赛仿真库')
+
+  await componentLibrary.getByPlaceholder('搜索组件').fill('SOGI')
+  const preset = componentLibrary.getByRole('button', { name: /SOGI 单相锁相环/ }).first()
+  await expect(preset).toBeVisible()
+  await preset.click()
+  const node = page.locator('.flow-node[data-block-type="component"]')
+  await expect(node).toHaveCount(1)
+  await doubleClickNode(page, node.locator('.flow-node-title'))
+
+  const editor = page.locator('.component-editor-card')
+  await expect(editor).toBeVisible()
+  const nodeCount = await editor.locator('.flow-node').count()
+  expect(nodeCount).toBeGreaterThan(50)
+  await expect(editor.locator('.flow-node[data-block-type="sinCos"]')).toHaveCount(1)
+  expect(await editor.locator('.flow-node[data-block-type="unitDelay"]').count()).toBeGreaterThan(3)
+})
+
 test('点击组件外部保存并退出组件编辑器', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: '组件库' }).click()

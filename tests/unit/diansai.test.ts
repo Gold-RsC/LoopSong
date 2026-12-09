@@ -1,0 +1,184 @@
+import { describe, expect, it } from 'vitest'
+import { builtinComponents } from '../../src/components/presets'
+import { compileProject } from '../../src/engine/compile'
+import type { Simulation } from '../../src/engine/simulation'
+import type { BlockInstance, Connection, Project } from '../../src/schema/project'
+
+function block(id: string, type: string, params: Record<string, unknown> = {}): BlockInstance {
+  return {
+    id,
+    type,
+    name: id,
+    position: { x: 0, y: 0 },
+    params,
+    trigger: { period: 1, offset: 0, priority: 0 },
+  }
+}
+
+function connection(id: string, from: [string, string], to: [string, string]): Connection {
+  return { id, from: { blockId: from[0], port: from[1] }, to: { blockId: to[0], port: to[1] } }
+}
+
+function createSimulation(
+  componentId: string,
+  sources: Array<Record<string, unknown>>,
+): Simulation {
+  const preset = builtinComponents.find((entry) => entry.id === componentId)
+  if (!preset) {
+    throw new Error(`缺少组件 ${componentId}`)
+  }
+  const blocks: BlockInstance[] = []
+  const connections: Connection[] = []
+  preset.inputs.forEach((input, index) => {
+    blocks.push(
+      block(`src${index}`, 'function', {
+        waveform: 'sine',
+        amplitude: 1,
+        frequency: 50,
+        phase: 0,
+        offset: 0,
+        ...sources[index],
+      }),
+    )
+    connections.push(connection(`c${index}`, [`src${index}`, 'y'], ['inst', input.id]))
+  })
+  blocks.push(block('inst', 'component', { componentId }))
+  const project: Project = {
+    version: 1,
+    meta: { name: 'diansai', createdAt: '', updatedAt: '' },
+    global: { tickRate: 20000, mode: 'max' },
+    blocks,
+    connections,
+    components: [preset],
+  }
+  const { simulation, issues } = compileProject(project)
+  if (!simulation) {
+    throw new Error(issues.map((issue) => issue.message).join('; '))
+  }
+  return simulation
+}
+
+function output(simulation: Simulation, name: string): number {
+  const block = simulation.blocks.find((entry) => entry.name === name)
+  if (!block) {
+    throw new Error(`缺少内部块 ${name}`)
+  }
+  return block.outputValues[0]
+}
+
+function run(
+  componentId: string,
+  sources: Array<Record<string, unknown>>,
+  ticks: number,
+): Simulation {
+  const simulation = createSimulation(componentId, sources)
+  simulation.advance(ticks)
+  return simulation
+}
+
+describe('电赛仿真库', () => {
+  it('包含按「电赛仿真库」分组的 6 个内置组件', () => {
+    const library = builtinComponents.filter((entry) => entry.libraryId === 'diansai')
+    expect(library.map((entry) => entry.id)).toEqual([
+      'builtin.diansai-sliding',
+      'builtin.diansai-kalman',
+      'builtin.diansai-harmonic',
+      'builtin.diansai-spll',
+      'builtin.diansai-sin-analyzer',
+      'builtin.diansai-power-meter',
+    ])
+    for (const entry of library) {
+      expect(entry.libraryName).toBe('电赛仿真库')
+      expect(entry.blocks.length).toBeGreaterThan(5)
+      expect(entry.connections.length).toBeGreaterThan(5)
+    }
+  })
+
+  it('滑动平均与模板 filter/sliding 的 5 点窗口一致', () => {
+    const simulation = run('builtin.diansai-sliding', [{ waveform: 'dc', amplitude: 1 }], 1)
+    expect(output(simulation, '输出 y')).toBeCloseTo(0.2, 10)
+    simulation.advance(99)
+    expect(output(simulation, '输出 y')).toBeCloseTo(1, 10)
+  })
+
+  it('Kalman 滤波对常值输入收敛', () => {
+    const simulation = run('builtin.diansai-kalman', [{ waveform: 'dc', amplitude: 1 }], 200)
+    expect(output(simulation, '输出 滤波值')).toBeGreaterThan(0.999)
+  })
+
+  it('谐波滤波器保留 50 Hz、抑制 100 Hz', () => {
+    const measureRms = (frequency: number): number => {
+      const simulation = run('builtin.diansai-harmonic', [{ frequency, amplitude: 1 }], 20000)
+      let sum = 0
+      const count = 4000
+      for (let index = 0; index < count; index += 1) {
+        simulation.advance(1)
+        const value = output(simulation, '输出 y')
+        sum += value * value
+      }
+      return Math.sqrt(sum / count)
+    }
+
+    expect(measureRms(50)).toBeCloseTo(Math.SQRT1_2, 2)
+    expect(measureRms(100)).toBeLessThan(0.001)
+  })
+
+  it('SOGI 锁相环锁定 50 Hz 并输出单位正余弦', () => {
+    const simulation = run('builtin.diansai-spll', [{}], 8000)
+    const fo = output(simulation, '输出 fo')
+    const theta = output(simulation, '输出 θ')
+    const sin = output(simulation, '输出 sin')
+    const cos = output(simulation, '输出 cos')
+    const uQ = output(simulation, '输出 u_Q')
+    const uD = output(simulation, '输出 u_D')
+
+    expect(fo).toBeCloseTo(50, 1)
+    expect(theta).toBeGreaterThanOrEqual(0)
+    expect(theta).toBeLessThan(Math.PI * 2)
+    expect(sin * sin + cos * cos).toBeCloseTo(1, 6)
+    expect(Math.abs(uQ)).toBeLessThan(0.01)
+    expect(uD).toBeCloseTo(-1, 2)
+  })
+
+  it('正弦分析器输出基波 RMS、频率、幅值与真 RMS', () => {
+    const simulation = run('builtin.diansai-sin-analyzer', [{}], 8000)
+    expect(output(simulation, '输出 rms')).toBeCloseTo(Math.SQRT1_2, 2)
+    expect(output(simulation, '输出 freq')).toBeCloseTo(50, 1)
+    expect(output(simulation, '输出 amplitude')).toBeCloseTo(1, 2)
+    expect(output(simulation, '输出 rms_total')).toBeCloseTo(Math.SQRT1_2, 3)
+    expect(Math.abs(output(simulation, '输出 dc_offset'))).toBeLessThan(0.001)
+    expect(output(simulation, '输出 locked')).toBe(1)
+    const theta = output(simulation, '输出 theta')
+    expect(theta).toBeGreaterThanOrEqual(0)
+    expect(theta).toBeLessThan(Math.PI * 2)
+
+    let pulses = 0
+    for (let index = 0; index < 4000; index += 1) {
+      simulation.advance(1)
+      if (output(simulation, '输出 data_ready') >= 0.5) {
+        pulses += 1
+      }
+    }
+    expect(pulses).toBeGreaterThanOrEqual(3)
+  })
+
+  it('单相功率计在同相时输出 P=0.5、Q=0、PF=1', () => {
+    const simulation = run('builtin.diansai-power-meter', [{}, {}], 8000)
+    expect(output(simulation, '输出 P')).toBeCloseTo(0.5, 2)
+    expect(Math.abs(output(simulation, '输出 Q'))).toBeLessThan(0.001)
+    expect(output(simulation, '输出 S')).toBeCloseTo(0.5, 2)
+    expect(output(simulation, '输出 PF')).toBeCloseTo(1, 2)
+    expect(output(simulation, '输出 Vrms')).toBeCloseTo(Math.SQRT1_2, 2)
+    expect(output(simulation, '输出 Irms')).toBeCloseTo(Math.SQRT1_2, 2)
+    expect(output(simulation, '输出 freq')).toBeCloseTo(50, 1)
+    expect(output(simulation, '输出 locked')).toBe(1)
+  })
+
+  it('单相功率计在电流滞后 90° 时输出 Q=0.5（感性为正）', () => {
+    const simulation = run('builtin.diansai-power-meter', [{}, { phase: -Math.PI / 2 }], 8000)
+    expect(Math.abs(output(simulation, '输出 P'))).toBeLessThan(0.001)
+    expect(output(simulation, '输出 Q')).toBeCloseTo(0.5, 2)
+    expect(output(simulation, '输出 S')).toBeCloseTo(0.5, 2)
+    expect(Math.abs(output(simulation, '输出 PF'))).toBeLessThan(0.001)
+  })
+})

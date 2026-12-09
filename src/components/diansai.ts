@@ -1,0 +1,933 @@
+import type {
+  BlockInstance,
+  ComponentDefinition,
+  ComponentParam,
+  Connection,
+} from '../schema/project'
+
+/**
+ * 电赛仿真库：把 STM32 模板中的 filter / sin_analyzer / spll / power_meter
+ * 用元件库里的基础块重新搭建。复杂 DSP 算法只使用最小块 + 通用数学块，
+ * 不引入 LC、状态空间、电机等“成品”对象。
+ */
+
+const TWO_PI = Math.PI * 2
+const INV_SQRT2 = 0.7071067811865476
+
+type NumberBinding = number | { $param: string }
+type Params = Record<string, unknown>
+
+interface Sig {
+  id: string
+  port: string
+}
+
+const trigger = () => ({ period: 1, offset: 0, priority: 0 })
+
+class Graph {
+  readonly blocks: BlockInstance[] = []
+  readonly connections: Connection[] = []
+  private nextBlock = 0
+  private nextConnection = 0
+
+  constructor(private readonly prefix: string) {}
+
+  add(type: string, name: string, params: Params = {}): string {
+    const id = `${this.prefix}b${++this.nextBlock}`
+    const index = this.blocks.length
+    this.blocks.push({
+      id,
+      type,
+      name,
+      position: {
+        x: 80 + (index % 10) * 220,
+        y: 80 + Math.floor(index / 10) * 150,
+      },
+      params,
+      trigger: trigger(),
+    })
+    return id
+  }
+
+  link(from: Sig, toBlock: string, toPort: string): void {
+    this.connections.push({
+      id: `${this.prefix}c${++this.nextConnection}`,
+      from: { blockId: from.id, port: from.port },
+      to: { blockId: toBlock, port: toPort },
+    })
+  }
+
+  input(portId: string, label: string): Sig {
+    const id = this.add('componentInput', `输入 ${label}`, { portId })
+    return { id, port: 'y' }
+  }
+
+  output(portId: string, label: string): Sig {
+    const id = this.add('componentOutput', `输出 ${label}`, { portId })
+    return { id, port: 'y' }
+  }
+
+  param(paramId: string, label: string): Sig {
+    const id = this.add('componentParam', `参数 ${label}`, { paramId })
+    return { id, port: 'v' }
+  }
+
+  constant(value: number, label: string): Sig {
+    const id = this.add('constant', label, { value })
+    return { id, port: 'v' }
+  }
+
+  clock(): { t: Sig; dt: Sig } {
+    const id = this.add('clock', '仿真时钟')
+    return { t: { id, port: 't' }, dt: { id, port: 'dt' } }
+  }
+}
+
+function gain(g: Graph, u: Sig, k: NumberBinding, name: string): Sig {
+  const id = g.add('gain', name, { k })
+  g.link(u, id, 'u')
+  return { id, port: 'y' }
+}
+
+function mul(g: Graph, a: Sig, b: Sig, name: string): Sig {
+  const id = g.add('multiply', name)
+  g.link(a, id, 'a')
+  g.link(b, id, 'b')
+  return { id, port: 'y' }
+}
+
+function div(g: Graph, a: Sig, b: Sig, name: string): Sig {
+  const id = g.add('divide', name)
+  g.link(a, id, 'a')
+  g.link(b, id, 'b')
+  return { id, port: 'y' }
+}
+
+/** 四输入求和；超过四个输入时自动串联。 */
+function sum(g: Graph, terms: Array<[Sig, number?]>, name: string): Sig {
+  const pending = terms.map(([sig, sign]) => ({ sig, sign: sign ?? 1 }))
+  let acc: Sig | null = null
+  let segment = 0
+  const ports = ['a', 'b', 'c', 'd'] as const
+
+  while (pending.length > 0) {
+    const slots: Array<{ sig: Sig; sign: number } | null> = [null, null, null, null]
+    let slot = 0
+    if (acc) {
+      slots[0] = { sig: acc, sign: 1 }
+      slot = 1
+    }
+    const capacity = acc ? 3 : 4
+    for (let index = 0; index < capacity && pending.length > 0; index += 1) {
+      slots[slot] = pending.shift() ?? null
+      slot += 1
+    }
+    const signs = slots.map((entry) => (entry ? entry.sign : 0))
+    const id = g.add('sum', segment === 0 ? name : `${name}·${segment + 1}`, { signs })
+    slots.forEach((entry, index) => {
+      if (entry) {
+        g.link(entry.sig, id, ports[index])
+      }
+    })
+    acc = { id, port: 'y' }
+    segment += 1
+  }
+
+  if (!acc) {
+    throw new Error('求和至少需要一个输入')
+  }
+  return acc
+}
+
+function delayOut(g: Graph, initial: NumberBinding, name: string): Sig {
+  const id = g.add('unitDelay', name, { initial })
+  return { id, port: 'y' }
+}
+
+function delay(g: Graph, u: Sig, initial: NumberBinding, name: string): Sig {
+  const output = delayOut(g, initial, name)
+  g.link(u, output.id, 'u')
+  return output
+}
+
+function compare(g: Graph, a: Sig, b: Sig, mode: string, name: string): Sig {
+  const id = g.add('compare', name, { mode })
+  g.link(a, id, 'a')
+  g.link(b, id, 'b')
+  return { id, port: 'y' }
+}
+
+function select(g: Graph, cond: Sig, a: Sig, b: Sig, name: string): Sig {
+  const id = g.add('select', name)
+  g.link(cond, id, 'cond')
+  g.link(a, id, 'a')
+  g.link(b, id, 'b')
+  return { id, port: 'y' }
+}
+
+function accumulator(
+  g: Graph,
+  x: Sig,
+  reset: Sig | null,
+  initial: NumberBinding,
+  name: string,
+): { y: Sig; prev: Sig } {
+  const id = g.add('accumulator', name, { initial })
+  g.link(x, id, 'x')
+  if (reset) {
+    g.link(reset, id, 'reset')
+  }
+  return { y: { id, port: 'y' }, prev: { id, port: 'prev' } }
+}
+
+function sampleHold(g: Graph, u: Sig, enable: Sig, initial: NumberBinding, name: string): Sig {
+  const id = g.add('sampleHold', name, { initial })
+  g.link(u, id, 'u')
+  g.link(enable, id, 'enable')
+  return { id, port: 'y' }
+}
+
+function sinCos(g: Graph, angle: Sig, name: string): { sin: Sig; cos: Sig; angle: Sig } {
+  const id = g.add('sinCos', name)
+  g.link(angle, id, 'theta')
+  return {
+    sin: { id, port: 'sin' },
+    cos: { id, port: 'cos' },
+    angle: { id, port: 'angle' },
+  }
+}
+
+function sqrt(g: Graph, u: Sig, name: string): Sig {
+  const id = g.add('sqrt', name)
+  g.link(u, id, 'u')
+  return { id, port: 'y' }
+}
+
+function atan2(g: Graph, y: Sig, x: Sig, name: string): Sig {
+  const id = g.add('atan2', name)
+  g.link(y, id, 'y')
+  g.link(x, id, 'x')
+  return { id, port: 'theta' }
+}
+
+function numberParam(
+  id: string,
+  label: string,
+  defaultValue: number,
+  unit?: string,
+  step = 0.01,
+  min?: number,
+  max?: number,
+): ComponentParam {
+  return { id, label, kind: 'number', defaultValue, unit, step, min, max }
+}
+
+function component(
+  id: string,
+  name: string,
+  description: string,
+  params: ComponentParam[],
+  inputs: ComponentDefinition['inputs'],
+  outputs: ComponentDefinition['outputs'],
+  build: (g: Graph) => void,
+): ComponentDefinition {
+  const slug = id.replace(/[^a-zA-Z0-9]/g, '')
+  const g = new Graph(`${slug}_`)
+  build(g)
+  return {
+    id,
+    name,
+    description,
+    libraryId: 'diansai',
+    libraryName: '电赛仿真库',
+    params,
+    inputs,
+    outputs,
+    blocks: g.blocks,
+    connections: g.connections,
+  }
+}
+
+/**
+ * SOGI 正交信号发生器：与模板 spll_1ph_sogi.c 的系数和差分方程一致。
+ * 输入 u、电网频率 gridFreq、仿真步长 dt，输出 α（同相）与 β（正交）。
+ */
+function addSogi(
+  g: Graph,
+  u: Sig,
+  gridFreq: Sig,
+  dt: Sig,
+  label: string,
+): { alpha: Sig; beta: Sig } {
+  const w = gain(g, gridFreq, TWO_PI, `${label} ω`)
+  const x = mul(g, w, dt, `${label} x=ω·dt`)
+  const y = mul(g, x, x, `${label} y=x²`)
+  const four = g.constant(4, `${label} 常数 4`)
+  const one = g.constant(1, `${label} 常数 1`)
+  const two = g.constant(2, `${label} 常数 2`)
+  const half = g.constant(0.5, `${label} 常数 0.5`)
+
+  const sumXY4 = sum(g, [[x], [y], [four]], `${label} x+y+4`)
+  const temp = div(g, one, sumXY4, `${label} temp`)
+  const b0 = mul(g, x, temp, `${label} b0`)
+
+  const fourMinusY = sum(g, [[four], [y, -1]], `${label} 4−y`)
+  const a1 = mul(g, mul(g, fourMinusY, two, `${label} 2(4−y)`), temp, `${label} a1`)
+  const xMinusYMinus4 = sum(g, [[x], [y, -1], [four, -1]], `${label} x−y−4`)
+  const a2 = mul(g, xMinusYMinus4, temp, `${label} a2`)
+  const qb0 = mul(g, mul(g, y, half, `${label} 0.5y`), temp, `${label} qb0`)
+  const qb1 = mul(g, qb0, two, `${label} qb1`)
+
+  const u1 = delay(g, u, 0, `${label} u[n−1]`)
+  const u2 = delay(g, u1, 0, `${label} u[n−2]`)
+
+  const alphaId = g.add('sum', `${label} α`, { signs: [1, 1, 1, 0] })
+  const alpha: Sig = { id: alphaId, port: 'y' }
+  const alpha1 = delay(g, alpha, 0, `${label} α[n−1]`)
+  const alpha2 = delay(g, alpha1, 0, `${label} α[n−2]`)
+
+  const deltaU = sum(g, [[u], [u2, -1]], `${label} u−u[n−2]`)
+  const direct = mul(g, deltaU, b0, `${label} 直接通路`)
+  const alphaTerm1 = mul(g, alpha1, a1, `${label} a1·α[n−1]`)
+  const alphaTerm2 = mul(g, alpha2, a2, `${label} a2·α[n−2]`)
+  g.link(direct, alphaId, 'a')
+  g.link(alphaTerm1, alphaId, 'b')
+  g.link(alphaTerm2, alphaId, 'c')
+
+  const betaId = g.add('sum', `${label} β`, { signs: [1, 1, 0, 0] })
+  const beta: Sig = { id: betaId, port: 'y' }
+  const beta1 = delay(g, beta, 0, `${label} β[n−1]`)
+  const beta2 = delay(g, beta1, 0, `${label} β[n−2]`)
+
+  const q0 = mul(g, u, qb0, `${label} qb0·u`)
+  const q1 = mul(g, u1, qb1, `${label} qb1·u[n−1]`)
+  const q2 = mul(g, u2, qb0, `${label} qb2·u[n−2]`)
+  const q3 = mul(g, beta1, a1, `${label} a1·β[n−1]`)
+  const q4 = mul(g, beta2, a2, `${label} a2·β[n−2]`)
+  const quadrature = sum(g, [[q0], [q1], [q2], [q3]], `${label} 正交通路`)
+  g.link(quadrature, betaId, 'a')
+  g.link(q4, betaId, 'b')
+
+  return { alpha, beta }
+}
+
+function slidingAverage(): ComponentDefinition {
+  return component(
+    'builtin.diansai-sliding',
+    '滑动平均滤波（5点）',
+    '与模板 filter/sliding 一致：y[n] = y[n−1] + (x[n] − x[n−5]) / 5，并对输出限幅。',
+    [
+      numberParam('initial', '初始值', 0, undefined, 0.1),
+      numberParam('out_min', '输出下限', -1e6, undefined, 1),
+      numberParam('out_max', '输出上限', 1e6, undefined, 1),
+    ],
+    [{ id: 'in1', label: 'x' }],
+    [{ id: 'out1', label: 'y' }],
+    (g) => {
+      const x = g.input('in1', 'x')
+      const five = g.constant(5, '窗口 5')
+      const d1 = delay(g, x, { $param: 'initial' }, 'x[n−1]')
+      const d2 = delay(g, d1, { $param: 'initial' }, 'x[n−2]')
+      const d3 = delay(g, d2, { $param: 'initial' }, 'x[n−3]')
+      const d4 = delay(g, d3, { $param: 'initial' }, 'x[n−4]')
+      const d5 = delay(g, d4, { $param: 'initial' }, 'x[n−5]')
+
+      const satId = g.add('saturation', '输出限幅', {
+        min: { $param: 'out_min' },
+        max: { $param: 'out_max' },
+      })
+      const y: Sig = { id: satId, port: 'y' }
+      const yPrev = delay(g, y, { $param: 'initial' }, 'y[n−1]')
+      const increment = div(g, sum(g, [[x], [d5, -1]], 'x−x[n−5]'), five, '÷5')
+      g.link(sum(g, [[yPrev], [increment]], 'y 累加'), satId, 'u')
+
+      const output = g.output('out1', 'y')
+      g.link(y, output.id, 'u')
+    },
+  )
+}
+
+function kalmanFilter(): ComponentDefinition {
+  return component(
+    'builtin.diansai-kalman',
+    'Kalman 滤波',
+    '与模板 filter/kalman 一致的一维 Kalman：P←P+Q，K=P/(P+R)，x←x+K·(测量−x)。',
+    [
+      numberParam('Q', '系统噪声 Q', 1e-4, undefined, 1e-5, 0),
+      numberParam('R', '测量噪声 R', 1e-2, undefined, 1e-4, 0),
+      numberParam('out_min', '输出下限', -1e6, undefined, 1),
+      numberParam('out_max', '输出上限', 1e6, undefined, 1),
+      numberParam('initial_value', '初始值', 0, undefined, 0.1),
+    ],
+    [{ id: 'in1', label: '测量值' }],
+    [{ id: 'out1', label: '滤波值' }],
+    (g) => {
+      const measurement = g.input('in1', '测量值')
+      const one = g.constant(1, '常数 1')
+      const q = g.param('Q', 'Q')
+      const r = g.param('R', 'R')
+
+      const pPrev = delayOut(g, 1, 'P[n−1]')
+      const pPlusQ = sum(g, [[pPrev], [q]], 'P+Q')
+      const k = div(g, pPlusQ, sum(g, [[pPlusQ], [r]], 'P+R'), 'K')
+      const pNext = mul(g, sum(g, [[one], [k, -1]], '1−K'), pPlusQ, 'P[n]')
+      g.link(pNext, pPrev.id, 'u')
+
+      const xPrev = delayOut(g, { $param: 'initial_value' }, 'x[n−1]')
+      const error = sum(g, [[measurement], [xPrev, -1]], '测量−估计')
+      const correction = mul(g, k, error, 'K·误差')
+      const satId = g.add('saturation', '输出限幅', {
+        min: { $param: 'out_min' },
+        max: { $param: 'out_max' },
+      })
+      const estimate: Sig = { id: satId, port: 'y' }
+      g.link(sum(g, [[xPrev], [correction]], 'x[n]'), satId, 'u')
+      g.link(estimate, xPrev.id, 'u')
+
+      const output = g.output('out1', '滤波值')
+      g.link(estimate, output.id, 'u')
+    },
+  )
+}
+
+/**
+ * 二阶 IIR 陷波器；harmonic 为谐波次数，中心频率 = harmonic × gridFreq。
+ * 系数与模板 dsp/notch 一致，内部用单位延迟、乘法、求和搭建差分方程。
+ */
+function addNotch(
+  g: Graph,
+  input: Sig,
+  harmonic: number,
+  gridFreq: Sig,
+  q: Sig,
+  twoPiDt: Sig,
+  one: Sig,
+  label: string,
+): Sig {
+  const center = gain(g, gridFreq, harmonic, `${label} ${harmonic} 次频率`)
+  const w0 = mul(g, center, twoPiDt, `${label} ω0`)
+  const trig = sinCos(g, w0, `${label} sin/cos`)
+  const twoQ = gain(g, q, 2, `${label} 2Q`)
+  const alpha = div(g, trig.sin, twoQ, `${label} α`)
+  const invA0 = div(g, one, sum(g, [[one], [alpha]], `${label} 1+α`), `${label} 1/a0`)
+  const b1 = mul(g, gain(g, trig.cos, -2, `${label} −2cos`), invA0, `${label} b1`)
+  const a2 = mul(g, sum(g, [[one], [alpha, -1]], `${label} 1−α`), invA0, `${label} a2`)
+
+  const x1 = delay(g, input, { $param: 'initial_value' }, `${label} x[n−1]`)
+  const x2 = delay(g, x1, { $param: 'initial_value' }, `${label} x[n−2]`)
+  const y1 = delayOut(g, { $param: 'initial_value' }, `${label} y[n−1]`)
+  const y2 = delay(g, y1, { $param: 'initial_value' }, `${label} y[n−2]`)
+
+  const t0 = mul(g, invA0, input, `${label} b0·x`)
+  const t1 = mul(g, b1, x1, `${label} b1·x[n−1]`)
+  const t2 = mul(g, invA0, x2, `${label} b2·x[n−2]`)
+  const t3 = mul(g, b1, y1, `${label} a1·y[n−1]`)
+  const t4 = mul(g, a2, y2, `${label} a2·y[n−2]`)
+  const pre = sum(g, [[t0], [t1], [t2], [t3, -1]], `${label} 差分前三项`)
+  const y = sum(g, [[pre], [t4, -1]], `${label} y[n]`)
+  g.link(y, y1.id, 'u')
+  return y
+}
+
+function harmonicFilter(): ComponentDefinition {
+  return component(
+    'builtin.diansai-harmonic',
+    '谐波抑制滤波（2/3/5次）',
+    '与模板 filter/harmonic 一致：三个二阶陷波器级联，按 gain_2 / gain_3 / gain_5 抑制 2、3、5 次谐波。',
+    [
+      numberParam('gain_2', '2 次抑制', 1, undefined, 0.01, 0, 1),
+      numberParam('gain_3', '3 次抑制', 1, undefined, 0.01, 0, 1),
+      numberParam('gain_5', '5 次抑制', 1, undefined, 0.01, 0, 1),
+      numberParam('grid_freq', '基波频率', 50, 'Hz', 1, 0.1),
+      numberParam('q', '陷波 Q', 30, undefined, 1, 1),
+      numberParam('out_min', '输出下限', -1e6, undefined, 1),
+      numberParam('out_max', '输出上限', 1e6, undefined, 1),
+      numberParam('initial_value', '初始值', 0, undefined, 0.1),
+    ],
+    [{ id: 'in1', label: 'x' }],
+    [{ id: 'out1', label: 'y' }],
+    (g) => {
+      const input = g.input('in1', 'x')
+      const gridFreq = g.param('grid_freq', '基波频率')
+      const q = g.param('q', '陷波 Q')
+      const gain2 = g.param('gain_2', '2 次抑制')
+      const gain3 = g.param('gain_3', '3 次抑制')
+      const gain5 = g.param('gain_5', '5 次抑制')
+      const one = g.constant(1, '常数 1')
+      const dt = g.clock().dt
+      const twoPiDt = mul(g, g.constant(TWO_PI, '常数 2π'), dt, '2π·dt')
+
+      const n2 = addNotch(g, input, 2, gridFreq, q, twoPiDt, one, '2 次陷波')
+      const stage1 = sum(
+        g,
+        [[input], [mul(g, gain2, sum(g, [[input], [n2, -1]], 'x−notch2'), 'g2·差'), -1]],
+        '级联 1',
+      )
+
+      const n3 = addNotch(g, stage1, 3, gridFreq, q, twoPiDt, one, '3 次陷波')
+      const stage2 = sum(
+        g,
+        [[stage1], [mul(g, gain3, sum(g, [[stage1], [n3, -1]], 'x−notch3'), 'g3·差'), -1]],
+        '级联 2',
+      )
+
+      const n5 = addNotch(g, stage2, 5, gridFreq, q, twoPiDt, one, '5 次陷波')
+      const stage3 = sum(
+        g,
+        [[stage2], [mul(g, gain5, sum(g, [[stage2], [n5, -1]], 'x−notch5'), 'g5·差'), -1]],
+        '级联 3',
+      )
+
+      const satId = g.add('saturation', '输出限幅', {
+        min: { $param: 'out_min' },
+        max: { $param: 'out_max' },
+      })
+      g.link(stage3, satId, 'u')
+      const output = g.output('out1', 'y')
+      g.link({ id: satId, port: 'y' }, output.id, 'u')
+    },
+  )
+}
+
+function spll(): ComponentDefinition {
+  return component(
+    'builtin.diansai-spll',
+    'SOGI 单相锁相环',
+    '与模板 measure/ac/spll 一致：SOGI 正交分解 + Park + 幅值归一化环路 + VCO，输出频率、相位与正余弦。',
+    [
+      numberParam('grid_freq', '额定频率', 50, 'Hz', 1, 0.1),
+      numberParam('omega_n', '环路自然频率 ωn', TWO_PI * 20, 'rad/s', 1, 0.1),
+      numberParam('zeta', '阻尼比 ζ', 0.707, undefined, 0.01, 0.01),
+    ],
+    [{ id: 'in1', label: 'u' }],
+    [
+      { id: 'out1', label: 'fo', unit: 'Hz' },
+      { id: 'out2', label: 'θ', unit: 'rad' },
+      { id: 'out3', label: 'sin' },
+      { id: 'out4', label: 'cos' },
+      { id: 'out5', label: 'u_Q', unit: 'V' },
+      { id: 'out6', label: 'u_D', unit: 'V' },
+    ],
+    (g) => {
+      const voltage = g.input('in1', '电压')
+      const gridFreq = g.param('grid_freq', '额定频率')
+      const omegaN = g.param('omega_n', 'ωn')
+      const zeta = g.param('zeta', 'ζ')
+      const dt = g.clock().dt
+      const twoPi = g.constant(TWO_PI, '常数 2π')
+      const two = g.constant(2, '常数 2')
+      const eps = g.constant(1e-6, '常数 ε')
+      const zero = g.constant(0, '常数 0')
+
+      const { alpha, beta } = addSogi(g, voltage, gridFreq, dt, 'SOGI')
+
+      const kp = div(g, mul(g, mul(g, zeta, two, '2ζ'), omegaN, '2ζωn'), twoPi, 'kp')
+      const ki = div(g, mul(g, omegaN, omegaN, 'ωn²'), twoPi, 'ki')
+      const b0 = sum(g, [[kp], [mul(g, ki, dt, 'ki·dt')]], '环路 b0')
+      const b1 = gain(g, kp, -1, '环路 b1')
+
+      const sinPrev = delayOut(g, 0, 'sin[n−1]')
+      const cosPrev = delayOut(g, 0, 'cos[n−1]')
+      const uQ = sum(
+        g,
+        [[mul(g, cosPrev, alpha, 'cos·α')], [mul(g, sinPrev, beta, 'sin·β')]],
+        'u_Q',
+      )
+      const uD = sum(
+        g,
+        [[mul(g, cosPrev, beta, 'cos·β')], [mul(g, sinPrev, alpha, 'sin·α'), -1]],
+        'u_D',
+      )
+
+      const mag = sqrt(
+        g,
+        sum(g, [[mul(g, uQ, uQ, 'u_Q²')], [mul(g, uD, uD, 'u_D²')]], 'u_Q²+u_D²'),
+        '|u|',
+      )
+      const err = select(
+        g,
+        compare(g, mag, eps, 'gt', '|u|>ε'),
+        div(g, uQ, mag, 'u_Q/|u|'),
+        zero,
+        '归一化误差',
+      )
+
+      const ylfPrev = delayOut(g, 0, 'ylf[n−1]')
+      const errPrev = delayOut(g, 0, 'err[n−1]')
+      const ylf = sum(
+        g,
+        [[ylfPrev], [mul(g, b0, err, 'b0·err')], [mul(g, b1, errPrev, 'b1·err[n−1]')]],
+        '环路滤波 ylf',
+      )
+      g.link(ylf, ylfPrev.id, 'u')
+      g.link(err, errPrev.id, 'u')
+
+      const fo = sum(g, [[gridFreq], [ylf]], 'fo')
+      const thetaStep = mul(g, mul(g, fo, twoPi, '2π·fo'), dt, 'Δθ')
+      const thetaAcc = accumulator(g, thetaStep, null, 0, 'θ 累加')
+      const trig = sinCos(g, thetaAcc.y, 'sin/cos')
+      g.link(trig.sin, sinPrev.id, 'u')
+      g.link(trig.cos, cosPrev.id, 'u')
+
+      const outFo = g.output('out1', 'fo')
+      const outTheta = g.output('out2', 'θ')
+      const outSin = g.output('out3', 'sin')
+      const outCos = g.output('out4', 'cos')
+      const outUQ = g.output('out5', 'u_Q')
+      const outUD = g.output('out6', 'u_D')
+      g.link(fo, outFo.id, 'u')
+      g.link(trig.angle, outTheta.id, 'u')
+      g.link(trig.sin, outSin.id, 'u')
+      g.link(trig.cos, outCos.id, 'u')
+      g.link(uQ, outUQ.id, 'u')
+      g.link(uD, outUD.id, 'u')
+    },
+  )
+}
+
+function sinAnalyzer(): ComponentDefinition {
+  return component(
+    'builtin.diansai-sin-analyzer',
+    '正弦分析器',
+    '与模板 measure/ac/sin_analyzer 一致：SOGI 提取基波 αβ，测量基波 RMS、频率、相位、真 RMS 与直流偏置。',
+    [
+      numberParam('grid_freq', 'SOGI 额定频率', 50, 'Hz', 1, 0.1),
+      numberParam('min_freq', '最小频率', 45, 'Hz', 1, 0),
+      numberParam('max_freq', '最大频率', 55, 'Hz', 1, 0),
+      numberParam('zcd_threshold', '最小基波有效值', 0.01, undefined, 0.001, 0),
+    ],
+    [{ id: 'in1', label: '采样值' }],
+    [
+      { id: 'out1', label: 'rms', unit: 'V' },
+      { id: 'out2', label: 'freq', unit: 'Hz' },
+      { id: 'out3', label: 'amplitude', unit: 'V' },
+      { id: 'out4', label: 'theta', unit: 'rad' },
+      { id: 'out5', label: 'rms_total', unit: 'V' },
+      { id: 'out6', label: 'dc_offset', unit: 'V' },
+      { id: 'out7', label: 'data_ready' },
+      { id: 'out8', label: 'locked' },
+    ],
+    (g) => {
+      const sample = g.input('in1', '采样值')
+      const gridFreq = g.param('grid_freq', '额定频率')
+      const minFreq = g.param('min_freq', '最小频率')
+      const maxFreq = g.param('max_freq', '最大频率')
+      const threshold = g.param('zcd_threshold', '幅值门限')
+      const dt = g.clock().dt
+      const zero = g.constant(0, '常数 0')
+      const one = g.constant(1, '常数 1')
+      const two = g.constant(2, '常数 2')
+      const three = g.constant(3, '常数 3')
+      const four = g.constant(4, '常数 4')
+      const half = g.constant(0.5, '常数 0.5')
+      const invSqrt2 = g.constant(INV_SQRT2, '1/√2')
+      const magEps = g.constant(1e-9, '幅值 ε')
+      const twoPi = g.constant(TWO_PI, '常数 2π')
+
+      const { alpha, beta } = addSogi(g, sample, gridFreq, dt, 'SOGI')
+      const magSq = sum(g, [[mul(g, alpha, alpha, 'α²')], [mul(g, beta, beta, 'β²')]], '|αβ|²')
+
+      const thetaRaw = atan2(g, alpha, gain(g, beta, -1, '−β'), 'atan2(α,−β)')
+      const thetaPlus = sum(g, [[thetaRaw], [twoPi]], 'θ+2π')
+      const thetaWrapped = select(
+        g,
+        compare(g, thetaRaw, zero, 'lt', 'θ<0'),
+        thetaPlus,
+        thetaRaw,
+        'θ[0,2π)',
+      )
+      const thetaOut = sampleHold(
+        g,
+        thetaWrapped,
+        compare(g, magSq, magEps, 'gt', '|αβ|²>ε'),
+        0,
+        'θ 保持',
+      )
+
+      const alphaPrev = delay(g, alpha, 0, 'α[n−1]')
+      const zc = mul(
+        g,
+        compare(g, alphaPrev, zero, 'lt', 'α[n−1]<0'),
+        compare(g, alpha, zero, 'gt', 'α>0'),
+        '上升过零',
+      )
+
+      const ampAcc = accumulator(g, magSq, zc, 0, 'Σ|αβ|²')
+      const sqAcc = accumulator(g, mul(g, sample, sample, 'u²'), zc, 0, 'Σu²')
+      const dcAcc = accumulator(g, sample, zc, 0, 'Σu')
+      const countAcc = accumulator(g, one, zc, 0, 'Σ1')
+      const zcAcc = accumulator(g, zc, null, 0, '周期计数')
+
+      const n = countAcc.prev
+      const amp = sqrt(g, div(g, ampAcc.prev, n, 'Σ|αβ|²/n'), 'amp')
+      const rmsNew = mul(g, amp, invSqrt2, 'rms')
+      const rmsTotalNew = sqrt(g, div(g, sqAcc.prev, n, 'Σu²/n'), 'rms_total')
+      const dcNew = div(g, dcAcc.prev, n, 'dc_offset')
+
+      const settled = compare(g, zcAcc.prev, two, 'ge', '已过 2 周期')
+      const processed = mul(g, zc, settled, '处理脉冲')
+
+      const freqSumState = delayOut(g, 0, 'Σn 状态')
+      const freqCyclesState = delayOut(g, 0, '周期数状态')
+      const freqReset = mul(
+        g,
+        processed,
+        compare(g, freqCyclesState, three, 'ge', '已满 4 周期'),
+        '频率更新脉冲',
+      )
+      const nThisCycle = select(g, processed, n, zero, '本周期 n')
+      const freqSumCalc = sum(g, [[freqSumState], [nThisCycle]], 'Σn + n')
+      const freqAvgNew = div(g, four, mul(g, freqSumCalc, dt, '总时长'), 'freq')
+      const freqSumNext = select(
+        g,
+        freqReset,
+        zero,
+        sum(g, [[freqSumState], [nThisCycle]], 'Σn 累加'),
+        'Σn 下一状态',
+      )
+      const freqCyclesNext = select(
+        g,
+        freqReset,
+        zero,
+        sum(g, [[freqCyclesState], [processed]], '周期数累加'),
+        '周期数下一状态',
+      )
+      g.link(freqSumNext, freqSumState.id, 'u')
+      g.link(freqCyclesNext, freqCyclesState.id, 'u')
+      const freqAvg = sampleHold(g, freqAvgNew, freqReset, { $param: 'grid_freq' }, 'freq 保持')
+      const freqValid = sampleHold(g, one, freqReset, 0, '频率有效')
+
+      const valid = mul(
+        g,
+        mul(
+          g,
+          compare(g, freqAvg, minFreq, 'ge', 'freq≥min'),
+          compare(g, maxFreq, freqAvg, 'ge', 'freq≤max'),
+          '频率范围',
+        ),
+        mul(
+          g,
+          compare(g, mul(g, amp, invSqrt2, 'amp rms'), threshold, 'ge', '幅值过门限'),
+          compare(g, freqValid, half, 'ge', '频率已锁定'),
+          '幅值有效',
+        ),
+        'valid',
+      )
+      const lockedValue = sampleHold(g, valid, processed, 0, 'locked 保持')
+      const outputUpdate = mul(g, processed, valid, '输出更新')
+
+      const outRms = g.output('out1', 'rms')
+      const outFreq = g.output('out2', 'freq')
+      const outAmp = g.output('out3', 'amplitude')
+      const outTheta = g.output('out4', 'theta')
+      const outRmsTotal = g.output('out5', 'rms_total')
+      const outDc = g.output('out6', 'dc_offset')
+      const outReady = g.output('out7', 'data_ready')
+      const outLocked = g.output('out8', 'locked')
+
+      g.link(sampleHold(g, rmsNew, outputUpdate, 0, 'rms 保持'), outRms.id, 'u')
+      g.link(sampleHold(g, freqAvg, outputUpdate, 0, 'freq 输出'), outFreq.id, 'u')
+      g.link(sampleHold(g, amp, outputUpdate, 0, 'amplitude 保持'), outAmp.id, 'u')
+      g.link(thetaOut, outTheta.id, 'u')
+      g.link(sampleHold(g, rmsTotalNew, outputUpdate, 0, 'rms_total 保持'), outRmsTotal.id, 'u')
+      g.link(sampleHold(g, dcNew, outputUpdate, 0, 'dc 保持'), outDc.id, 'u')
+      g.link(outputUpdate, outReady.id, 'u')
+      g.link(lockedValue, outLocked.id, 'u')
+    },
+  )
+}
+
+function powerMeter(): ComponentDefinition {
+  return component(
+    'builtin.diansai-power-meter',
+    '单相功率计',
+    '与模板 measure/ac/power_meter 一致：电压、电流各一路 SOGI，按电压基波整周期平均，输出 P/Q/S/PF 与 RMS。',
+    [
+      numberParam('grid_freq', '额定频率', 50, 'Hz', 1, 0.1),
+      numberParam('min_freq', '最小频率', 45, 'Hz', 1, 0),
+      numberParam('max_freq', '最大频率', 55, 'Hz', 1, 0),
+    ],
+    [
+      { id: 'in1', label: 'v' },
+      { id: 'in2', label: 'i' },
+    ],
+    [
+      { id: 'out1', label: 'P', unit: 'W' },
+      { id: 'out2', label: 'Q', unit: 'var' },
+      { id: 'out3', label: 'S', unit: 'VA' },
+      { id: 'out4', label: 'PF' },
+      { id: 'out5', label: 'Vrms', unit: 'V' },
+      { id: 'out6', label: 'Irms', unit: 'A' },
+      { id: 'out7', label: 'freq', unit: 'Hz' },
+      { id: 'out8', label: 'data_ready' },
+      { id: 'out9', label: 'locked' },
+    ],
+    (g) => {
+      const v = g.input('in1', '电压')
+      const i = g.input('in2', '电流')
+      const gridFreq = g.param('grid_freq', '额定频率')
+      const minFreq = g.param('min_freq', '最小频率')
+      const maxFreq = g.param('max_freq', '最大频率')
+      const dt = g.clock().dt
+      const zero = g.constant(0, '常数 0')
+      const one = g.constant(1, '常数 1')
+      const two = g.constant(2, '常数 2')
+      const three = g.constant(3, '常数 3')
+      const four = g.constant(4, '常数 4')
+      const half = g.constant(0.5, '常数 0.5')
+      const eps = g.constant(1e-6, '幅值 ε')
+
+      const voltage = addSogi(g, v, gridFreq, dt, '电压 SOGI')
+      const current = addSogi(g, i, gridFreq, dt, '电流 SOGI')
+
+      const pInst = sum(
+        g,
+        [
+          [mul(g, voltage.alpha, current.alpha, 'vα·iα')],
+          [mul(g, voltage.beta, current.beta, 'vβ·iβ')],
+        ],
+        '瞬时 p',
+      )
+      const qInst = sum(
+        g,
+        [
+          [mul(g, voltage.beta, current.alpha, 'vβ·iα')],
+          [mul(g, voltage.alpha, current.beta, 'vα·iβ'), -1],
+        ],
+        '瞬时 q',
+      )
+      const vMagSq = sum(
+        g,
+        [
+          [mul(g, voltage.alpha, voltage.alpha, 'vα²')],
+          [mul(g, voltage.beta, voltage.beta, 'vβ²')],
+        ],
+        '|vαβ|²',
+      )
+      const iMagSq = sum(
+        g,
+        [
+          [mul(g, current.alpha, current.alpha, 'iα²')],
+          [mul(g, current.beta, current.beta, 'iβ²')],
+        ],
+        '|iαβ|²',
+      )
+
+      const vAlphaPrev = delay(g, voltage.alpha, 0, 'vα[n−1]')
+      const zc = mul(
+        g,
+        compare(g, vAlphaPrev, zero, 'lt', 'vα[n−1]<0'),
+        compare(g, voltage.alpha, zero, 'gt', 'vα>0'),
+        '电压上升过零',
+      )
+
+      const pAcc = accumulator(g, pInst, zc, 0, 'Σp')
+      const qAcc = accumulator(g, qInst, zc, 0, 'Σq')
+      const vSqAcc = accumulator(g, vMagSq, zc, 0, 'Σ|vαβ|²')
+      const iSqAcc = accumulator(g, iMagSq, zc, 0, 'Σ|iαβ|²')
+      const countAcc = accumulator(g, one, zc, 0, 'Σ1')
+      const zcAcc = accumulator(g, zc, null, 0, '周期计数')
+
+      const n = countAcc.prev
+      const twoN = mul(g, two, n, '2n')
+      const pNew = mul(g, half, div(g, pAcc.prev, n, 'Σp/n'), 'P')
+      const qNew = mul(g, half, div(g, qAcc.prev, n, 'Σq/n'), 'Q')
+      const vRmsNew = sqrt(g, div(g, vSqAcc.prev, twoN, 'Σv²/(2n)'), 'Vrms')
+      const iRmsNew = sqrt(g, div(g, iSqAcc.prev, twoN, 'Σi²/(2n)'), 'Irms')
+      const sNew = mul(g, vRmsNew, iRmsNew, 'S')
+      const pfNew = select(
+        g,
+        compare(g, sNew, eps, 'gt', 'S>ε'),
+        div(g, pNew, sNew, 'P/S'),
+        zero,
+        'PF',
+      )
+
+      const settled = compare(g, zcAcc.prev, two, 'ge', '已过 2 周期')
+      const processed = mul(g, zc, settled, '处理脉冲')
+
+      const freqSumState = delayOut(g, 0, 'Σn 状态')
+      const freqCyclesState = delayOut(g, 0, '周期数状态')
+      const freqReset = mul(
+        g,
+        processed,
+        compare(g, freqCyclesState, three, 'ge', '已满 4 周期'),
+        '频率更新脉冲',
+      )
+      const nThisCycle = select(g, processed, n, zero, '本周期 n')
+      const freqSumCalc = sum(g, [[freqSumState], [nThisCycle]], 'Σn + n')
+      const freqAvgNew = div(g, four, mul(g, freqSumCalc, dt, '总时长'), 'freq')
+      const freqSumNext = select(
+        g,
+        freqReset,
+        zero,
+        sum(g, [[freqSumState], [nThisCycle]], 'Σn 累加'),
+        'Σn 下一状态',
+      )
+      const freqCyclesNext = select(
+        g,
+        freqReset,
+        zero,
+        sum(g, [[freqCyclesState], [processed]], '周期数累加'),
+        '周期数下一状态',
+      )
+      g.link(freqSumNext, freqSumState.id, 'u')
+      g.link(freqCyclesNext, freqCyclesState.id, 'u')
+      const freqAvg = sampleHold(g, freqAvgNew, freqReset, { $param: 'grid_freq' }, 'freq 保持')
+      const freqValid = sampleHold(g, one, freqReset, 0, '频率有效')
+
+      const valid = mul(
+        g,
+        mul(
+          g,
+          compare(g, freqAvg, minFreq, 'ge', 'freq≥min'),
+          compare(g, maxFreq, freqAvg, 'ge', 'freq≤max'),
+          '频率范围',
+        ),
+        mul(
+          g,
+          compare(g, vRmsNew, eps, 'gt', 'Vrms>ε'),
+          mul(
+            g,
+            compare(g, iRmsNew, eps, 'gt', 'Irms>ε'),
+            compare(g, freqValid, half, 'ge', '频率已锁定'),
+            '电流与锁定',
+          ),
+          '幅值与锁定',
+        ),
+        'valid',
+      )
+      const lockedValue = sampleHold(g, valid, processed, 0, 'locked 保持')
+      const outputUpdate = mul(g, processed, valid, '输出更新')
+
+      const outP = g.output('out1', 'P')
+      const outQ = g.output('out2', 'Q')
+      const outS = g.output('out3', 'S')
+      const outPf = g.output('out4', 'PF')
+      const outVrms = g.output('out5', 'Vrms')
+      const outIrms = g.output('out6', 'Irms')
+      const outFreq = g.output('out7', 'freq')
+      const outReady = g.output('out8', 'data_ready')
+      const outLocked = g.output('out9', 'locked')
+
+      g.link(sampleHold(g, pNew, outputUpdate, 0, 'P 保持'), outP.id, 'u')
+      g.link(sampleHold(g, qNew, outputUpdate, 0, 'Q 保持'), outQ.id, 'u')
+      g.link(sampleHold(g, sNew, outputUpdate, 0, 'S 保持'), outS.id, 'u')
+      g.link(sampleHold(g, pfNew, outputUpdate, 0, 'PF 保持'), outPf.id, 'u')
+      g.link(sampleHold(g, vRmsNew, outputUpdate, 0, 'Vrms 保持'), outVrms.id, 'u')
+      g.link(sampleHold(g, iRmsNew, outputUpdate, 0, 'Irms 保持'), outIrms.id, 'u')
+      g.link(sampleHold(g, freqAvg, outputUpdate, 0, 'freq 输出'), outFreq.id, 'u')
+      g.link(outputUpdate, outReady.id, 'u')
+      g.link(lockedValue, outLocked.id, 'u')
+    },
+  )
+}
+
+export const diansaiComponents: ComponentDefinition[] = [
+  slidingAverage(),
+  kalmanFilter(),
+  harmonicFilter(),
+  spll(),
+  sinAnalyzer(),
+  powerMeter(),
+]

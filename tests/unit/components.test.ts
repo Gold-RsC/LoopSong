@@ -252,25 +252,24 @@ describe('内置组件预设', () => {
   })
 
   it.each(builtinComponents)('$name 可以实例化并运行', (preset) => {
-    const inputPort = preset.inputs[0]
     const outputPort = preset.outputs[0]
-    expect(inputPort).toBeDefined()
+    expect(preset.inputs.length).toBeGreaterThan(0)
     expect(outputPort).toBeDefined()
-    if (!inputPort || !outputPort) {
+    if (!outputPort) {
       return
     }
-    const project = projectWith(
-      [
-        block('v', 'variable', { initial: 1 }),
-        block('inst', 'component', { componentId: preset.id }),
-        block('scope', 'scope', { bufferSize: 1000, timeWindow: 1 }),
-      ],
-      [
-        connection('c1', ['v', 'v'], ['inst', inputPort.id]),
-        connection('c2', ['inst', outputPort.id], ['scope', 'ch1']),
-      ],
-      [preset],
-    )
+    const blocks: BlockInstance[] = []
+    const connections: Connection[] = []
+    preset.inputs.forEach((inputPort, index) => {
+      const sourceId = `v${index}`
+      blocks.push(block(sourceId, 'variable', { initial: 1 }))
+      connections.push(connection(`in${index}`, [sourceId, 'v'], ['inst', inputPort.id]))
+    })
+    blocks.push(block('inst', 'component', { componentId: preset.id }))
+    blocks.push(block('scope', 'scope', { bufferSize: 1000, timeWindow: 1 }))
+    connections.push(connection('out', ['inst', outputPort.id], ['scope', 'ch1']))
+
+    const project = projectWith(blocks, connections, [preset])
     expect(hasErrors(validateProject(project))).toBe(false)
     const { simulation } = compileProject(project)
     expect(simulation).not.toBeNull()

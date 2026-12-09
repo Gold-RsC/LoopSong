@@ -4,6 +4,7 @@ import type {
   ComponentParam,
   Connection,
 } from '../schema/project'
+import { diansaiComponents } from './diansai'
 
 const trigger = () => ({ period: 1, offset: 0, priority: 0 })
 
@@ -479,4 +480,5 @@ export const builtinComponents: ComponentDefinition[] = [
   dcMotor,
   stateSpace2x2,
   doubleIntegrator,
+  ...diansaiComponents,
 ]
