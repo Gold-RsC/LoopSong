@@ -236,7 +236,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
             const connectedInput = connectedPorts.has(key)
             const liveValue =
               connectedInput && liveParams && key in liveParams ? liveParams[key] : undefined
-            const value = liveValue ?? block.params[key]
+            const value = liveValue ?? block.params[key] ?? definition.defaultParams[key]
             return (
               <span
                 className={`flow-node-param${connectedInput ? ' flow-node-param-connected' : ''}${

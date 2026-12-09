@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { getBlockCategory, type ParamField } from '../blocks/catalog'
+import { getBlockCategory, resolveParams, type ParamField } from '../blocks/catalog'
 import { getDefinitionForBlock, isParamBinding } from '../components/definitions'
 import type { ComponentParam } from '../schema/project'
 import { updateEngineParams } from '../engine/client'
@@ -140,11 +140,17 @@ function ParamFieldEditor({
     ? componentParams?.find((param) => param.id === boundParamId)
     : undefined
   let control: ReactNode
+  const numericValue =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))
+        ? Number(value)
+        : null
 
-  if (field.kind === 'number' && typeof value === 'number') {
+  if (field.kind === 'number' && numericValue !== null) {
     control = (
       <NumberInput
-        value={value}
+        value={numericValue}
         min={field.min}
         max={field.max}
         step={field.step}
@@ -559,7 +565,10 @@ export default function Inspector() {
             <p className="field-help">该元件没有可编辑参数。</p>
           ) : (
             definition.fields.map((field) => {
-              const rawValue = block.params[field.key]
+              const resolvedFields = resolveParams(definition, block.params)
+              const rawValue = Object.prototype.hasOwnProperty.call(block.params, field.key)
+                ? block.params[field.key]
+                : resolvedFields[field.key]
               const binding = isParamBinding(rawValue) ? rawValue : null
               const componentParams =
                 graph.component && !definition.isComponent ? graph.component.params : undefined

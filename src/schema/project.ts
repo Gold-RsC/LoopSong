@@ -123,6 +123,53 @@ export class ProjectFormatError extends Error {
   }
 }
 
+function coerceNumericString(value: unknown): unknown {
+  if (typeof value !== 'string' || value.trim() === '') {
+    return value
+  }
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : value
+}
+
+/** 兼容旧工程：组件参数曾被文本框写成字符串，这里按定义类型恢复数值。 */
+export function normalizeProjectNumbers(project: Project): Project {
+  const components = new Map(project.components.map((component) => [component.id, component]))
+  for (const component of project.components) {
+    for (const param of component.params) {
+      if (param.kind === 'number') {
+        param.defaultValue = coerceNumericString(param.defaultValue) as number
+      }
+    }
+  }
+  const normalizeGraph = (blocks: BlockInstance[]): void => {
+    for (const block of blocks) {
+      if (block.type !== 'component') {
+        continue
+      }
+      const componentId =
+        typeof block.params.componentId === 'string' ? block.params.componentId : ''
+      const component = components.get(componentId)
+      if (!component) {
+        continue
+      }
+      for (const param of component.params) {
+        if (param.kind !== 'number') {
+          continue
+        }
+        const value = block.params[param.id]
+        if (typeof value === 'string') {
+          block.params[param.id] = coerceNumericString(value)
+        }
+      }
+    }
+  }
+  normalizeGraph(project.blocks)
+  for (const component of project.components) {
+    normalizeGraph(component.blocks)
+  }
+  return project
+}
+
 export function decodeProject(text: string): Project {
   let raw: unknown
   try {
@@ -150,7 +197,7 @@ export function decodeProject(text: string): Project {
     )
   }
 
-  return parsed.data
+  return normalizeProjectNumbers(parsed.data)
 }
 
 export function encodeProject(project: Project): string {

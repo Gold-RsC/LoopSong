@@ -88,3 +88,34 @@ describe('旧工程兼容', () => {
     expect(decoded.components).toEqual([])
   })
 })
+
+describe('组件参数兼容', () => {
+  it('旧工程中组件实例的数值字符串会自动转换', () => {
+    const project = createEmptyProject('旧组件参数')
+    project.components = [
+      {
+        id: 'comp-test',
+        name: '测试组件',
+        description: '',
+        inputs: [],
+        outputs: [],
+        params: [{ id: 'p1', label: '增益', kind: 'number', defaultValue: 0, step: 0.1 }],
+        blocks: [],
+        connections: [],
+      },
+    ]
+    project.blocks = [
+      {
+        id: 'inst',
+        type: 'component',
+        name: '测试组件 1',
+        position: { x: 0, y: 0 },
+        params: { componentId: 'comp-test', p1: '0.5' },
+        trigger: { period: 1, offset: 0, priority: 0 },
+      },
+    ]
+    const decoded = decodeProject(JSON.stringify(project))
+    expect(decoded.blocks[0].params.p1).toBe(0.5)
+    expect(hasErrors(validateProject(decoded))).toBe(false)
+  })
+})

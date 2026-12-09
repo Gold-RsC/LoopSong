@@ -346,7 +346,11 @@ test('可新建空白组件并自定义接口、参数和内部块', async ({ pa
   await expect(editor.locator('.flow-node')).toHaveCount(4)
   await editor.getByRole('button', { name: '完成编辑' }).click()
   await expect(editor).toBeHidden()
-  await expect(page.locator('.flow-node[data-block-type="component"]')).toHaveCount(1)
+  const componentNode = page.locator('.flow-node[data-block-type="component"]')
+  await expect(componentNode).toHaveCount(1)
+  await componentNode.locator('.flow-node-body').click()
+  const paramRow = page.locator('.field-row').filter({ hasText: '参数 1' })
+  await expect(paramRow.locator('input[type="number"]')).toBeVisible()
 })
 
 test('组件库可以导入包含多个组件的库并按库分组', async ({ page }) => {
