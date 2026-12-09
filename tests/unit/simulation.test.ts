@@ -30,7 +30,7 @@ function projectWith(blocks: BlockInstance[], connections: Connection[]): Projec
 }
 
 describe('仿真引擎', () => {
-  it('连线存在 1 tick 延迟（双缓冲）', () => {
+  it('无环连线在同一 tick 内即时传播', () => {
     const project = projectWith(
       [
         block({ id: 'v1', type: 'variable', params: { initial: 1 } }),
@@ -67,7 +67,7 @@ describe('仿真引擎', () => {
     expect(frame).toBeDefined()
     expect(frame.channels[0].portId).toBe('ch1')
     const values = Array.from(frame.channels[0].data)
-    expect(values[0]).toBe(0)
+    expect(values[0]).toBe(2)
     expect(values[1]).toBe(2)
     expect(values[2]).toBe(2)
   })
@@ -99,11 +99,67 @@ describe('仿真引擎', () => {
 
     simulation.advance(1)
     expect(Array.from(simulation.blocks[0].outputValues)).toEqual([1])
-    expect(Array.from(simulation.blocks[1].outputValues)).toEqual([0])
+    expect(Array.from(simulation.blocks[1].outputValues)).toEqual([3])
     simulation.advance(9)
     expect(Array.from(simulation.blocks[1].outputValues)).toEqual([3])
     simulation.advance(1)
+    expect(Array.from(simulation.blocks[0].outputValues)).toEqual([1])
     expect(Array.from(simulation.blocks[1].outputValues)).toEqual([3])
+  })
+
+  it('反馈环回边读取上一 tick，环内前向路径仍同 tick 传播', () => {
+    const project = projectWith(
+      [
+        block({ id: 'v1', type: 'variable', params: { initial: 1 } }),
+        block({ id: 's1', type: 'sum', params: { signs: [1, 1, 0, 0] } }),
+        block({ id: 'g1', type: 'gain', params: { k: 0.5 } }),
+      ],
+      [
+        { id: 'c1', from: { blockId: 'v1', port: 'v' }, to: { blockId: 's1', port: 'a' } },
+        { id: 'c2', from: { blockId: 's1', port: 'y' }, to: { blockId: 'g1', port: 'u' } },
+        { id: 'c3', from: { blockId: 'g1', port: 'y' }, to: { blockId: 's1', port: 'b' } },
+      ],
+    )
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+
+    const output = (id: string) =>
+      simulation.blocks.find((entry) => entry.id === id)?.outputValues[0]
+    simulation.advance(1)
+    expect(output('s1')).toBeCloseTo(1)
+    expect(output('g1')).toBeCloseTo(0.5)
+    simulation.advance(1)
+    expect(output('s1')).toBeCloseTo(1.5)
+    expect(output('g1')).toBeCloseTo(0.75)
+  })
+
+  it('单位延迟块显式保留上一 tick 的值', () => {
+    const project = projectWith(
+      [
+        block({ id: 'v1', type: 'variable', params: { initial: 1 } }),
+        block({ id: 'd1', type: 'unitDelay' }),
+        block({ id: 'g1', type: 'gain', params: { k: 2 } }),
+      ],
+      [
+        { id: 'c1', from: { blockId: 'v1', port: 'v' }, to: { blockId: 'd1', port: 'u' } },
+        { id: 'c2', from: { blockId: 'd1', port: 'y' }, to: { blockId: 'g1', port: 'u' } },
+      ],
+    )
+    const { simulation } = compileProject(project)
+    expect(simulation).not.toBeNull()
+    if (!simulation) {
+      return
+    }
+
+    simulation.advance(1)
+    expect(simulation.blocks.find((entry) => entry.id === 'd1')?.outputValues[0]).toBe(0)
+    expect(simulation.blocks.find((entry) => entry.id === 'g1')?.outputValues[0]).toBe(0)
+    simulation.advance(1)
+    expect(simulation.blocks.find((entry) => entry.id === 'd1')?.outputValues[0]).toBe(1)
+    expect(simulation.blocks.find((entry) => entry.id === 'g1')?.outputValues[0]).toBe(2)
   })
 
   it('运行中参数修改在下一 tick 生效', () => {

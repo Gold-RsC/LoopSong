@@ -14,8 +14,8 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-1.3.0-4ea8ff.svg)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-67%20passed-3ecf8e.svg)](#质量与性能)
-[![E2E](https://img.shields.io/badge/e2e-23%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-70%20passed-3ecf8e.svg)](#质量与性能)
+[![E2E](https://img.shields.io/badge/e2e-24%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff.svg?logo=vite&logoColor=white)](package.json)
@@ -74,7 +74,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例测试（67 项）
+npm run test           # Vitest 单元 / 集成 / 示例测试（70 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -158,7 +158,7 @@ flowchart LR
     UI["React 18 + React Flow<br/>编辑器 / 属性 / 示波器"] <-->|Comlink RPC| Worker["Simulation Web Worker"]
     Worker --> Scheduler["最小堆周期调度"]
     Scheduler --> Blocks["运行时块<br/>信号源 / 控制器 / 被控对象"]
-    Blocks --> Buffer["双缓冲信号<br/>每条连线 1 tick 延迟"]
+    Blocks --> Buffer["当前值 / 前一拍快照<br/>无环同 tick · 反馈回边延迟"]
     Buffer --> Blocks
     Blocks --> Scope["示波器环形缓冲<br/>触发 / 降采样 / CSV"]
     Scope --> UI
@@ -167,7 +167,7 @@ flowchart LR
 - **UI / 引擎分离**：React 主线程只负责编辑与绘图，仿真在 Worker 中按 tick 顺序执行；Comlink 做类型化 RPC。
 - **确定性**：噪声来自 seedrandom + Box-Muller；仿真代码不使用 `Math.random()` / `Date.now()`；相同工程、种子和 tickRate 结果可复现。
 - **调度**：最小堆按 `period` / `offset` / 优先级调度；连续块每 tick 更新。
-- **信号**：双缓冲读写，天然允许反馈环，每条连线引入 1 tick 延迟。
+- **信号**：无环连线按拓扑序在同一 tick 内传播；反馈环回边读取上一 tick 的快照，避免无解代数环，也可用单位延迟块显式表达。
 - **示波器**：环形缓冲保留历史采样；触发检测在引擎侧完成，触发点固定在窗口 30% 预触发位置；UI 只负责渲染与 CSV。
 - **校验**：工程 JSON 使用 zod 解码，再做连线、必需输入、参数范围等语义校验。
 
@@ -176,7 +176,7 @@ flowchart LR
 
 ```text
 src/
-  engine/          # Worker 引擎：调度、编译、双缓冲、环形缓冲、控制器
+  engine/          # Worker 引擎：调度、编译、拓扑执行、环形缓冲、控制器
     controllers/   # PID / PR / QPR
     blocks/        # 运行时块实现
   editor/          # 画布、工具栏、属性面板、示例库与对话框
@@ -210,8 +210,8 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                   |
 | --------------------------------- | ------------------------------------------------------ |
-| 单元 / 集成 / 示例测试            | **67 项通过**（含 11 个示例稳定性测试）                |
-| Playwright E2E                    | **23 项通过**（Edge / CI 使用 Chromium）               |
+| 单元 / 集成 / 示例测试            | **70 项通过**（含 11 个示例稳定性测试）                |
+| Playwright E2E                    | **24 项通过**（Edge / CI 使用 Chromium）               |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）  |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                        |
 | 20k 吞吐（200 块 / 16 通道）      | **约 371 ms**                                          |
@@ -219,11 +219,11 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证 |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、67 项单元测试、构建、许可证审计和 23 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、70 项单元测试、构建、许可证审计和 24 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 
-- 所有连线含 1 tick 延迟（双缓冲设计）；反馈调参时需考虑。
+- 反馈环的回边保留 1 tick 状态；无环连线在同一 tick 内即时传播。需要显式延迟时使用单位延迟块。
 - 连续块（积分 / 一阶 / LC / 状态空间）每 tick 更新，`period` 固定为 1、`offset` 固定为 0。
 - 状态空间为 SISO + Euler，未做 RK4 / MIMO。
 - 表达式发生器、示波器 RMS 自动测量尚未实现。

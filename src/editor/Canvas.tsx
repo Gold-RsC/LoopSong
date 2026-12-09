@@ -366,7 +366,7 @@ function CanvasInner() {
           </div>
           <h2>空白画布</h2>
           <p>从左侧元件库拖入元件并连线，或单击元件快速添加</p>
-          <span className="badge">所有连线含 1 tick 延迟</span>
+          <span className="badge">无环连线同 tick 传播 · 反馈回边保留上一拍</span>
         </div>
       )}
 

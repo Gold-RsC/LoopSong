@@ -1,5 +1,5 @@
 import { getBlockDefinition, resolveParams } from '../blocks/catalog'
-import type { Project } from '../schema/project'
+import type { Connection, Project } from '../schema/project'
 import { hasErrors, validateProject, type ValidationIssue } from '../schema/validate'
 import { createRuntimeBlock } from './blocks/factory'
 import type { RuntimeBlock } from './runtime'
@@ -93,8 +93,70 @@ export function compileProject(project: Project): Compilation {
     return { simulation: null, issues }
   }
 
+  markTopology(runtimeBlocks, project.connections)
+
   return {
     simulation: new Simulation(runtimeBlocks, project.global.tickRate),
     issues,
+  }
+}
+
+/**
+ * 对运行时块做拓扑排序：无环连线在同 tick 即时传播；
+ * DFS 遇到回边时把该输入标记为“上一 tick”，用于反馈环。
+ */
+export function markTopology(runtimeBlocks: RuntimeBlock[], connections: Connection[]): void {
+  const byId = new Map(runtimeBlocks.map((block) => [block.id, block]))
+  const outgoing = new Map<string, Array<{ target: RuntimeBlock; inputIndex: number }>>()
+
+  for (const connection of connections) {
+    const source = byId.get(connection.from.blockId)
+    const target = byId.get(connection.to.blockId)
+    if (!source || !target) {
+      continue
+    }
+    const targetDefinition = getBlockDefinition(target.type)
+    const inputIndex =
+      targetDefinition?.inputs.findIndex((port) => port.id === connection.to.port) ?? -1
+    if (inputIndex < 0) {
+      continue
+    }
+    const edges = outgoing.get(source.id) ?? []
+    edges.push({ target, inputIndex })
+    outgoing.set(source.id, edges)
+  }
+
+  const state = new Map<string, 0 | 1 | 2>()
+  const order: RuntimeBlock[] = []
+  const visit = (block: RuntimeBlock): void => {
+    const current = state.get(block.id) ?? 0
+    if (current === 2) {
+      return
+    }
+    if (current === 1) {
+      return
+    }
+    state.set(block.id, 1)
+    for (const edge of outgoing.get(block.id) ?? []) {
+      const targetState = state.get(edge.target.id) ?? 0
+      if (targetState === 1) {
+        edge.target.inputDelayed[edge.inputIndex] = true
+      } else if (targetState === 0) {
+        visit(edge.target)
+      }
+    }
+    state.set(block.id, 2)
+    order.push(block)
+  }
+
+  for (const block of runtimeBlocks) {
+    if ((state.get(block.id) ?? 0) === 0) {
+      visit(block)
+    }
+  }
+
+  order.reverse()
+  for (let index = 0; index < order.length; index += 1) {
+    order[index].topoIndex = index
   }
 }

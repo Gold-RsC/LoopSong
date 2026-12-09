@@ -20,10 +20,14 @@ export interface RuntimeBlock {
   nextTick: number
   inputValues: Float64Array
   inputSources: Int32Array
+  /** 反馈环回边：读取上一 tick 的输出，其余输入读取当前 tick 刚写入的值。 */
+  inputDelayed: boolean[]
   inputConnected: boolean[]
   outputValues: Float64Array
   outputOffsets: Int32Array
   initialOutputs: Float64Array
+  /** 拓扑执行序号；同一 tick 内按此顺序执行。 */
+  topoIndex: number
   reset: () => void
   step: (args: StepArgs) => void
   onParamsChanged?: (params: Record<string, unknown>) => void
@@ -55,9 +59,11 @@ export function blockShell(ctx: BlockContext): Omit<RuntimeBlock, 'reset' | 'ste
     nextTick: ctx.trigger.offset,
     inputValues: new Float64Array(ctx.inputs.length),
     inputSources: new Int32Array(ctx.inputs.length).fill(-1),
+    inputDelayed: ctx.inputs.map(() => false),
     inputConnected: [...ctx.connected],
     outputValues: new Float64Array(ctx.outputs.length),
     outputOffsets: new Int32Array(ctx.outputs.length).fill(-1),
     initialOutputs: new Float64Array(ctx.outputs.length),
+    topoIndex: 0,
   }
 }
