@@ -30,6 +30,8 @@ export interface RuntimeBlock {
   topoIndex: number
   reset: () => void
   step: (args: StepArgs) => void
+  /** tick 末采样：用于 z⁻¹ 等需要读取本 tick 最终输入的块。 */
+  endTick?: (args: StepArgs) => void
   onParamsChanged?: (params: Record<string, unknown>) => void
   getScopeFrame?: () => ScopeFrame | null
   getScopeCsv?: () => string | null

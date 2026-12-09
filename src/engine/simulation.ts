@@ -116,32 +116,37 @@ export class Simulation {
     return result
   }
 
+  private readInputs(block: RuntimeBlock): void {
+    const inputs = block.inputValues
+    for (let index = 0; index < inputs.length; index += 1) {
+      const source = block.inputSources[index]
+      if (source < 0) {
+        inputs[index] = 0
+      } else {
+        inputs[index] = block.inputDelayed[index] ? this.delayed[source] : this.values[source]
+      }
+    }
+  }
+
+  private createStepArgs(block: RuntimeBlock, time: number): StepArgs {
+    return {
+      tick: this.tick,
+      time,
+      dt: block.continuous ? 1 / this.tickRate : block.trigger.period / this.tickRate,
+      tickRate: this.tickRate,
+      inputs: block.inputValues,
+      connected: block.inputConnected,
+    }
+  }
+
   private stepOnce(): void {
     const due = this.scheduler.popDue(this.tick)
     due.sort((left, right) => left.topoIndex - right.topoIndex || left.id.localeCompare(right.id))
     const time = this.tick / this.tickRate
 
     for (const block of due) {
-      const inputs = block.inputValues
-      for (let index = 0; index < inputs.length; index += 1) {
-        const source = block.inputSources[index]
-        if (source < 0) {
-          inputs[index] = 0
-        } else {
-          inputs[index] = block.inputDelayed[index] ? this.delayed[source] : this.values[source]
-        }
-      }
-
-      const args: StepArgs = {
-        tick: this.tick,
-        time,
-        dt: block.continuous ? 1 / this.tickRate : block.trigger.period / this.tickRate,
-        tickRate: this.tickRate,
-        inputs,
-        connected: block.inputConnected,
-      }
-
-      block.step(args)
+      this.readInputs(block)
+      block.step(this.createStepArgs(block, time))
 
       for (let index = 0; index < block.outputValues.length; index += 1) {
         const value = block.outputValues[index]
@@ -153,6 +158,15 @@ export class Simulation {
           this.values[offset] = value
         }
       }
+    }
+
+    // z⁻¹ 等块在本 tick 所有组合输出稳定后再采样输入，下一 tick 才输出。
+    for (const block of due) {
+      if (!block.endTick) {
+        continue
+      }
+      this.readInputs(block)
+      block.endTick(this.createStepArgs(block, time))
     }
 
     for (const block of due) {

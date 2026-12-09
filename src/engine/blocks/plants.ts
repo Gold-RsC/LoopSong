@@ -73,18 +73,21 @@ export function createSaturationBlock(ctx: BlockContext): RuntimeBlock {
 
 export function createUnitDelayBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
-  let previous = 0
+  let state = paramNumber(ctx.params, 'initial', 0)
 
   const blockImpl: RuntimeBlock = {
     ...block,
+    continuous: true,
     reset: () => {
-      previous = 0
-      blockImpl.outputValues[0] = 0
-      blockImpl.initialOutputs[0] = 0
+      state = paramNumber(blockImpl.params, 'initial', 0)
+      blockImpl.outputValues[0] = state
+      blockImpl.initialOutputs[0] = state
     },
-    step: ({ inputs }: StepArgs) => {
-      blockImpl.outputValues[0] = previous
-      previous = inputs[0]
+    step: () => {
+      blockImpl.outputValues[0] = state
+    },
+    endTick: () => {
+      state = blockImpl.inputValues[0]
     },
   }
 

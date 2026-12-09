@@ -151,6 +151,10 @@ export function markTopology(
     if (!source || !target) {
       continue
     }
+    // z⁻¹ 的输入在 tick 末采样，不参与组合拓扑排序；这样反馈环由显式延迟断开。
+    if (target.type === 'unitDelay') {
+      continue
+    }
     const inputIndex = inputPortIndex.get(`${target.id}:${connection.to.port}`) ?? -1
     if (inputIndex < 0) {
       continue

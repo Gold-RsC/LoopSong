@@ -49,6 +49,44 @@ export function createVariableBlock(ctx: BlockContext): RuntimeBlock {
   return blockImpl
 }
 
+export function createConstantBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  const blockImpl: RuntimeBlock = {
+    ...block,
+    continuous: true,
+    reset: () => {
+      const value = paramNumber(blockImpl.params, 'value', 0)
+      blockImpl.outputValues[0] = value
+      blockImpl.initialOutputs[0] = value
+    },
+    step: () => {
+      blockImpl.outputValues[0] = paramNumber(blockImpl.params, 'value', 0)
+    },
+  }
+
+  return blockImpl
+}
+
+export function createClockBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  return {
+    ...block,
+    continuous: true,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.outputValues[1] = 0
+      block.initialOutputs[0] = 0
+      block.initialOutputs[1] = 0
+    },
+    step: ({ time, dt }: StepArgs) => {
+      block.outputValues[0] = time
+      block.outputValues[1] = dt
+    },
+  }
+}
+
 export function createFunctionBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
   let seed = paramNumber(ctx.params, 'noiseSeed', 1)
