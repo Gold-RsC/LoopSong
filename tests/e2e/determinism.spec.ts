@@ -71,7 +71,7 @@ function valueRows(csv: string): string[][] {
 
 async function loadFixture(page: import('@playwright/test').Page) {
   await page.goto('/')
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.locator('[data-testid="project-file-input"]').setInputFiles({
     name: 'determinism.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(project), 'utf8'),
@@ -102,7 +102,7 @@ test.describe('M5 确定性与持久化', () => {
     await download.saveAs(savedPath)
 
     await page.reload()
-    await page.locator('input[type="file"]').setInputFiles(savedPath)
+    await page.locator('[data-testid="project-file-input"]').setInputFiles(savedPath)
     await expect(page.locator('.react-flow__node')).toHaveCount(2)
 
     await runToTicks(page, 400)

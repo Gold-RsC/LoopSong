@@ -73,6 +73,8 @@ export const componentDefinitionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(120),
   description: z.string().max(1000).default(''),
+  libraryId: z.string().min(1).max(100).optional(),
+  libraryName: z.string().min(1).max(120).optional(),
   inputs: z.array(componentPortSchema),
   outputs: z.array(componentPortSchema),
   params: z.array(componentParamSchema),

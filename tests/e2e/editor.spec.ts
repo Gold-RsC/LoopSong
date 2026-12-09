@@ -49,7 +49,7 @@ test.describe('M1 画布编辑器', () => {
 
     await page.reload()
     await expect(page.locator('.react-flow__node')).toHaveCount(0)
-    await page.locator('input[type="file"]').setInputFiles(savedPath)
+    await page.locator('[data-testid="project-file-input"]').setInputFiles(savedPath)
     await expect(page.locator('.react-flow__node')).toHaveCount(10)
     await expect(page.locator('.react-flow__edge')).toHaveCount(15)
 
@@ -60,7 +60,7 @@ test.describe('M1 画布编辑器', () => {
     await page.goto('/')
     const canvas = page.locator('.canvas')
     await page.getByRole('button', { name: /增益 gain/ }).dragTo(canvas, {
-      targetPosition: { x: 700, y: 380 },
+      targetPosition: { x: 400, y: 380 },
     })
     await expect(page.locator('.react-flow__node')).toHaveCount(1)
     await expect(page.locator('.flow-node[data-block-type="gain"]')).toBeVisible()
@@ -200,7 +200,7 @@ test('Ctrl+A 全选所有元件并支持批量删除 / 撤销', async ({ page })
   await loadExample(page)
   await expect(page.locator('.react-flow__node')).toHaveCount(10)
 
-  await page.locator('.react-flow__pane').click({ position: { x: 900, y: 500 } })
+  await page.locator('.react-flow__pane').click({ position: { x: 400, y: 500 } })
   await page.keyboard.press('Control+a')
   await expect(page.locator('.flow-node-selected')).toHaveCount(10)
 
@@ -263,14 +263,108 @@ test('从选区创建组件、编辑接口参数并返回上层', async ({ page 
   await expect(editor).toBeHidden()
 })
 
-test('元件库隐藏非最小块并展示组件预设', async ({ page }) => {
+test('点击元件或组件放置到视口中央', async ({ page }) => {
+  await page.goto('/')
+  const canvas = page.locator('.canvas')
+  const canvasBox = await canvas.boundingBox()
+  if (!canvasBox) {
+    throw new Error('画布未找到')
+  }
+  const centerX = canvasBox.x + canvasBox.width / 2
+  const centerY = canvasBox.y + canvasBox.height / 2
+
+  await page.getByRole('button', { name: /增益 gain/ }).click()
+  const gainBox = await page.locator('.flow-node[data-block-type="gain"]').boundingBox()
+  expect(gainBox).not.toBeNull()
+  if (gainBox) {
+    expect(Math.abs(gainBox.x + gainBox.width / 2 - centerX)).toBeLessThan(60)
+    expect(Math.abs(gainBox.y + gainBox.height / 2 - centerY)).toBeLessThan(70)
+  }
+
+  await page
+    .locator('.component-library')
+    .getByRole('button', { name: /LC 滤波器/ })
+    .first()
+    .click()
+  const componentBox = await page.locator('.flow-node[data-block-type="component"]').boundingBox()
+  expect(componentBox).not.toBeNull()
+  if (componentBox) {
+    expect(Math.abs(componentBox.x + componentBox.width / 2 - centerX)).toBeLessThan(60)
+    expect(Math.abs(componentBox.y + componentBox.height / 2 - centerY)).toBeLessThan(70)
+  }
+})
+
+test('组件可以从组件库拖入画布，点击组件主体进入编辑', async ({ page }) => {
+  await page.goto('/')
+  const canvas = page.locator('.canvas')
+  const preset = page
+    .locator('.component-library')
+    .getByRole('button', { name: /LC 滤波器/ })
+    .first()
+  await preset.dragTo(canvas, { targetPosition: { x: 420, y: 320 } })
+  const componentNode = page.locator('.flow-node[data-block-type="component"]')
+  await expect(componentNode).toHaveCount(1)
+
+  await componentNode.locator('.flow-node-body').click()
+  const editor = page.locator('.component-editor-card')
+  await expect(editor).toBeVisible()
+
+  const internalNodes = editor.locator('.flow-node')
+  const count = await internalNodes.count()
+  expect(count).toBeGreaterThan(3)
+  await page.keyboard.press('Control+a')
+  await expect(editor.locator('.flow-node-selected')).toHaveCount(count)
+})
+
+test('组件库可以导入包含多个组件的库并按库分组', async ({ page }) => {
+  await page.goto('/')
+  const library = {
+    format: 'loopsong-component-library',
+    version: 1,
+    name: '测试组件库',
+    components: [
+      {
+        id: 'imported-demo-a',
+        name: '导入组件 A',
+        description: '',
+        inputs: [],
+        outputs: [],
+        params: [],
+        blocks: [],
+        connections: [],
+      },
+      {
+        id: 'imported-demo-b',
+        name: '导入组件 B',
+        description: '',
+        inputs: [],
+        outputs: [],
+        params: [],
+        blocks: [],
+        connections: [],
+      },
+    ],
+  }
+  await page.locator('[data-testid="component-library-file-input"]').setInputFiles({
+    name: 'test-library.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(library), 'utf8'),
+  })
+  const componentLibrary = page.locator('.component-library')
+  await expect(componentLibrary).toContainText('测试组件库')
+  await expect(componentLibrary.getByRole('button', { name: /导入组件 A/ })).toBeVisible()
+  await expect(componentLibrary.getByRole('button', { name: /导入组件 B/ })).toBeVisible()
+})
+
+test('元件库隐藏非最小块，组件库展示组件预设', async ({ page }) => {
   await page.goto('/')
   const palette = page.locator('.palette')
   await expect(palette.getByRole('button', { name: 'LC', exact: true })).toHaveCount(0)
   await expect(palette.getByRole('button', { name: '状态空间', exact: true })).toHaveCount(0)
   await expect(palette.getByRole('button', { name: '一阶', exact: true })).toHaveCount(0)
 
-  const preset = palette.getByRole('button', { name: /LC 滤波器/ }).first()
+  const componentLibrary = page.locator('.component-library')
+  const preset = componentLibrary.getByRole('button', { name: /LC 滤波器/ }).first()
   await expect(preset).toBeVisible()
   await preset.click()
   const componentNode = page.locator('.flow-node[data-block-type="component"]')
@@ -281,7 +375,7 @@ test('元件库隐藏非最小块并展示组件预设', async ({ page }) => {
 test('点击组件外部保存并退出组件编辑器', async ({ page }) => {
   await page.goto('/')
   const preset = page
-    .locator('.palette')
+    .locator('.component-library')
     .getByRole('button', { name: /LC 滤波器/ })
     .first()
   await preset.click()

@@ -106,7 +106,6 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   const liveParams = useEngineStore((state) => state.status.liveParams[id])
   const running = useEngineStore((state) => state.status.running)
   const startConnection = useProjectStore((state) => state.startConnection)
-  const enterComponent = useProjectStore((state) => state.enterComponent)
 
   if (!block) {
     return null
@@ -126,9 +125,11 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
 
   return (
     <div
-      className={`flow-node${selected ? ' flow-node-selected' : ''}${
-        data.connecting ? ' flow-node-connecting' : ''
-      }${issueLevel ? ` flow-node-${issueLevel}` : ''}`}
+      className={`flow-node${block.type === 'component' ? ' flow-node-component' : ''}${
+        selected ? ' flow-node-selected' : ''
+      }${data.connecting ? ' flow-node-connecting' : ''}${
+        issueLevel ? ` flow-node-${issueLevel}` : ''
+      }`}
       style={style}
       data-testid="block-node"
       data-block-id={block.id}
@@ -137,19 +138,8 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
       <header className="flow-node-header">
         <span className="flow-node-dot" aria-hidden="true" />
         <span
-          className={`flow-node-title${block.type === 'component' ? ' flow-node-title-open' : ''}`}
-          title={block.type === 'component' ? '点击进入组件编辑' : block.name}
-          onClick={(event) => {
-            if (block.type !== 'component') {
-              return
-            }
-            event.stopPropagation()
-            const componentId =
-              typeof block.params.componentId === 'string' ? block.params.componentId : ''
-            if (componentId) {
-              enterComponent(componentId)
-            }
-          }}
+          className="flow-node-title"
+          title={block.type === 'component' ? '点击组件进入编辑' : block.name}
         >
           {block.name}
         </span>

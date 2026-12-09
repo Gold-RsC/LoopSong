@@ -64,7 +64,7 @@ async function loadProject(
 ) {
   const path = testInfo.outputPath('m2-project.json')
   await page.goto('/')
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.locator('[data-testid="project-file-input"]').setInputFiles({
     name: 'm2-project.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(project), 'utf8'),

@@ -76,3 +76,87 @@ export function parseComponentPackage(text: string): ComponentDefinition[] {
   }
   return parsed.data.components
 }
+
+const componentLibraryPackageSchema = z.object({
+  format: z.literal('loopsong-component-library'),
+  version: z.literal(1),
+  id: z.string().min(1).optional(),
+  name: z.string().min(1).max(120),
+  components: z.array(componentDefinitionSchema).min(1),
+})
+
+export interface ComponentLibraryPackage {
+  format: 'loopsong-component-library'
+  version: 1
+  id?: string
+  name: string
+  components: ComponentDefinition[]
+}
+
+export function assignComponentsToLibrary(
+  components: ComponentDefinition[],
+  libraryId: string,
+  libraryName: string,
+): ComponentDefinition[] {
+  return components.map((component) => ({
+    ...structuredClone(component),
+    libraryId,
+    libraryName,
+  }))
+}
+
+export function buildComponentLibraryPackage(
+  libraryId: string,
+  libraryName: string,
+  components: ComponentDefinition[],
+  all: ComponentDefinition[],
+): ComponentLibraryPackage {
+  const seen = new Set<string>()
+  const output: ComponentDefinition[] = []
+  for (const component of components) {
+    for (const dependency of collectComponentDependencies(component, all)) {
+      if (!seen.has(dependency.id)) {
+        seen.add(dependency.id)
+        output.push({
+          ...structuredClone(dependency),
+          libraryId,
+          libraryName,
+        })
+      }
+    }
+  }
+  return {
+    format: 'loopsong-component-library',
+    version: 1,
+    id: libraryId,
+    name: libraryName,
+    components: output,
+  }
+}
+
+export function parseComponentLibraryPackage(text: string): {
+  id?: string
+  name: string
+  components: ComponentDefinition[]
+} {
+  const raw: unknown = JSON.parse(text)
+  const library = componentLibraryPackageSchema.safeParse(raw)
+  if (library.success) {
+    return {
+      id: library.data.id,
+      name: library.data.name,
+      components: library.data.components,
+    }
+  }
+  const single = componentPackageSchema.safeParse(raw)
+  if (single.success) {
+    const fallbackName = single.data.components[0]?.name ?? '导入组件库'
+    return {
+      name: fallbackName,
+      components: single.data.components,
+    }
+  }
+  throw new Error(
+    library.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('；'),
+  )
+}

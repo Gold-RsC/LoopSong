@@ -697,6 +697,8 @@ export const useProjectStore = create<ProjectState>()(
         id: componentId,
         name: componentName,
         description: '由选区创建的组件',
+        libraryId: 'local',
+        libraryName: '本地组件',
         inputs,
         outputs,
         params: [],

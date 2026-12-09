@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AboutDialog from './editor/AboutDialog'
-import Canvas from './editor/Canvas'
 import ComponentEditor from './editor/ComponentEditor'
 import DiagnosticsDialog from './editor/DiagnosticsDialog'
 import ExampleLibraryDialog from './editor/ExampleLibraryDialog'
-import Inspector from './editor/Inspector'
 import NoticeBar from './editor/NoticeBar'
-import Palette from './editor/Palette'
 import ProjectSettingsDialog from './editor/ProjectSettingsDialog'
+import Workspace from './editor/Workspace'
 import Toolbar from './editor/Toolbar'
 import {
   loadEngineProject,
@@ -145,8 +143,9 @@ export default function App() {
         return
       }
 
-      // 弹窗打开时把按键交给弹窗自身处理（Esc 关闭等）
-      if (target?.closest('[role="dialog"]')) {
+      // 普通弹窗把按键交给自身；组件编辑器需要保留画布快捷键
+      const dialog = target?.closest('[role="dialog"]')
+      if (dialog && !dialog.hasAttribute('data-component-editor')) {
         return
       }
 
@@ -154,6 +153,9 @@ export default function App() {
       const key = event.key.toLowerCase()
       const store = useProjectStore.getState()
       const running = useEngineStore.getState().status.running
+      if (store.editStack.length > 0 && !modifier && (key === ' ' || key === 's' || key === 'r')) {
+        return
+      }
 
       if (modifier && key === 'z') {
         event.preventDefault()
@@ -234,6 +236,7 @@ export default function App() {
 
       <input
         ref={fileInputRef}
+        data-testid="project-file-input"
         type="file"
         accept=".json,application/json"
         hidden
@@ -246,11 +249,7 @@ export default function App() {
         }}
       />
 
-      <main className="workspace">
-        <Palette />
-        <Canvas />
-        <Inspector />
-      </main>
+      <Workspace />
 
       <ScopePanel />
 

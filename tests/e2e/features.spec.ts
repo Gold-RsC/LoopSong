@@ -65,7 +65,7 @@ async function loadJson(
   nodes: number,
 ) {
   await page.goto('/')
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.locator('[data-testid="project-file-input"]').setInputFiles({
     name,
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(data), 'utf8'),

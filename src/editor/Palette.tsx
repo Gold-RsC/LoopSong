@@ -1,56 +1,14 @@
-import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react'
-import { COMPONENTS_CHANGED_EVENT, loadLocalComponents } from '../components/library'
-import { builtinComponents } from '../components/presets'
-import type { ComponentDefinition } from '../schema/project'
+import { useMemo, useState, type CSSProperties, type DragEvent } from 'react'
 import { blockCategories, blockDefinitions } from '../blocks/catalog'
 import { useEngineStore } from '../store/engineStore'
-import { currentGraphOf, useProjectStore } from '../store/projectStore'
-
-function getComponentColor(): string {
-  return '#ff9f6b'
-}
+import { useProjectStore } from '../store/projectStore'
+import { usePlacementContext } from './placement'
 
 export default function Palette() {
   const [query, setQuery] = useState('')
-  const [localComponents, setLocalComponents] = useState<ComponentDefinition[]>(() =>
-    loadLocalComponents(),
-  )
-
-  useEffect(() => {
-    const refresh = () => setLocalComponents(loadLocalComponents())
-    window.addEventListener(COMPONENTS_CHANGED_EVENT, refresh)
-    return () => window.removeEventListener(COMPONENTS_CHANGED_EVENT, refresh)
-  }, [])
   const addBlock = useProjectStore((state) => state.addBlock)
-  const addComponentInstance = useProjectStore((state) => state.addComponentInstance)
-  const project = useProjectStore((state) => state.project)
-  const editStack = useProjectStore((state) => state.editStack)
-  const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
   const running = useEngineStore((state) => state.status.running)
-  const currentComponentId = editStack[editStack.length - 1]
-
-  const componentItems = useMemo(() => {
-    const byId = new Map<string, ComponentDefinition>()
-    for (const component of builtinComponents) {
-      byId.set(component.id, component)
-    }
-    for (const component of localComponents) {
-      byId.set(component.id, component)
-    }
-    for (const component of project.components) {
-      byId.set(component.id, component)
-    }
-    const needle = query.trim().toLowerCase()
-    return [...byId.values()]
-      .filter((component) => component.id !== currentComponentId)
-      .filter(
-        (component) =>
-          !needle ||
-          component.name.toLowerCase().includes(needle) ||
-          component.description.toLowerCase().includes(needle),
-      )
-      .sort((left, right) => left.name.localeCompare(right.name, 'zh-CN'))
-  }, [currentComponentId, localComponents, project.components, query])
+  const placementRef = usePlacementContext()
 
   const groups = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -74,32 +32,14 @@ export default function Palette() {
       .filter((category) => category.items.length > 0)
   }, [query])
 
-  const count = groups.reduce((sum, group) => sum + group.items.length, 0) + componentItems.length
+  const count = groups.reduce((sum, group) => sum + group.items.length, 0)
 
   const handleClick = (type: string) => {
     if (running) {
       return
     }
-    const index = graph.blocks.length
-    addBlock(type, {
-      x: 140 + (index % 6) * 220,
-      y: 100 + Math.floor(index / 6) * 150,
-    })
-  }
-
-  const handleComponentClick = (component: ComponentDefinition) => {
-    if (running) {
-      return
-    }
-    const index = graph.blocks.length
-    addComponentInstance(
-      component.id,
-      {
-        x: 180 + (index % 5) * 240,
-        y: 120 + Math.floor(index / 5) * 160,
-      },
-      component,
-    )
+    const center = placementRef?.current?.() ?? { x: 0, y: 0 }
+    addBlock(type, { x: center.x - 100, y: center.y - 65 })
   }
 
   const handleDragStart = (event: DragEvent<HTMLButtonElement>, type: string) => {
@@ -125,35 +65,6 @@ export default function Palette() {
       </label>
 
       <div className="palette-body">
-        {componentItems.length > 0 && (
-          <section
-            className="palette-category"
-            style={{ '--cat-color': getComponentColor() } as CSSProperties}
-          >
-            <header className="palette-category-header">
-              <span className="cat-dot" aria-hidden="true" />
-              <h3>组件</h3>
-              <span className="cat-count">{componentItems.length}</span>
-            </header>
-            <ul className="palette-items">
-              {componentItems.map((component) => (
-                <li key={component.id}>
-                  <button
-                    className="palette-item"
-                    type="button"
-                    disabled={running}
-                    title={running ? '运行中不可修改拓扑' : `${component.description}（单击添加）`}
-                    onClick={() => handleComponentClick(component)}
-                  >
-                    <span className="item-grip" aria-hidden="true" />
-                    <span className="item-label">{component.name}</span>
-                    <span className="item-type">组件</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
         {groups.map((category) => (
           <section
             className="palette-category"
@@ -186,13 +97,11 @@ export default function Palette() {
             </ul>
           </section>
         ))}
-        {groups.length === 0 && componentItems.length === 0 && (
-          <p className="palette-no-result">没有匹配的元件</p>
-        )}
+        {groups.length === 0 && <p className="palette-no-result">没有匹配的元件</p>}
       </div>
 
       <p className="palette-hint">
-        {running ? '运行中：暂停后可编辑拓扑' : '拖拽到画布，或单击快速添加'}
+        {running ? '运行中：暂停后可编辑拓扑' : '拖拽到画布，或单击放置到视口中央'}
       </p>
     </aside>
   )

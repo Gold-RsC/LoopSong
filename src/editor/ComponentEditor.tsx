@@ -1,13 +1,16 @@
 import { useEffect, useMemo } from 'react'
-import { buildComponentPackage, upsertLocalComponent } from '../components/library'
+import {
+  buildComponentLibraryPackage,
+  loadLocalComponents,
+  upsertLocalComponent,
+} from '../components/library'
 import { collectComponentDependencies } from '../components/definitions'
+import { builtinComponents } from '../components/presets'
 import { pauseEngine } from '../engine/client'
 import { downloadText, sanitizeFileName } from '../store/persistence'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
-import Canvas from './Canvas'
-import Inspector from './Inspector'
-import Palette from './Palette'
+import Workspace from './Workspace'
 
 function defaultValueForKind(kind: string): unknown {
   if (kind === 'boolean') {
@@ -66,10 +69,11 @@ export default function ComponentEditor() {
 
   const saveToLibrary = () => {
     const dependencies = collectComponentDependencies(component, project.components)
-    for (const dependency of dependencies) {
+    const saved = dependencies.filter((dependency) => dependency.libraryId !== 'builtin')
+    for (const dependency of saved) {
       upsertLocalComponent(dependency)
     }
-    return dependencies.length
+    return saved.length
   }
 
   const handleBackdrop = () => {
@@ -102,13 +106,27 @@ export default function ComponentEditor() {
   }
 
   const handleExport = () => {
-    const pkg = buildComponentPackage(component, project.components)
+    const libraryId = component.libraryId ?? 'local'
+    const libraryName = component.libraryName ?? '本地组件'
+    const all = new Map<string, (typeof builtinComponents)[number]>()
+    for (const entry of [...builtinComponents, ...loadLocalComponents(), ...project.components]) {
+      all.set(entry.id, entry)
+    }
+    const libraryComponents = [...all.values()].filter(
+      (entry) => (entry.libraryId ?? 'local') === libraryId,
+    )
+    const pkg = buildComponentLibraryPackage(
+      libraryId,
+      libraryName,
+      libraryComponents.length > 0 ? libraryComponents : [component],
+      [...all.values()],
+    )
     downloadText(
-      `${sanitizeFileName(component.name)}.component.json`,
+      `${sanitizeFileName(libraryName)}.library.json`,
       JSON.stringify(pkg, null, 2),
       'application/json',
     )
-    pushNotice(`已导出组件包「${component.name}」`, 'info')
+    pushNotice(`已导出组件库「${libraryName}」`, 'info')
   }
 
   return (
@@ -126,6 +144,7 @@ export default function ComponentEditor() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="component-editor-title"
+        data-component-editor="true"
       >
         <header className="component-editor-header">
           <div className="component-editor-breadcrumb" aria-label="组件层级">
@@ -168,7 +187,7 @@ export default function ComponentEditor() {
           </div>
           <div className="component-editor-actions">
             <button className="btn btn-small" type="button" onClick={handleExport}>
-              导出组件包
+              导出组件库
             </button>
             <button
               className="btn btn-small"
@@ -399,11 +418,7 @@ export default function ComponentEditor() {
           </div>
         </section>
 
-        <div className="workspace component-editor-workspace">
-          <Palette />
-          <Canvas />
-          <Inspector />
-        </div>
+        <Workspace className="component-editor-workspace" />
       </div>
     </div>
   )

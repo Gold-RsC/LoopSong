@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, type DragEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type DragEvent } from 'react'
 import {
   Background,
   BackgroundVariant,
@@ -16,6 +16,8 @@ import {
   type OnNodesChange,
 } from '@xyflow/react'
 import { getDefinitionForBlock } from '../components/definitions'
+import { loadLocalComponents } from '../components/library'
+import { builtinComponents } from '../components/presets'
 import { createId } from '../lib/id'
 import type { BlockInstance, Connection as ProjectConnection } from '../schema/project'
 import { useEngineStore } from '../store/engineStore'
@@ -23,6 +25,7 @@ import { currentGraphOf, useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
+import { usePlacementContext } from './placement'
 
 const nodeTypes = { block: BlockNode }
 
@@ -60,6 +63,8 @@ function CanvasInner() {
   const selectedConnectionId = useProjectStore((state) => state.selectedConnectionId)
   const pendingConnection = useProjectStore((state) => state.pendingConnection)
   const addBlock = useProjectStore((state) => state.addBlock)
+  const addComponentInstance = useProjectStore((state) => state.addComponentInstance)
+  const enterComponent = useProjectStore((state) => state.enterComponent)
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
   const updateBlockPosition = useProjectStore((state) => state.updateBlockPosition)
   const addConnection = useProjectStore((state) => state.addConnection)
@@ -75,6 +80,8 @@ function CanvasInner() {
   const theme = useThemeStore((state) => state.theme)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const lightTheme = theme === 'light'
+  const placementRef = usePlacementContext()
+  const containerRef = useRef<HTMLElement | null>(null)
   const connectionState = useConnection()
   const dragConnectingSourceId = connectionState.inProgress
     ? (connectionState.fromNode?.id ?? null)
@@ -82,6 +89,27 @@ function CanvasInner() {
   const connectingSourceId = dragConnectingSourceId ?? pendingConnection?.blockId ?? null
 
   const { screenToFlowPosition, fitView } = useReactFlow<BlockFlowNode>()
+
+  useLayoutEffect(() => {
+    if (!placementRef) {
+      return
+    }
+    placementRef.current = () => {
+      const rect = containerRef.current?.getBoundingClientRect()
+      if (!rect) {
+        return null
+      }
+      return screenToFlowPosition({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      })
+    }
+    return () => {
+      if (placementRef.current) {
+        placementRef.current = null
+      }
+    }
+  }, [placementRef, screenToFlowPosition])
 
   useEffect(() => {
     if (fitViewRequest === 0) {
@@ -278,14 +306,26 @@ function CanvasInner() {
       if (running) {
         return
       }
+      const position = screenToFlowPosition({ x: event.clientX, y: event.clientY })
       const type = event.dataTransfer.getData('application/x-sim-block')
-      if (!type) {
+      if (type) {
+        addBlock(type, position)
         return
       }
-      const position = screenToFlowPosition({ x: event.clientX, y: event.clientY })
-      addBlock(type, position)
+      const componentId = event.dataTransfer.getData('application/x-sim-component')
+      if (!componentId) {
+        return
+      }
+      const state = useProjectStore.getState()
+      const component =
+        state.project.components.find((entry) => entry.id === componentId) ??
+        builtinComponents.find((entry) => entry.id === componentId) ??
+        loadLocalComponents().find((entry) => entry.id === componentId)
+      if (component) {
+        addComponentInstance(component.id, position, component)
+      }
     },
-    [addBlock, running, screenToFlowPosition],
+    [addBlock, addComponentInstance, running, screenToFlowPosition],
   )
 
   const onDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
@@ -294,7 +334,7 @@ function CanvasInner() {
   }, [])
 
   return (
-    <section className="canvas" aria-label="画布">
+    <section className="canvas" aria-label="画布" ref={containerRef}>
       <ReactFlow<BlockFlowNode, Edge>
         nodes={nodes}
         edges={edges}
@@ -304,16 +344,34 @@ function CanvasInner() {
         onConnect={onConnect}
         onConnectEnd={handleConnectEnd}
         onEdgeClick={(_event, edge) => selectConnection(edge.id)}
-        onNodeClick={(_event, node) => {
-          if (!pendingConnection) {
-            return
-          }
-          if (pendingConnection.blockId === node.id) {
+        onNodeClick={(event, node) => {
+          if (pendingConnection) {
+            if (pendingConnection.blockId === node.id) {
+              cancelConnection()
+              return
+            }
+            connectToNode(pendingConnection.blockId, pendingConnection.port, node.id)
             cancelConnection()
             return
           }
-          connectToNode(pendingConnection.blockId, pendingConnection.port, node.id)
-          cancelConnection()
+          if ((event.target as HTMLElement).closest('.react-flow__handle')) {
+            return
+          }
+          const state = useProjectStore.getState()
+          const current = currentGraphOf(state.project, state.editStack)
+          const clicked = current.blocks.find((block) => block.id === node.id)
+          if (
+            clicked?.type === 'component' &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.shiftKey
+          ) {
+            const componentId =
+              typeof clicked.params.componentId === 'string' ? clicked.params.componentId : ''
+            if (componentId) {
+              enterComponent(componentId)
+            }
+          }
         }}
         onPaneClick={() => {
           cancelConnection()
@@ -327,8 +385,6 @@ function CanvasInner() {
         onDragOver={onDragOver}
         isValidConnection={isValidConnection}
         multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
-        fitView
-        fitViewOptions={{ padding: '8%', maxZoom: 1.2 }}
         minZoom={0.2}
         maxZoom={2}
         snapToGrid
