@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { loadExample, openAbout } from './helpers'
+
+async function doubleClickNode(page: Page, locator: Locator): Promise<void> {
+  await locator.click()
+  await page.waitForTimeout(120)
+  await locator.click()
+}
 
 test.describe('M1 画布编辑器', () => {
   test('添加、撤销、示例、保存与加载', async ({ page }, testInfo) => {
@@ -245,7 +251,7 @@ test('从选区创建组件、编辑接口参数并返回上层', async ({ page 
     .locator('.flow-node[data-block-type="component"]')
     .filter({ hasText: '测试组件' })
   await expect(componentNode).toHaveCount(1)
-  await componentNode.locator('.flow-node-title').click()
+  await doubleClickNode(page, componentNode.locator('.flow-node-body'))
   await expect(editor).toBeVisible()
   await expect(editor.getByLabel('组件名称')).toHaveValue('测试组件')
 
@@ -254,7 +260,7 @@ test('从选区创建组件、编辑接口参数并返回上层', async ({ page 
   await nestedPreset.click()
   const nestedNode = editor.locator('.flow-node[data-block-type="component"]')
   await expect(nestedNode).toHaveCount(1)
-  await nestedNode.locator('.flow-node-title').click()
+  await doubleClickNode(page, nestedNode.locator('.flow-node-body'))
   await expect(editor.locator('.component-editor-breadcrumb')).toContainText('测试组件')
   await expect(editor.locator('.component-editor-breadcrumb')).toContainText('一阶惯性环节')
 
@@ -296,7 +302,7 @@ test('点击元件或组件放置到视口中央', async ({ page }) => {
   }
 })
 
-test('组件可以从组件库拖入画布，点击组件主体进入编辑', async ({ page }) => {
+test('组件可以从组件库拖入画布，双击组件主体进入编辑', async ({ page }) => {
   await page.goto('/')
   const canvas = page.locator('.canvas')
   await page.getByRole('tab', { name: '组件库' }).click()
@@ -308,8 +314,11 @@ test('组件可以从组件库拖入画布，点击组件主体进入编辑', as
   const componentNode = page.locator('.flow-node[data-block-type="component"]')
   await expect(componentNode).toHaveCount(1)
 
-  await componentNode.locator('.flow-node-body').click()
   const editor = page.locator('.component-editor-card')
+  await componentNode.locator('.flow-node-body').click()
+  await expect(editor).toBeHidden()
+  await page.waitForTimeout(450)
+  await doubleClickNode(page, componentNode.locator('.flow-node-body'))
   await expect(editor).toBeVisible()
 
   const internalNodes = editor.locator('.flow-node')
@@ -386,7 +395,7 @@ test('点击组件外部保存并退出组件编辑器', async ({ page }) => {
     .first()
   await preset.click()
   const componentNode = page.locator('.flow-node[data-block-type="component"]')
-  await componentNode.locator('.flow-node-title').click()
+  await doubleClickNode(page, componentNode.locator('.flow-node-title'))
   const editor = page.locator('.component-editor-card')
   await expect(editor).toBeVisible()
 

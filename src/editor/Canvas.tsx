@@ -82,6 +82,7 @@ function CanvasInner() {
   const lightTheme = theme === 'light'
   const placementRef = usePlacementContext()
   const containerRef = useRef<HTMLElement | null>(null)
+  const lastComponentClick = useRef<{ id: string; time: number } | null>(null)
   const connectionState = useConnection()
   const dragConnectingSourceId = connectionState.inProgress
     ? (connectionState.fromNode?.id ?? null)
@@ -360,20 +361,25 @@ function CanvasInner() {
           const state = useProjectStore.getState()
           const current = currentGraphOf(state.project, state.editStack)
           const clicked = current.blocks.find((block) => block.id === node.id)
-          if (
-            clicked?.type === 'component' &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.shiftKey
-          ) {
+          if (clicked?.type !== 'component') {
+            lastComponentClick.current = null
+            return
+          }
+          const now = Date.now()
+          const previous = lastComponentClick.current
+          if (previous && previous.id === node.id && now - previous.time < 400) {
+            lastComponentClick.current = null
             const componentId =
               typeof clicked.params.componentId === 'string' ? clicked.params.componentId : ''
             if (componentId) {
               enterComponent(componentId)
             }
+          } else {
+            lastComponentClick.current = { id: node.id, time: now }
           }
         }}
         onPaneClick={() => {
+          lastComponentClick.current = null
           cancelConnection()
           selectBlocks([])
           selectConnection(null)
