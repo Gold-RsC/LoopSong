@@ -13,7 +13,8 @@ import {
  *
  * 类型不是写在端口上的固定标签，而是从信号的实际来源推导：
  * - 比较 / 与 / 或 / 非 / 异或的输出按定义一定是 bool；
- * - bool 经过乘法、除法、选择、绝对值、采样保持、单位延迟等保持 0/1 的运算后仍是 bool；
+ * - bool 经过选择、采样保持、单位延迟和组件接口时保持 bool；
+ * - 算术运算不负责产生 bool，bool 逻辑统一用逻辑元件表达；
  * - 触发输出元件产生 trigger；
  * - 任意输出接到组件触发输入后，在这条连接上承担 trigger 角色。
  *
@@ -122,8 +123,7 @@ function inferBlockOutputs(
     case 'triggerOut':
       return outputMap(definition, 'trigger')
 
-    case 'multiply':
-    case 'divide': {
+    case 'select': {
       const a = inputTypes.get('a')
       const b = inputTypes.get('b')
       if (a === 'number' || b === 'number') {
@@ -133,63 +133,6 @@ function inferBlockOutputs(
         return outputMap(definition, 'bool')
       }
       return outputMap(definition, 'unknown')
-    }
-
-    case 'select':
-    case 'min':
-    case 'max': {
-      const a = inputTypes.get('a')
-      const b = inputTypes.get('b')
-      if (a === 'number' || b === 'number') {
-        return outputMap(definition, 'number')
-      }
-      if (isBooleanLike(a) && isBooleanLike(b)) {
-        return outputMap(definition, 'bool')
-      }
-      return outputMap(definition, 'unknown')
-    }
-
-    case 'abs':
-    case 'round':
-    case 'sqrt':
-    case 'sign': {
-      const input = inputTypes.get('u')
-      if (input === 'unknown') {
-        return outputMap(definition, 'unknown')
-      }
-      return isBooleanLike(input)
-        ? booleanOutput(definition, input)
-        : outputMap(definition, 'number')
-    }
-
-    case 'gain': {
-      const k = numericParam(block.params.k)
-      if (k !== 1) {
-        return outputMap(definition, 'number')
-      }
-      const input = inputTypes.get('u')
-      if (input === 'unknown') {
-        return outputMap(definition, 'unknown')
-      }
-      return isBooleanLike(input)
-        ? booleanOutput(definition, input)
-        : outputMap(definition, 'number')
-    }
-
-    case 'saturation': {
-      const input = inputTypes.get('u')
-      if (input === 'unknown') {
-        return outputMap(definition, 'unknown')
-      }
-      const minimum = numericParam(block.params.min)
-      const maximum = numericParam(block.params.max)
-      return isBooleanLike(input) &&
-        minimum !== null &&
-        maximum !== null &&
-        minimum <= 0 &&
-        maximum >= 1
-        ? booleanOutput(definition, input)
-        : outputMap(definition, 'number')
     }
 
     case 'sampleHold':

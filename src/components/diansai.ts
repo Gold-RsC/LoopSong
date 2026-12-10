@@ -15,6 +15,7 @@ import type {
  *   sample_freq / isr_freq；这些值在嵌入式工程中必须与实际调用频率一致。
  * - 系数、状态更新顺序和差分方程逐项对齐模板；仿真使用 double，C 模板使用
  *   float32，因此极小量级上会有浮点精度差异。
+ * - bool 组合统一使用逻辑与 / 或 / 非元件，不用乘法或加法替代。
  * - sin_analyzer / power_meter 只使用 SOGI 的 α/β 分量；模板里同步更新但不参与
  *   输出的 PLL 环路不重复搭建，α/β 不受该环路影响。
  * - data_ready 在 C 中是每个基波周期置位的电平，由消费者清零；仿真组件没有
@@ -165,6 +166,13 @@ function delay(g: Graph, u: Sig, initial: NumberBinding, name: string): Sig {
 
 function compare(g: Graph, a: Sig, b: Sig, mode: string, name: string): Sig {
   const id = g.add('compare', name, { mode })
+  g.link(a, id, 'a')
+  g.link(b, id, 'b')
+  return { id, port: 'y' }
+}
+
+function and(g: Graph, a: Sig, b: Sig, name: string): Sig {
+  const id = g.add('and', name)
   g.link(a, id, 'a')
   g.link(b, id, 'b')
   return { id, port: 'y' }
@@ -769,7 +777,7 @@ function sinAnalyzer(): ComponentDefinition {
       )
 
       const alphaPrev = delay(g, alpha, 0, 'α[n−1]')
-      const zc = mul(
+      const zc = and(
         g,
         compare(g, alphaPrev, zero, 'lt', 'α[n−1]<0'),
         compare(g, alpha, zero, 'gt', 'α>0'),
@@ -778,7 +786,7 @@ function sinAnalyzer(): ComponentDefinition {
 
       const countPrev = delayOut(g, 0, 'n[n−1]')
       const nPositive = compare(g, countPrev, zero, 'gt', 'n>0')
-      const zcValid = mul(g, zc, nPositive, '有效过零')
+      const zcValid = and(g, zc, nPositive, '有效过零')
       const countNext = select(g, zcValid, one, sum(g, [[countPrev], [one]], 'n+1'), 'n[n]')
       g.link(countNext, countPrev.id, 'u')
       const n = countPrev
@@ -794,11 +802,11 @@ function sinAnalyzer(): ComponentDefinition {
       const dcNew = div(g, dcAcc.prev, n, 'dc_offset')
 
       const settled = compare(g, zcAcc.prev, two, 'ge', '已过 2 周期')
-      const processed = mul(g, zcValid, settled, '处理脉冲')
+      const processed = and(g, zcValid, settled, '处理脉冲')
 
       const freqSumState = delayOut(g, 0, 'Σn 状态')
       const freqCyclesState = delayOut(g, 0, '周期数状态')
-      const freqReset = mul(
+      const freqReset = and(
         g,
         processed,
         compare(g, freqCyclesState, three, 'ge', '已满 4 周期'),
@@ -826,15 +834,15 @@ function sinAnalyzer(): ComponentDefinition {
       const freqAvg = sampleHold(g, freqAvgNew, freqReset, { $param: 'grid_freq' }, 'freq 保持')
       const freqValid = sampleHold(g, one, freqReset, 0, '频率有效')
 
-      const valid = mul(
+      const valid = and(
         g,
-        mul(
+        and(
           g,
           compare(g, freqAvg, minFreq, 'ge', 'freq≥min'),
           compare(g, maxFreq, freqAvg, 'ge', 'freq≤max'),
           '频率范围',
         ),
-        mul(
+        and(
           g,
           compare(g, mul(g, amp, invSqrt2, 'amp rms'), threshold, 'ge', '幅值过门限'),
           compare(g, freqValid, half, 'ge', '频率已锁定'),
@@ -845,7 +853,7 @@ function sinAnalyzer(): ComponentDefinition {
       const lockedValue = sampleHold(g, valid, processed, 0, 'locked 保持')
       const outputUpdate = pulse(
         g,
-        mul(g, processed, valid, '输出更新'),
+        and(g, processed, valid, '输出更新'),
         'rising',
         'data_ready 脉冲器',
       )
@@ -950,7 +958,7 @@ function powerMeter(): ComponentDefinition {
       )
 
       const vAlphaPrev = delay(g, voltage.alpha, 0, 'vα[n−1]')
-      const zc = mul(
+      const zc = and(
         g,
         compare(g, vAlphaPrev, zero, 'lt', 'vα[n−1]<0'),
         compare(g, voltage.alpha, zero, 'gt', 'vα>0'),
@@ -959,7 +967,7 @@ function powerMeter(): ComponentDefinition {
 
       const countPrev = delayOut(g, 0, 'n[n−1]')
       const nPositive = compare(g, countPrev, zero, 'gt', 'n>0')
-      const zcValid = mul(g, zc, nPositive, '有效过零')
+      const zcValid = and(g, zc, nPositive, '有效过零')
       const countNext = select(g, zcValid, one, sum(g, [[countPrev], [one]], 'n+1'), 'n[n]')
       g.link(countNext, countPrev.id, 'u')
       const n = countPrev
@@ -985,11 +993,11 @@ function powerMeter(): ComponentDefinition {
       )
 
       const settled = compare(g, zcAcc.prev, two, 'ge', '已过 2 周期')
-      const processed = mul(g, zcValid, settled, '处理脉冲')
+      const processed = and(g, zcValid, settled, '处理脉冲')
 
       const freqSumState = delayOut(g, 0, 'Σn 状态')
       const freqCyclesState = delayOut(g, 0, '周期数状态')
-      const freqReset = mul(
+      const freqReset = and(
         g,
         processed,
         compare(g, freqCyclesState, three, 'ge', '已满 4 周期'),
@@ -1017,18 +1025,18 @@ function powerMeter(): ComponentDefinition {
       const freqAvg = sampleHold(g, freqAvgNew, freqReset, { $param: 'grid_freq' }, 'freq 保持')
       const freqValid = sampleHold(g, one, freqReset, 0, '频率有效')
 
-      const valid = mul(
+      const valid = and(
         g,
-        mul(
+        and(
           g,
           compare(g, freqAvg, minFreq, 'ge', 'freq≥min'),
           compare(g, maxFreq, freqAvg, 'ge', 'freq≤max'),
           '频率范围',
         ),
-        mul(
+        and(
           g,
           compare(g, vRmsNew, eps, 'gt', 'Vrms>ε'),
-          mul(
+          and(
             g,
             compare(g, iRmsNew, eps, 'gt', 'Irms>ε'),
             compare(g, freqValid, half, 'ge', '频率已锁定'),
@@ -1041,7 +1049,7 @@ function powerMeter(): ComponentDefinition {
       const lockedValue = sampleHold(g, valid, processed, 0, 'locked 保持')
       const outputUpdate = pulse(
         g,
-        mul(g, processed, valid, '输出更新'),
+        and(g, processed, valid, '输出更新'),
         'rising',
         'data_ready 脉冲器',
       )
@@ -1235,7 +1243,7 @@ function incrementalPidComponent(
       )
       const startup = delayOut(g, 1, '首次标志')
       g.link(zero, startup.id, 'u')
-      const rateEnable = mul(
+      const rateEnable = and(
         g,
         compare(g, startup, half, 'lt', '非首次'),
         compare(g, kd, zero, 'ne', 'Kd≠0'),

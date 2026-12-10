@@ -28,40 +28,54 @@ function deps(component: ComponentDefinition): ComponentDefinition[] {
 }
 
 describe('信号类型推导', () => {
-  it('逻辑运算输出 bool，并沿保 0/1 的乘法传播', () => {
+  it('逻辑运算输出 bool，并沿选择、采样保持和单位延迟传播', () => {
     const blocks = [
       block('cmpA', 'compare'),
       block('cmpB', 'compare'),
-      block('mul', 'multiply'),
+      block('gate', 'and'),
       block('hold', 'sampleHold', { initial: 0 }),
       block('delay', 'unitDelay', { initial: 0 }),
     ]
     const connections = [
-      connection('c1', ['cmpA', 'y'], ['mul', 'a']),
-      connection('c2', ['cmpB', 'y'], ['mul', 'b']),
-      connection('c3', ['mul', 'y'], ['hold', 'u']),
-      connection('c4', ['mul', 'y'], ['delay', 'u']),
+      connection('c1', ['cmpA', 'y'], ['gate', 'a']),
+      connection('c2', ['cmpB', 'y'], ['gate', 'b']),
+      connection('c3', ['gate', 'y'], ['hold', 'u']),
+      connection('c4', ['gate', 'y'], ['delay', 'u']),
     ]
     const types = inferSignalTypes(blocks, connections, [])
     expect(types.get('cmpA:y')).toBe('bool')
     expect(types.get('cmpB:y')).toBe('bool')
-    expect(types.get('mul:y')).toBe('bool')
+    expect(types.get('gate:y')).toBe('bool')
     expect(types.get('hold:y')).toBe('bool')
     expect(types.get('delay:y')).toBe('bool')
   })
 
   it('类型推导与块在数组中的顺序无关', () => {
     const blocks = [
-      block('mul', 'multiply'),
+      block('gate', 'and'),
       block('cmpA', 'compare'),
       block('cmpB', 'compare'),
+    ]
+    const connections = [
+      connection('c1', ['cmpA', 'y'], ['gate', 'a']),
+      connection('c2', ['cmpB', 'y'], ['gate', 'b']),
+    ]
+    const types = inferSignalTypes(blocks, connections, [])
+    expect(types.get('gate:y')).toBe('bool')
+  })
+
+  it('算术乘法不再承担 bool 逻辑推导', () => {
+    const blocks = [
+      block('cmpA', 'compare'),
+      block('cmpB', 'compare'),
+      block('mul', 'multiply'),
     ]
     const connections = [
       connection('c1', ['cmpA', 'y'], ['mul', 'a']),
       connection('c2', ['cmpB', 'y'], ['mul', 'b']),
     ]
     const types = inferSignalTypes(blocks, connections, [])
-    expect(types.get('mul:y')).toBe('bool')
+    expect(types.get('mul:y')).toBe('number')
   })
 
   it('普通数值运算保持 number', () => {
