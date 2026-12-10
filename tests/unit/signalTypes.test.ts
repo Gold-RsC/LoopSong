@@ -2,11 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { builtinComponents } from '../../src/components/presets'
 import { collectComponentDependencies } from '../../src/components/definitions'
 import { inferSignalTypes } from '../../src/components/signalTypes'
-import type {
-  BlockInstance,
-  ComponentDefinition,
-  Connection,
-} from '../../src/schema/project'
+import type { BlockInstance, ComponentDefinition, Connection } from '../../src/schema/project'
 
 function block(id: string, type: string, params: Record<string, unknown> = {}): BlockInstance {
   return {
@@ -51,11 +47,7 @@ describe('信号类型推导', () => {
   })
 
   it('类型推导与块在数组中的顺序无关', () => {
-    const blocks = [
-      block('gate', 'and'),
-      block('cmpA', 'compare'),
-      block('cmpB', 'compare'),
-    ]
+    const blocks = [block('gate', 'and'), block('cmpA', 'compare'), block('cmpB', 'compare')]
     const connections = [
       connection('c1', ['cmpA', 'y'], ['gate', 'a']),
       connection('c2', ['cmpB', 'y'], ['gate', 'b']),
@@ -65,11 +57,7 @@ describe('信号类型推导', () => {
   })
 
   it('算术乘法不再承担 bool 逻辑推导', () => {
-    const blocks = [
-      block('cmpA', 'compare'),
-      block('cmpB', 'compare'),
-      block('mul', 'multiply'),
-    ]
+    const blocks = [block('cmpA', 'compare'), block('cmpB', 'compare'), block('mul', 'multiply')]
     const connections = [
       connection('c1', ['cmpA', 'y'], ['mul', 'a']),
       connection('c2', ['cmpB', 'y'], ['mul', 'b']),
@@ -148,9 +136,7 @@ describe('信号类型推导', () => {
       block('analyzer', 'component', { componentId: analyzer.id }),
       block('pi', 'component', { componentId: pi.id }),
     ]
-    const connections = [
-      connection('c1', ['analyzer', 'out7'], ['pi', '__trigger']),
-    ]
+    const connections = [connection('c1', ['analyzer', 'out7'], ['pi', '__trigger'])]
     const types = inferSignalTypes(blocks, connections, Array.from(components.values()))
     expect(types.get('analyzer:out7')).toBe('trigger')
     expect(types.get('analyzer:out1')).toBe('number')

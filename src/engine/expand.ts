@@ -139,8 +139,7 @@ function expandGraph(
       if (
         connections.some(
           (connection) =>
-            connection.to.blockId === block.id &&
-            connection.to.port === COMPONENT_TRIGGER_PORT_ID,
+            connection.to.blockId === block.id && connection.to.port === COMPONENT_TRIGGER_PORT_ID,
         )
       ) {
         pendingTriggerGroups.set(block.id, {

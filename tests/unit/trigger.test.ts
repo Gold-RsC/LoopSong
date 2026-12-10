@@ -109,10 +109,7 @@ describe('触发输出', () => {
   for (const entry of cases) {
     it(`${entry.mode} 模式输出正确`, () => {
       const simulation = compile(
-        [
-          block('src', 'constant', { value: 0 }),
-          block('trig', 'triggerOut', { mode: entry.mode }),
-        ],
+        [block('src', 'constant', { value: 0 }), block('trig', 'triggerOut', { mode: entry.mode })],
         [connection('c1', ['src', 'v'], ['trig', 'u'])],
       )
 
@@ -134,10 +131,7 @@ describe('触发输出', () => {
 
   it('上电即为高电平时按一次上升沿处理', () => {
     const simulation = compile(
-      [
-        block('src', 'constant', { value: 1 }),
-        block('trig', 'triggerOut', { mode: 'rising' }),
-      ],
+      [block('src', 'constant', { value: 1 }), block('trig', 'triggerOut', { mode: 'rising' })],
       [connection('c1', ['src', 'v'], ['trig', 'u'])],
     )
     simulation.advance(1)

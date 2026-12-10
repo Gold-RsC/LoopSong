@@ -24,10 +24,7 @@ export type SignalType = 'number' | 'bool' | 'trigger'
 
 type InferredType = 'unknown' | SignalType
 
-const GRAPH_CACHE = new WeakMap<
-  object,
-  WeakMap<object, WeakMap<object, Map<string, SignalType>>>
->()
+const GRAPH_CACHE = new WeakMap<object, WeakMap<object, WeakMap<object, Map<string, SignalType>>>>()
 const COMPONENT_OUTPUT_CACHE = new WeakMap<
   ComponentDefinition,
   Map<string, Map<string, InferredType>>
@@ -58,10 +55,7 @@ function isZeroOrOne(value: number | null): boolean {
   return value === 0 || value === 1
 }
 
-function outputMap(
-  definition: BlockDefinition,
-  type: InferredType,
-): Map<string, InferredType> {
+function outputMap(definition: BlockDefinition, type: InferredType): Map<string, InferredType> {
   const result = new Map<string, InferredType>()
   for (const port of definition.outputs) {
     result.set(port.id, type)
@@ -85,8 +79,7 @@ function inferBlockOutputs(
   stack: Set<string>,
 ): Map<string, InferredType> {
   if (block.type === COMPONENT_BLOCK_TYPE) {
-    const componentId =
-      typeof block.params.componentId === 'string' ? block.params.componentId : ''
+    const componentId = typeof block.params.componentId === 'string' ? block.params.componentId : ''
     const component = components.find((entry) => entry.id === componentId)
     if (!component) {
       return outputMap(definition, 'unknown')
@@ -189,10 +182,9 @@ function inferComponentOutputs(
   const result = new Map<string, InferredType>()
   for (const output of component.outputs) {
     const alias = component.blocks.find(
-      (block) =>
-        block.type === COMPONENT_OUTPUT_TYPE && block.params.portId === output.id,
+      (block) => block.type === COMPONENT_OUTPUT_TYPE && block.params.portId === output.id,
     )
-    result.set(output.id, alias ? graphTypes.get(`${alias.id}:y`) ?? 'unknown' : 'unknown')
+    result.set(output.id, alias ? (graphTypes.get(`${alias.id}:y`) ?? 'unknown') : 'unknown')
   }
   bySignature.set(signature, result)
   COMPONENT_OUTPUT_CACHE.set(component, bySignature)
@@ -236,7 +228,7 @@ function inferGraph(
         const source = incoming.get(`${block.id}:${input.id}`)
         inputTypes.set(
           input.id,
-          source ? types.get(`${source.blockId}:${source.port}`) ?? 'unknown' : 'unknown',
+          source ? (types.get(`${source.blockId}:${source.port}`) ?? 'unknown') : 'unknown',
         )
       }
       const outputs = inferBlockOutputs(
