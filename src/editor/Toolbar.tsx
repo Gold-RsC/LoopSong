@@ -118,7 +118,7 @@ export default function Toolbar({
         </svg>
         <div>
           <h1>LoopSong</h1>
-          <span className="brand-sub">控制系统仿真器 · v{__APP_VERSION__}</span>
+          <span className="brand-sub">控制系统仿真与调参 · v{__APP_VERSION__}</span>
         </div>
       </div>
 

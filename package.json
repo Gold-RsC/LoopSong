@@ -2,7 +2,7 @@
   "name": "loopsong",
   "private": true,
   "version": "1.6.0",
-  "description": "LoopSong — 浏览器端可视化控制系统仿真与调参工具",
+  "description": "LoopSong — 浏览器端控制系统建模、仿真与调参工作台，支持嵌套组件、触发子系统与高吞吐确定性仿真。",
   "license": "MIT",
   "author": "Gold_RsC",
   "keywords": [
