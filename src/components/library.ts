@@ -13,6 +13,11 @@ const componentPackageSchema = z.object({
 
 export type ComponentPackage = z.infer<typeof componentPackageSchema>
 
+/** 内置组件的 id 统一使用 builtin. 前缀，不能写入本地组件库。 */
+export function isBuiltinComponentId(id: string): boolean {
+  return id.startsWith('builtin.')
+}
+
 export function loadLocalComponents(): ComponentDefinition[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -23,11 +28,13 @@ export function loadLocalComponents(): ComponentDefinition[] {
     if (!parsed.success) {
       return []
     }
-    const normalized = parsed.data.map((component) =>
-      component.libraryId
-        ? component
-        : { ...component, libraryId: 'local', libraryName: '本地组件' },
-    )
+    const normalized = parsed.data
+      .map((component) =>
+        component.libraryId
+          ? component
+          : { ...component, libraryId: 'local', libraryName: '本地组件' },
+      )
+      .filter((component) => !isBuiltinComponentId(component.id))
     if (JSON.stringify(normalized) !== JSON.stringify(parsed.data)) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
     }
@@ -39,7 +46,8 @@ export function loadLocalComponents(): ComponentDefinition[] {
 
 export function saveLocalComponents(components: ComponentDefinition[]): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(components))
+    const sanitized = components.filter((component) => !isBuiltinComponentId(component.id))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized))
   } catch {
     // localStorage 不可用时仍允许当前工程使用组件
   }
@@ -50,6 +58,9 @@ export function saveLocalComponents(components: ComponentDefinition[]): void {
 
 export function upsertLocalComponent(component: ComponentDefinition): ComponentDefinition[] {
   const current = loadLocalComponents()
+  if (isBuiltinComponentId(component.id)) {
+    return current
+  }
   const index = current.findIndex((entry) => entry.id === component.id)
   if (index >= 0) {
     current[index] = structuredClone(component)

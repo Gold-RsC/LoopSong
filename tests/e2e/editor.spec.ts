@@ -244,6 +244,12 @@ test('从选区创建组件、编辑接口参数并返回上层', async ({ page 
     ),
   )
   expect(saved).toContain('测试组件')
+  const savedIds = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('loopsong.component-library.v1') ?? '[]').map(
+      (component: { id: string }) => component.id,
+    ),
+  )
+  expect(savedIds.every((id: string) => !id.startsWith('builtin.'))).toBe(true)
 
   await editor.getByRole('button', { name: '完成编辑' }).click()
   await expect(editor).toBeHidden()
