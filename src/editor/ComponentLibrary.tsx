@@ -119,8 +119,14 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
       }))
       .filter((group) => group.components.length > 0)
       .sort((left, right) => {
-        if (left.id === 'builtin') return -1
-        if (right.id === 'builtin') return 1
+        const order = ['diansai-base', 'diansai-filter', 'diansai-measure', 'diansai-control']
+        const leftIndex = order.indexOf(left.id)
+        const rightIndex = order.indexOf(right.id)
+        const leftRank = leftIndex >= 0 ? leftIndex : order.length
+        const rightRank = rightIndex >= 0 ? rightIndex : order.length
+        if (leftRank !== rightRank) {
+          return leftRank - rightRank
+        }
         return left.name.localeCompare(right.name, 'zh-CN')
       })
   }, [currentComponentId, localComponents, project.components, query])
