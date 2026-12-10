@@ -40,6 +40,18 @@ function link(id: string, from: [string, string], to: [string, string]): Connect
   }
 }
 
+/** 示例中的控制器统一使用组件库里的控制器组件。 */
+function controller(
+  id: string,
+  componentId: string,
+  name: string,
+  x: number,
+  y: number,
+  params: Record<string, unknown>,
+): BlockInstance {
+  return block(id, 'component', name, x, y, { componentId, ...params })
+}
+
 const builtinById = new Map(builtinComponents.map((component) => [component.id, component]))
 
 function project(
@@ -73,13 +85,12 @@ function createBuckVoltageExample(): Project {
         startTime: 0,
         softStart: 0,
       }),
-      block('pi', 'pi', '电压环 PI', 260, 60, {
+      controller('pi', 'builtin.diansai-pi', '电压环 PI', 260, 60, {
         kp: 0.005,
         ki: 0.0001,
-        outMin: 0,
-        outMax: 0.95,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: 0,
+        out_max: 0.95,
+        initial_output: 0,
       }),
       block('vin', 'gain', '输入电压 Vin', 520, 160, { k: 24 }),
       block('lc', 'component', 'Buck LC 滤波', 780, 160, {
@@ -102,7 +113,7 @@ function createBuckVoltageExample(): Project {
       link('c6', ['lc', 'out1'], ['scope', 'ch2']),
       link('c7', ['pi', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.lc'],
+    ['builtin.lc', 'builtin.diansai-pi'],
   )
 }
 
@@ -118,13 +129,12 @@ function createBuckCurrentExample(): Project {
         startTime: 0,
         softStart: 0,
       }),
-      block('pi', 'pi', '电流环 PI', 260, 60, {
+      controller('pi', 'builtin.diansai-pi', '电流环 PI', 260, 60, {
         kp: 0.02,
         ki: 0.0001,
-        outMin: 0,
-        outMax: 0.95,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: 0,
+        out_max: 0.95,
+        initial_output: 0,
       }),
       block('vin', 'gain', '输入电压 Vin', 520, 160, { k: 24 }),
       block('lc', 'component', 'Buck LC 滤波', 780, 160, {
@@ -147,7 +157,7 @@ function createBuckCurrentExample(): Project {
       link('c6', ['lc', 'out2'], ['scope', 'ch2']),
       link('c7', ['pi', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.lc'],
+    ['builtin.lc', 'builtin.diansai-pi'],
   )
 }
 
@@ -163,13 +173,12 @@ function createMotorSpeedExample(): Project {
         startTime: 0,
         softStart: 0,
       }),
-      block('pi', 'pi', '速度环 PI', 260, 60, {
+      controller('pi', 'builtin.diansai-pi', '速度环 PI', 260, 60, {
         kp: 0.2,
         ki: 0.0005,
-        outMin: -24,
-        outMax: 24,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: -24,
+        out_max: 24,
+        initial_output: 0,
       }),
       block('motor', 'component', '直流电机（电枢+机械）', 520, 140, {
         componentId: 'builtin.dc-motor',
@@ -193,7 +202,7 @@ function createMotorSpeedExample(): Project {
       link('c5', ['motor', 'out1'], ['scope', 'ch2']),
       link('c6', ['pi', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.dc-motor'],
+    ['builtin.dc-motor', 'builtin.diansai-pi'],
   )
 }
 
@@ -209,16 +218,15 @@ function createTemperatureExample(): Project {
         startTime: 0,
         softStart: 0,
       }),
-      block('pid', 'pid', '温度 PID', 260, 60, {
+      controller('pid', 'builtin.diansai-pid', '温度 PID', 260, 60, {
         kp: 0.5,
         ki: 0.0002,
         kd: 0,
         tf: 0.1,
-        derivativeMode: 'error',
-        outMin: 0,
-        outMax: 100,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: 0,
+        out_max: 100,
+        initial_output: 0,
+        derivative_on_measurement: false,
       }),
       block('plant', 'component', '加热对象（τ=0.5 s）', 520, 160, {
         componentId: 'builtin.first-order',
@@ -238,7 +246,7 @@ function createTemperatureExample(): Project {
       link('c5', ['plant', 'out1'], ['scope', 'ch2']),
       link('c6', ['pid', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.first-order'],
+    ['builtin.first-order', 'builtin.diansai-pid'],
   )
 }
 
@@ -254,16 +262,15 @@ function createSecondOrderExample(): Project {
         startTime: 0,
         softStart: 0,
       }),
-      block('pid', 'pid', 'PID 控制器', 260, 60, {
+      controller('pid', 'builtin.diansai-pid', 'PID 控制器', 260, 60, {
         kp: 6,
         ki: 0.002,
         kd: 0.1,
         tf: 0.001,
-        derivativeMode: 'error',
-        outMin: -10,
-        outMax: 10,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: -10,
+        out_max: 10,
+        initial_output: 0,
+        derivative_on_measurement: false,
       }),
       block('plant', 'component', '二阶对象（ωn=10, ζ=0.1）', 520, 150, {
         componentId: 'builtin.second-order-underdamped',
@@ -284,7 +291,7 @@ function createSecondOrderExample(): Project {
       link('c5', ['plant', 'out1'], ['scope', 'ch2']),
       link('c6', ['pid', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.second-order-underdamped'],
+    ['builtin.second-order-underdamped', 'builtin.diansai-pid'],
   )
 }
 
@@ -300,21 +307,19 @@ function createBuckCascadeExample(): Project {
         startTime: 0,
         softStart: 0,
       }),
-      block('vpi', 'pi', '电压外环 PI', 260, 60, {
+      controller('vpi', 'builtin.diansai-pi', '电压外环 PI', 260, 60, {
         kp: 0.5,
         ki: 0.0005,
-        outMin: 0,
-        outMax: 10,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: 0,
+        out_max: 10,
+        initial_output: 0,
       }),
-      block('ipi', 'pi', '电流内环 PI', 520, 60, {
+      controller('ipi', 'builtin.diansai-pi', '电流内环 PI', 520, 60, {
         kp: 0.02,
         ki: 0.0001,
-        outMin: 0,
-        outMax: 0.95,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: 0,
+        out_max: 0.95,
+        initial_output: 0,
       }),
       block('vin', 'gain', '输入电压 Vin', 780, 160, { k: 24 }),
       block('lc', 'component', 'Buck LC 滤波', 1040, 160, {
@@ -345,7 +350,7 @@ function createBuckCascadeExample(): Project {
       link('c10', ['lc', 'out2'], ['scope', 'ch4']),
       link('c11', ['ipi', 'u'], ['scope', 'ch5']),
     ],
-    ['builtin.lc'],
+    ['builtin.lc', 'builtin.diansai-pi'],
   )
 }
 
@@ -361,21 +366,19 @@ function createMotorCascadeExample(): Project {
         startTime: 0,
         softStart: 0,
       }),
-      block('spi', 'pi', '转速外环 PI', 260, 60, {
+      controller('spi', 'builtin.diansai-pi', '转速外环 PI', 260, 60, {
         kp: 0.2,
         ki: 0.0005,
-        outMin: -10,
-        outMax: 10,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: -10,
+        out_max: 10,
+        initial_output: 0,
       }),
-      block('ipi', 'pi', '电流内环 PI', 520, 60, {
+      controller('ipi', 'builtin.diansai-pi', '电流内环 PI', 520, 60, {
         kp: 2,
         ki: 0.01,
-        outMin: -24,
-        outMax: 24,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: -24,
+        out_max: 24,
+        initial_output: 0,
       }),
       block('motor', 'component', '直流电机（电枢+机械）', 780, 160, {
         componentId: 'builtin.dc-motor',
@@ -407,7 +410,7 @@ function createMotorCascadeExample(): Project {
       link('c10', ['motor', 'out2'], ['scope', 'ch4']),
       link('c11', ['ipi', 'u'], ['scope', 'ch5']),
     ],
-    ['builtin.dc-motor'],
+    ['builtin.dc-motor', 'builtin.diansai-pi'],
   )
 }
 
@@ -423,20 +426,17 @@ function createMotorPositionExample(): Project {
         startTime: 0,
         softStart: 0,
       }),
-      block('pp', 'pOnly', '位置 P 控制器', 260, 60, {
+      controller('pp', 'builtin.diansai-p', '位置 P 控制器', 260, 60, {
         kp: 4,
-        outMin: -100,
-        outMax: 100,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: -100,
+        out_max: 100,
       }),
-      block('spi', 'pi', '转速内环 PI', 520, 60, {
+      controller('spi', 'builtin.diansai-pi', '转速内环 PI', 520, 60, {
         kp: 0.2,
         ki: 0.0005,
-        outMin: -10,
-        outMax: 10,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: -10,
+        out_max: 10,
+        initial_output: 0,
       }),
       block('motor', 'component', '直流电机（转速输出）', 780, 140, {
         componentId: 'builtin.dc-motor',
@@ -469,7 +469,7 @@ function createMotorPositionExample(): Project {
       link('c9', ['motor', 'out1'], ['scope', 'ch3']),
       link('c10', ['spi', 'u'], ['scope', 'ch4']),
     ],
-    ['builtin.dc-motor'],
+    ['builtin.dc-motor', 'builtin.diansai-p', 'builtin.diansai-pi'],
   )
 }
 
@@ -536,15 +536,13 @@ function createGridCurrentExample(): Project {
         offset: 0,
         softStart: 0.1,
       }),
-      block('qpr', 'qpr', '电流 QPR', 260, 60, {
+      controller('qpr', 'builtin.diansai-qpr', '电流 QPR', 260, 60, {
         kp: 0,
         kr: 2,
         f0: 50,
         wc: 5,
-        outMin: -1,
-        outMax: 1,
-        initialOutput: 0,
-        ffEnabled: false,
+        out_min: -1,
+        out_max: 1,
       }),
       block('bridge', 'gain', '桥电压增益', 520, 160, { k: 400 }),
       block('l', 'component', '并网 LCL/LC 滤波', 780, 150, {
@@ -567,7 +565,7 @@ function createGridCurrentExample(): Project {
       link('c6', ['l', 'out2'], ['scope', 'ch2']),
       link('c7', ['qpr', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.lc'],
+    ['builtin.lc', 'builtin.diansai-qpr'],
   )
 }
 

@@ -6,7 +6,7 @@ import type {
 } from '../schema/project'
 
 /**
- * 电赛仿真库：把 STM32 模板中的 filter / sin_analyzer / spll / power_meter
+ * 内置算法组件库：把 STM32 模板中的 filter / sin_analyzer / spll / power_meter
  * 用元件库里的基础块重新搭建。复杂 DSP 算法只使用最小块 + 通用数学块，
  * 不引入 LC、状态空间、电机等“成品”对象。
  *
@@ -238,6 +238,18 @@ function clampSignal(g: Graph, value: Sig, min: Sig, max: Sig, name: string): Si
   return { id: upperId, port: 'y' }
 }
 
+function saturation(
+  g: Graph,
+  value: Sig,
+  min: NumberBinding,
+  max: NumberBinding,
+  name: string,
+): Sig {
+  const id = g.add('saturation', name, { min, max })
+  g.link(value, id, 'u')
+  return { id, port: 'y' }
+}
+
 function numberParam(
   id: string,
   label: string,
@@ -250,6 +262,28 @@ function numberParam(
   return { id, label, kind: 'number', defaultValue, unit, step, min, max }
 }
 
+interface ComponentLibraryMeta {
+  id: string
+  name: string
+}
+
+const FILTER_LIBRARY: ComponentLibraryMeta = {
+  id: 'diansai-filter',
+  name: '滤波',
+}
+const MEASURE_LIBRARY: ComponentLibraryMeta = {
+  id: 'diansai-measure',
+  name: '测量',
+}
+const CONTROL_LIBRARY: ComponentLibraryMeta = {
+  id: 'diansai-control',
+  name: '控制器',
+}
+const BASE_LIBRARY: ComponentLibraryMeta = {
+  id: 'diansai-base',
+  name: '基础',
+}
+
 function component(
   id: string,
   name: string,
@@ -258,6 +292,7 @@ function component(
   inputs: ComponentDefinition['inputs'],
   outputs: ComponentDefinition['outputs'],
   build: (g: Graph) => void,
+  library: ComponentLibraryMeta,
 ): ComponentDefinition {
   const slug = id.replace(/[^a-zA-Z0-9]/g, '')
   const g = new Graph(`${slug}_`)
@@ -266,8 +301,8 @@ function component(
     id,
     name,
     description,
-    libraryId: 'diansai',
-    libraryName: '电赛仿真库',
+    libraryId: library.id,
+    libraryName: library.name,
     params,
     inputs,
     outputs,
@@ -339,6 +374,46 @@ function addSogi(
   return { alpha, beta }
 }
 
+/** 可复用的 SOGI 正交信号发生器组件；频率作为输入信号，便于上层限幅/调参。 */
+function sogiComponent(): ComponentDefinition {
+  return component(
+    'builtin.diansai-sogi',
+    'SOGI 正交信号发生器',
+    '与模板 spll_1ph_sogi.c 的 SOGI 一致：输入 u 与电网频率 freq，输出同相 α 与正交 β。',
+    [],
+    [
+      { id: 'u', label: 'u' },
+      { id: 'freq', label: '频率', unit: 'Hz' },
+    ],
+    [
+      { id: 'alpha', label: 'α' },
+      { id: 'beta', label: 'β' },
+    ],
+    (g) => {
+      const u = g.input('u', 'u')
+      const freq = g.input('freq', '频率')
+      const dt = g.clock().dt
+      const { alpha, beta } = addSogi(g, u, freq, dt, 'SOGI')
+      const outAlpha = g.output('alpha', 'α')
+      const outBeta = g.output('beta', 'β')
+      g.link(alpha, outAlpha.id, 'u')
+      g.link(beta, outBeta.id, 'u')
+    },
+    BASE_LIBRARY,
+  )
+}
+
+/** 在组件内部直接嵌套 SOGI 组件，不展开其内部实现。 */
+function nestSogi(g: Graph, u: Sig, freq: Sig, name: string): { alpha: Sig; beta: Sig } {
+  const id = g.add('component', name, { componentId: 'builtin.diansai-sogi' })
+  g.link(u, id, 'u')
+  g.link(freq, id, 'freq')
+  return {
+    alpha: { id, port: 'alpha' },
+    beta: { id, port: 'beta' },
+  }
+}
+
 function slidingAverage(): ComponentDefinition {
   return component(
     'builtin.diansai-sliding',
@@ -372,6 +447,7 @@ function slidingAverage(): ComponentDefinition {
       const output = g.output('out1', 'y')
       g.link(y, output.id, 'u')
     },
+    FILTER_LIBRARY,
   )
 }
 
@@ -415,6 +491,7 @@ function kalmanFilter(): ComponentDefinition {
       const output = g.output('out1', '滤波值')
       g.link(estimate, output.id, 'u')
     },
+    FILTER_LIBRARY,
   )
 }
 
@@ -513,6 +590,7 @@ function harmonicFilter(): ComponentDefinition {
       const output = g.output('out1', 'y')
       g.link({ id: satId, port: 'y' }, output.id, 'u')
     },
+    FILTER_LIBRARY,
   )
 }
 
@@ -546,7 +624,7 @@ function spll(): ComponentDefinition {
       const eps = g.constant(1e-6, '常数 ε')
       const zero = g.constant(0, '常数 0')
 
-      const { alpha, beta } = addSogi(g, voltage, gridFreq, dt, 'SOGI')
+      const { alpha, beta } = nestSogi(g, voltage, gridFreq, 'SOGI 正交信号发生器')
 
       const kp = div(g, mul(g, mul(g, zeta, two, '2ζ'), omegaN, '2ζωn'), twoPi, 'kp')
       const ki = div(g, mul(g, omegaN, omegaN, 'ωn²'), twoPi, 'ki')
@@ -618,6 +696,7 @@ function spll(): ComponentDefinition {
       g.link(uQ, outUQ.id, 'u')
       g.link(uD, outUD.id, 'u')
     },
+    MEASURE_LIBRARY,
   )
 }
 
@@ -661,7 +740,7 @@ function sinAnalyzer(): ComponentDefinition {
       const twoPi = g.constant(TWO_PI, '常数 2π')
 
       const sogiFreq = clampSignal(g, gridFreq, minFreq, maxFreq, 'SOGI 频率限幅')
-      const { alpha, beta } = addSogi(g, sample, sogiFreq, dt, 'SOGI')
+      const { alpha, beta } = nestSogi(g, sample, sogiFreq, 'SOGI 正交信号发生器')
       const magSq = sum(g, [[mul(g, alpha, alpha, 'α²')], [mul(g, beta, beta, 'β²')]], '|αβ|²')
 
       const thetaRaw = atan2(g, alpha, gain(g, beta, -1, '−β'), 'atan2(α,−β)')
@@ -776,6 +855,7 @@ function sinAnalyzer(): ComponentDefinition {
       g.link(outputUpdate, outReady.id, 'u')
       g.link(lockedValue, outLocked.id, 'u')
     },
+    MEASURE_LIBRARY,
   )
 }
 
@@ -820,8 +900,8 @@ function powerMeter(): ComponentDefinition {
       const eps = g.constant(1e-6, '幅值 ε')
 
       const sogiFreq = clampSignal(g, gridFreq, minFreq, maxFreq, 'SOGI 频率限幅')
-      const voltage = addSogi(g, v, sogiFreq, dt, '电压 SOGI')
-      const current = addSogi(g, i, sogiFreq, dt, '电流 SOGI')
+      const voltage = nestSogi(g, v, sogiFreq, '电压 SOGI')
+      const current = nestSogi(g, i, sogiFreq, '电流 SOGI')
 
       const pInst = sum(
         g,
@@ -968,14 +1048,345 @@ function powerMeter(): ComponentDefinition {
       g.link(outputUpdate, outReady.id, 'u')
       g.link(lockedValue, outLocked.id, 'u')
     },
+    MEASURE_LIBRARY,
+  )
+}
+
+function pController(): ComponentDefinition {
+  return component(
+    'builtin.diansai-p',
+    'P 控制器',
+    '位置式比例控制器：u = clamp(Kp·(r−y), out_min, out_max)。',
+    [
+      numberParam('kp', 'Kp', 1, undefined, 0.01),
+      numberParam('out_min', '输出下限', -10, undefined, 0.1),
+      numberParam('out_max', '输出上限', 10, undefined, 0.1),
+    ],
+    [
+      { id: 'r', label: 'r' },
+      { id: 'y', label: 'y' },
+    ],
+    [{ id: 'u', label: 'u' }],
+    (g) => {
+      const reference = g.input('r', 'r')
+      const measurement = g.input('y', 'y')
+      const kp = g.param('kp', 'Kp')
+      const error = sum(g, [[reference], [measurement, -1]], '误差 e')
+      const output = saturation(
+        g,
+        mul(g, kp, error, 'Kp·e'),
+        { $param: 'out_min' },
+        { $param: 'out_max' },
+        '输出限幅',
+      )
+      const out = g.output('u', 'u')
+      g.link(output, out.id, 'u')
+    },
+    CONTROL_LIBRARY,
+  )
+}
+
+function piController(): ComponentDefinition {
+  return component(
+    'builtin.diansai-pi',
+    'PI 控制器',
+    '与模板 control/common/pid 一致：Δu = Kp·Δe + Ki·e，u += Δu 后限幅；Ki 按每次调用计，不乘 dt。',
+    [
+      numberParam('kp', 'Kp', 1, undefined, 0.01),
+      numberParam('ki', 'Ki', 50, undefined, 0.1),
+      numberParam('out_min', '输出下限', -10, undefined, 0.1),
+      numberParam('out_max', '输出上限', 10, undefined, 0.1),
+      numberParam('initial_output', '初始输出', 0, undefined, 0.1),
+    ],
+    [
+      { id: 'r', label: 'r' },
+      { id: 'y', label: 'y' },
+    ],
+    [{ id: 'u', label: 'u' }],
+    (g) => {
+      const reference = g.input('r', 'r')
+      const measurement = g.input('y', 'y')
+      const kp = g.param('kp', 'Kp')
+      const ki = g.param('ki', 'Ki')
+      const error = sum(g, [[reference], [measurement, -1]], '误差 e')
+      const previousError = delay(g, error, 0, 'e[n−1]')
+      const delta = sum(
+        g,
+        [
+          [mul(g, kp, sum(g, [[error], [previousError, -1]], 'Δe'), 'Kp·Δe')],
+          [mul(g, ki, error, 'Ki·e')],
+        ],
+        'Δu',
+      )
+      const previousOutput = delayOut(g, { $param: 'initial_output' }, 'u[n−1]')
+      const output = saturation(
+        g,
+        sum(g, [[previousOutput], [delta]], 'u[n]'),
+        { $param: 'out_min' },
+        { $param: 'out_max' },
+        '输出限幅',
+      )
+      g.link(output, previousOutput.id, 'u')
+      const out = g.output('u', 'u')
+      g.link(output, out.id, 'u')
+    },
+    CONTROL_LIBRARY,
+  )
+}
+
+function incrementalPidComponent(
+  id: string,
+  name: string,
+  description: string,
+  withIntegral: boolean,
+): ComponentDefinition {
+  const params: ComponentParam[] = [
+    numberParam('kp', 'Kp', 1, undefined, 0.01),
+    ...(withIntegral ? [numberParam('ki', 'Ki', 50, undefined, 0.1)] : []),
+    numberParam('kd', 'Kd', 0.001, 's', 0.001),
+    numberParam('tf', '微分低通 Tf', 0.001, 's', 0.0001, 0),
+    numberParam('out_min', '输出下限', -10, undefined, 0.1),
+    numberParam('out_max', '输出上限', 10, undefined, 0.1),
+    numberParam('initial_output', '初始输出', 0, undefined, 0.1),
+    {
+      id: 'derivative_on_measurement',
+      label: '微分对象为测量 −y',
+      kind: 'boolean',
+      defaultValue: false,
+    },
+  ]
+
+  return component(
+    id,
+    name,
+    description,
+    params,
+    [
+      { id: 'r', label: 'r' },
+      { id: 'y', label: 'y' },
+    ],
+    [{ id: 'u', label: 'u' }],
+    (g) => {
+      const reference = g.input('r', 'r')
+      const measurement = g.input('y', 'y')
+      const kp = g.param('kp', 'Kp')
+      const kd = g.param('kd', 'Kd')
+      const tf = g.param('tf', 'Tf')
+      const zero = g.constant(0, '常数 0')
+      const one = g.constant(1, '常数 1')
+      const half = g.constant(0.5, '常数 0.5')
+      const ki = withIntegral ? g.param('ki', 'Ki') : g.constant(0, 'Ki=0')
+      const derivativeOnMeasurement = g.param('derivative_on_measurement', '微分对象为测量')
+      const dt = g.clock().dt
+
+      const error = sum(g, [[reference], [measurement, -1]], '误差 e')
+      const previousError = delay(g, error, 0, 'e[n−1]')
+      const previousMeasurement = delay(g, measurement, 0, 'y[n−1]')
+      const errorDelta = sum(g, [[error], [previousError, -1]], 'Δe')
+      const errorRate = div(g, errorDelta, dt, 'de/dt')
+      const measurementRate = div(
+        g,
+        sum(g, [[measurement], [previousMeasurement, -1]], 'Δy'),
+        dt,
+        'dy/dt',
+      )
+      const derivativeRaw = select(
+        g,
+        derivativeOnMeasurement,
+        gain(g, measurementRate, -1, '−dy/dt'),
+        errorRate,
+        '微分原始值',
+      )
+
+      const tfPositive = compare(g, tf, zero, 'gt', 'Tf>0')
+      const alpha = select(
+        g,
+        tfPositive,
+        div(g, dt, sum(g, [[tf], [dt]], 'Tf+dt'), 'dt/(Tf+dt)'),
+        one,
+        'α',
+      )
+      const previousRate = delayOut(g, 0, 'D[n−1]')
+      const nextRateRaw = sum(
+        g,
+        [
+          [previousRate],
+          [mul(g, alpha, sum(g, [[derivativeRaw], [previousRate, -1]], 'raw−D'), 'α·Δ')],
+        ],
+        'D[n]',
+      )
+      const startup = delayOut(g, 1, '首次标志')
+      g.link(zero, startup.id, 'u')
+      const rateEnable = mul(
+        g,
+        compare(g, startup, half, 'lt', '非首次'),
+        compare(g, kd, zero, 'ne', 'Kd≠0'),
+        '微分使能',
+      )
+      const nextRate = select(g, rateEnable, nextRateRaw, previousRate, 'D[n] 保持')
+      const deltaD = mul(g, kd, sum(g, [[nextRate], [previousRate, -1]], 'ΔD'), 'Kd·ΔD')
+      const delta = sum(
+        g,
+        [[mul(g, kp, errorDelta, 'Kp·Δe')], [mul(g, ki, error, 'Ki·e')], [deltaD]],
+        'Δu',
+      )
+
+      const previousOutput = delayOut(g, { $param: 'initial_output' }, 'u[n−1]')
+      const output = saturation(
+        g,
+        sum(g, [[previousOutput], [delta]], 'u[n]'),
+        { $param: 'out_min' },
+        { $param: 'out_max' },
+        '输出限幅',
+      )
+      g.link(output, previousOutput.id, 'u')
+      g.link(nextRate, previousRate.id, 'u')
+      const out = g.output('u', 'u')
+      g.link(output, out.id, 'u')
+    },
+    CONTROL_LIBRARY,
+  )
+}
+
+function pdController(): ComponentDefinition {
+  return incrementalPidComponent(
+    'builtin.diansai-pd',
+    'PD 控制器',
+    '增量式 PD：Δu = Kp·Δe + Kd·Δ(de/dt)，微分可对 −y 并带一阶低通。',
+    false,
+  )
+}
+
+function pidController(): ComponentDefinition {
+  return incrementalPidComponent(
+    'builtin.diansai-pid',
+    'PID 控制器',
+    '增量式 PID：Δu = Kp·Δe + Ki·e + Kd·Δ(de/dt)，输出限幅即抗饱和。',
+    true,
+  )
+}
+
+function resonantController(kind: 'pr' | 'qpr'): ComponentDefinition {
+  const isQpr = kind === 'qpr'
+  const params: ComponentParam[] = [
+    numberParam('kp', 'Kp', 1, undefined, 0.01),
+    numberParam('kr', 'Kr', 100, undefined, 1),
+    numberParam('f0', '谐振频率 f0', 50, 'Hz', 1, 0),
+    ...(isQpr ? [numberParam('wc', '带宽 wc', 5, 'Hz', 0.1, 0)] : []),
+    numberParam('out_min', '输出下限', -10, undefined, 0.1),
+    numberParam('out_max', '输出上限', 10, undefined, 0.1),
+  ]
+
+  return component(
+    isQpr ? 'builtin.diansai-qpr' : 'builtin.diansai-pr',
+    isQpr ? 'QPR 控制器' : 'PR 控制器',
+    isQpr
+      ? '与模板 control/ac/qpr 一致：G(s) = Kp + 2·Kr·wc·s / (s² + 2·wc·s + w0²)，Tustin 离散。'
+      : '理想比例谐振：G(s) = Kp + 2·Kr·s / (s² + w0²)，Tustin 离散。',
+    params,
+    [
+      { id: 'r', label: 'r' },
+      { id: 'y', label: 'y' },
+    ],
+    [{ id: 'u', label: 'u' }],
+    (g) => {
+      const reference = g.input('r', 'r')
+      const measurement = g.input('y', 'y')
+      const kp = g.param('kp', 'Kp')
+      const kr = g.param('kr', 'Kr')
+      const f0 = g.param('f0', 'f0')
+      const one = g.constant(1, '常数 1')
+      const two = g.constant(2, '常数 2')
+      const dt = g.clock().dt
+      const error = sum(g, [[reference], [measurement, -1]], '误差 e')
+      const k = div(g, two, dt, 'k=2fs')
+      const w0 = gain(g, f0, TWO_PI, 'ω0=2πf0')
+      // 将 Tustin 系数分子分母同除 k²，避免 20 kHz 下 a0 ~ 1.6e9 的大中间量。
+      // 代数上与模板 QPR_Init / ResonantController 的系数完全等价。
+      const kn = div(g, w0, k, 'ω0/k')
+      const knSq = mul(g, kn, kn, '(ω0/k)²')
+
+      let b0: Sig
+      let a1: Sig
+      let a2: Sig
+
+      if (isQpr) {
+        const wc = gain(g, g.param('wc', 'wc'), TWO_PI, 'ωc=2πwc')
+        const wcn = div(g, wc, k, 'ωc/k')
+        const invDenom = div(
+          g,
+          one,
+          sum(g, [[one], [gain(g, wcn, 2, '2ωc/k')], [knSq]], '1+2wc/k+(ω0/k)²'),
+          '1/denom',
+        )
+        b0 = mul(g, mul(g, gain(g, kr, 2, '2Kr'), wcn, '2Kr·wc/k'), invDenom, 'b0')
+        a1 = mul(
+          g,
+          mul(g, sum(g, [[knSq], [one, -1]], '(ω0/k)²−1'), two, '2((ω0/k)²−1)'),
+          invDenom,
+          'a1',
+        )
+        a2 = mul(
+          g,
+          sum(g, [[one], [gain(g, wcn, 2, '2ωc/k'), -1], [knSq]], '1−2wc/k+(ω0/k)²'),
+          invDenom,
+          'a2',
+        )
+      } else {
+        const invDenom = div(g, one, sum(g, [[one], [knSq]], '1+(ω0/k)²'), '1/denom')
+        b0 = mul(g, div(g, gain(g, kr, 2, '2Kr'), k, '2Kr/k'), invDenom, 'b0')
+        a1 = mul(
+          g,
+          mul(g, sum(g, [[knSq], [one, -1]], '(ω0/k)²−1'), two, '2((ω0/k)²−1)'),
+          invDenom,
+          'a1',
+        )
+        a2 = one
+      }
+
+      const b2 = gain(g, b0, -1, 'b2')
+      const error1 = delay(g, error, 0, 'e[n−1]')
+      const error2 = delay(g, error1, 0, 'e[n−2]')
+      const resonance1 = delayOut(g, 0, 'r[n−1]')
+      const resonance2 = delay(g, resonance1, 0, 'r[n−2]')
+      const resonance = sum(
+        g,
+        [
+          [mul(g, b0, error, 'b0·e')],
+          [mul(g, b2, error2, 'b2·e[n−2]')],
+          [mul(g, a1, resonance1, 'a1·r[n−1]'), -1],
+          [mul(g, a2, resonance2, 'a2·r[n−2]'), -1],
+        ],
+        '谐振 r[n]',
+      )
+      g.link(resonance, resonance1.id, 'u')
+
+      const output = saturation(
+        g,
+        sum(g, [[mul(g, kp, error, 'Kp·e')], [resonance]], 'Kp·e+r'),
+        { $param: 'out_min' },
+        { $param: 'out_max' },
+        '输出限幅',
+      )
+      const out = g.output('u', 'u')
+      g.link(output, out.id, 'u')
+    },
+    CONTROL_LIBRARY,
   )
 }
 
 export const diansaiComponents: ComponentDefinition[] = [
+  sogiComponent(),
   slidingAverage(),
   kalmanFilter(),
   harmonicFilter(),
   spll(),
   sinAnalyzer(),
   powerMeter(),
+  pController(),
+  piController(),
+  pdController(),
+  pidController(),
+  resonantController('pr'),
+  resonantController('qpr'),
 ]

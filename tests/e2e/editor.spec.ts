@@ -107,7 +107,7 @@ test('从输出手柄拖到输入手柄可新增连线', async ({ page }) => {
     '.react-flow__handle.source[data-nodeid="lc-filter"][data-handleid="out2"]',
   )
   const target = page.locator(
-    '.react-flow__handle.target[data-nodeid="pi-voltage"][data-handleid="ff"]',
+    '.react-flow__handle.target[data-nodeid="fn-reference"][data-handleid="amplitude"]',
   )
   const sourceBox = await source.boundingBox()
   const targetBox = await target.boundingBox()
@@ -161,7 +161,7 @@ test('拖拽连线时源节点持续高亮，拖到目标节点即可连接', as
   const source = page.locator(
     '.react-flow__handle.source[data-nodeid="fn-reference"][data-handleid="y"]',
   )
-  const targetNode = page.locator('.flow-node[data-block-id="pi-voltage"]')
+  const targetNode = page.locator('.flow-node[data-block-id="scope-main"]')
   const sourceBox = await source.boundingBox()
   const targetBox = await targetNode.boundingBox()
   if (!sourceBox || !targetBox) {
@@ -195,7 +195,7 @@ test('点击输出手柄后点击目标节点完成连线，起点持续高亮',
   await source.click()
   await expect(page.locator('.flow-node-connecting')).toHaveCount(1)
 
-  await page.locator('.flow-node[data-block-id="pi-voltage"]').click()
+  await page.locator('.flow-node[data-block-id="scope-main"]').click()
   await expect(page.locator('.react-flow__edge')).toHaveCount(16)
   await expect(page.locator('.flow-node-connecting')).toHaveCount(0)
   await expect(page.locator('.inspector-content')).toContainText('已选中连线')
@@ -256,13 +256,14 @@ test('从选区创建组件、编辑接口参数并返回上层', async ({ page 
   await expect(editor.getByLabel('组件名称')).toHaveValue('测试组件')
 
   await editor.getByRole('tab', { name: '组件库' }).click()
-  const nestedPreset = editor.getByRole('button', { name: /一阶惯性环节/ }).first()
+  const nestedPreset = editor.getByRole('button', { name: /PI 控制器/ }).first()
   await nestedPreset.click()
-  const nestedNode = editor.locator('.flow-node[data-block-type="component"]')
+  const nestedNode = editor.locator('.flow-node-selected')
   await expect(nestedNode).toHaveCount(1)
+  await expect(nestedNode).toContainText('PI 控制器')
   await doubleClickNode(page, nestedNode.locator('.flow-node-body'))
   await expect(editor.locator('.component-editor-breadcrumb')).toContainText('测试组件')
-  await expect(editor.locator('.component-editor-breadcrumb')).toContainText('一阶惯性环节')
+  await expect(editor.locator('.component-editor-breadcrumb')).toContainText('PI 控制器')
 
   await editor.getByRole('button', { name: '返回上层' }).click()
   await expect(editor.getByLabel('组件名称')).toHaveValue('测试组件')
@@ -291,7 +292,7 @@ test('点击元件或组件放置到视口中央', async ({ page }) => {
   await page.getByRole('tab', { name: '组件库' }).click()
   await page
     .locator('.component-library')
-    .getByRole('button', { name: /LC 滤波器/ })
+    .getByRole('button', { name: /PI 控制器/ })
     .first()
     .click()
   const componentBox = await page.locator('.flow-node[data-block-type="component"]').boundingBox()
@@ -308,7 +309,7 @@ test('组件可以从组件库拖入画布，双击组件主体进入编辑', as
   await page.getByRole('tab', { name: '组件库' }).click()
   const preset = page
     .locator('.component-library')
-    .getByRole('button', { name: /LC 滤波器/ })
+    .getByRole('button', { name: /PI 控制器/ })
     .first()
   await preset.dragTo(canvas, { targetPosition: { x: 420, y: 320 } })
   const componentNode = page.locator('.flow-node[data-block-type="component"]')
@@ -425,35 +426,43 @@ test('元件库隐藏非最小块，组件库展示组件预设', async ({ page 
 
   await page.getByRole('tab', { name: '组件库' }).click()
   const componentLibrary = page.locator('.component-library')
-  const preset = componentLibrary.getByRole('button', { name: /LC 滤波器/ }).first()
+  await expect(componentLibrary.getByRole('heading', { name: '内置组件' })).toHaveCount(0)
+  for (const name of ['基础', '滤波', '测量', '控制器']) {
+    await expect(componentLibrary.getByRole('heading', { name })).toBeVisible()
+  }
+  const preset = componentLibrary.getByRole('button', { name: /滑动平均滤波（5点）/ }).first()
   await expect(preset).toBeVisible()
   await preset.click()
   const componentNode = page.locator('.flow-node[data-block-type="component"]')
   await expect(componentNode).toHaveCount(1)
-  await expect(componentNode).toContainText('LC 滤波器')
+  await expect(componentNode).toContainText('滑动平均滤波（5点）')
 })
 
-test('内置二阶组件内部有完整实现并可见', async ({ page }) => {
+test('控制器以组件形式分门别类，元件库不再提供控制器块', async ({ page }) => {
   await page.goto('/')
+  const palette = page.locator('.palette')
+  await expect(palette.getByRole('button', { name: 'PI', exact: true })).toHaveCount(0)
+  await expect(palette.getByRole('button', { name: 'QPR', exact: true })).toHaveCount(0)
+
   await page.getByRole('tab', { name: '组件库' }).click()
-  await page
-    .locator('.component-library')
-    .getByRole('button', { name: /二阶系统/ })
-    .first()
-    .click()
-  const componentNode = page.locator('.flow-node[data-block-type="component"]').first()
-  await doubleClickNode(page, componentNode.locator('.flow-node-body'))
-  const editor = page.locator('.component-editor-card')
-  await expect(editor).toBeVisible()
-  await expect(editor.locator('.flow-node')).toHaveCount(16)
-  await expect(editor.getByRole('button', { name: '适应视图' })).toBeVisible()
+  const componentLibrary = page.locator('.component-library')
+  await expect(componentLibrary.getByRole('heading', { name: '控制器' })).toBeVisible()
+  await expect(componentLibrary.getByRole('button', { name: '删除组件库 控制器' })).toHaveCount(0)
+  await expect(componentLibrary.getByRole('button', { name: '删除组件库 基础' })).toHaveCount(0)
+  await componentLibrary.getByPlaceholder('搜索组件').fill('PI 控制器')
+  const item = componentLibrary.getByRole('button', { name: /PI 控制器/ }).first()
+  await expect(item).toBeVisible()
+  await item.click()
+  const node = page.locator('.flow-node[data-block-type="component"]')
+  await expect(node).toHaveCount(1)
+  await expect(node).toContainText('PI 控制器')
 })
 
-test('电赛仿真库提供锁相环等组件并展示内部实现', async ({ page }) => {
+test('组件库提供锁相环等组件并展示内部实现', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: '组件库' }).click()
   const componentLibrary = page.locator('.component-library')
-  await expect(componentLibrary).toContainText('电赛仿真库')
+  await expect(componentLibrary.getByRole('heading', { name: '基础' })).toBeVisible()
 
   await componentLibrary.getByPlaceholder('搜索组件').fill('SOGI')
   const preset = componentLibrary.getByRole('button', { name: /SOGI 单相锁相环/ }).first()
@@ -466,9 +475,37 @@ test('电赛仿真库提供锁相环等组件并展示内部实现', async ({ pa
   const editor = page.locator('.component-editor-card')
   await expect(editor).toBeVisible()
   const nodeCount = await editor.locator('.flow-node').count()
-  expect(nodeCount).toBeGreaterThan(50)
+  expect(nodeCount).toBeGreaterThan(30)
+  await expect(
+    editor
+      .locator('.flow-node[data-block-type="component"]')
+      .filter({ hasText: 'SOGI 正交信号发生器' }),
+  ).toHaveCount(1)
   await expect(editor.locator('.flow-node[data-block-type="sinCos"]')).toHaveCount(1)
-  expect(await editor.locator('.flow-node[data-block-type="unitDelay"]').count()).toBeGreaterThan(3)
+  expect(await editor.locator('.flow-node[data-block-type="unitDelay"]').count()).toBeGreaterThan(2)
+})
+
+test('正弦分析器内部直接嵌套 SOGI 组件，不展开为底层块', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('tab', { name: '组件库' }).click()
+  const componentLibrary = page.locator('.component-library')
+  await componentLibrary.getByPlaceholder('搜索组件').fill('正弦分析器')
+  await componentLibrary
+    .getByRole('button', { name: /正弦分析器/ })
+    .first()
+    .click()
+  const node = page.locator('.flow-node[data-block-type="component"]').first()
+  await expect(node).toHaveCount(1)
+  await doubleClickNode(page, node.locator('.flow-node-title'))
+
+  const editor = page.locator('.component-editor-card')
+  await expect(editor).toBeVisible()
+  await expect(
+    editor
+      .locator('.flow-node[data-block-type="component"]')
+      .filter({ hasText: 'SOGI 正交信号发生器' }),
+  ).toHaveCount(1)
+  await expect(editor.locator('.flow-node').filter({ hasText: 'SOGI ω' })).toHaveCount(0)
 })
 
 test('点击组件外部保存并退出组件编辑器', async ({ page }) => {
@@ -476,7 +513,7 @@ test('点击组件外部保存并退出组件编辑器', async ({ page }) => {
   await page.getByRole('tab', { name: '组件库' }).click()
   const preset = page
     .locator('.component-library')
-    .getByRole('button', { name: /LC 滤波器/ })
+    .getByRole('button', { name: /PI 控制器/ })
     .first()
   await preset.click()
   const componentNode = page.locator('.flow-node[data-block-type="component"]')

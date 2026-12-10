@@ -53,6 +53,38 @@ describe('组件工程操作', () => {
   })
 })
 
+describe('嵌套组件依赖', () => {
+  it('添加正弦分析器时自动把 SOGI 依赖放入工程', () => {
+    const source = builtinComponents.find(
+      (component) => component.id === 'builtin.diansai-sin-analyzer',
+    )
+    expect(source).toBeDefined()
+    if (!source) {
+      return
+    }
+    useProjectStore.getState().loadProject(createEmptyProject('嵌套依赖'))
+    const id = useProjectStore.getState().addComponentInstance(source.id, { x: 0, y: 0 }, source)
+    expect(id).not.toBeNull()
+    if (!id) {
+      return
+    }
+    const variable = useProjectStore.getState().addBlock('variable', { x: -180, y: 0 })
+    if (!variable) {
+      throw new Error('创建输入失败')
+    }
+    useProjectStore.getState().addConnection({
+      id: 'dep-in',
+      from: { blockId: variable, port: 'v' },
+      to: { blockId: id, port: 'in1' },
+    })
+    const project = useProjectStore.getState().project
+    expect(project.components.map((component) => component.id)).toEqual(
+      expect.arrayContaining(['builtin.diansai-sin-analyzer', 'builtin.diansai-sogi']),
+    )
+    expect(hasErrors(validateProject(project))).toBe(false)
+  })
+})
+
 describe('内置组件空定义修复', () => {
   it('进入空的内置组件定义时从内置预设恢复内部图', () => {
     const source = builtinComponents.find((component) => component.id === 'builtin.second-order')

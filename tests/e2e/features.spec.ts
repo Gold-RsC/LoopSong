@@ -202,12 +202,12 @@ test('示例库提供多种电赛搭法并可载入运行', async ({ page }) => 
   await page.getByRole('button', { name: '暂停', exact: true }).click()
 })
 
-test('P-only 未连接用红点提示，不弹提示条', async ({ page }) => {
+test('未连接必需输入用红点提示，不弹提示条', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: /P-only/ }).click()
+  await page.getByRole('button', { name: /增益/ }).first().click()
   await expect(page.locator('.react-flow__node')).toHaveCount(1)
   await expect(page.locator('.flow-node-error')).toBeVisible()
-  await expect(page.locator('.flow-port-required')).toHaveCount(2)
+  await expect(page.locator('.flow-port-required')).toHaveCount(1)
   await expect(page.locator('.notice-bar')).toHaveCount(0)
   await expect(page.locator('.status-chip.status-issues')).toBeVisible()
 })
@@ -223,7 +223,7 @@ test('节点直接显示参数，触发字段带 tick / ms 单位', async ({ pag
   await expect(qprParams).toContainText('Kr')
   await expect(qprParams).toContainText('f0')
 
-  await page.locator('.flow-node[data-block-id="pi-voltage"]').click()
+  await page.locator('.flow-node[data-block-id="fn-reference"]').click()
   const inspector = page.locator('.inspector-content')
   await expect(inspector).toContainText('tick')
   await expect(inspector).toContainText('ms')

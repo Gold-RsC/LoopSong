@@ -63,14 +63,25 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
 
   const groups = useMemo<ComponentGroup[]>(() => {
     const all = new Map<string, ComponentDefinition>()
+    const builtinById = new Map(builtinComponents.map((component) => [component.id, component]))
+    const withBuiltinLibrary = (component: ComponentDefinition): ComponentDefinition => {
+      const builtin = builtinById.get(component.id)
+      return builtin
+        ? {
+            ...component,
+            libraryId: builtin.libraryId,
+            libraryName: builtin.libraryName,
+          }
+        : component
+    }
     for (const component of builtinComponents) {
       all.set(component.id, component)
     }
     for (const component of localComponents) {
-      all.set(component.id, component)
+      all.set(component.id, withBuiltinLibrary(component))
     }
     for (const component of project.components) {
-      all.set(component.id, component)
+      all.set(component.id, withBuiltinLibrary(component))
     }
 
     const byLibrary = new Map<string, ComponentGroup>()
@@ -79,6 +90,10 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
         continue
       }
       const key = libraryKey(component)
+      if (key === 'builtin') {
+        // 旧的内置对象预设仅供示例/旧工程使用，不在组件库中展示。
+        continue
+      }
       const name = libraryName(component)
       const group = byLibrary.get(key) ?? {
         id: key,
@@ -164,6 +179,10 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
   const handleDeleteLibrary = (group: ComponentGroup) => {
     if (running) {
       pushNotice('运行中不可删除组件库，请先暂停', 'warning')
+      return
+    }
+    if (group.id === 'builtin' || group.id.startsWith('diansai-')) {
+      pushNotice('内置组件库不可删除', 'warning')
       return
     }
     const libraryComponents = localComponents.filter(
@@ -343,6 +362,7 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
               <h3>{group.name}</h3>
               <span className="cat-count">{group.components.length}</span>
               {group.id !== 'builtin' &&
+                !group.id.startsWith('diansai-') &&
                 localComponents.some(
                   (component) => (component.libraryId ?? 'local') === group.id,
                 ) && (

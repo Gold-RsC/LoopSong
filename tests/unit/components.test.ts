@@ -4,6 +4,7 @@ import { hasErrors, validateProject } from '../../src/schema/validate'
 import { builtinComponents } from '../../src/components/presets'
 import { getBlockDefinition } from '../../src/blocks/catalog'
 import { buildComponentPackage, parseComponentPackage } from '../../src/components/library'
+import { collectComponentDependencies } from '../../src/components/definitions'
 import type {
   BlockInstance,
   ComponentDefinition,
@@ -230,7 +231,7 @@ describe('内置组件预设', () => {
 
   it('所有预设都通过组件校验', () => {
     for (const preset of builtinComponents) {
-      const project = projectWith([], [], [preset])
+      const project = projectWith([], [], collectComponentDependencies(preset, builtinComponents))
       const errors = validateProject(project).filter((issue) => issue.severity === 'error')
       expect(errors, `${preset.name}: ${errors.map((issue) => issue.message).join('; ')}`).toEqual(
         [],
@@ -239,9 +240,12 @@ describe('内置组件预设', () => {
   })
 
   it('预设内部只使用元件库或组件接口中的块', () => {
-    const special = new Set(['componentInput', 'componentOutput', 'componentParam'])
+    const special = new Set(['componentInput', 'componentOutput', 'componentParam', 'component'])
     for (const preset of builtinComponents) {
       for (const internal of preset.blocks) {
+        if (internal.type === 'component') {
+          continue
+        }
         const definition = getBlockDefinition(internal.type)
         expect(definition, `${preset.name} 使用了未知块 ${internal.type}`).toBeDefined()
         if (!special.has(internal.type)) {
@@ -269,7 +273,11 @@ describe('内置组件预设', () => {
     blocks.push(block('scope', 'scope', { bufferSize: 1000, timeWindow: 1 }))
     connections.push(connection('out', ['inst', outputPort.id], ['scope', 'ch1']))
 
-    const project = projectWith(blocks, connections, [preset])
+    const project = projectWith(
+      blocks,
+      connections,
+      collectComponentDependencies(preset, builtinComponents),
+    )
     expect(hasErrors(validateProject(project))).toBe(false)
     const { simulation } = compileProject(project)
     expect(simulation).not.toBeNull()

@@ -26,6 +26,12 @@ describe('元件目录', () => {
     expect(new Set(colors).size).toBe(colors.length)
   })
 
+  it('原生控制器块已隐藏，控制器改由组件库提供', () => {
+    for (const type of ['pOnly', 'pi', 'pd', 'pid', 'pr', 'qpr']) {
+      expect(getBlockDefinition(type)?.hidden, type).toBe(true)
+    }
+  })
+
   it('每个元件都有合法触发配置与端口', () => {
     for (const definition of blockDefinitions) {
       expect(definition.defaultTrigger.period).toBeGreaterThanOrEqual(1)

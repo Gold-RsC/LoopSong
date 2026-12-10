@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { builtinComponents } from '../../src/components/presets'
+import { collectComponentDependencies } from '../../src/components/definitions'
 import { compileProject } from '../../src/engine/compile'
 import type { Simulation } from '../../src/engine/simulation'
 import type { BlockInstance, Connection, Project } from '../../src/schema/project'
@@ -49,7 +50,7 @@ function createSimulation(
     global: { tickRate: 20000, mode: 'max' },
     blocks,
     connections,
-    components: [preset],
+    components: collectComponentDependencies(preset, builtinComponents),
   }
   const { simulation, issues } = compileProject(project)
   if (!simulation) {
@@ -76,21 +77,62 @@ function run(
   return simulation
 }
 
-describe('电赛仿真库', () => {
-  it('包含按「电赛仿真库」分组的 6 个内置组件', () => {
-    const library = builtinComponents.filter((entry) => entry.libraryId === 'diansai')
-    expect(library.map((entry) => entry.id)).toEqual([
-      'builtin.diansai-sliding',
-      'builtin.diansai-kalman',
-      'builtin.diansai-harmonic',
-      'builtin.diansai-spll',
-      'builtin.diansai-sin-analyzer',
-      'builtin.diansai-power-meter',
-    ])
-    for (const entry of library) {
-      expect(entry.libraryName).toBe('电赛仿真库')
-      expect(entry.blocks.length).toBeGreaterThan(5)
-      expect(entry.connections.length).toBeGreaterThan(5)
+describe('内置算法组件库', () => {
+  it('按滤波、测量、控制器分门别类', () => {
+    const library = builtinComponents.filter((entry) => entry.libraryId?.startsWith('diansai-'))
+    expect(library).toHaveLength(13)
+
+    const groups: Record<string, { name: string; ids: string[] }> = {
+      'diansai-base': {
+        name: '基础',
+        ids: ['builtin.diansai-sogi'],
+      },
+      'diansai-filter': {
+        name: '滤波',
+        ids: ['builtin.diansai-sliding', 'builtin.diansai-kalman', 'builtin.diansai-harmonic'],
+      },
+      'diansai-measure': {
+        name: '测量',
+        ids: [
+          'builtin.diansai-spll',
+          'builtin.diansai-sin-analyzer',
+          'builtin.diansai-power-meter',
+        ],
+      },
+      'diansai-control': {
+        name: '控制器',
+        ids: [
+          'builtin.diansai-p',
+          'builtin.diansai-pi',
+          'builtin.diansai-pd',
+          'builtin.diansai-pid',
+          'builtin.diansai-pr',
+          'builtin.diansai-qpr',
+        ],
+      },
+    }
+    for (const [libraryId, group] of Object.entries(groups)) {
+      const entries = library.filter((entry) => entry.libraryId === libraryId)
+      expect(entries.map((entry) => entry.id).sort()).toEqual([...group.ids].sort())
+      for (const entry of entries) {
+        expect(entry.libraryName).toBe(group.name)
+        expect(entry.blocks.length).toBeGreaterThan(0)
+        expect(entry.connections.length).toBeGreaterThan(0)
+      }
+    }
+
+    for (const [id, count] of [
+      ['builtin.diansai-spll', 1],
+      ['builtin.diansai-sin-analyzer', 1],
+      ['builtin.diansai-power-meter', 2],
+    ] as const) {
+      const entry = library.find((candidate) => candidate.id === id)
+      const nested = entry?.blocks.filter(
+        (block) =>
+          block.type === 'component' && block.params.componentId === 'builtin.diansai-sogi',
+      )
+      expect(nested, id).toHaveLength(count)
+      expect(entry?.blocks.some((block) => block.name.startsWith('SOGI ω'))).toBe(false)
     }
 
     const harmonic = library.find((entry) => entry.id === 'builtin.diansai-harmonic')

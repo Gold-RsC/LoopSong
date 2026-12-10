@@ -1,5 +1,6 @@
 import { describe, it } from 'vitest'
 import { builtinComponents } from '../../src/components/presets'
+import { collectComponentDependencies } from '../../src/components/definitions'
 import { compileProject } from '../../src/engine/compile'
 import type { Simulation } from '../../src/engine/simulation'
 import type { BlockInstance, Connection, Project } from '../../src/schema/project'
@@ -514,7 +515,7 @@ function createSimulation(
     global: { tickRate: 20000, mode: 'max' },
     blocks,
     connections,
-    components: [preset],
+    components: collectComponentDependencies(preset, builtinComponents),
   }
   const { simulation, issues } = compileProject(project)
   if (!simulation) {
@@ -538,7 +539,7 @@ function expectClose(actual: number, expected: number, label: string): void {
   }
 }
 
-describe('电赛仿真库与模板逐行一致性', () => {
+describe('内置算法组件库与模板逐行一致性', () => {
   it('滑动平均与 sliding.c 的参考实现逐 tick 一致', () => {
     const simulation = createSimulation('builtin.diansai-sliding', [{}], {})
     const reference = new RefSliding(-1e6, 1e6, 0)

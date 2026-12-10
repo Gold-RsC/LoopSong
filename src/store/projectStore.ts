@@ -19,8 +19,10 @@ import {
   COMPONENT_INPUT_TYPE,
   COMPONENT_OUTPUT_TYPE,
   COMPONENT_PARAM_TYPE,
+  collectComponentDependencies,
   componentDefaultParams,
 } from '../components/definitions'
+import { loadLocalComponents } from '../components/library'
 
 const HISTORY_LIMIT = 100
 
@@ -102,6 +104,24 @@ function pushHistory(state: Draft<ProjectState>): void {
     state.past.shift()
   }
   state.future = []
+}
+
+/** 组件实例可能嵌套其他组件；把缺失的依赖定义一并放入工程。 */
+function ensureComponentDependencies(
+  state: Draft<ProjectState>,
+  component: ComponentDefinition,
+): void {
+  const known = [
+    component,
+    ...builtinComponents,
+    ...loadLocalComponents(),
+    ...state.project.components,
+  ]
+  for (const dependency of collectComponentDependencies(component, known)) {
+    if (!state.project.components.some((entry) => entry.id === dependency.id)) {
+      state.project.components.push(structuredClone(dependency))
+    }
+  }
 }
 
 function currentGraph(state: Draft<ProjectState>): {
@@ -518,6 +538,7 @@ export const useProjectStore = create<ProjectState>()(
             if (index >= 0) {
               state.project.components[index] = component
             }
+            ensureComponentDependencies(state, component)
           }
         }
         state.editStack.push(componentId)
@@ -605,6 +626,7 @@ export const useProjectStore = create<ProjectState>()(
         if (!component) {
           return
         }
+        ensureComponentDependencies(state, component)
         pushHistory(state)
         const graph = currentGraph(state)
         const count =
