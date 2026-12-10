@@ -5,6 +5,8 @@ export const COMPONENT_BLOCK_TYPE = 'component'
 export const COMPONENT_INPUT_TYPE = 'componentInput'
 export const COMPONENT_OUTPUT_TYPE = 'componentOutput'
 export const COMPONENT_PARAM_TYPE = 'componentParam'
+/** 组件实例上的可选触发输入；组件定义本身不包含此端口。 */
+export const COMPONENT_TRIGGER_PORT_ID = '__trigger'
 
 export interface ParamBinding {
   $param: string
@@ -75,11 +77,19 @@ export function componentToBlockDefinition(component: ComponentDefinition): Bloc
     label: component.name,
     category: 'component',
     description: component.description || '用户自定义组件',
-    inputs: component.inputs.map((port) => ({
-      id: port.id,
-      label: port.label,
-      unit: port.unit,
-    })),
+    inputs: [
+      ...component.inputs.map((port) => ({
+        id: port.id,
+        label: port.label,
+        unit: port.unit,
+      })),
+      {
+        id: COMPONENT_TRIGGER_PORT_ID,
+        label: '触发',
+        unit: '可选',
+        optional: true,
+      },
+    ],
     outputs: component.outputs.map((port) => ({
       id: port.id,
       label: port.label,

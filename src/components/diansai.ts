@@ -18,7 +18,8 @@ import type {
  * - sin_analyzer / power_meter 只使用 SOGI 的 α/β 分量；模板里同步更新但不参与
  *   输出的 PLL 环路不重复搭建，α/β 不受该环路影响。
  * - data_ready 在 C 中是每个基波周期置位的电平，由消费者清零；仿真组件没有
- *   消费者清零接口，因此输出 1 tick 脉冲，等价于消费者在每个 tick 检查并清零。
+ *   消费者清零接口，因此内部经过脉冲器整理为 1 tick 脉冲，结构上直接是
+ *   trigger 信号；接到组件触发输入时语义不变。
  */
 
 /** 模板 mbase.h 使用 MATH_PI 3.1415926f，这里保持同一常数。 */
@@ -197,6 +198,13 @@ function sampleHold(g: Graph, u: Sig, enable: Sig, initial: NumberBinding, name:
   g.link(u, id, 'u')
   g.link(enable, id, 'enable')
   return { id, port: 'y' }
+}
+
+/** 脉冲器：把布尔事件整理成单 tick 触发脉冲。 */
+function pulse(g: Graph, u: Sig, mode: string, name: string): Sig {
+  const id = g.add('triggerOut', name, { mode })
+  g.link(u, id, 'u')
+  return { id, port: 'trig' }
 }
 
 function sinCos(
@@ -835,7 +843,12 @@ function sinAnalyzer(): ComponentDefinition {
         'valid',
       )
       const lockedValue = sampleHold(g, valid, processed, 0, 'locked 保持')
-      const outputUpdate = mul(g, processed, valid, '输出更新')
+      const outputUpdate = pulse(
+        g,
+        mul(g, processed, valid, '输出更新'),
+        'rising',
+        'data_ready 脉冲器',
+      )
 
       const outRms = g.output('out1', 'rms')
       const outFreq = g.output('out2', 'freq')
@@ -1026,7 +1039,12 @@ function powerMeter(): ComponentDefinition {
         'valid',
       )
       const lockedValue = sampleHold(g, valid, processed, 0, 'locked 保持')
-      const outputUpdate = mul(g, processed, valid, '输出更新')
+      const outputUpdate = pulse(
+        g,
+        mul(g, processed, valid, '输出更新'),
+        'rising',
+        'data_ready 脉冲器',
+      )
 
       const outP = g.output('out1', 'P')
       const outQ = g.output('out2', 'Q')

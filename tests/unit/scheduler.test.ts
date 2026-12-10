@@ -7,6 +7,7 @@ function fakeBlock(id: string, period: number, offset: number, priority = 0): Ru
     id,
     trigger: { period, offset, priority },
     nextTick: offset,
+    triggerGroups: [],
   } as unknown as RuntimeBlock
 }
 

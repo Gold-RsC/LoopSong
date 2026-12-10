@@ -71,6 +71,22 @@ test.describe('M1 画布编辑器', () => {
     await expect(page.locator('.react-flow__node')).toHaveCount(1)
     await expect(page.locator('.flow-node[data-block-type="gain"]')).toBeVisible()
   })
+
+  test('组件提供触发端口，逻辑库提供触发输出', async ({ page }) => {
+    await page.goto('/')
+    await loadExample(page)
+    await expect(
+      page.locator(
+        '.react-flow__handle.target[data-nodeid="pi-voltage"][data-handleid="__trigger"]',
+      ),
+    ).toBeVisible()
+
+    const canvas = page.locator('.canvas')
+    await page.getByRole('button', { name: /触发输出/ }).dragTo(canvas, {
+      targetPosition: { x: 420, y: 420 },
+    })
+    await expect(page.locator('.flow-node[data-block-type="triggerOut"]')).toBeVisible()
+  })
 })
 
 test.describe('选中与快捷键', () => {

@@ -4,6 +4,7 @@ import {
   COMPONENT_INPUT_TYPE,
   COMPONENT_OUTPUT_TYPE,
   COMPONENT_PARAM_TYPE,
+  COMPONENT_TRIGGER_PORT_ID,
   getResolvedComponentParams,
   isParamBinding,
   resolveBindings,
@@ -32,10 +33,17 @@ export interface ComponentBinding {
   boundTargets: Array<{ blockId: string; paramKey: string; paramId: string }>
 }
 
+export interface ExpandedTriggerGroup {
+  id: string
+  source: { blockId: string; port: string }
+  members: string[]
+}
+
 export interface ExpandedProject {
   blocks: ExpandedBlock[]
   connections: Connection[]
   bindings: ComponentBinding[]
+  triggerGroups: ExpandedTriggerGroup[]
 }
 
 interface Endpoint {
@@ -48,6 +56,7 @@ interface ExpansionResult {
   connections: Connection[]
   inputs: Map<string, Endpoint>
   outputs: Map<string, Endpoint>
+  triggerGroups: ExpandedTriggerGroup[]
 }
 
 interface ExpandContext {
@@ -74,7 +83,12 @@ export function expandProject(project: Project): ExpandedProject {
     bindings,
   }
   const result = expandGraph(project.blocks, project.connections, context)
-  return { blocks: result.blocks, connections: result.connections, bindings }
+  return {
+    blocks: result.blocks,
+    connections: result.connections,
+    bindings,
+    triggerGroups: result.triggerGroups,
+  }
 }
 
 function expandGraph(
@@ -85,6 +99,11 @@ function expandGraph(
   const expandedBlocks: ExpandedBlock[] = []
   const expandedConnections: Connection[] = []
   const instanceExpansions = new Map<string, InstanceExpansion>()
+  const triggerGroups: ExpandedTriggerGroup[] = []
+  const pendingTriggerGroups = new Map<
+    string,
+    { id: string; members: string[]; source?: Endpoint }
+  >()
 
   for (const block of blocks) {
     if (block.type === COMPONENT_BLOCK_TYPE) {
@@ -115,7 +134,20 @@ function expandGraph(
       })
       expandedBlocks.push(...inner.blocks)
       expandedConnections.push(...inner.connections)
+      triggerGroups.push(...inner.triggerGroups)
       instanceExpansions.set(block.id, { result: inner, binding })
+      if (
+        connections.some(
+          (connection) =>
+            connection.to.blockId === block.id &&
+            connection.to.port === COMPONENT_TRIGGER_PORT_ID,
+        )
+      ) {
+        pendingTriggerGroups.set(block.id, {
+          id: `${instanceId}::trigger`,
+          members: inner.blocks.map((entry) => entry.id),
+        })
+      }
       continue
     }
 
@@ -188,6 +220,17 @@ function expandGraph(
       }
     }
 
+    if (
+      targetBlock.type === COMPONENT_BLOCK_TYPE &&
+      connection.to.port === COMPONENT_TRIGGER_PORT_ID
+    ) {
+      const pending = pendingTriggerGroups.get(targetBlock.id)
+      if (source && pending) {
+        pending.source = source
+      }
+      continue
+    }
+
     let target: Endpoint | undefined
     if (targetBlock.type === COMPONENT_BLOCK_TYPE) {
       target = instanceExpansions.get(targetBlock.id)?.result.inputs.get(connection.to.port)
@@ -208,10 +251,22 @@ function expandGraph(
     })
   }
 
+  for (const pending of pendingTriggerGroups.values()) {
+    if (!pending.source) {
+      continue
+    }
+    triggerGroups.push({
+      id: pending.id,
+      source: pending.source,
+      members: pending.members,
+    })
+  }
+
   return {
     blocks: expandedBlocks,
     connections: expandedConnections,
     inputs: inputMap,
     outputs: outputMap,
+    triggerGroups,
   }
 }

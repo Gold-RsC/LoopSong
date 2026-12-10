@@ -10,7 +10,13 @@ import {
 } from './basic'
 import { createComponentAliasBlock, createComponentParamBlock } from './components'
 import { createControllerBlock } from './controllers'
-import { createAndBlock, createNotBlock, createOrBlock, createXorBlock } from './logic'
+import {
+  createAndBlock,
+  createNotBlock,
+  createOrBlock,
+  createTriggerOutBlock,
+  createXorBlock,
+} from './logic'
 import {
   createAbsBlock,
   createAccumulatorBlock,
@@ -111,6 +117,8 @@ export function createRuntimeBlock(ctx: BlockContext): RuntimeBlock {
       return createNotBlock(ctx)
     case 'xor':
       return createXorBlock(ctx)
+    case 'triggerOut':
+      return createTriggerOutBlock(ctx)
     case 'accumulator':
       return createAccumulatorBlock(ctx)
     case 'sampleHold':

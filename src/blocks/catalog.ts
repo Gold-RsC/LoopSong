@@ -767,6 +767,31 @@ export const blockDefinitions: BlockDefinition[] = [
     continuous: true,
   },
   {
+    type: 'triggerOut',
+    label: '触发输出',
+    category: 'logic',
+    description:
+      '把布尔信号转换为触发：上升沿 / 下降沿输出单 tick 脉冲，电平模式在输入为 1 时持续输出。',
+    inputs: [{ id: 'u', label: 'u' }],
+    outputs: [{ id: 'trig', label: 'trig', unit: '触发' }],
+    defaultTrigger: trigger(),
+    defaultParams: { mode: 'rising' },
+    fields: [
+      {
+        kind: 'select',
+        key: 'mode',
+        label: '触发形式',
+        options: [
+          { value: 'rising', label: '上升沿触发' },
+          { value: 'falling', label: '下降沿触发' },
+          { value: 'level', label: '为 1 时持续触发' },
+        ],
+      },
+    ],
+    continuous: true,
+    nodeFields: ['mode'],
+  },
+  {
     type: 'accumulator',
     label: '累加器',
     category: 'math',

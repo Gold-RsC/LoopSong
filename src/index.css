@@ -1018,6 +1018,24 @@ button:disabled {
   font-size: 9.5px;
 }
 
+.flow-port-bool .flow-port-label {
+  color: #9bd49d;
+}
+
+.flow-port-trigger .flow-port-label {
+  color: #ffbd6b;
+}
+
+.flow-port.flow-port-trigger .react-flow__handle {
+  background: #ffbd6b;
+}
+
+.flow-port-input.flow-port-trigger {
+  margin-top: 3px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border);
+}
+
 .flow-port .react-flow__handle {
   width: 9px;
   height: 9px;

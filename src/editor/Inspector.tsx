@@ -607,7 +607,13 @@ export default function Inspector() {
         {definition.isComponent && typeof block.params.componentId === 'string' && (
           <section className="inspector-section-block">
             <h3>组件</h3>
-            <p className="field-help">点击组件标题或下方按钮可进入内部编辑；组件可继续嵌套。</p>
+            <p className="field-help">
+              点击组件标题或下方按钮可进入内部编辑；组件可继续嵌套。
+            </p>
+            <p className="field-help">
+              触发输入「触发」可选：连接 data_ready、逻辑 bool 或触发输出后，组件只在触发时执行，
+              其余 tick 保持内部状态和输出。
+            </p>
             <button
               className="btn"
               type="button"

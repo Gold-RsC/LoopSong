@@ -10,6 +10,14 @@ export interface StepArgs {
   connected: boolean[]
 }
 
+export interface TriggerGroupRuntime {
+  id: string
+  /** 触发源输出在全局信号数组中的下标；-1 表示无效。 */
+  sourceOffset: number
+  /** 触发源存在反馈环时，读取上一 tick 的值。 */
+  delayed: boolean
+}
+
 export interface RuntimeBlock {
   id: string
   type: string
@@ -28,6 +36,8 @@ export interface RuntimeBlock {
   initialOutputs: Float64Array
   /** 拓扑执行序号；同一 tick 内按此顺序执行。 */
   topoIndex: number
+  /** 该块所属的触发组；为空表示按周期调度。支持嵌套门控。 */
+  triggerGroups: string[]
   reset: () => void
   step: (args: StepArgs) => void
   /** tick 末采样：用于 z⁻¹ 等需要读取本 tick 最终输入的块。 */
@@ -67,5 +77,6 @@ export function blockShell(ctx: BlockContext): Omit<RuntimeBlock, 'reset' | 'ste
     outputOffsets: new Int32Array(ctx.outputs.length).fill(-1),
     initialOutputs: new Float64Array(ctx.outputs.length),
     topoIndex: 0,
+    triggerGroups: [],
   }
 }

@@ -3,7 +3,7 @@ import type { Connection, Project } from '../schema/project'
 import { hasErrors, validateProject, type ValidationIssue } from '../schema/validate'
 import { createRuntimeBlock } from './blocks/factory'
 import { expandProject } from './expand'
-import type { RuntimeBlock } from './runtime'
+import type { RuntimeBlock, TriggerGroupRuntime } from './runtime'
 import { Simulation } from './simulation'
 
 export interface Compilation {
@@ -95,9 +95,47 @@ export function compileProject(project: Project): Compilation {
     return { simulation: null, issues }
   }
 
-  markTopology(runtimeBlocks, expanded.connections, inputPortIndex)
-
   const runtimeById = new Map(runtimeBlocks.map((block) => [block.id, block]))
+  const triggerGroupRuntimes = new Map<string, TriggerGroupRuntime>()
+  for (const group of expanded.triggerGroups) {
+    const sourceOffset = outputIndex.get(`${group.source.blockId}:${group.source.port}`)
+    if (sourceOffset === undefined) {
+      continue
+    }
+    triggerGroupRuntimes.set(group.id, {
+      id: group.id,
+      sourceOffset,
+      delayed: false,
+    })
+  }
+
+  const triggerDeps: Array<{ sourceId: string; targetId: string; groupId: string }> = []
+  for (const group of expanded.triggerGroups) {
+    if (!triggerGroupRuntimes.has(group.id)) {
+      continue
+    }
+    for (const memberId of group.members) {
+      const member = runtimeById.get(memberId)
+      if (!member) {
+        continue
+      }
+      member.triggerGroups.push(group.id)
+      triggerDeps.push({
+        sourceId: group.source.blockId,
+        targetId: memberId,
+        groupId: group.id,
+      })
+    }
+  }
+
+  markTopology(
+    runtimeBlocks,
+    expanded.connections,
+    inputPortIndex,
+    triggerDeps,
+    triggerGroupRuntimes,
+  )
+
   const paramHandlers = new Map<string, (patch: Record<string, unknown>) => void>()
   for (const binding of expanded.bindings) {
     paramHandlers.set(binding.instanceId, (patch) => {
@@ -128,7 +166,12 @@ export function compileProject(project: Project): Compilation {
   }
 
   return {
-    simulation: new Simulation(runtimeBlocks, project.global.tickRate, paramHandlers),
+    simulation: new Simulation(
+      runtimeBlocks,
+      project.global.tickRate,
+      paramHandlers,
+      Array.from(triggerGroupRuntimes.values()),
+    ),
     issues,
   }
 }
@@ -136,14 +179,20 @@ export function compileProject(project: Project): Compilation {
 /**
  * 对运行时块做拓扑排序：无环连线在同 tick 即时传播；
  * DFS 遇到回边时把该输入标记为“上一 tick”，用于反馈环。
+ * 触发源到触发组内部块的控制边也参与排序；若形成环，该组退化为上一 tick 触发。
  */
 export function markTopology(
   runtimeBlocks: RuntimeBlock[],
   connections: Connection[],
   inputPortIndex: Map<string, number>,
+  triggerDeps: Array<{ sourceId: string; targetId: string; groupId: string }> = [],
+  triggerGroups: Map<string, TriggerGroupRuntime> = new Map(),
 ): void {
   const byId = new Map(runtimeBlocks.map((block) => [block.id, block]))
-  const outgoing = new Map<string, Array<{ target: RuntimeBlock; inputIndex: number }>>()
+  const outgoing = new Map<
+    string,
+    Array<{ target: RuntimeBlock; inputIndex: number; groupId?: string }>
+  >()
 
   for (const connection of connections) {
     const source = byId.get(connection.from.blockId)
@@ -164,6 +213,17 @@ export function markTopology(
     outgoing.set(source.id, edges)
   }
 
+  for (const dependency of triggerDeps) {
+    const source = byId.get(dependency.sourceId)
+    const target = byId.get(dependency.targetId)
+    if (!source || !target) {
+      continue
+    }
+    const edges = outgoing.get(source.id) ?? []
+    edges.push({ target, inputIndex: -1, groupId: dependency.groupId })
+    outgoing.set(source.id, edges)
+  }
+
   const state = new Map<string, 0 | 1 | 2>()
   const order: RuntimeBlock[] = []
   const visit = (block: RuntimeBlock): void => {
@@ -177,6 +237,17 @@ export function markTopology(
     state.set(block.id, 1)
     for (const edge of outgoing.get(block.id) ?? []) {
       const targetState = state.get(edge.target.id) ?? 0
+      if (edge.groupId) {
+        if (targetState === 1) {
+          const group = triggerGroups.get(edge.groupId)
+          if (group) {
+            group.delayed = true
+          }
+        } else if (targetState === 0) {
+          visit(edge.target)
+        }
+        continue
+      }
       if (targetState === 1) {
         edge.target.inputDelayed[edge.inputIndex] = true
       } else if (targetState === 0) {

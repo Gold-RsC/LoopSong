@@ -1,5 +1,5 @@
 import type { ScopeFrame } from './types'
-import type { RuntimeBlock, StepArgs } from './runtime'
+import type { RuntimeBlock, StepArgs, TriggerGroupRuntime } from './runtime'
 import { Scheduler } from './scheduler'
 
 export class SimulationError extends Error {
@@ -26,15 +26,23 @@ export class Simulation {
   private executionOrder: RuntimeBlock[]
   private dueMask: Uint8Array
   private paramHandlers: Map<string, (patch: Record<string, unknown>) => void>
+  private triggerGroups: Map<string, TriggerGroupRuntime>
+  private gatedBlocks: RuntimeBlock[]
+  private candidates: RuntimeBlock[] = []
+  private executed: RuntimeBlock[] = []
+  private activeGroups = new Map<string, boolean>()
 
   constructor(
     blocks: RuntimeBlock[],
     tickRate: number,
     paramHandlers = new Map<string, (patch: Record<string, unknown>) => void>(),
+    triggerGroups: TriggerGroupRuntime[] = [],
   ) {
     this.blocks = blocks
     this.tickRate = tickRate
     this.paramHandlers = paramHandlers
+    this.triggerGroups = new Map(triggerGroups.map((group) => [group.id, group]))
+    this.gatedBlocks = blocks.filter((block) => block.triggerGroups.length > 0)
     const signalCount = blocks.reduce((sum, block) => sum + block.outputValues.length, 0)
     this.values = new Float64Array(signalCount)
     this.delayed = new Float64Array(signalCount)
@@ -53,6 +61,9 @@ export class Simulation {
     this.tick = 0
     this.values.fill(0)
     this.delayed.fill(0)
+    this.activeGroups.clear()
+    this.candidates.length = 0
+    this.executed.length = 0
     for (const block of this.blocks) {
       block.reset()
       for (let index = 0; index < block.outputValues.length; index += 1) {
@@ -139,12 +150,58 @@ export class Simulation {
     }
   }
 
+  private isTriggerGroupActive(groupId: string): boolean {
+    const cached = this.activeGroups.get(groupId)
+    if (cached !== undefined) {
+      return cached
+    }
+    const group = this.triggerGroups.get(groupId)
+    let active = false
+    if (group && group.sourceOffset >= 0) {
+      const value = group.delayed
+        ? this.delayed[group.sourceOffset]
+        : this.values[group.sourceOffset]
+      active = value >= 0.5
+    }
+    this.activeGroups.set(groupId, active)
+    return active
+  }
+
+  private isBlockTriggered(block: RuntimeBlock): boolean {
+    for (const groupId of block.triggerGroups) {
+      if (!this.isTriggerGroupActive(groupId)) {
+        return false
+      }
+    }
+    return true
+  }
+
   private stepOnce(): void {
     const due = this.scheduler.popDue(this.tick)
-    due.sort((left, right) => left.topoIndex - right.topoIndex || left.id.localeCompare(right.id))
     const time = this.tick / this.tickRate
+    const hasGatedBlocks = this.gatedBlocks.length > 0
 
-    for (const block of due) {
+    let candidates: RuntimeBlock[] = due
+    if (hasGatedBlocks) {
+      this.candidates.length = 0
+      for (const block of due) {
+        this.candidates.push(block)
+      }
+      for (const block of this.gatedBlocks) {
+        this.candidates.push(block)
+      }
+      candidates = this.candidates
+    }
+    candidates.sort(
+      (left, right) => left.topoIndex - right.topoIndex || left.id.localeCompare(right.id),
+    )
+
+    this.activeGroups.clear()
+    this.executed.length = 0
+    for (const block of candidates) {
+      if (block.triggerGroups.length > 0 && !this.isBlockTriggered(block)) {
+        continue
+      }
       this.readInputs(block)
       block.step(this.createStepArgs(block, time))
 
@@ -158,10 +215,11 @@ export class Simulation {
           this.values[offset] = value
         }
       }
+      this.executed.push(block)
     }
 
     // z⁻¹ 等块在本 tick 所有组合输出稳定后再采样输入，下一 tick 才输出。
-    for (const block of due) {
+    for (const block of this.executed) {
       if (!block.endTick) {
         continue
       }

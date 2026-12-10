@@ -4,6 +4,7 @@ import {
   COMPONENT_INPUT_TYPE,
   COMPONENT_OUTPUT_TYPE,
   COMPONENT_PARAM_TYPE,
+  COMPONENT_TRIGGER_PORT_ID,
   getDefinitionForBlock,
   isParamBinding,
 } from '../components/definitions'
@@ -405,6 +406,12 @@ function validateComponentDefinition(
 ): void {
   const portIds = new Set<string>()
   for (const port of [...component.inputs, ...component.outputs]) {
+    if (port.id === COMPONENT_TRIGGER_PORT_ID) {
+      issues.push({
+        severity: 'error',
+        message: `组件「${component.name}」不能使用保留端口名 ${COMPONENT_TRIGGER_PORT_ID}`,
+      })
+    }
     if (portIds.has(port.id)) {
       issues.push({
         severity: 'error',

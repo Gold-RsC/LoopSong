@@ -4,8 +4,10 @@ import { getBlockCategory, type ParamField } from '../../blocks/catalog'
 import {
   COMPONENT_INPUT_TYPE,
   COMPONENT_OUTPUT_TYPE,
+  COMPONENT_TRIGGER_PORT_ID,
   getDefinitionForBlock,
 } from '../../components/definitions'
+import { inferSignalTypes } from '../../components/signalTypes'
 import { useEngineStore } from '../../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../../store/projectStore'
 
@@ -81,6 +83,10 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   const project = useProjectStore((state) => state.project)
   const editStack = useProjectStore((state) => state.editStack)
   const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
+  const signalTypes = useMemo(
+    () => inferSignalTypes(graph.blocks, graph.connections, project.components),
+    [graph.blocks, graph.connections, project.components],
+  )
   const block = graph.blocks.find((candidate) => candidate.id === id)
   const connectedPortKey = useMemo(
     () =>
@@ -171,10 +177,14 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
               ? liveParams[paramKey]
               : undefined
           const displayValue = paramKey ? (liveValue ?? block.params[paramKey]) : undefined
+          const inputKind = port.id === COMPONENT_TRIGGER_PORT_ID ? 'trigger' : undefined
           return (
             <div
-              className={`flow-port flow-port-input${paramField ? ' flow-port-has-param' : ''}`}
+              className={`flow-port flow-port-input${paramField ? ' flow-port-has-param' : ''}${
+                inputKind ? ` flow-port-${inputKind}` : ''
+              }`}
               key={`in-${port.id}`}
+              title={inputKind === 'trigger' ? '触发输入：脉冲或逻辑电平' : undefined}
             >
               <Handle
                 className="flow-handle"
@@ -208,9 +218,25 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
           )
         })}
 
-        {definition.outputs.map((port) =>
-          block.type === COMPONENT_OUTPUT_TYPE ? null : (
-            <div className="flow-port flow-port-output" key={`out-${port.id}`}>
+        {definition.outputs.map((port) => {
+          if (block.type === COMPONENT_OUTPUT_TYPE) {
+            return null
+          }
+          const signalType = signalTypes.get(`${block.id}:${port.id}`) ?? 'number'
+          return (
+            <div
+              className={`flow-port flow-port-output${
+                signalType !== 'number' ? ` flow-port-${signalType}` : ''
+              }`}
+              key={`out-${port.id}`}
+              title={
+                signalType === 'trigger'
+                  ? '触发源：可连接到组件触发输入'
+                  : signalType === 'bool'
+                    ? '布尔信号：由逻辑运算或保 0/1 的运算推导'
+                    : undefined
+              }
+            >
               {port.unit && <span className="flow-port-unit">{port.unit}</span>}
               <span className="flow-port-label">{port.label}</span>
               <Handle
@@ -227,8 +253,8 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                 }}
               />
             </div>
-          ),
-        )}
+          )
+        })}
       </div>
 
       {nodeFields.length > 0 && (
