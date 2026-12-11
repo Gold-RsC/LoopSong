@@ -80,12 +80,12 @@ function run(
 describe('内置算法组件库', () => {
   it('按滤波、测量、控制器分门别类', () => {
     const library = builtinComponents.filter((entry) => entry.libraryId?.startsWith('diansai-'))
-    expect(library).toHaveLength(13)
+    expect(library).toHaveLength(14)
 
     const groups: Record<string, { name: string; ids: string[] }> = {
       'diansai-base': {
         name: '基础',
-        ids: ['builtin.diansai-sogi'],
+        ids: ['builtin.diansai-sogi', 'builtin.diansai-soft-start'],
       },
       'diansai-filter': {
         name: '滤波',

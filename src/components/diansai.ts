@@ -390,6 +390,39 @@ function addSogi(
   return { alpha, beta }
 }
 
+/** 软启动 / 斜率限制器：每次调用最多向目标移动 step，与模板 soft_start 一致。 */
+function softStartComponent(): ComponentDefinition {
+  return component(
+    'builtin.diansai-soft-start',
+    '软启动',
+    '与模板 control/common/soft_start 一致：输出每次最多向目标移动 step；进入 step 范围后直接等于目标；上电从 start 开始。',
+    [
+      numberParam('step', '步长 step', 0.01, undefined, 0.001, 0),
+      numberParam('start', '起始值', 0, undefined, 0.001),
+    ],
+    [{ id: 'in1', label: '目标值' }],
+    [{ id: 'out1', label: '软启动输出' }],
+    (g) => {
+      const target = g.input('in1', '目标值')
+      const step = g.param('step', '步长')
+      const value = delayOut(g, { $param: 'start' }, '当前值')
+      const upper = sum(g, [[value], [step]], '上限')
+      const lower = sum(g, [[value], [step, -1]], '下限')
+      const upperId = g.add('min', '不超过上限')
+      g.link(target, upperId, 'a')
+      g.link(upper, upperId, 'b')
+      const lowerId = g.add('max', '不低于下限')
+      g.link({ id: upperId, port: 'y' }, lowerId, 'a')
+      g.link(lower, lowerId, 'b')
+      const next = { id: lowerId, port: 'y' }
+      g.link(next, value.id, 'u')
+      const out = g.output('out1', '软启动输出')
+      g.link(next, out.id, 'u')
+    },
+    BASE_LIBRARY,
+  )
+}
+
 /** 可复用的 SOGI 正交信号发生器组件；频率作为输入信号，便于上层限幅/调参。 */
 function sogiComponent(): ComponentDefinition {
   return component(
@@ -1403,6 +1436,7 @@ function resonantController(kind: 'pr' | 'qpr'): ComponentDefinition {
 
 export const diansaiComponents: ComponentDefinition[] = [
   sogiComponent(),
+  softStartComponent(),
   slidingAverage(),
   kalmanFilter(),
   harmonicFilter(),

@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增「软启动」组件：与模板 `control/common/soft_start` 一致，每次调用最多向目标移动 `step`，进入一个 `step` 范围后直接等于目标，上电从 `start` 开始。
+
 ## [1.6.0] - 2026-12-10
 
 ### Added
