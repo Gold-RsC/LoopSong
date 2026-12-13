@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { loadExample, openAbout } from './helpers'
+import { loadExample, openAbout, saveProject } from './helpers'
 
 async function doubleClickNode(page: Page, locator: Locator): Promise<void> {
   await locator.click()
@@ -41,7 +41,7 @@ test.describe('M1 画布编辑器', () => {
     await expect(page.getByRole('dialog')).toBeHidden()
 
     const downloadPromise = page.waitForEvent('download')
-    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await saveProject(page)
     const download = await downloadPromise
     const savedPath = testInfo.outputPath('project.json')
     await download.saveAs(savedPath)

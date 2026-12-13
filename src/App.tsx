@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AboutDialog from './editor/AboutDialog'
+import AppFooter from './editor/AppFooter'
 import ComponentEditor from './editor/ComponentEditor'
 import DiagnosticsDialog from './editor/DiagnosticsDialog'
 import ExampleLibraryDialog from './editor/ExampleLibraryDialog'
@@ -231,6 +232,7 @@ export default function App() {
         onLoad={handleOpenFileDialog}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenDiagnostics={() => setDiagnosticsOpen(true)}
+        onOpenExamples={() => setExamplesOpen(true)}
       />
       <NoticeBar />
 
@@ -253,18 +255,9 @@ export default function App() {
 
       <ScopePanel />
 
-      <ProjectSettingsDialog
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        onOpenExamples={() => {
-          setSettingsOpen(false)
-          setExamplesOpen(true)
-        }}
-        onOpenAbout={() => {
-          setSettingsOpen(false)
-          setAboutOpen(true)
-        }}
-      />
+      <AppFooter onOpenAbout={() => setAboutOpen(true)} />
+
+      <ProjectSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <DiagnosticsDialog open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
       <ExampleLibraryDialog
         open={examplesOpen}

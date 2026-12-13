@@ -10,12 +10,14 @@ import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
+import ToolbarMenu from './ToolbarMenu'
 
 interface ToolbarProps {
   onSave: () => void
   onLoad: () => void
   onOpenSettings: () => void
   onOpenDiagnostics: () => void
+  onOpenExamples: () => void
 }
 
 export default function Toolbar({
@@ -23,6 +25,7 @@ export default function Toolbar({
   onLoad,
   onOpenSettings,
   onOpenDiagnostics,
+  onOpenExamples,
 }: ToolbarProps) {
   const status = useEngineStore((state) => state.status)
   const issues = useEngineStore((state) => state.issues)
@@ -99,152 +102,177 @@ export default function Toolbar({
 
   return (
     <header className="toolbar">
-      <div className="brand">
-        <svg className="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
-          <defs>
-            <linearGradient id="brand-gradient" x1="0" y1="0" x2="1" y2="1">
-              <stop stopColor="#4ea8ff" />
-              <stop offset="1" stopColor="#7ee2b8" />
-            </linearGradient>
-          </defs>
-          <rect width="28" height="28" rx="7" fill="url(#brand-gradient)" />
-          <path
-            d="M5 15 C 8 9, 11 9, 14 15 S 20 21, 23 15"
-            stroke="#0d1117"
-            strokeWidth="2"
-            fill="none"
-            strokeLinecap="round"
-          />
-        </svg>
-        <div>
-          <h1>LoopSong</h1>
-          <span className="brand-sub">控制系统仿真与调参 · v{__APP_VERSION__}</span>
+      <div className="toolbar-left">
+        <div className="brand">
+          <svg className="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+            <defs>
+              <linearGradient id="brand-gradient" x1="0" y1="0" x2="1" y2="1">
+                <stop stopColor="#4ea8ff" />
+                <stop offset="1" stopColor="#7ee2b8" />
+              </linearGradient>
+            </defs>
+            <rect width="28" height="28" rx="7" fill="url(#brand-gradient)" />
+            <path
+              d="M5 15 C 8 9, 11 9, 14 15 S 20 21, 23 15"
+              stroke="#0d1117"
+              strokeWidth="2"
+              fill="none"
+              strokeLinecap="round"
+            />
+          </svg>
+          <div>
+            <h1>LoopSong</h1>
+            <span className="brand-sub">控制系统仿真与调参 · v{__APP_VERSION__}</span>
+          </div>
+        </div>
+
+        <button
+          className="toolbar-project"
+          type="button"
+          onClick={onOpenSettings}
+          title={`${project.meta.name}（打开工程设置）`}
+        >
+          {project.meta.name}
+        </button>
+
+        <span className="toolbar-divider" aria-hidden="true" />
+
+        <ToolbarMenu
+          label="文件"
+          items={[
+            { key: 'save', label: '保存工程 JSON', shortcut: 'Ctrl+S', onSelect: onSave },
+            { key: 'load', label: '加载工程 JSON', shortcut: 'Ctrl+O', onSelect: onLoad },
+            {
+              key: 'examples',
+              label: '打开示例库',
+              separatorBefore: true,
+              onSelect: onOpenExamples,
+            },
+          ]}
+        />
+        <ToolbarMenu
+          label="设置"
+          items={[
+            { key: 'settings', label: '工程设置', onSelect: onOpenSettings },
+            {
+              key: 'theme',
+              label: theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题',
+              onSelect: toggleTheme,
+            },
+          ]}
+        />
+
+        <span className="toolbar-divider" aria-hidden="true" />
+
+        <div className="toolbar-history" role="group" aria-label="撤销重做">
+          <button
+            className="btn btn-icon"
+            type="button"
+            onClick={undo}
+            disabled={!canUndo || running}
+            title="撤销（Ctrl+Z）"
+            aria-label="撤销"
+          >
+            ↶
+          </button>
+          <button
+            className="btn btn-icon"
+            type="button"
+            onClick={redo}
+            disabled={!canRedo || running}
+            title="重做（Ctrl+Shift+Z）"
+            aria-label="重做"
+          >
+            ↷
+          </button>
         </div>
       </div>
 
-      <div className="transport" role="group" aria-label="运行控制">
-        <button
-          className="btn"
-          type="button"
-          onClick={() => void handleStart()}
-          disabled={running || busy}
-          title="开始 / 继续（Space）"
-        >
-          <span aria-hidden="true">▶</span>
-          开始
-        </button>
-        <button
-          className="btn"
-          type="button"
-          onClick={() => void pauseEngine()}
-          disabled={!running}
-          title="暂停（Space）"
-        >
-          <span aria-hidden="true">⏸</span>
-          暂停
-        </button>
-        <button
-          className="btn"
-          type="button"
-          onClick={() => void handleStep()}
-          disabled={running || busy}
-          title="单步执行 1 tick（S）"
-        >
-          <span aria-hidden="true">⏭</span>
-          单步
-        </button>
-        <button
-          className="btn"
-          type="button"
-          onClick={() => void handleReset()}
-          disabled={busy}
-          title="复位仿真状态（R）"
-        >
-          <span aria-hidden="true">⟲</span>
-          复位
-        </button>
-        <span className="transport-divider" aria-hidden="true" />
-        <button
-          className="btn btn-icon"
-          type="button"
-          onClick={undo}
-          disabled={!canUndo || running}
-          title="撤销（Ctrl+Z）"
-          aria-label="撤销"
-        >
-          ↶
-        </button>
-        <button
-          className="btn btn-icon"
-          type="button"
-          onClick={redo}
-          disabled={!canRedo || running}
-          title="重做（Ctrl+Shift+Z）"
-          aria-label="重做"
-        >
-          ↷
-        </button>
-      </div>
-
-      <div className="run-status">
-        <span
-          className={`status-chip status-${status.error ? 'error' : running ? 'running' : 'idle'}`}
-        >
-          <span className="status-dot" aria-hidden="true" />
-          {statusLabel}
-        </span>
-        {issues.length > 0 && (
-          <button className="status-chip status-issues" type="button" onClick={onOpenDiagnostics}>
-            问题 {issues.length}
-            {errorCount > 0 ? `（错误 ${errorCount}）` : `（警告 ${warningCount}）`}
-          </button>
-        )}
-        <span className="status-metric status-project" title={project.meta.name}>
-          {project.meta.name}
-        </span>
-        <span className="status-metric">
-          tick <b>{status.tick.toLocaleString('zh-CN')}</b>
-        </span>
-        <span className="status-metric status-time">
-          时间 <b>{status.time.toFixed(4)} s</b>
-        </span>
-        <span className="status-metric">
-          <b>{project.global.tickRate.toLocaleString('zh-CN')}</b> tick/s
-        </span>
-        <span className="status-metric status-mode">
-          模式 <b>{project.global.mode === 'realtime' ? '实时' : '尽快'}</b>
-        </span>
-        {running && (
+      <div className="toolbar-right">
+        <div className="run-status" aria-label="运行状态">
+          <span
+            className={`status-chip status-${status.error ? 'error' : running ? 'running' : 'idle'}`}
+          >
+            <span className="status-dot" aria-hidden="true" />
+            {statusLabel}
+          </span>
+          {issues.length > 0 && (
+            <button className="status-chip status-issues" type="button" onClick={onOpenDiagnostics}>
+              问题 {issues.length}
+              {errorCount > 0 ? `（错误 ${errorCount}）` : `（警告 ${warningCount}）`}
+            </button>
+          )}
           <span className="status-metric">
-            <b>{Math.round(status.tps).toLocaleString('zh-CN')}</b> tps
+            tick <b>{status.tick.toLocaleString('zh-CN')}</b>
           </span>
-        )}
-        {status.overrunTicks > 0 && (
-          <span className="status-metric status-warn" title="实时模式落后于目标 tick">
-            overrun {status.overrunTicks.toLocaleString('zh-CN')} tick
+          <span className="status-metric status-time">
+            时间 <b>{status.time.toFixed(4)} s</b>
           </span>
-        )}
-      </div>
+          <span className="status-metric">
+            <b>{project.global.tickRate.toLocaleString('zh-CN')}</b> tick/s
+          </span>
+          <span className="status-metric status-mode">
+            模式 <b>{project.global.mode === 'realtime' ? '实时' : '尽快'}</b>
+          </span>
+          {running && (
+            <span className="status-metric">
+              <b>{Math.round(status.tps).toLocaleString('zh-CN')}</b> tps
+            </span>
+          )}
+          {status.overrunTicks > 0 && (
+            <span className="status-metric status-warn" title="实时模式落后于目标 tick">
+              overrun {status.overrunTicks.toLocaleString('zh-CN')} tick
+            </span>
+          )}
+        </div>
 
-      <div className="toolbar-actions">
-        <button className="btn" type="button" onClick={onSave} title="导出工程 JSON（Ctrl+S）">
-          保存
-        </button>
-        <button className="btn" type="button" onClick={onLoad} title="加载工程 JSON（Ctrl+O）">
-          加载
-        </button>
-        <button className="btn" type="button" onClick={onOpenSettings} title="工程设置与 tickRate">
-          设置
-        </button>
-        <button
-          className="btn btn-icon theme-toggle"
-          type="button"
-          onClick={toggleTheme}
-          title={theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题'}
-          aria-label={theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题'}
-        >
-          {theme === 'dark' ? '☀' : '☾'}
-        </button>
+        <div className="transport" role="group" aria-label="运行控制">
+          <div className="transport-group transport-primary-group">
+            <button
+              className={`btn${running ? '' : ' btn-primary'}`}
+              type="button"
+              onClick={() => void handleStart()}
+              disabled={running || busy}
+              title="开始 / 继续（Space）"
+            >
+              <span aria-hidden="true">▶</span>
+              开始
+            </button>
+            <button
+              className={`btn${running ? ' btn-primary' : ''}`}
+              type="button"
+              onClick={() => void pauseEngine()}
+              disabled={!running}
+              title="暂停（Space）"
+            >
+              <span aria-hidden="true">⏸</span>
+              暂停
+            </button>
+          </div>
+          <span className="transport-divider" aria-hidden="true" />
+          <div className="transport-group transport-secondary-group">
+            <button
+              className="btn"
+              type="button"
+              onClick={() => void handleStep()}
+              disabled={running || busy}
+              title="单步执行 1 tick（S）"
+            >
+              <span aria-hidden="true">⏭</span>
+              单步
+            </button>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => void handleReset()}
+              disabled={busy}
+              title="复位仿真状态（R）"
+            >
+              <span aria-hidden="true">⟲</span>
+              复位
+            </button>
+          </div>
+        </div>
       </div>
     </header>
   )

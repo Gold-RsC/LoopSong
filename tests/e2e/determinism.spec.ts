@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+import { saveProject } from './helpers'
 
 const project = {
   version: 1,
@@ -96,7 +97,7 @@ test.describe('M5 确定性与持久化', () => {
     expect(second.slice(0, 200)).toEqual(first.slice(0, 200))
 
     const downloadPromise = page.waitForEvent('download')
-    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await saveProject(page)
     const download = await downloadPromise
     const savedPath = testInfo.outputPath('saved.json')
     await download.saveAs(savedPath)

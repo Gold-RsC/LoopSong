@@ -5,21 +5,13 @@ import { useProjectStore } from '../store/projectStore'
 interface ProjectSettingsDialogProps {
   open: boolean
   onClose: () => void
-  onOpenExamples: () => void
-  onOpenAbout: () => void
 }
 
 interface ProjectSettingsContentProps {
   onClose: () => void
-  onOpenExamples: () => void
-  onOpenAbout: () => void
 }
 
-function ProjectSettingsContent({
-  onClose,
-  onOpenExamples,
-  onOpenAbout,
-}: ProjectSettingsContentProps) {
+function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
   const project = useProjectStore((state) => state.project)
   const setGlobal = useProjectStore((state) => state.setGlobal)
   const setMetaName = useProjectStore((state) => state.setMetaName)
@@ -130,15 +122,6 @@ function ProjectSettingsContent({
           </label>
 
           {error && <p className="field-error">{error}</p>}
-
-          <div className="settings-tools">
-            <button className="btn" type="button" onClick={onOpenExamples}>
-              打开示例库
-            </button>
-            <button className="btn" type="button" onClick={onOpenAbout}>
-              关于 / 开源致谢
-            </button>
-          </div>
         </div>
 
         <footer className="modal-footer">
@@ -154,20 +137,9 @@ function ProjectSettingsContent({
   )
 }
 
-export default function ProjectSettingsDialog({
-  open,
-  onClose,
-  onOpenExamples,
-  onOpenAbout,
-}: ProjectSettingsDialogProps) {
+export default function ProjectSettingsDialog({ open, onClose }: ProjectSettingsDialogProps) {
   if (!open) {
     return null
   }
-  return (
-    <ProjectSettingsContent
-      onClose={onClose}
-      onOpenExamples={onOpenExamples}
-      onOpenAbout={onOpenAbout}
-    />
-  )
+  return <ProjectSettingsContent onClose={onClose} />
 }

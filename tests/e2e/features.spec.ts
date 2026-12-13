@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { loadExample, openAbout } from './helpers'
+import { loadExample, openAbout, saveProject, toggleTheme } from './helpers'
 
 const invalidProject = {
   version: 1,
@@ -77,6 +77,7 @@ test.describe('M6 界面与质量控制', () => {
   test('工程设置修改 tickRate 并写入保存文件', async ({ page }, testInfo) => {
     await page.goto('/')
     await page.getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByRole('menuitem', { name: '工程设置', exact: true }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
     const tickRateInput = page.locator('.modal input[type="number"]')
     await tickRateInput.fill('10000')
@@ -85,7 +86,7 @@ test.describe('M6 界面与质量控制', () => {
     await expect(page.locator('.run-status')).toContainText('10,000')
 
     const downloadPromise = page.waitForEvent('download')
-    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await saveProject(page)
     const download = await downloadPromise
     const path = testInfo.outputPath('settings.json')
     await download.saveAs(path)
@@ -156,7 +157,7 @@ test.describe('亮色 / 暗色主题', () => {
     const html = page.locator('html')
     await expect(html).toHaveAttribute('data-theme', 'dark')
 
-    await page.getByRole('button', { name: '切换到亮色主题' }).click()
+    await toggleTheme(page)
     await expect(html).toHaveAttribute('data-theme', 'light')
     await page.waitForTimeout(200)
     await page.screenshot({ path: testInfo.outputPath('light-theme.png'), fullPage: true })
@@ -164,14 +165,14 @@ test.describe('亮色 / 暗色主题', () => {
     await page.reload()
     await expect(html).toHaveAttribute('data-theme', 'light')
 
-    await page.getByRole('button', { name: '切换到暗色主题' }).click()
+    await toggleTheme(page)
     await expect(html).toHaveAttribute('data-theme', 'dark')
   })
 })
 
 test('亮色主题下示例画布与示波器显示正常', async ({ page }, testInfo) => {
   await page.goto('/')
-  await page.getByRole('button', { name: '切换到亮色主题' }).click()
+  await toggleTheme(page)
   await loadExample(page)
   await expect(page.locator('.react-flow__node')).toHaveCount(10)
   await page.getByRole('button', { name: '开始', exact: true }).click()
@@ -184,8 +185,8 @@ test('亮色主题下示例画布与示波器显示正常', async ({ page }, tes
 
 test('示例库提供多种电赛搭法并可载入运行', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: '设置', exact: true }).click()
-  await page.getByRole('button', { name: '打开示例库', exact: true }).click()
+  await page.getByRole('button', { name: '文件', exact: true }).click()
+  await page.getByRole('menuitem', { name: '打开示例库', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('示例库 · 电赛搭法')
   await expect(dialog.locator('.example-card')).toHaveCount(11)
@@ -266,4 +267,34 @@ test('示波器支持通道开关、时基、Y 倍率与触发', async ({ page }
   await page.waitForTimeout(300)
   await page.screenshot({ path: testInfo.outputPath('scope-controls.png'), fullPage: true })
   await page.getByRole('button', { name: '暂停', exact: true }).click()
+})
+
+test('顶栏左侧为文件设置与历史，右侧为运行控制', async ({ page }) => {
+  await page.goto('/')
+  const fileBox = await page.getByRole('button', { name: '文件', exact: true }).boundingBox()
+  const settingsBox = await page.getByRole('button', { name: '设置', exact: true }).boundingBox()
+  const undoBox = await page.getByRole('button', { name: '撤销', exact: true }).boundingBox()
+  const statusBox = await page.locator('.run-status').boundingBox()
+  const startBox = await page.getByRole('button', { name: '开始', exact: true }).boundingBox()
+  expect(fileBox).not.toBeNull()
+  expect(settingsBox).not.toBeNull()
+  expect(undoBox).not.toBeNull()
+  expect(statusBox).not.toBeNull()
+  expect(startBox).not.toBeNull()
+  expect(fileBox!.x).toBeLessThan(startBox!.x)
+  expect(settingsBox!.x).toBeLessThan(startBox!.x)
+  expect(undoBox!.x).toBeLessThan(startBox!.x)
+  expect(statusBox!.x).toBeLessThan(startBox!.x)
+
+  await page.getByRole('button', { name: '文件', exact: true }).click()
+  await expect(page.getByRole('menu', { name: '文件菜单' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: /保存工程 JSON/ })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu', { name: '文件菜单' })).toBeHidden()
+
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  await expect(page.getByRole('menu', { name: '设置菜单' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '工程设置', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu', { name: '设置菜单' })).toBeHidden()
 })

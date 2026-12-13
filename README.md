@@ -15,7 +15,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-1.6.0-4ea8ff.svg)](package.json)
 [![Tests](https://img.shields.io/badge/unit%20tests-186%20passed-3ecf8e.svg)](#质量与性能)
-[![E2E](https://img.shields.io/badge/e2e-37%20passed-3ecf8e.svg)](#质量与性能)
+[![E2E](https://img.shields.io/badge/e2e-38%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff.svg?logo=vite&logoColor=white)](package.json)
@@ -43,13 +43,13 @@ LoopSong 是一个**纯浏览器端**的控制系统建模、仿真与调参工�
 - 仿真跑在 Web Worker 里，UI 不卡顿；20,000 tick/s 是硬指标，典型 100 块场景实测约 74,000 tick/s，按顺序推进不跳 tick；
 - 控制器实现与 STM32 增量式 PI / QPR 模板对齐，参数可直接映射到嵌入式代码；
 - 相同工程 + 相同种子 + 相同 tickRate 下结果可复现；
-- 工程保存为 JSON，无后端、无账号体系，数据不离开本机。
+- 工程保存为 JSON，无后端、无账号体系，数据不离开本机；底部信息条提供 GitHub 项目、作者主页与关于 / 开源致谢入口。
 
 ## 功能
 
 | 模块        | 能力                                                                                                                                                                                                                  |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 画布 / 编辑 | React Flow 节点画布，拖拽或单击添加元件；端口拖线、点击端口再点目标节点均可连线；连线可选中删除；100 步撤销 / 重做；亮色 / 暗色主题。                                                                                 |
+| 画布 / 编辑 | React Flow 节点画布，拖拽或单击添加元件；端口拖线、点击端口再点目标节点均可连线；连线可选中删除；100 步撤销 / 重做；亮色 / 暗色主题。顶栏左侧为工程名、文件 / 设置菜单与撤销 / 重做，右侧为运行控制与状态。           |
 | 控制器      | P-only、增量式 PI、PD、PID、PR、QPR；`period` / `offset` 触发；输出限幅即抗饱和；前馈、复位初值、微分低通与微分对象可配置。                                                                                           |
 | 信号与对象  | 最小块：变量（确定性噪声）、函数发生器（正弦 / 方波 / 三角 / 锯齿 / 脉冲 / 阶跃 / 斜坡 / 噪声等）、求和、增益、乘法、除法、积分、饱和、单位延迟。复杂对象全部由这些最小块在组件内搭建。                               |
 | 用户组件    | 左侧库面板通过「元件库 / 组件库 / 函数库」标签切换；用选区创建组件；自定义接口数量与参数名称；组件可嵌套；双击组件主体进入编辑器，点击外部保存退出；组件按库分组、整库导入/导出，可新建空白组件，并可删除组件或整库。 |
@@ -93,7 +93,7 @@ E2E 默认使用 Microsoft Edge（`channel: 'msedge'`）。没有 Edge 时可安
 PLAYWRIGHT_CHANNEL=chromium npm run test:e2e
 ```
 
-`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 762 KB（gzip 约 245 KB），函数代码编辑器按需加载约 507 KB（gzip 约 171 KB），无需后端服务。
+`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 765 KB（gzip 约 245 KB），函数代码编辑器按需加载约 507 KB（gzip 约 171 KB），无需后端服务。
 
 ### 部署到 GitHub Pages
 
@@ -258,7 +258,7 @@ VCM（电压源模式）示例拓扑：
 | 选择 / 删除          | 单击元件或连线选中；`Ctrl+A` 全选；Ctrl / Shift 点击追加；`Delete` 删除；`Ctrl+D` 复制 |
 | 撤销 / 重做          | `Ctrl+Z` / `Ctrl+Shift+Z`                                                              |
 | 运行控制             | `Space` 开始 / 暂停；`S` 单步；`R` 复位                                                |
-| 保存 / 加载          | `Ctrl+S` 导出 JSON；`Ctrl+O` 加载工程                                                  |
+| 保存 / 加载          | 顶栏「文件」菜单；或 `Ctrl+S` 导出 JSON、`Ctrl+O` 加载工程                             |
 | 创建组件             | 多选元件 → 属性面板「用所选元件创建组件」，自动生成边界接口                            |
 | 空白组件             | 组件库标签 →「+ 新建空白组件」，随后添加接口、参数和内部块                             |
 | 放置组件             | 切换到「组件库」标签，单击放到视口中央，或拖入画布                                     |
@@ -271,8 +271,8 @@ VCM（电压源模式）示例拓扑：
 | 删除组件 / 库        | 组件项或库标题右侧「×」；使用中或内置组件会有保护提示                                  |
 | 运行中调参           | 暂停锁定拓扑；参数从下一 tick 生效，示波器不归零                                       |
 | 示波器               | 点击通道开关；直接输入时基 / Y 倍率 / 触发电平；运行中可改触发参数                     |
-| 主题                 | 工具栏 ☀ / ☾ 切换，localStorage 持久化                                                 |
-| 示例库 / 关于 / 致谢 | 「设置」中打开，避免主工具栏误触                                                       |
+| 主题                 | 顶栏「设置」菜单切换亮色 / 暗色，localStorage 持久化                                   |
+| 示例库 / 关于 / 致谢 | 「文件 → 打开示例库」；底部信息条 →「关于 / 开源致谢」                                 |
 
 节点上会直接显示关键参数；可连线的设置参数显示在对应输入端口旁。已连接参数首次触发使用设定值，随后跟随输入更新。触发 `period` / `offset` 单位为 tick，并在属性面板显示换算后的 ms。
 
@@ -338,7 +338,7 @@ docs/screenshots/  # README 展示图
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
 | 单元 / 集成 / 示例 / 组件测试     | **186 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
-| Playwright E2E                    | **36 项通过**（Edge / CI 使用 Chromium）                          |
+| Playwright E2E                    | **38 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
 | 20k 吞吐（200 块 / 16 通道）      | **约 371 ms**                                                     |
@@ -346,7 +346,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、186 项单元测试、构建、许可证审计和 37 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、186 项单元测试、构建、许可证审计和 38 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 
@@ -383,7 +383,7 @@ CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 
 
 - 本项目以 **MIT** 许可证开源，见 [LICENSE](LICENSE)。
 - 第三方组件与完整许可证清单：[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、[LICENSES/](LICENSES/)。
-- 应用内「设置 → 关于 / 开源致谢」也列出了全部运行时依赖及版本、来源和许可证。
+- 应用内底部信息条的「关于 / 开源致谢」也列出了全部运行时依赖及版本、来源和许可证。
 - 商业软件仅作为行为与交互参考，不复制、不反编译其代码。
 
 ## 文档
