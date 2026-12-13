@@ -1664,17 +1664,6 @@ button:disabled {
   background: var(--scope-empty-bg);
 }
 
-.scope-chart .u-legend {
-  color: var(--text-dim);
-  font-size: 10.5px;
-  font-family: var(--mono);
-}
-
-.scope-chart .u-legend th,
-.scope-chart .u-legend td {
-  border-color: var(--border) !important;
-}
-
 .scope-chart .u-select {
   background: rgba(78, 168, 255, 0.12);
 }
@@ -1794,10 +1783,6 @@ button:disabled {
 
 :root[data-theme='light'] .status-metric.status-warn {
   color: var(--warn);
-}
-
-:root[data-theme='light'] .scope-chart .u-legend {
-  color: var(--text-dim);
 }
 
 :root[data-theme='light'] .react-flow__attribution {

@@ -34,7 +34,7 @@ export default function UPlotChart({ series, time, channels, paused, yScale }: U
     }
 
     const width = Math.max(200, container.clientWidth)
-    const height = Math.max(80, container.clientHeight - 24)
+    const height = Math.max(80, container.clientHeight)
     const initial = dataRef.current
 
     const chart = new uPlot(
@@ -42,7 +42,7 @@ export default function UPlotChart({ series, time, channels, paused, yScale }: U
         width,
         height,
         padding: [8, 10, 4, 6],
-        legend: { show: true, live: true },
+        legend: { show: false },
         cursor: { drag: { x: true, y: false, setScale: false } },
         scales: {
           x: { time: false },
@@ -84,23 +84,14 @@ export default function UPlotChart({ series, time, channels, paused, yScale }: U
     )
 
     plotRef.current = chart
-
-    // uPlot 的图例高度不包含在 height 选项里；把它从画布高度中扣除，
-    // 避免图例溢出 scope-panel 覆盖底部信息条。
-    const fit = () => {
+    const observer = new ResizeObserver(() => {
       const nextWidth = Math.max(200, container.clientWidth)
-      chart.setSize({ width: nextWidth, height: chart.height })
-      const legend = container.querySelector<HTMLElement>('.u-legend')
-      const legendHeight = legend?.offsetHeight ?? 0
-      const nextHeight = Math.max(80, container.clientHeight - legendHeight)
+      const nextHeight = Math.max(80, container.clientHeight)
       chart.setSize({ width: nextWidth, height: nextHeight })
-    }
-    const frame = requestAnimationFrame(fit)
-    const observer = new ResizeObserver(fit)
+    })
     observer.observe(container)
 
     return () => {
-      cancelAnimationFrame(frame)
       observer.disconnect()
       chart.destroy()
       plotRef.current = null
