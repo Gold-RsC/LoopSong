@@ -85,6 +85,7 @@ npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
 npm run test:bench     # 20k tick/s 吞吐基准（100 / 200 块）
+npm run social-preview # 按 package.json 版本号重新生成 1280×640 社交预览图
 ```
 
 E2E 默认使用 Microsoft Edge（`channel: 'msedge'`）。没有 Edge 时可安装 Playwright Chromium：

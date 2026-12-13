@@ -42,7 +42,8 @@
     "notices": "node scripts/generate-notices.mjs",
     "test:bench": "vitest run tests/bench --reporter=verbose",
     "verify": "npm run lint && npm run test && npm run build && npm run license:check",
-    "test:all": "vitest run"
+    "test:all": "vitest run",
+    "social-preview": "node scripts/generate-social-preview.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
