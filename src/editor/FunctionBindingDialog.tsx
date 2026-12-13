@@ -184,17 +184,17 @@ export default function FunctionBindingDialog({
           </div>
           <div className="function-binding-grid function-binding-bindings">
             <label className="field-row">
-              <span>Init</span>
+              <span>Init（可选）</span>
               <input
                 className="field-input"
                 list={namesId}
                 value={initBinding}
-                placeholder="可选"
+                placeholder="未绑定"
                 onChange={(event) => setInitBinding(event.target.value)}
               />
             </label>
             <label className="field-row">
-              <span>Update *</span>
+              <span>Update（必需）</span>
               <input
                 className="field-input"
                 list={namesId}
@@ -203,12 +203,12 @@ export default function FunctionBindingDialog({
               />
             </label>
             <label className="field-row">
-              <span>Reset</span>
+              <span>Reset（可选）</span>
               <input
                 className="field-input"
                 list={namesId}
                 value={resetBinding}
-                placeholder="可选"
+                placeholder="未绑定"
                 onChange={(event) => setResetBinding(event.target.value)}
               />
             </label>
@@ -218,7 +218,7 @@ export default function FunctionBindingDialog({
                 className="field-input"
                 list={namesId}
                 value={triggerBinding}
-                placeholder="返回 false 时跳过 Update"
+                placeholder="返回布尔或 { 输出id: 值 }"
                 onChange={(event) => setTriggerBinding(event.target.value)}
               />
             </label>
@@ -230,8 +230,8 @@ export default function FunctionBindingDialog({
           </div>
           <p className="field-help">
             {triggerBinding.trim()
-              ? 'Trigger 已绑定：返回假时跳过本 tick 的 Update。'
-              : 'Trigger 未绑定：每个 tick 都会执行 Update。PI / QPR / 正弦分析器需要持续采样，所以 Trigger 留空。'}
+              ? 'Init 首次 Update 前执行；Reset 在仿真复位时执行；Update 每 tick 执行（必需）；Trigger 在 Update 后执行，返回 true / false 写入唯一的 trigger 类型输出（多个触发输出请返回对象），也可返回 { 输出id: 值 }。'
+              : 'Init 首次 Update 前执行；Reset 在仿真复位时执行；Update 每 tick 执行（必需）；Trigger 未绑定。持续控制器通常不需要 Trigger，带 data_ready 的分析器可绑定 Data_Ready 函数。'}
           </p>
 
           <FunctionInterfaceEditor

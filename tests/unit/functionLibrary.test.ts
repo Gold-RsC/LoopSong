@@ -173,6 +173,11 @@ module.exports = {
       reset: 'Reset',
       trigger: 'Is_Trigger',
     })
+    expect(suggestBindings(['init', 'update', 'dataReady']).trigger).toBe('dataReady')
+    expect(
+      suggestBindings(['Sin_Analyzer_Init', 'Sin_Analyzer_Update', 'Sin_Analyzer_Data_Ready'])
+        .trigger,
+    ).toBe('Sin_Analyzer_Data_Ready')
   })
 
   it('新建函数提供可直接运行的默认实现', () => {

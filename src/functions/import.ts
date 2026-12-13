@@ -39,7 +39,9 @@ export function suggestBindings(names: string[]): FunctionBindings {
     names.find((name) => name !== init) ??
     'update'
   const reset = findName(names, /^(?:reset|.*_reset)$/i)
-  const trigger = findName(names, /^(?:trigger|is_?trigger|.*_(?:trigger|is_?trigger))$/i)
+  const trigger =
+    findName(names, /^(?:trigger|is_?trigger|.*_(?:trigger|is_?trigger))$/i) ??
+    findName(names, /^(?:data_?ready|.*_data_?ready)$/i)
   return {
     init,
     update,
@@ -74,7 +76,7 @@ export function buildImplementationSkeleton(bindings: FunctionBindings): string 
   if (triggerName) {
     lines.push(
       `function ${triggerName}(ctx) {`,
-      '  // 返回 false 时跳过本 tick 的 Update',
+      '  // 在 Update 后调用；返回布尔写入 trigger 输出',
       '  return true',
       '}',
       '',

@@ -87,11 +87,12 @@ describe('函数库内置算法示例', () => {
       expect(definition.libraryName).toBe('算法示例')
       expect(functionDefinitionSchema.safeParse(definition).success).toBe(true)
       expect(definition.implementation.length).toBeGreaterThan(100)
-      expect(definition.bindings).toEqual({
-        init: 'init',
-        reset: 'reset',
-        update: 'update',
-      })
+      expect(definition.bindings.init).toBe('init')
+      expect(definition.bindings.reset).toBe('reset')
+      expect(definition.bindings.update).toBe('update')
+      expect(definition.bindings.trigger).toBe(
+        definition.id === 'builtin.fn.sin-analyzer' ? 'dataReady' : undefined,
+      )
     }
   })
 

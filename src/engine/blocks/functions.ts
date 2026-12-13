@@ -100,6 +100,9 @@ export function createUserFunctionBlock(ctx: BlockContext): RuntimeBlock {
 
   const inputIds = ctx.inputs.map((port) => port.id)
   const outputIds = ctx.outputs.map((port) => port.id)
+  const triggerOutputIndices = ctx.outputs
+    .map((port, index) => (port.kind === 'trigger' ? index : -1))
+    .filter((index) => index >= 0)
   let state: Record<string, unknown> = {}
   let initialized = false
 
@@ -152,6 +155,16 @@ export function createUserFunctionBlock(ctx: BlockContext): RuntimeBlock {
     }
   }
 
+  const applyTriggerResult = (result: unknown): void => {
+    if (typeof result === 'boolean' || typeof result === 'number') {
+      if (triggerOutputIndices.length === 1) {
+        block.outputValues[triggerOutputIndices[0]] = Number(result)
+      }
+      return
+    }
+    applyOutputs(block, outputIds, result)
+  }
+
   const callReset = (): void => {
     state = {}
     initialized = false
@@ -186,16 +199,15 @@ export function createUserFunctionBlock(ctx: BlockContext): RuntimeBlock {
         applyOutputs(block, outputIds, result)
         initialized = true
       }
-      if (functions.trigger) {
-        const enabled = invoke('Trigger', functions.trigger, context)
-        syncState(context)
-        if (!enabled) {
-          return
-        }
-      }
       const result = invoke('Update', functions.update, context)
       syncState(context)
       applyOutputs(block, outputIds, result)
+      if (functions.trigger) {
+        const triggerContext = makeContext(args)
+        const triggerResult = invoke('Trigger', functions.trigger, triggerContext)
+        syncState(triggerContext)
+        applyTriggerResult(triggerResult)
+      }
     },
   }
 }

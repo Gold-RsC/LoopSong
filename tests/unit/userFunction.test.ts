@@ -62,12 +62,12 @@ function compile(project: Project): Simulation {
   return simulation
 }
 
-function outputOf(simulation: Simulation, id: string): number {
+function outputOf(simulation: Simulation, id: string, index = 0): number {
   const target = simulation.blocks.find((entry) => entry.id === id)
   if (!target) {
     throw new Error(`缺少块 ${id}`)
   }
-  return target.outputValues[0]
+  return target.outputValues[index]
 }
 
 describe('用户函数元件', () => {
@@ -85,24 +85,31 @@ describe('用户函数元件', () => {
     expect(outputOf(simulation, 'fn')).toBe(6)
   })
 
-  it('调用 Init、Reset 和 Trigger，Trigger 为假时跳过 Update', () => {
+  it('Update 之后调用 Trigger，布尔返回值写入 trigger 类型端口', () => {
     const definition = makeFunction({
-      inputs: [
-        { id: 'u', label: 'u' },
-        { id: 'gate', label: 'gate' },
+      inputs: [],
+      outputs: [
+        { id: 'y', label: 'y', kind: 'number' },
+        { id: 'pulse', label: 'pulse', kind: 'trigger' },
       ],
       implementation: `function MyInit(ctx) {
   ctx.state.initCount = (ctx.state.initCount ?? 0) + 1
 }
 function MyReset(ctx) {
   ctx.state.n = 99
-}
-function MyTrigger(ctx) {
-  return ctx.inputs.gate > 0
+  ctx.state.pending = false
 }
 function MyUpdate(ctx) {
   ctx.state.n = (ctx.state.n ?? 0) + 1
+  ctx.state.pending = ctx.state.n % 2 === 0
   return { y: ctx.state.n + ctx.state.initCount }
+}
+function MyTrigger(ctx) {
+  if (!ctx.state.pending) {
+    return false
+  }
+  ctx.state.pending = false
+  return true
 }
 module.exports = { MyInit, MyReset, MyTrigger, MyUpdate }`,
       bindings: {
@@ -113,28 +120,28 @@ module.exports = { MyInit, MyReset, MyTrigger, MyUpdate }`,
       },
     })
     const project = projectWith(
-      [
-        block('u', 'constant', { value: 2 }),
-        block('gate', 'constant', { value: 0 }),
-        block('fn', 'userFunction', functionDefaultParams(definition)),
-      ],
-      [connection('cu', ['u', 'v'], ['fn', 'u']), connection('cg', ['gate', 'v'], ['fn', 'gate'])],
+      [block('fn', 'userFunction', functionDefaultParams(definition))],
+      [],
     )
     const simulation = compile(project)
     simulation.advance(1)
-    expect(outputOf(simulation, 'fn')).toBe(0)
-
-    simulation.updateParams('gate', { value: 1 })
-    simulation.advance(1)
-    expect(outputOf(simulation, 'fn')).toBe(101)
+    expect(outputOf(simulation, 'fn', 0)).toBe(101)
+    expect(outputOf(simulation, 'fn', 1)).toBe(1)
 
     simulation.advance(1)
-    expect(outputOf(simulation, 'fn')).toBe(102)
+    expect(outputOf(simulation, 'fn', 0)).toBe(102)
+    expect(outputOf(simulation, 'fn', 1)).toBe(0)
+
+    simulation.advance(1)
+    expect(outputOf(simulation, 'fn', 0)).toBe(103)
+    expect(outputOf(simulation, 'fn', 1)).toBe(1)
 
     simulation.reset()
-    expect(outputOf(simulation, 'fn')).toBe(0)
+    expect(outputOf(simulation, 'fn', 0)).toBe(0)
+    expect(outputOf(simulation, 'fn', 1)).toBe(0)
     simulation.advance(1)
-    expect(outputOf(simulation, 'fn')).toBe(101)
+    expect(outputOf(simulation, 'fn', 0)).toBe(101)
+    expect(outputOf(simulation, 'fn', 1)).toBe(1)
   })
 
   it('把函数定义映射为连续块接口和参数字段', () => {

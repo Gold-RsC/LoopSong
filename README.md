@@ -240,11 +240,11 @@ VCM（电压源模式）示例拓扑：
 
 「算法示例」分组预置三个可直接使用的函数：正弦分析器、PI 控制器与 QPR 控制器。点击即可放置；编辑示例并保存会创建本地副本，内置示例和已放置的示例实例不会被覆盖。
 
-- **绑定**：实现通过 `module.exports` 导出 `init`、`update`、`reset`、`trigger`（名称可自定义）。`update` 必填，接收 `ctx` 并返回 `{ 输出端口id: 数值 }`、数组或单输出标量；`trigger` 返回假时跳过该 tick 的 `update`。
+- **绑定**：实现通过 `module.exports` 导出 `init`、`update`、`reset`、`trigger`（名称可自定义）。`update` 必需，接收 `ctx` 并返回 `{ 输出端口id: 数值 }`、数组或单输出标量；`trigger` 在 `update` 之后调用，返回布尔时写入唯一的 `trigger` 类型输出，也可返回 `{ 输出端口id: 数值 }`。`init` 在首次 Update 前执行，`reset` 在仿真复位时执行，二者可选。
 - **上下文**：`ctx` 提供 `state`、`params`、`inputs`、`outputs`、`tick`、`time`、`dt`、`tickRate`。`state` 在复位时清空；`reset` 在复位时调用；`init` 在每个生命周期第一次执行前调用。
-- **导入推断**：从 JS 函数名推断 Init / Update / Reset / Trigger 绑定；缺少 `module.exports` 时自动补齐导出。绑定栏可点「从实现自动匹配」重新扫描。
+- **导入推断**：从 JS 函数名推断 Init / Update / Reset / Trigger 绑定（包含 `Data_Ready` / `dataReady` 形式）；缺少 `module.exports` 时自动补齐导出。绑定栏可点「从实现自动匹配」重新扫描。
 - **接口**：用列表直接添加输入、输出和参数，不再手写接口 JSON；输出类型可选 `number` / `bool` / `trigger`，节点端口颜色按接口声明渲染。函数节点显示前 4 个参数，其他参数在属性面板中编辑。
-- **Trigger**：可选；留空时每个 tick 都执行 Update。PI / QPR / 正弦分析器需要持续采样，所以内置样例不绑定 Trigger。
+- **Trigger**：可选；绑定后在每 tick 的 Update 之后调用。PI / QPR 等持续控制器不绑定 Trigger；正弦分析器绑定 `dataReady`，在 Update 置位后检查并清除 data_ready 锁存，返回一个 tick 的触发脉冲。
 - **代码编辑**：内置 CodeMirror 编辑器，支持行号、语法高亮、自动缩进、括号补全、Tab 缩进、撤销 / 重做和搜索。
 - **复用**：单击函数放到视口中央，或拖入画布。函数定义随块写入工程 JSON，所以单独保存工程仍然自包含；编辑函数并保存会同步更新工程内同 id 的实例。
 - **导出**：函数库标题右侧 `⤓` 导出 `.functions.json`，包含接口、参数和 JS 实现；该文件可再次导入其他工程。

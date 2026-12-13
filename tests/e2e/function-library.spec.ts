@@ -92,6 +92,15 @@ test('内置算法示例可拖入并另存为本地副本', async ({ page }) => 
   await expect(node.locator('.flow-port-trigger')).toHaveCount(1)
   await expect(node.locator('.flow-port-bool')).toHaveCount(1)
 
+  await page.getByRole('button', { name: '编辑函数 正弦分析器', exact: true }).click()
+  const sineDialog = page.getByRole('dialog')
+  await expect(sineDialog.locator('.function-binding-bindings input').nth(3)).toHaveValue(
+    'dataReady',
+  )
+  await expect(sineDialog).toContainText('Trigger 在 Update 后执行')
+  await sineDialog.getByRole('button', { name: '取消' }).click()
+  await expect(sineDialog).toBeHidden()
+
   await page.getByRole('button', { name: '编辑函数 PI 控制器', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()

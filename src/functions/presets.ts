@@ -147,6 +147,7 @@ function resetState(ctx) {
     rmsTotal: 0,
     dcOffset: 0,
     locked: 0,
+    dataReady: false,
   }
 }
 
@@ -213,7 +214,6 @@ function update(ctx) {
   // 上升过零检测与周期统计
   const zeroCross = s.alphaPrev < 0 && alpha > 0
   s.alphaPrev = alpha
-  let dataReady = 0
   if (zeroCross && s.sampleCount > 0) {
     const n = s.sampleCount
     const amplitude = Math.sqrt(s.ampSqSum / n)
@@ -240,7 +240,7 @@ function update(ctx) {
         s.freq = s.freqAvg
         s.rmsTotal = Math.sqrt(s.sqSum / n)
         s.dcOffset = s.dcSum / n
-        dataReady = 1
+        s.dataReady = true
       }
     }
     s.ampSqSum = 0
@@ -261,12 +261,19 @@ function update(ctx) {
     theta: s.theta,
     rms_total: s.rmsTotal,
     dc_offset: s.dcOffset,
-    data_ready: dataReady,
     locked: s.locked,
   }
 }
 
-module.exports = { init, reset, update }`
+function dataReady(ctx) {
+  if (ctx.state.dataReady) {
+    ctx.state.dataReady = false
+    return true
+  }
+  return false
+}
+
+module.exports = { init, reset, update, dataReady }`
 
 const LIBRARY_ID = 'builtin'
 const LIBRARY_NAME = '算法示例'
@@ -368,7 +375,7 @@ export const builtinFunctions: FunctionDefinition[] = [
     id: 'builtin.fn.sin-analyzer',
     name: '正弦分析器',
     description:
-      '与模板 measure/ac/sin_analyzer 对齐：SOGI-PLL 提取基波，按过零周期测量 RMS、频率、相位、真 RMS 与直流偏置；data_ready 每基波周期输出一个 tick 的脉冲。',
+      '与模板 measure/ac/sin_analyzer 对齐：SOGI-PLL 提取基波，按过零周期测量 RMS、频率、相位、真 RMS 与直流偏置；data_ready 由绑定的 dataReady 触发函数在 Update 后检查并清除，每基波周期输出一个 tick 的脉冲。',
     libraryId: LIBRARY_ID,
     libraryName: LIBRARY_NAME,
     inputs: [{ id: 'u', label: '采样值', unit: 'V' }],
@@ -421,7 +428,7 @@ export const builtinFunctions: FunctionDefinition[] = [
       },
     ],
     implementation: SIN_ANALYZER_IMPLEMENTATION,
-    bindings: { init: 'init', reset: 'reset', update: 'update' },
+    bindings: { init: 'init', reset: 'reset', update: 'update', trigger: 'dataReady' },
   },
 ]
 
