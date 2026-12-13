@@ -4,6 +4,8 @@ export async function loadExample(page: Page): Promise<void> {
   await page.getByRole('button', { name: '文件', exact: true }).click()
   await page.getByRole('menuitem', { name: '打开示例库', exact: true }).click()
   await page.getByRole('button', { name: '载入 单相逆变器 VCM 闭环', exact: true }).click()
+  await page.locator('.react-flow__node').first().waitFor()
+  await page.waitForTimeout(300)
 }
 
 export async function openAbout(page: Page): Promise<void> {
