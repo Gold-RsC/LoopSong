@@ -1112,6 +1112,92 @@ function powerMeter(): ComponentDefinition {
   )
 }
 
+function dcMeter(): ComponentDefinition {
+  return component(
+    'builtin.diansai-dc-meter',
+    'DC Meter 直流测量',
+    '与模板 measure/dc/dc_meter 一致：window_size>0 时按窗口统计 average、ripple、min_value、max_value；window_size=0 时无限窗口逐点更新。',
+    [numberParam('window_size', '窗口点数（0=无限）', 1000, undefined, 1, 0)],
+    [{ id: 'in1', label: '采样值' }],
+    [
+      { id: 'out1', label: 'average' },
+      { id: 'out2', label: 'ripple' },
+      { id: 'out3', label: 'min_value' },
+      { id: 'out4', label: 'max_value' },
+      { id: 'out5', label: 'data_ready' },
+    ],
+    (g) => {
+      const sample = g.input('in1', '采样值')
+      const windowSize = g.param('window_size', '窗口点数')
+      const zero = g.constant(0, '常数 0')
+      const one = g.constant(1, '常数 1')
+
+      const countPrev = delayOut(g, 0, 'count[n−1]')
+      const averagePrev = delayOut(g, 0, 'average[n−1]')
+      const minPrev = delayOut(g, 0, 'min[n−1]')
+      const maxPrev = delayOut(g, 0, 'max[n−1]')
+
+      const countNext = sum(g, [[countPrev], [one]], 'count')
+      const averageDelta = sum(g, [[sample], [averagePrev, -1]], 'sample−average')
+      const averageNext = sum(
+        g,
+        [[averagePrev], [div(g, averageDelta, countNext, '/count')]],
+        'average',
+      )
+
+      const firstSample = compare(g, countPrev, zero, 'eq', 'count==0')
+      const minCandidateId = g.add('min', 'min 候选')
+      g.link(minPrev, minCandidateId, 'a')
+      g.link(sample, minCandidateId, 'b')
+      const maxCandidateId = g.add('max', 'max 候选')
+      g.link(maxPrev, maxCandidateId, 'a')
+      g.link(sample, maxCandidateId, 'b')
+      const minNext = select(g, firstSample, sample, { id: minCandidateId, port: 'y' }, 'min_value')
+      const maxNext = select(g, firstSample, sample, { id: maxCandidateId, port: 'y' }, 'max_value')
+
+      const infiniteWindow = compare(g, windowSize, zero, 'eq', 'window=0')
+      const windowFull = compare(g, countNext, windowSize, 'ge', 'count>=window')
+      const resetWindow = select(g, infiniteWindow, zero, windowFull, '有限窗口复位')
+      const ready = select(g, infiniteWindow, one, windowFull, 'data_ready')
+
+      const countStateNext = select(g, resetWindow, zero, countNext, 'count 下一状态')
+      const averageStateNext = select(g, resetWindow, zero, averageNext, 'average 下一状态')
+      const minStateNext = select(g, resetWindow, zero, minNext, 'min 下一状态')
+      const maxStateNext = select(g, resetWindow, zero, maxNext, 'max 下一状态')
+      g.link(countStateNext, countPrev.id, 'u')
+      g.link(averageStateNext, averagePrev.id, 'u')
+      g.link(minStateNext, minPrev.id, 'u')
+      g.link(maxStateNext, maxPrev.id, 'u')
+
+      const outputAveragePrev = delayOut(g, 0, 'average 输出保持')
+      const outputRipplePrev = delayOut(g, 0, 'ripple 输出保持')
+      const outputMinPrev = delayOut(g, 0, 'min 输出保持')
+      const outputMaxPrev = delayOut(g, 0, 'max 输出保持')
+      const rippleNext = sum(g, [[maxNext], [minNext, -1]], 'ripple')
+      const outputAverage = select(g, ready, averageNext, outputAveragePrev, 'average 输出')
+      const outputRipple = select(g, ready, rippleNext, outputRipplePrev, 'ripple 输出')
+      const outputMin = select(g, ready, minNext, outputMinPrev, 'min_value 输出')
+      const outputMax = select(g, ready, maxNext, outputMaxPrev, 'max_value 输出')
+      g.link(outputAverage, outputAveragePrev.id, 'u')
+      g.link(outputRipple, outputRipplePrev.id, 'u')
+      g.link(outputMin, outputMinPrev.id, 'u')
+      g.link(outputMax, outputMaxPrev.id, 'u')
+
+      const outAverage = g.output('out1', 'average')
+      const outRipple = g.output('out2', 'ripple')
+      const outMin = g.output('out3', 'min_value')
+      const outMax = g.output('out4', 'max_value')
+      const outReady = g.output('out5', 'data_ready')
+      g.link(outputAverage, outAverage.id, 'u')
+      g.link(outputRipple, outRipple.id, 'u')
+      g.link(outputMin, outMin.id, 'u')
+      g.link(outputMax, outMax.id, 'u')
+      g.link(pulse(g, ready, 'level', 'data_ready 电平'), outReady.id, 'u')
+    },
+    MEASURE_LIBRARY,
+  )
+}
+
 function pController(): ComponentDefinition {
   return component(
     'builtin.diansai-p',
@@ -1444,6 +1530,7 @@ export const diansaiComponents: ComponentDefinition[] = [
   spll(),
   sinAnalyzer(),
   powerMeter(),
+  dcMeter(),
   pController(),
   piController(),
   pdController(),

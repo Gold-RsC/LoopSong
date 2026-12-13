@@ -7,6 +7,7 @@
 ### Added
 
 - 新增「软启动」组件：与模板 `control/common/soft_start` 一致，每次调用最多向目标移动 `step`，进入一个 `step` 范围后直接等于目标，上电从 `start` 开始。
+- 新增「DC Meter 直流测量」组件：与模板 `measure/dc/dc_meter` 一致，支持有限窗口与无限窗口，输出 average、ripple、min_value、max_value 和 data_ready。
 
 ### Changed
 
