@@ -200,7 +200,7 @@ VCM（电压源模式）示例拓扑：
 | PR 控制器  | Kp、Kr、f0、out_min、out_max                               | 理想比例谐振，Tustin 离散                             |
 | QPR 控制器 | Kp、Kr、f0、wc、out_min、out_max                           | 与模板 `control/ac/qpr` 一致的准比例谐振              |
 
-这些组件的采样步长直接取当前工程的 `tickRate`（通过「仿真时钟」块的 `dt`），对应模板里的 `measure_freq` / `sample_freq` / `isr_freq`，不需要再单独填写采样频率。`SOGI 单相锁相环` 与模板一致，`u_D` 在锁定时约为输入基波峰值；`正弦分析器` 与 `单相功率计` 的 `data_ready` 由内部脉冲器整理为每基波周期一个 tick 的触发脉冲。
+这些组件的采样步长直接取当前工程的 `tickRate`（通过「仿真时钟」块的 `dt`），对应模板里的 `measure_freq` / `sample_freq` / `isr_freq`，不需要再单独填写采样频率。`SOGI 单相锁相环` 与模板一致，`u_D` 在锁定时约为输入基波峰值；`正弦分析器` 与 `单相功率计` 的 `data_ready` 由内部脉冲器整理为每基波周期一个 tick 的触发脉冲，等价于模板 `Sin_Analyzer_Data_Ready()` / `Power_Meter_Data_Ready()` 每个 tick 被调用一次并消费一次结果。
 
 与模板逐项对齐的细节：
 

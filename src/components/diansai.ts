@@ -18,9 +18,10 @@ import type {
  * - bool 组合统一使用逻辑与 / 或 / 非元件，不用乘法或加法替代。
  * - sin_analyzer / power_meter 只使用 SOGI 的 α/β 分量；模板里同步更新但不参与
  *   输出的 PLL 环路不重复搭建，α/β 不受该环路影响。
- * - data_ready 在 C 中是每个基波周期置位的电平，由消费者清零；仿真组件没有
- *   消费者清零接口，因此内部经过脉冲器整理为 1 tick 脉冲，结构上直接是
- *   trigger 信号；接到组件触发输入时语义不变。
+ * - 模板已把 data_ready 移入 trigger 结构，通过 Sin_Analyzer_Data_Ready() /
+ *   Power_Meter_Data_Ready() 检查并清除。仿真组件没有消费者清零接口，因此
+ *   内部经过脉冲器整理为 1 tick 脉冲；等价于每个 tick 调用一次 Data_Ready()
+ *   并消费一次结果。结构上直接是 trigger 信号，可接到组件触发输入。
  */
 
 /** 模板 mbase.h 使用 MATH_PI 3.1415926f，这里保持同一常数。 */
@@ -753,7 +754,7 @@ function sinAnalyzer(): ComponentDefinition {
   return component(
     'builtin.diansai-sin-analyzer',
     '正弦分析器',
-    '与模板 measure/ac/sin_analyzer 一致：SOGI 提取基波 αβ，测量基波 RMS、频率、相位、真 RMS 与直流偏置。',
+    '与模板 measure/ac/sin_analyzer 一致：SOGI 提取基波 αβ，测量基波 RMS、频率、相位、真 RMS 与直流偏置。data_ready 等价于 Sin_Analyzer_Data_Ready()：每基波周期一个 tick 的 true，读取一次后归零。',
     [
       numberParam('grid_freq', 'SOGI 额定频率', 50, 'Hz', 1, 0.1),
       numberParam('min_freq', '最小频率', 45, 'Hz', 1, 0),
@@ -917,7 +918,7 @@ function powerMeter(): ComponentDefinition {
   return component(
     'builtin.diansai-power-meter',
     '单相功率计',
-    '与模板 measure/ac/power_meter 一致：电压、电流各一路 SOGI，按电压基波整周期平均，输出 P/Q/S/PF 与 RMS。',
+    '与模板 measure/ac/power_meter 一致：电压、电流各一路 SOGI，按电压基波整周期平均，输出 P/Q/S/PF 与 RMS。data_ready 等价于 Power_Meter_Data_Ready()：每基波周期一个 tick 的 true，读取一次后归零。',
     [
       numberParam('grid_freq', '额定频率', 50, 'Hz', 1, 0.1),
       numberParam('min_freq', '最小频率', 45, 'Hz', 1, 0),

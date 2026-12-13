@@ -8,6 +8,10 @@
 
 - 新增「软启动」组件：与模板 `control/common/soft_start` 一致，每次调用最多向目标移动 `step`，进入一个 `step` 范围后直接等于目标，上电从 `start` 开始。
 
+### Changed
+
+- 对齐模板的 `trigger.data_ready` / `*_Data_Ready()` 接口：正弦分析器、单相功率计的 `data_ready` 仍输出单 tick 触发脉冲，等价于每个 tick 调用一次 `Data_Ready()` 并消费一次结果。
+
 ## [1.6.0] - 2026-12-10
 
 ### Added

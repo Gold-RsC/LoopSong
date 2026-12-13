@@ -203,11 +203,15 @@ describe('内置算法组件库', () => {
     expect(theta).toBeLessThan(Math.PI * 2)
 
     let pulses = 0
+    let previousReady = 0
     for (let index = 0; index < 4000; index += 1) {
       simulation.advance(1)
-      if (output(simulation, '输出 data_ready') >= 0.5) {
+      const ready = output(simulation, '输出 data_ready')
+      if (ready >= 0.5) {
+        expect(previousReady).toBe(0)
         pulses += 1
       }
+      previousReady = ready
     }
     expect(pulses).toBeGreaterThanOrEqual(3)
   })
@@ -222,6 +226,19 @@ describe('内置算法组件库', () => {
     expect(output(simulation, '输出 Irms')).toBeCloseTo(Math.SQRT1_2, 2)
     expect(output(simulation, '输出 freq')).toBeCloseTo(50, 1)
     expect(output(simulation, '输出 locked')).toBe(1)
+
+    let pulses = 0
+    let previousReady = 0
+    for (let index = 0; index < 4000; index += 1) {
+      simulation.advance(1)
+      const ready = output(simulation, '输出 data_ready')
+      if (ready >= 0.5) {
+        expect(previousReady).toBe(0)
+        pulses += 1
+      }
+      previousReady = ready
+    }
+    expect(pulses).toBeGreaterThanOrEqual(3)
   })
 
   it('单相功率计在电流滞后 90° 时输出 Q=0.5（感性为正）', () => {
