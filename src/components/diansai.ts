@@ -1198,6 +1198,71 @@ function dcMeter(): ComponentDefinition {
   )
 }
 
+function mpptController(): ComponentDefinition {
+  return component(
+    'builtin.diansai-mppt',
+    'MPPT 扰动观察法',
+    '与模板 control/dc/mppt 一致：每 period 拍比较输入功率，功率下降则反转扰动方向；占空比限制在 min_duty..max_duty。',
+    [
+      numberParam('step', '扰动步长', 0.01, undefined, 0.001, 0),
+      numberParam('min_duty', '占空比下限', 0, undefined, 0.01, 0),
+      numberParam('max_duty', '占空比上限', 1, undefined, 0.01, 0),
+      numberParam('period', '扰动周期（tick）', 1000, undefined, 1, 1),
+    ],
+    [
+      { id: 'v', label: '输入电压' },
+      { id: 'i', label: '输入电流' },
+    ],
+    [{ id: 'd', label: '占空比' }],
+    (g) => {
+      const voltage = g.input('v', '输入电压')
+      const current = g.input('i', '输入电流')
+      const step = g.param('step', '扰动步长')
+      const period = g.param('period', '扰动周期')
+      const zero = g.constant(0, '常数 0')
+
+      const dutyPrev = delayOut(g, { $param: 'min_duty' }, 'duty[n−1]')
+      const directionPrev = delayOut(g, 1, 'direction[n−1]')
+      const powerPrev = delayOut(g, 0, 'prev_power[n−1]')
+      const countPrev = delayOut(g, 0, 'count[n−1]')
+
+      const power = mul(g, voltage, current, '输入功率')
+      const countNext = sum(g, [[countPrev], [g.constant(1, '常数 1')]], 'count')
+      const periodElapsed = compare(g, countNext, period, 'ge', 'count>=period')
+      const powerDown = compare(g, power, powerPrev, 'lt', '功率下降')
+      const directionCandidate = select(
+        g,
+        powerDown,
+        gain(g, directionPrev, -1, '−direction'),
+        directionPrev,
+        '反向判断',
+      )
+      const directionNext = select(g, periodElapsed, directionCandidate, directionPrev, 'direction')
+      const dutyStep = mul(g, directionNext, step, 'direction·step')
+      const dutyRaw = sum(g, [[dutyPrev], [dutyStep]], 'duty 扰动')
+      const dutyClamped = saturation(
+        g,
+        dutyRaw,
+        { $param: 'min_duty' },
+        { $param: 'max_duty' },
+        '占空比限幅',
+      )
+      const dutyNext = select(g, periodElapsed, dutyClamped, dutyPrev, 'duty')
+      const powerNext = select(g, periodElapsed, power, powerPrev, 'prev_power')
+      const countStateNext = select(g, periodElapsed, zero, countNext, 'count 下一状态')
+
+      g.link(countStateNext, countPrev.id, 'u')
+      g.link(dutyNext, dutyPrev.id, 'u')
+      g.link(directionNext, directionPrev.id, 'u')
+      g.link(powerNext, powerPrev.id, 'u')
+
+      const out = g.output('d', '占空比')
+      g.link(dutyNext, out.id, 'u')
+    },
+    CONTROL_LIBRARY,
+  )
+}
+
 function pController(): ComponentDefinition {
   return component(
     'builtin.diansai-p',
@@ -1531,6 +1596,7 @@ export const diansaiComponents: ComponentDefinition[] = [
   sinAnalyzer(),
   powerMeter(),
   dcMeter(),
+  mpptController(),
   pController(),
   piController(),
   pdController(),

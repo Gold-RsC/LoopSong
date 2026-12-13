@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-1.6.0-4ea8ff.svg)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-158%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-161%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-35%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -78,7 +78,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（158 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（161 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -192,14 +192,15 @@ VCM（电压源模式）示例拓扑：
 
 所有控制器组件均为 `r` / `y` 输入、`u` 输出；内部用求和、增益、乘法、单位延迟和饱和搭建，不再作为元件库中的原生控制器块提供（旧工程中的原生控制器块仍可加载运行）。
 
-| 组件       | 主要参数                                                   | 说明                                                  |
-| ---------- | ---------------------------------------------------------- | ----------------------------------------------------- |
-| P 控制器   | Kp、out_min、out_max                                       | 位置式 `u = clamp(Kp·e)`                              |
-| PI 控制器  | Kp、Ki、out_min、out_max、initial_output                   | 与模板 `control/common/pid` 一致：`Δu = Kp·Δe + Ki·e` |
-| PD 控制器  | Kp、Kd、Tf、out_min、out_max、initial_output、微分对象     | 增量式 PD，微分可对 `e` 或 `−y`，带一阶低通           |
-| PID 控制器 | Kp、Ki、Kd、Tf、out_min、out_max、initial_output、微分对象 | 增量式 PID，输出限幅即抗饱和                          |
-| PR 控制器  | Kp、Kr、f0、out_min、out_max                               | 理想比例谐振，Tustin 离散                             |
-| QPR 控制器 | Kp、Kr、f0、wc、out_min、out_max                           | 与模板 `control/ac/qpr` 一致的准比例谐振              |
+| 组件            | 主要参数                                                   | 说明                                                  |
+| --------------- | ---------------------------------------------------------- | ----------------------------------------------------- |
+| P 控制器        | Kp、out_min、out_max                                       | 位置式 `u = clamp(Kp·e)`                              |
+| PI 控制器       | Kp、Ki、out_min、out_max、initial_output                   | 与模板 `control/common/pid` 一致：`Δu = Kp·Δe + Ki·e` |
+| PD 控制器       | Kp、Kd、Tf、out_min、out_max、initial_output、微分对象     | 增量式 PD，微分可对 `e` 或 `−y`，带一阶低通           |
+| PID 控制器      | Kp、Ki、Kd、Tf、out_min、out_max、initial_output、微分对象 | 增量式 PID，输出限幅即抗饱和                          |
+| PR 控制器       | Kp、Kr、f0、out_min、out_max                               | 理想比例谐振，Tustin 离散                             |
+| QPR 控制器      | Kp、Kr、f0、wc、out_min、out_max                           | 与模板 `control/ac/qpr` 一致的准比例谐振              |
+| MPPT 扰动观察法 | step、min_duty、max_duty、period                           | 每 period 拍比较输入功率；功率下降则反转扰动方向      |
 
 这些组件的采样步长直接取当前工程的 `tickRate`（通过「仿真时钟」块的 `dt`），对应模板里的 `measure_freq` / `sample_freq` / `isr_freq`，不需要再单独填写采样频率。`SOGI 单相锁相环` 与模板一致，`u_D` 在锁定时约为输入基波峰值；`正弦分析器` 与 `单相功率计` 的 `data_ready` 由内部脉冲器整理为每基波周期一个 tick 的触发脉冲，等价于模板 `Sin_Analyzer_Data_Ready()` / `Power_Meter_Data_Ready()` 每个 tick 被调用一次并消费一次结果。
 
@@ -315,7 +316,7 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **158 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
+| 单元 / 集成 / 示例 / 组件测试     | **161 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
 | Playwright E2E                    | **35 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
@@ -324,7 +325,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、158 项单元测试、构建、许可证审计和 35 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、161 项单元测试、构建、许可证审计和 35 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 

@@ -8,6 +8,7 @@
 
 - 新增「软启动」组件：与模板 `control/common/soft_start` 一致，每次调用最多向目标移动 `step`，进入一个 `step` 范围后直接等于目标，上电从 `start` 开始。
 - 新增「DC Meter 直流测量」组件：与模板 `measure/dc/dc_meter` 一致，支持有限窗口与无限窗口，输出 average、ripple、min_value、max_value 和 data_ready。
+- 新增「MPPT 扰动观察法」组件：与模板 `control/dc/mppt` 一致，按 period 扰动占空比，功率下降时反转方向，并限制在 min_duty..max_duty。
 
 ### Changed
 
