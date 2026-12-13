@@ -237,11 +237,6 @@ button:disabled {
   padding: 6px 9px;
 }
 
-.toolbar-menu-caret {
-  color: var(--text-faint);
-  font-size: 9px;
-}
-
 .toolbar-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -304,12 +299,34 @@ button:disabled {
   filter: drop-shadow(0 0 8px rgba(78, 168, 255, 0.35));
 }
 
+.brand-copy {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
 .brand h1 {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
   line-height: 1.25;
+}
+
+.brand-version {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-panel-2);
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+.transport-toggle {
+  min-width: 78px;
+  justify-content: center;
 }
 
 .transport {

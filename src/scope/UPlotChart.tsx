@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import uPlot from 'uplot'
 import { useThemeStore } from '../store/themeStore'
+import { formatAxisTick } from './axisFormat'
 
 export interface ScopeSeries {
   key: string
@@ -64,6 +65,8 @@ export default function UPlotChart({ series, time, channels, paused, yScale }: U
             stroke: lightTheme ? '#7b899b' : '#6b7688',
             grid: { stroke: lightTheme ? 'rgba(31, 120, 209, 0.1)' : 'rgba(78, 168, 255, 0.07)' },
             ticks: { stroke: lightTheme ? '#d5dfea' : '#2a3342' },
+            values: (_self, splits, _axisIdx, _foundSpace, foundIncr) =>
+              splits.map((value) => formatAxisTick(value, foundIncr)),
           },
         ],
         series: [

@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-1.6.0-4ea8ff.svg)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-186%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-188%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-38%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -55,7 +55,7 @@ LoopSong 是一个**纯浏览器端**的控制系统建模、仿真与调参工�
 | 用户组件    | 左侧库面板通过「元件库 / 组件库 / 函数库」标签切换；用选区创建组件；自定义接口数量与参数名称；组件可嵌套；双击组件主体进入编辑器，点击外部保存退出；组件按库分组、整库导入/导出，可新建空白组件，并可删除组件或整库。 |
 | 用户函数    | 导入 `.js`；绑定 Init / Update / Reset / Trigger 生命周期；结构化接口编辑器；输出可声明 number / bool / trigger；内置代码编辑器；单击或拖入画布；编辑后同步工程内实例；整库导出 `.functions.json`。                   |
 | 触发        | 组件可选触发输入；`data_ready` 与逻辑 bool 可直接作为触发源；触发输出支持上升沿 / 下降沿 / 为 1 时持续；被触发组件按子系统执行并保持输出。                                                                            |
-| 示波器      | 8 通道；通道开关；时基 / Y 倍率 / 触发电平任意输入；Auto / Normal / Free 触发（边沿 / 电平 / 源）；引擎侧固定 30% 预触发；暂停显示与 CSV 导出。                                                                       |
+| 示波器      | 8 通道；通道开关；时基 / Y 倍率 / 触发电平任意输入；纵轴刻度按间距自动提高小数精度；Auto / Normal / Free 触发（边沿 / 电平 / 源）；引擎侧固定 30% 预触发；暂停显示与 CSV 导出。                                       |
 | 示例库      | 11 个电赛常见搭法，覆盖电源、逆变、电机、温控、信号与噪声滤波。                                                                                                                                                       |
 | 工程管理    | JSON 保存 / 加载、zod 校验、语义诊断、未连接必需端口红点提示；运行中增量下发参数，波形即时更新且 tick 不归零。                                                                                                        |
 
@@ -80,7 +80,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（186 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（188 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -337,7 +337,7 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **186 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
+| 单元 / 集成 / 示例 / 组件测试     | **188 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
 | Playwright E2E                    | **38 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
@@ -346,7 +346,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、186 项单元测试、构建、许可证审计和 38 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、188 项单元测试、构建、许可证审计和 38 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 

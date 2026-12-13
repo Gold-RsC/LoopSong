@@ -120,8 +120,9 @@ export default function Toolbar({
               strokeLinecap="round"
             />
           </svg>
-          <div>
+          <div className="brand-copy">
             <h1>LoopSong</h1>
+            <span className="brand-version">v{__APP_VERSION__}</span>
           </div>
         </div>
 
@@ -228,24 +229,20 @@ export default function Toolbar({
         <div className="transport" role="group" aria-label="运行控制">
           <div className="transport-group transport-primary-group">
             <button
-              className={`btn${running ? '' : ' btn-primary'}`}
+              className="btn btn-primary transport-toggle"
               type="button"
-              onClick={() => void handleStart()}
-              disabled={running || busy}
-              title="开始 / 继续（Space）"
+              onClick={() => {
+                if (running) {
+                  void pauseEngine()
+                } else {
+                  void handleStart()
+                }
+              }}
+              disabled={busy}
+              title={running ? '暂停（Space）' : '开始 / 继续（Space）'}
             >
-              <span aria-hidden="true">▶</span>
-              开始
-            </button>
-            <button
-              className={`btn${running ? ' btn-primary' : ''}`}
-              type="button"
-              onClick={() => void pauseEngine()}
-              disabled={!running}
-              title="暂停（Space）"
-            >
-              <span aria-hidden="true">⏸</span>
-              暂停
+              <span aria-hidden="true">{running ? '⏸' : '▶'}</span>
+              {running ? '暂停' : '开始'}
             </button>
           </div>
           <span className="transport-divider" aria-hidden="true" />

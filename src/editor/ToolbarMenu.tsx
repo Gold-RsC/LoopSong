@@ -50,9 +50,6 @@ export default function ToolbarMenu({ label, items }: ToolbarMenuProps) {
         onClick={() => setOpen((value) => !value)}
       >
         {label}
-        <span className="toolbar-menu-caret" aria-hidden="true">
-          ▾
-        </span>
       </button>
       {open && (
         <div className="toolbar-menu" role="menu" aria-label={`${label}菜单`}>
