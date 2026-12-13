@@ -233,7 +233,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                 signalType === 'trigger'
                   ? '触发源：可连接到组件触发输入'
                   : signalType === 'bool'
-                    ? '布尔信号：由逻辑运算或保 0/1 的运算推导'
+                    ? '布尔信号：由逻辑运算、保 0/1 的运算或函数接口声明'
                     : undefined
               }
             >

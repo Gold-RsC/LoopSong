@@ -1,4 +1,9 @@
 import { getBlockDefinition, type BlockDefinition, type ParamField } from '../blocks/catalog'
+import {
+  FUNCTION_BLOCK_TYPE,
+  functionToBlockDefinition,
+  getFunctionDefinitionFromBlock,
+} from '../functions/definitions'
 import type { BlockInstance, ComponentDefinition, ComponentParam } from '../schema/project'
 
 export const COMPONENT_BLOCK_TYPE = 'component'
@@ -109,6 +114,10 @@ export function getDefinitionForBlock(
   block: BlockInstance,
   components: ComponentDefinition[],
 ): BlockDefinition | undefined {
+  if (block.type === FUNCTION_BLOCK_TYPE) {
+    const definition = getFunctionDefinitionFromBlock(block)
+    return definition ? functionToBlockDefinition(definition) : undefined
+  }
   if (block.type === COMPONENT_BLOCK_TYPE) {
     const component = findComponentDefinition(
       components,

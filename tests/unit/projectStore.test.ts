@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { FunctionDefinition } from '../../src/functions/types'
 import { createEmptyProject } from '../../src/schema/project'
 import { useProjectStore } from '../../src/store/projectStore'
 
@@ -71,6 +72,44 @@ describe('工程状态与撤销重做', () => {
       useProjectStore.getState().redo()
     }
     expect(useProjectStore.getState().project.blocks).toHaveLength(60)
+  })
+
+  it('函数定义更新同步到已放置实例并可撤销', () => {
+    const definition: FunctionDefinition = {
+      id: 'fn-store',
+      name: '存储函数',
+      description: '',
+      inputs: [],
+      outputs: [{ id: 'y', label: 'y' }],
+      params: [],
+      implementation: 'module.exports = { update() { return { y: 1 } } }',
+      bindings: { update: 'update' },
+    }
+    const blockId = useProjectStore
+      .getState()
+      .addFunctionInstance(definition.id, { x: 0, y: 0 }, definition)
+    if (!blockId) {
+      throw new Error('创建函数实例失败')
+    }
+    const updated: FunctionDefinition = {
+      ...structuredClone(definition),
+      name: '存储函数 v2',
+      params: [{ id: 'k', label: 'K', kind: 'number', defaultValue: 3 }],
+      implementation: 'module.exports = { update() { return { y: 2 } } }',
+    }
+    expect(useProjectStore.getState().syncFunctionDefinition(updated)).toBe(1)
+    const block = useProjectStore.getState().project.blocks[0]
+    expect(block.params.k).toBe(3)
+    expect((block.params.functionDefinition as FunctionDefinition).implementation).toContain(
+      'return { y: 2 }',
+    )
+
+    useProjectStore.getState().undo()
+    const restored = useProjectStore.getState().project.blocks[0]
+    expect(restored.params.k).toBeUndefined()
+    expect((restored.params.functionDefinition as FunctionDefinition).implementation).toContain(
+      'return { y: 1 }',
+    )
   })
 
   it('复制元件生成独立参数副本', () => {

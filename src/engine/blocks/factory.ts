@@ -10,6 +10,7 @@ import {
 } from './basic'
 import { createComponentAliasBlock, createComponentParamBlock } from './components'
 import { createControllerBlock } from './controllers'
+import { createUserFunctionBlock } from './functions'
 import {
   createAndBlock,
   createNotBlock,
@@ -123,6 +124,8 @@ export function createRuntimeBlock(ctx: BlockContext): RuntimeBlock {
       return createAccumulatorBlock(ctx)
     case 'sampleHold':
       return createSampleHoldBlock(ctx)
+    case 'userFunction':
+      return createUserFunctionBlock(ctx)
     default:
       throw new Error(`元件类型「${ctx.type}」尚未实现`)
   }

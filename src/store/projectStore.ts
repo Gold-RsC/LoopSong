@@ -23,6 +23,12 @@ import {
   componentDefaultParams,
 } from '../components/definitions'
 import { loadLocalComponents } from '../components/library'
+import {
+  FUNCTION_BLOCK_TYPE,
+  functionDefaultParams,
+  getFunctionDefinitionFromBlock,
+} from '../functions/definitions'
+import type { FunctionDefinition } from '../functions/types'
 
 const HISTORY_LIMIT = 100
 
@@ -71,6 +77,12 @@ export interface ProjectState {
     position: { x: number; y: number },
     definition?: ComponentDefinition,
   ) => string | null
+  addFunctionInstance: (
+    functionId: string,
+    position: { x: number; y: number },
+    definition: FunctionDefinition,
+  ) => string | null
+  syncFunctionDefinition: (definition: FunctionDefinition) => number
   createEmptyComponent: (position: { x: number; y: number }) => string | null
   createComponentFromSelection: () =>
     { ok: true; componentId: string } | { ok: false; error: string }
@@ -647,6 +659,83 @@ export const useProjectStore = create<ProjectState>()(
         added = true
       })
       return added ? id : null
+    },
+
+    addFunctionInstance: (functionId, position, definition) => {
+      const id = createId('b')
+      let added = false
+      set((state) => {
+        pushHistory(state)
+        const graph = currentGraph(state)
+        const count =
+          graph.blocks.filter(
+            (block) =>
+              block.type === FUNCTION_BLOCK_TYPE &&
+              typeof block.params.functionDefinition === 'object' &&
+              block.params.functionDefinition !== null &&
+              (block.params.functionDefinition as { id?: string }).id === functionId,
+          ).length + 1
+        graph.blocks.push({
+          id,
+          type: FUNCTION_BLOCK_TYPE,
+          name: `${definition.name} ${count}`,
+          position,
+          params: functionDefaultParams(definition),
+          trigger: { period: 1, offset: 0, priority: 0 },
+        })
+        state.selectedBlockIds = [id]
+        state.selectedConnectionId = null
+        added = true
+      })
+      return added ? id : null
+    },
+
+    syncFunctionDefinition: (definition) => {
+      let updated = 0
+      set((state) => {
+        const matches: BlockInstance[] = []
+        for (const graph of [state.project, ...state.project.components]) {
+          for (const block of graph.blocks) {
+            if (block.type !== FUNCTION_BLOCK_TYPE) {
+              continue
+            }
+            if (getFunctionDefinitionFromBlock(block)?.id === definition.id) {
+              matches.push(block)
+            }
+          }
+        }
+        if (matches.length === 0) {
+          return
+        }
+        pushHistory(state)
+        for (const block of matches) {
+          const nextParams: Record<string, unknown> = {
+            ...block.params,
+            functionDefinition: structuredClone(definition),
+          }
+          for (const key of Object.keys(nextParams)) {
+            if (
+              key !== 'functionDefinition' &&
+              !definition.params.some((param) => param.id === key)
+            ) {
+              delete nextParams[key]
+            }
+          }
+          for (const param of definition.params) {
+            if (
+              param.id === 'functionDefinition' ||
+              param.id === 'componentId' ||
+              param.id in nextParams
+            ) {
+              continue
+            }
+            nextParams[param.id] = structuredClone(param.defaultValue)
+          }
+          block.params = nextParams
+          updated += 1
+        }
+      })
+      return updated
     },
 
     createEmptyComponent: (position) => {

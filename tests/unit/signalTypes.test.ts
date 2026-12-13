@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { builtinComponents } from '../../src/components/presets'
 import { collectComponentDependencies } from '../../src/components/definitions'
 import { inferSignalTypes } from '../../src/components/signalTypes'
+import { functionDefaultParams } from '../../src/functions/definitions'
+import { builtinFunctions } from '../../src/functions/presets'
 import type { BlockInstance, ComponentDefinition, Connection } from '../../src/schema/project'
 
 function block(id: string, type: string, params: Record<string, unknown> = {}): BlockInstance {
@@ -116,6 +118,21 @@ describe('信号类型推导', () => {
       expect(types.get(`inst:${entry.dataReady}`)).toBe('trigger')
       expect(types.get(`inst:${entry.locked}`)).toBe('bool')
     }
+  })
+
+  it('函数接口声明的输出类型参与推导', () => {
+    const analyzer = builtinFunctions.find((entry) => entry.id === 'builtin.fn.sin-analyzer')
+    if (!analyzer) {
+      throw new Error('缺少正弦分析器函数示例')
+    }
+    const types = inferSignalTypes(
+      [block('fn', 'userFunction', functionDefaultParams(analyzer))],
+      [],
+      [],
+    )
+    expect(types.get('fn:rms')).toBe('number')
+    expect(types.get('fn:data_ready')).toBe('trigger')
+    expect(types.get('fn:locked')).toBe('bool')
   })
 
   it('接到组件触发输入后，输出在这条连线上成为 trigger', () => {

@@ -1,4 +1,5 @@
-export type BlockCategoryId = 'source' | 'math' | 'logic' | 'controller' | 'scope' | 'component'
+export type BlockCategoryId =
+  'source' | 'math' | 'logic' | 'controller' | 'scope' | 'component' | 'function'
 
 export interface BlockCategory {
   id: BlockCategoryId
@@ -11,6 +12,8 @@ export interface PortDef {
   label: string
   unit?: string
   optional?: boolean
+  /** 函数接口显式声明的信号语义；其他元件仍由结构推导。 */
+  kind?: 'number' | 'bool' | 'trigger'
 }
 
 export interface TriggerDef {
@@ -61,6 +64,8 @@ export interface BlockDefinition {
   hidden?: boolean
   /** 组件实例的动态定义。 */
   isComponent?: boolean
+  /** 用户函数实例的动态定义。 */
+  isFunction?: boolean
   /** 组件实例内部块各自触发，隐藏实例触发设置。 */
   hideTrigger?: boolean
 }
@@ -72,6 +77,7 @@ export const blockCategories: BlockCategory[] = [
   { id: 'controller', label: '控制器', color: '#4ea8ff' },
   { id: 'scope', label: '示波器', color: '#3ecf8e' },
   { id: 'component', label: '组件', color: '#ff9f6b' },
+  { id: 'function', label: '函数', color: '#8f7cff' },
 ]
 
 const trigger = (): TriggerDef => ({ period: 1, offset: 0, priority: 0 })

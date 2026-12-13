@@ -1,10 +1,11 @@
-import { getBlockDefinition, type BlockDefinition } from '../blocks/catalog'
+import type { BlockDefinition } from '../blocks/catalog'
 import {
   COMPONENT_BLOCK_TYPE,
   COMPONENT_INPUT_TYPE,
   COMPONENT_OUTPUT_TYPE,
   COMPONENT_PARAM_TYPE,
   COMPONENT_TRIGGER_PORT_ID,
+  getDefinitionForBlock,
   getResolvedComponentParams,
   isParamBinding,
   resolveBindings,
@@ -100,6 +101,7 @@ function expandGraph(
   const expandedConnections: Connection[] = []
   const instanceExpansions = new Map<string, InstanceExpansion>()
   const triggerGroups: ExpandedTriggerGroup[] = []
+  const componentList = Array.from(context.components.values())
   const pendingTriggerGroups = new Map<
     string,
     { id: string; members: string[]; source?: Endpoint }
@@ -150,7 +152,7 @@ function expandGraph(
       continue
     }
 
-    const definition = getBlockDefinition(block.type)
+    const definition = getDefinitionForBlock(block, componentList)
     if (!definition) {
       throw new Error(`元件类型「${block.type}」不存在`)
     }

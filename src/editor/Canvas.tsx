@@ -18,6 +18,8 @@ import {
 import { getDefinitionForBlock } from '../components/definitions'
 import { loadLocalComponents } from '../components/library'
 import { builtinComponents } from '../components/presets'
+import { loadLocalFunctions } from '../functions/library'
+import { builtinFunctions } from '../functions/presets'
 import { createId } from '../lib/id'
 import type { BlockInstance, Connection as ProjectConnection } from '../schema/project'
 import { useEngineStore } from '../store/engineStore'
@@ -64,6 +66,7 @@ function CanvasInner() {
   const pendingConnection = useProjectStore((state) => state.pendingConnection)
   const addBlock = useProjectStore((state) => state.addBlock)
   const addComponentInstance = useProjectStore((state) => state.addComponentInstance)
+  const addFunctionInstance = useProjectStore((state) => state.addFunctionInstance)
   const enterComponent = useProjectStore((state) => state.enterComponent)
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
   const updateBlockPosition = useProjectStore((state) => state.updateBlockPosition)
@@ -314,19 +317,38 @@ function CanvasInner() {
         return
       }
       const componentId = event.dataTransfer.getData('application/x-sim-component')
-      if (!componentId) {
+      if (componentId) {
+        const state = useProjectStore.getState()
+        const component =
+          state.project.components.find((entry) => entry.id === componentId) ??
+          builtinComponents.find((entry) => entry.id === componentId) ??
+          loadLocalComponents().find((entry) => entry.id === componentId)
+        if (component) {
+          addComponentInstance(component.id, position, component)
+        }
         return
       }
-      const state = useProjectStore.getState()
-      const component =
-        state.project.components.find((entry) => entry.id === componentId) ??
-        builtinComponents.find((entry) => entry.id === componentId) ??
-        loadLocalComponents().find((entry) => entry.id === componentId)
-      if (component) {
-        addComponentInstance(component.id, position, component)
+      const functionId = event.dataTransfer.getData('application/x-sim-function')
+      if (!functionId) {
+        return
+      }
+      const definition =
+        builtinFunctions.find((entry) => entry.id === functionId) ??
+        loadLocalFunctions().find((entry) => entry.id === functionId)
+      if (definition) {
+        addFunctionInstance(definition.id, position, definition)
+      } else {
+        pushNotice('找不到这个函数定义，请先重新导入函数库', 'warning')
       }
     },
-    [addBlock, addComponentInstance, running, screenToFlowPosition],
+    [
+      addBlock,
+      addComponentInstance,
+      addFunctionInstance,
+      pushNotice,
+      running,
+      screenToFlowPosition,
+    ],
   )
 
   const onDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {

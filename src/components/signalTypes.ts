@@ -105,6 +105,14 @@ function inferBlockOutputs(
     return outputMap(definition, inputTypes.get('u') ?? 'unknown')
   }
 
+  if (definition.isFunction) {
+    const result = new Map<string, InferredType>()
+    for (const port of definition.outputs) {
+      result.set(port.id, port.kind ?? 'number')
+    }
+    return result
+  }
+
   switch (block.type) {
     case 'compare':
     case 'and':

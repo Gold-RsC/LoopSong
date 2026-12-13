@@ -8,6 +8,8 @@ import {
   getDefinitionForBlock,
   isParamBinding,
 } from '../components/definitions'
+import { FUNCTION_BLOCK_TYPE } from '../functions/definitions'
+import { functionDefinitionSchema, type FunctionDefinition } from '../functions/types'
 import type {
   BlockInstance,
   ComponentDefinition,
@@ -27,6 +29,42 @@ export interface ValidationIssue {
 
 function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
+}
+
+function validateFunctionDefinition(
+  definition: FunctionDefinition,
+  block: BlockInstance,
+  issues: ValidationIssue[],
+): void {
+  const portIds = new Set<string>()
+  for (const port of [...definition.inputs, ...definition.outputs]) {
+    if (portIds.has(port.id)) {
+      issues.push({
+        severity: 'error',
+        message: `函数「${definition.name}」接口 id 重复：${port.id}`,
+        blockId: block.id,
+      })
+    }
+    portIds.add(port.id)
+  }
+  const paramIds = new Set<string>()
+  for (const param of definition.params) {
+    if (param.id === 'functionDefinition' || param.id === 'componentId' || paramIds.has(param.id)) {
+      issues.push({
+        severity: 'error',
+        message: `函数「${definition.name}」参数 id 重复或保留：${param.id}`,
+        blockId: block.id,
+      })
+    }
+    paramIds.add(param.id)
+  }
+  if (definition.implementation.trim() === '') {
+    issues.push({
+      severity: 'error',
+      message: `函数「${definition.name}」缺少 JS 实现`,
+      blockId: block.id,
+    })
+  }
 }
 
 function validateNumberField(
@@ -151,6 +189,21 @@ function validateGraph(
         message: `组件内部暂不支持示波器：${block.name}`,
         blockId: block.id,
       })
+    }
+
+    if (block.type === FUNCTION_BLOCK_TYPE) {
+      const parsed = functionDefinitionSchema.safeParse(block.params.functionDefinition)
+      if (!parsed.success) {
+        issues.push({
+          severity: 'error',
+          message: `「${block.name}」的函数定义无效：${parsed.error.issues
+            .map((issue) => issue.message)
+            .join('；')}`,
+          blockId: block.id,
+        })
+        continue
+      }
+      validateFunctionDefinition(parsed.data, block, issues)
     }
 
     const definition = getDefinitionForBlock(block, options.components)

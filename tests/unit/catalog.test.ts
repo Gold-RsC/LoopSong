@@ -8,7 +8,7 @@ import {
 } from '../../src/blocks/catalog'
 
 describe('元件目录', () => {
-  it('包含信号源、数学、逻辑、控制器、示波器与组件六类', () => {
+  it('包含信号源、数学、逻辑、控制器、示波器、组件与函数七类', () => {
     expect(blockCategories.map((category) => category.id)).toEqual([
       'source',
       'math',
@@ -16,6 +16,7 @@ describe('元件目录', () => {
       'controller',
       'scope',
       'component',
+      'function',
     ])
   })
 
