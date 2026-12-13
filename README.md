@@ -13,7 +13,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-online-3ecf8e.svg)](https://gold-rsc.github.io/LoopSong/)
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.6.0-4ea8ff.svg)](package.json)
+[![Version](https://img.shields.io/badge/version-1.7.0-4ea8ff.svg)](package.json)
 [![Tests](https://img.shields.io/badge/unit%20tests-188%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-38%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
@@ -93,7 +93,7 @@ E2E 默认使用 Microsoft Edge（`channel: 'msedge'`）。没有 Edge 时可安
 PLAYWRIGHT_CHANNEL=chromium npm run test:e2e
 ```
 
-`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 765 KB（gzip 约 245 KB），函数代码编辑器按需加载约 507 KB（gzip 约 171 KB），无需后端服务。
+`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 766 KB（gzip 约 245 KB），函数代码编辑器按需加载约 507 KB（gzip 约 171 KB），无需后端服务。
 
 ### 部署到 GitHub Pages
 

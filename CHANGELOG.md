@@ -4,17 +4,37 @@
 
 ## [Unreleased]
 
+暂无。
+
+## [1.7.0] - 2026-12-13
+
 ### Added
 
+- 函数库：新增「元件库 / 组件库 / 函数库」第三标签，支持导入 `.js` / `.functions.json`，绑定 Init / Update / Reset / Trigger，并可像元件一样拖入画布。
+- 函数接口：结构化接口编辑器，可增删输入、输出和参数；输出可声明 `number` / `bool` / `trigger`，端口颜色按声明渲染。
+- JS 代码编辑器：CodeMirror 行号、语法高亮、自动缩进、括号补全、Tab 缩进、撤销 / 重做和搜索，按需懒加载。
+- 内置「算法示例」：正弦分析器、PI、QPR 三个可直接使用的 JS 函数示例；编辑示例会另存为本地副本。
 - 新增「软启动」组件：与模板 `control/common/soft_start` 一致，每次调用最多向目标移动 `step`，进入一个 `step` 范围后直接等于目标，上电从 `start` 开始。
 - 新增「DC Meter 直流测量」组件：与模板 `measure/dc/dc_meter` 一致，支持有限窗口与无限窗口，输出 average、ripple、min_value、max_value 和 data_ready。
 - 新增「MPPT 扰动观察法」组件：与模板 `control/dc/mppt` 一致，按 period 扰动占空比，功率下降时反转方向，并限制在 min_duty..max_duty。
+- 顶栏重构：左侧工程名、文件 / 设置菜单与撤销重做，右侧运行控制与状态；开始 / 暂停合并为同一按钮。
+- 底部信息条：GitHub 项目、联系邮箱与关于 / 开源致谢入口。
 
 ### Changed
 
+- 函数 Trigger 对齐模板 `*_Data_Ready()`：在 Update 之后调用，布尔返回值写入声明为 trigger 的输出；正弦分析器示例改用 `dataReady` 消费锁存。
 - 对齐模板的 `trigger.data_ready` / `*_Data_Ready()` 接口：正弦分析器、单相功率计的 `data_ready` 仍输出单 tick 触发脉冲，等价于每个 tick 调用一次 `Data_Ready()` 并消费一次结果。
 - PD / PID 对齐最新 `control/common/pid`：D 项改为误差二阶差分，不除以 `dt`，前两拍 D 为 0；移除 `Tf` 与“微分对象”参数。
 - 二阶系统 PID 示例按新的二阶差分 D 重新整定 `Kd`。
+- 示波器移除底部图例，纵轴刻度按间距自动提高小数精度，避免多个刻度都显示为 45。
+- 亮色 / 暗色主题截图与文档同步更新。
+
+### Fixed
+
+- 内置函数示例从函数库拖入画布时找不到定义的问题。
+- 函数 Reset 返回的输出值现在会立即写入端口。
+- 内置组件和内置函数示例不再写入 localStorage；加载历史数据时自动清理 `builtin.` 副本。
+- 函数库接口 id 重复、参数保留名和绑定缺失的校验与提示。
 
 ## [1.6.0] - 2026-12-10
 
