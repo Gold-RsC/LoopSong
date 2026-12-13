@@ -1354,17 +1354,10 @@ function incrementalPidComponent(
   const params: ComponentParam[] = [
     numberParam('kp', 'Kp', 1, undefined, 0.01),
     ...(withIntegral ? [numberParam('ki', 'Ki', 50, undefined, 0.1)] : []),
-    numberParam('kd', 'Kd', 0.001, 's', 0.001),
-    numberParam('tf', '微分低通 Tf', 0.001, 's', 0.0001, 0),
+    numberParam('kd', 'Kd（二阶差分增益）', 0.001, undefined, 0.001),
     numberParam('out_min', '输出下限', -10, undefined, 0.1),
     numberParam('out_max', '输出上限', 10, undefined, 0.1),
     numberParam('initial_output', '初始输出', 0, undefined, 0.1),
-    {
-      id: 'derivative_on_measurement',
-      label: '微分对象为测量 −y',
-      kind: 'boolean',
-      defaultValue: false,
-    },
   ]
 
   return component(
@@ -1382,63 +1375,47 @@ function incrementalPidComponent(
       const measurement = g.input('y', 'y')
       const kp = g.param('kp', 'Kp')
       const kd = g.param('kd', 'Kd')
-      const tf = g.param('tf', 'Tf')
       const zero = g.constant(0, '常数 0')
       const one = g.constant(1, '常数 1')
-      const half = g.constant(0.5, '常数 0.5')
+      const two = g.constant(2, '常数 2')
       const ki = withIntegral ? g.param('ki', 'Ki') : g.constant(0, 'Ki=0')
-      const derivativeOnMeasurement = g.param('derivative_on_measurement', '微分对象为测量')
-      const dt = g.clock().dt
 
       const error = sum(g, [[reference], [measurement, -1]], '误差 e')
       const previousError = delay(g, error, 0, 'e[n−1]')
-      const previousMeasurement = delay(g, measurement, 0, 'y[n−1]')
+      const previousPreviousError = delay(g, previousError, 0, 'e[n−2]')
       const errorDelta = sum(g, [[error], [previousError, -1]], 'Δe')
-      const errorRate = div(g, errorDelta, dt, 'de/dt')
-      const measurementRate = div(
+      const secondDifference = sum(
         g,
-        sum(g, [[measurement], [previousMeasurement, -1]], 'Δy'),
-        dt,
-        'dy/dt',
-      )
-      const derivativeRaw = select(
-        g,
-        derivativeOnMeasurement,
-        gain(g, measurementRate, -1, '−dy/dt'),
-        errorRate,
-        '微分原始值',
+        [[error], [previousError, -2], [previousPreviousError, 1]],
+        'e[n]−2e[n−1]+e[n−2]',
       )
 
-      const tfPositive = compare(g, tf, zero, 'gt', 'Tf>0')
-      const alpha = select(
+      const countPrev = delayOut(g, 0, 'count[n−1]')
+      const countNext = sum(g, [[countPrev], [one]], 'count+1')
+      const countStateNext = select(
         g,
-        tfPositive,
-        div(g, dt, sum(g, [[tf], [dt]], 'Tf+dt'), 'dt/(Tf+dt)'),
-        one,
-        'α',
+        compare(g, countPrev, two, 'lt', 'count<2'),
+        countNext,
+        two,
+        'count',
       )
-      const previousRate = delayOut(g, 0, 'D[n−1]')
-      const nextRateRaw = sum(
+      const derivativeEnabled = and(
         g,
-        [
-          [previousRate],
-          [mul(g, alpha, sum(g, [[derivativeRaw], [previousRate, -1]], 'raw−D'), 'α·Δ')],
-        ],
-        'D[n]',
-      )
-      const startup = delayOut(g, 1, '首次标志')
-      g.link(zero, startup.id, 'u')
-      const rateEnable = and(
-        g,
-        compare(g, startup, half, 'lt', '非首次'),
+        compare(g, countPrev, two, 'ge', 'count>=2'),
         compare(g, kd, zero, 'ne', 'Kd≠0'),
         '微分使能',
       )
-      const nextRate = select(g, rateEnable, nextRateRaw, previousRate, 'D[n] 保持')
-      const deltaD = mul(g, kd, sum(g, [[nextRate], [previousRate, -1]], 'ΔD'), 'Kd·ΔD')
+      const derivative = select(
+        g,
+        derivativeEnabled,
+        mul(g, kd, secondDifference, 'Kd·二阶差分'),
+        zero,
+        'D 项',
+      )
+
       const delta = sum(
         g,
-        [[mul(g, kp, errorDelta, 'Kp·Δe')], [mul(g, ki, error, 'Ki·e')], [deltaD]],
+        [[mul(g, kp, errorDelta, 'Kp·Δe')], [mul(g, ki, error, 'Ki·e')], [derivative]],
         'Δu',
       )
 
@@ -1451,7 +1428,7 @@ function incrementalPidComponent(
         '输出限幅',
       )
       g.link(output, previousOutput.id, 'u')
-      g.link(nextRate, previousRate.id, 'u')
+      g.link(countStateNext, countPrev.id, 'u')
       const out = g.output('u', 'u')
       g.link(output, out.id, 'u')
     },
@@ -1463,7 +1440,7 @@ function pdController(): ComponentDefinition {
   return incrementalPidComponent(
     'builtin.diansai-pd',
     'PD 控制器',
-    '增量式 PD：Δu = Kp·Δe + Kd·Δ(de/dt)，微分可对 −y 并带一阶低通。',
+    '与模板 control/common/pid 一致：Δu = Kp·Δe + Kd·(e−2e[n−1]+e[n−2])，D 为误差二阶差分，不除以 dt；前两拍 D=0。',
     false,
   )
 }
@@ -1472,7 +1449,7 @@ function pidController(): ComponentDefinition {
   return incrementalPidComponent(
     'builtin.diansai-pid',
     'PID 控制器',
-    '增量式 PID：Δu = Kp·Δe + Ki·e + Kd·Δ(de/dt)，输出限幅即抗饱和。',
+    '与模板 control/common/pid 一致：Δu = Kp·Δe + Ki·e + Kd·(e−2e[n−1]+e[n−2])，D 为误差二阶差分，不除以 dt；前两拍 D=0。',
     true,
   )
 }

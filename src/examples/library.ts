@@ -222,11 +222,9 @@ function createTemperatureExample(): Project {
         kp: 0.5,
         ki: 0.0002,
         kd: 0,
-        tf: 0.1,
         out_min: 0,
         out_max: 100,
         initial_output: 0,
-        derivative_on_measurement: false,
       }),
       block('plant', 'component', '加热对象（τ=0.5 s）', 520, 160, {
         componentId: 'builtin.first-order',
@@ -265,12 +263,10 @@ function createSecondOrderExample(): Project {
       controller('pid', 'builtin.diansai-pid', 'PID 控制器', 260, 60, {
         kp: 6,
         ki: 0.002,
-        kd: 0.1,
-        tf: 0.001,
+        kd: 20,
         out_min: -10,
         out_max: 10,
         initial_output: 0,
-        derivative_on_measurement: false,
       }),
       block('plant', 'component', '二阶对象（ωn=10, ζ=0.1）', 520, 150, {
         componentId: 'builtin.second-order-underdamped',

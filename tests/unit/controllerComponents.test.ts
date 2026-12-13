@@ -35,6 +35,38 @@ class RefPI {
   }
 }
 
+class RefSecondDifferencePid {
+  private previousError = 0
+  private previousPreviousError = 0
+  private count = 0
+  private output: number
+
+  constructor(
+    private readonly kp: number,
+    private readonly ki: number,
+    private readonly kd: number,
+    private readonly outMin: number,
+    private readonly outMax: number,
+    initialOutput: number,
+  ) {
+    this.output = initialOutput
+  }
+
+  update(error: number): number {
+    let delta = this.kp * (error - this.previousError) + this.ki * error
+    if (this.kd !== 0 && this.count >= 2) {
+      delta += this.kd * (error - 2 * this.previousError + this.previousPreviousError)
+    }
+    this.output = clamp(this.output + delta, this.outMin, this.outMax)
+    this.previousPreviousError = this.previousError
+    this.previousError = error
+    if (this.count < 2) {
+      this.count += 1
+    }
+    return this.output
+  }
+}
+
 class RefQPR {
   private b0: number
   private b2: number
@@ -189,30 +221,18 @@ describe('控制器组件', () => {
     }
   })
 
-  it('PD / PID 组件与原生增量式实现逐 tick 一致', () => {
+  it('PD / PID 组件与模板二阶差分实现逐 tick 一致', () => {
     const cases = [
       {
         id: 'builtin.diansai-pd',
         params: {
           kp: 1,
           kd: 0.001,
-          tf: 0.001,
           out_min: -10,
           out_max: 10,
           initial_output: 0,
-          derivative_on_measurement: true,
         },
-        native: {
-          kp: 1,
-          ki: 0,
-          kd: 0.001,
-          tf: 0.001,
-          derivativeMode: 'measurement',
-          outMin: -10,
-          outMax: 10,
-          initialOutput: 0,
-          ffEnabled: false,
-        },
+        reference: new RefSecondDifferencePid(1, 0, 0.001, -10, 10, 0),
       },
       {
         id: 'builtin.diansai-pid',
@@ -220,33 +240,20 @@ describe('控制器组件', () => {
           kp: 1,
           ki: 50,
           kd: 0.001,
-          tf: 0.001,
           out_min: -10,
           out_max: 10,
           initial_output: 0,
-          derivative_on_measurement: false,
         },
-        native: {
-          kp: 1,
-          ki: 50,
-          kd: 0.001,
-          tf: 0.001,
-          derivativeMode: 'error',
-          outMin: -10,
-          outMax: 10,
-          initialOutput: 0,
-          ffEnabled: false,
-        },
+        reference: new RefSecondDifferencePid(1, 50, 0.001, -10, 10, 0),
       },
     ]
 
     for (const entry of cases) {
       const simulation = createSimulation(entry.id, entry.params)
-      const pid = new PidController(entry.native, true)
       for (let tick = 0; tick < 4000; tick += 1) {
         simulation.advance(1)
-        const { error, y } = samples(tick)
-        expectClose(output(simulation), pid.step(error, y, 0, 1 / TICK_RATE), `tick ${tick}`)
+        const { error } = samples(tick)
+        expectClose(output(simulation), entry.reference.update(error), `tick ${tick}`)
       }
     }
   })

@@ -192,19 +192,21 @@ VCM（电压源模式）示例拓扑：
 
 所有控制器组件均为 `r` / `y` 输入、`u` 输出；内部用求和、增益、乘法、单位延迟和饱和搭建，不再作为元件库中的原生控制器块提供（旧工程中的原生控制器块仍可加载运行）。
 
-| 组件            | 主要参数                                                   | 说明                                                  |
-| --------------- | ---------------------------------------------------------- | ----------------------------------------------------- |
-| P 控制器        | Kp、out_min、out_max                                       | 位置式 `u = clamp(Kp·e)`                              |
-| PI 控制器       | Kp、Ki、out_min、out_max、initial_output                   | 与模板 `control/common/pid` 一致：`Δu = Kp·Δe + Ki·e` |
-| PD 控制器       | Kp、Kd、Tf、out_min、out_max、initial_output、微分对象     | 增量式 PD，微分可对 `e` 或 `−y`，带一阶低通           |
-| PID 控制器      | Kp、Ki、Kd、Tf、out_min、out_max、initial_output、微分对象 | 增量式 PID，输出限幅即抗饱和                          |
-| PR 控制器       | Kp、Kr、f0、out_min、out_max                               | 理想比例谐振，Tustin 离散                             |
-| QPR 控制器      | Kp、Kr、f0、wc、out_min、out_max                           | 与模板 `control/ac/qpr` 一致的准比例谐振              |
-| MPPT 扰动观察法 | step、min_duty、max_duty、period                           | 每 period 拍比较输入功率；功率下降则反转扰动方向      |
+| 组件            | 主要参数                                     | 说明                                                  |
+| --------------- | -------------------------------------------- | ----------------------------------------------------- |
+| P 控制器        | Kp、out_min、out_max                         | 位置式 `u = clamp(Kp·e)`                              |
+| PI 控制器       | Kp、Ki、out_min、out_max、initial_output     | 与模板 `control/common/pid` 一致：`Δu = Kp·Δe + Ki·e` |
+| PD 控制器       | Kp、Kd、out_min、out_max、initial_output     | 增量式 PD，D 为误差二阶差分，不除以 dt                |
+| PID 控制器      | Kp、Ki、Kd、out_min、out_max、initial_output | 增量式 PID，D 为误差二阶差分；输出限幅即抗饱和        |
+| PR 控制器       | Kp、Kr、f0、out_min、out_max                 | 理想比例谐振，Tustin 离散                             |
+| QPR 控制器      | Kp、Kr、f0、wc、out_min、out_max             | 与模板 `control/ac/qpr` 一致的准比例谐振              |
+| MPPT 扰动观察法 | step、min_duty、max_duty、period             | 每 period 拍比较输入功率；功率下降则反转扰动方向      |
 
 这些组件的采样步长直接取当前工程的 `tickRate`（通过「仿真时钟」块的 `dt`），对应模板里的 `measure_freq` / `sample_freq` / `isr_freq`，不需要再单独填写采样频率。`SOGI 单相锁相环` 与模板一致，`u_D` 在锁定时约为输入基波峰值；`正弦分析器` 与 `单相功率计` 的 `data_ready` 由内部脉冲器整理为每基波周期一个 tick 的触发脉冲，等价于模板 `Sin_Analyzer_Data_Ready()` / `Power_Meter_Data_Ready()` 每个 tick 被调用一次并消费一次结果。
 
 `DC Meter 直流测量` 与模板 `measure/dc/dc_meter` 一致：`window_size > 0` 时按窗口统计 average、ripple 与 min/max；`window_size = 0` 时无限窗口逐点更新，`data_ready` 每 tick 为高，等价于每个 tick 调用一次 `DC_Meter_Data_Ready()`。
+
+`PD` / `PID` 与最新 `control/common/pid` 一致：D 项使用误差二阶差分 `e[n] − 2e[n−1] + e[n−2]`，不除以 `dt`，前两拍 D 为 0；不再提供 `Tf` 和“微分对象”参数，`Kd` 需按实际采样率重新整定。
 
 与模板逐项对齐的细节：
 
