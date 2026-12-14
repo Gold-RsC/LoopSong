@@ -135,6 +135,83 @@ test.describe('M6 界面与质量控制', () => {
     expect(await page.evaluate(() => localStorage.getItem('loopsong.edgeStyle'))).toBe('orthogonal')
   })
 
+  test('自动布局按钮与 Ctrl+Shift+L 会按数据流重排节点', async ({ page }) => {
+    const layoutProject = {
+      version: 1,
+      meta: {
+        name: '自动布局',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      global: { tickRate: 20000, mode: 'max' },
+      blocks: [
+        {
+          id: 'a',
+          type: 'constant',
+          name: 'A',
+          position: { x: 40, y: 40 },
+          params: { value: 1 },
+          trigger: { period: 1, offset: 0, priority: 0 },
+          constexpr: true,
+        },
+        {
+          id: 'b',
+          type: 'gain',
+          name: 'B',
+          position: { x: 60, y: 50 },
+          params: { k: 2 },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        },
+        {
+          id: 'c',
+          type: 'scope',
+          name: 'C',
+          position: { x: 80, y: 60 },
+          params: { bufferSize: 1000, timeWindow: 0.02 },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        },
+      ],
+      connections: [
+        { id: 'c1', from: { blockId: 'a', port: 'v' }, to: { blockId: 'b', port: 'u' } },
+        { id: 'c2', from: { blockId: 'b', port: 'y' }, to: { blockId: 'c', port: 'ch1' } },
+      ],
+      components: [],
+    }
+    const positions = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.react-flow__node')].map((element) => {
+          const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(
+            (element as HTMLElement).style.transform,
+          )
+          return {
+            id: element.getAttribute('data-id') ?? '',
+            x: match ? Number(match[1]) : 0,
+            y: match ? Number(match[2]) : 0,
+          }
+        }),
+      )
+
+    await loadJson(page, 'auto-layout.json', layoutProject, 3)
+    await page.getByTestId('auto-layout').click()
+    await expect
+      .poll(async () => {
+        const list = await positions()
+        const a = list.find((entry) => entry.id === 'a')
+        const b = list.find((entry) => entry.id === 'b')
+        const c = list.find((entry) => entry.id === 'c')
+        return Boolean(a && b && c && b.x - a.x >= 196 && c.x - b.x >= 196)
+      })
+      .toBe(true)
+    const laidOut = await positions()
+
+    await page.keyboard.press('Control+z')
+    await expect.poll(async () => (await positions()).map((entry) => entry.x)).toEqual([40, 60, 80])
+    await page.keyboard.press('Control+Shift+L')
+    await expect
+      .poll(async () => (await positions()).map((entry) => entry.x))
+      .toEqual(laidOut.map((entry) => entry.x))
+  })
+
   test('校验错误高亮元件并打开诊断', async ({ page }) => {
     await loadJson(page, 'invalid.json', invalidProject, 1)
     await expect(page.locator('.flow-node-error')).toBeVisible()

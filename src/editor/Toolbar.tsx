@@ -35,6 +35,7 @@ export default function Toolbar({
   const canRedo = useProjectStore((state) => state.future.length > 0)
   const undo = useProjectStore((state) => state.undo)
   const redo = useProjectStore((state) => state.redo)
+  const autoLayout = useProjectStore((state) => state.autoLayout)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const [busy, setBusy] = useState(false)
 
@@ -184,6 +185,22 @@ export default function Toolbar({
             ↷
           </button>
         </div>
+
+        <button
+          className="btn btn-icon toolbar-layout-btn"
+          type="button"
+          onClick={autoLayout}
+          disabled={running || project.blocks.length === 0}
+          title="自动布局（Ctrl+Shift+L）"
+          aria-label="自动布局"
+          data-testid="auto-layout"
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="4.5" height="3.5" rx="0.9" />
+            <rect x="10" y="10" width="4.5" height="3.5" rx="0.9" />
+            <path d="M6 4.25h4.5v5.75" fill="none" />
+          </svg>
+        </button>
       </div>
 
       <div className="toolbar-right">

@@ -206,6 +206,11 @@ export default function App() {
       } else if (modifier && key === 'a') {
         event.preventDefault()
         store.selectAllBlocks()
+      } else if (modifier && event.shiftKey && key === 'l') {
+        event.preventDefault()
+        if (!running) {
+          store.autoLayout()
+        }
       } else if (!modifier && event.key === ' ') {
         event.preventDefault()
         void toggleRun()

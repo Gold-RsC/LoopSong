@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import { getBlockDefinition, isForcedConstexprType } from '../blocks/catalog'
 import { builtinComponents } from '../components/presets'
+import { computeAutoLayout } from '../layout/autoLayout'
 import { createId } from '../lib/id'
 import {
   createEmptyProject,
@@ -48,6 +49,7 @@ export interface ProjectState {
   duplicateBlocks: (ids: string[]) => string[]
   removeBlocks: (ids: string[]) => void
   updateBlockPosition: (id: string, position: { x: number; y: number }) => void
+  autoLayout: () => void
   updateBlockName: (id: string, name: string) => void
   updateBlockParams: (id: string, patch: Record<string, unknown>) => void
   updateBlockTrigger: (id: string, patch: Partial<TriggerConfig>) => void
@@ -302,6 +304,24 @@ export const useProjectStore = create<ProjectState>()(
         if (block) {
           block.position = position
         }
+      })
+    },
+
+    autoLayout: () => {
+      set((state) => {
+        const graph = currentGraph(state)
+        if (graph.blocks.length === 0) {
+          return
+        }
+        pushHistory(state)
+        const positions = computeAutoLayout(graph.blocks, graph.connections)
+        for (const block of graph.blocks) {
+          const position = positions.get(block.id)
+          if (position) {
+            block.position = position
+          }
+        }
+        state.fitViewRequest += 1
       })
     },
 

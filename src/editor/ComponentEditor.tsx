@@ -34,6 +34,7 @@ export default function ComponentEditor() {
   const exitComponent = useProjectStore((state) => state.exitComponent)
   const exitComponentEditor = useProjectStore((state) => state.exitComponentEditor)
   const requestFitView = useProjectStore((state) => state.requestFitView)
+  const autoLayout = useProjectStore((state) => state.autoLayout)
   const updateComponentMeta = useProjectStore((state) => state.updateComponentMeta)
   const updateComponentPort = useProjectStore((state) => state.updateComponentPort)
   const addComponentPort = useProjectStore((state) => state.addComponentPort)
@@ -192,6 +193,14 @@ export default function ComponentEditor() {
             />
           </div>
           <div className="component-editor-actions">
+            <button
+              className="btn btn-small"
+              type="button"
+              onClick={autoLayout}
+              title="自动布局（Ctrl+Shift+L）"
+            >
+              自动布局
+            </button>
             <button className="btn btn-small" type="button" onClick={requestFitView}>
               适应视图
             </button>
