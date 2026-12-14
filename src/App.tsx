@@ -16,6 +16,7 @@ import {
   stepEngine,
   syncEngineProject,
 } from './engine/client'
+import { hydrateBuiltinProject } from './components/hydrate'
 import { decodeProject, ProjectFormatError, type Project } from './schema/project'
 import { validateProject } from './schema/validate'
 import { useEngineStore } from './store/engineStore'
@@ -47,7 +48,7 @@ export default function App() {
     async (file: File) => {
       try {
         const text = await readFileAsText(file)
-        const loaded = decodeProject(text)
+        const loaded = hydrateBuiltinProject(decodeProject(text))
         const issues = validateProject(loaded)
         void pauseEngine()
         useProjectStore.getState().loadProject(loaded)
@@ -71,8 +72,9 @@ export default function App() {
   const handleLoadExample = useCallback(
     (example: Project) => {
       void pauseEngine()
-      useProjectStore.getState().loadProject(example)
-      void loadEngineProject(example)
+      const loaded = hydrateBuiltinProject(example)
+      useProjectStore.getState().loadProject(loaded)
+      void loadEngineProject(loaded)
       pushNotice(`已载入示例「${example.meta.name}」`, 'info')
     },
     [pushNotice],

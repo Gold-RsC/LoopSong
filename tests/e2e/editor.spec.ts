@@ -112,6 +112,58 @@ test.describe('M1 画布编辑器', () => {
     await expect(gainNode.locator('.flow-node-constexpr-badge')).toHaveCount(0)
   })
 
+  test('导入只含内置组件引用的工程时自动补齐定义', async ({ page }) => {
+    await page.goto('/')
+    const project = {
+      version: 1,
+      meta: {
+        name: 'AI 导入测试',
+        createdAt: '2026-12-14T00:00:00.000Z',
+        updatedAt: '2026-12-14T00:00:00.000Z',
+      },
+      global: { tickRate: 20000, mode: 'max' },
+      blocks: [
+        {
+          id: 'ref',
+          type: 'constant',
+          name: '参考',
+          position: { x: 0, y: 0 },
+          params: { value: 1 },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        },
+        {
+          id: 'fb',
+          type: 'constant',
+          name: '反馈',
+          position: { x: 0, y: 120 },
+          params: { value: 0 },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        },
+        {
+          id: 'pi',
+          type: 'component',
+          name: 'PI 控制器',
+          position: { x: 240, y: 60 },
+          params: { componentId: 'builtin.diansai-pi', kp: 2, ki: 40 },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        },
+      ],
+      connections: [
+        { id: 'c1', from: { blockId: 'ref', port: 'v' }, to: { blockId: 'pi', port: 'r' } },
+        { id: 'c2', from: { blockId: 'fb', port: 'v' }, to: { blockId: 'pi', port: 'y' } },
+      ],
+      components: [],
+    }
+    await page.locator('[data-testid="project-file-input"]').setInputFiles({
+      name: 'ai-project.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(project)),
+    })
+    const node = page.locator('.flow-node[data-block-type="component"]')
+    await expect(node).toHaveCount(1)
+    await expect(node.locator('.flow-node-title')).toHaveText('PI 控制器')
+  })
+
   test('逻辑元件的布尔输入端口显示绿色', async ({ page }) => {
     await page.goto('/')
     await page

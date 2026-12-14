@@ -22,6 +22,7 @@ import {
   collectComponentDependencies,
   componentDefaultParams,
 } from '../components/definitions'
+import { hydrateBuiltinProject } from '../components/hydrate'
 import { loadLocalComponents } from '../components/library'
 import {
   FUNCTION_BLOCK_TYPE,
@@ -529,8 +530,9 @@ export const useProjectStore = create<ProjectState>()(
     },
 
     loadProject: (project) => {
+      const hydrated = hydrateBuiltinProject(project)
       set((state) => {
-        state.project = project
+        state.project = hydrated
         state.selectedBlockIds = []
         state.selectedConnectionId = null
         state.pendingConnection = null
