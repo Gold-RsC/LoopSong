@@ -1569,17 +1569,17 @@ function resonantController(kind: 'pr' | 'qpr'): ComponentDefinition {
 
 function powerParams(L: number, C: number, R: number): ComponentParam[] {
   return [
-    numberParam('L', '电感 L', L, 'H', 0.000001, 0.000000001),
-    numberParam('C', '电容 C', C, 'F', 0.000001, 0.000000001),
-    numberParam('dead_time', '死区 Td', 0.5, 'µs', 0.1, 0),
-    numberParam('fsw', '开关频率 fsw', 20000, 'Hz', 1000, 1),
-    numberParam('R', '负载电阻 R', R, 'Ω', 0.1, 0.001),
+    numberParam('L', '电感 L', L, 'H', 0.000001),
+    numberParam('C', '电容 C', C, 'F', 0.000001),
+    numberParam('dead_time', '死区 Td', 0.5, 'µs', 0.1),
+    numberParam('fsw', '开关频率 fsw', 20000, 'Hz', 1000),
+    numberParam('R', '负载电阻 R', R, 'Ω', 0.1),
     {
       id: 'no_load',
       label: '空载（忽略 R）',
       kind: 'boolean',
       defaultValue: false,
-      help: '空载时负载电流固定为 0；否则 R 会自动限幅到 0.001..1e12 Ω',
+      help: '空载时负载电流固定为 0；否则按 v_out / R 计算',
     },
     numberParam('iL0', '电感电流初值', 0, 'A', 0.01),
     numberParam('vout0', '输出电压初值', 0, 'V', 0.01),
@@ -1644,8 +1644,7 @@ function signOf(g: Graph, u: Sig, name: string): Sig {
  * 正电流时有效占空比减小，负电流时增大；结果限幅到 0..1。
  */
 function loadCurrent(g: Graph, vOut: Sig, R: Sig, noLoad: Sig, label: string): Sig {
-  const safeR = saturation(g, R, 0.001, 1e12, `${label} 负载电阻限幅`)
-  const current = div(g, vOut, safeR, `${label} 负载电流`)
+  const current = div(g, vOut, R, `${label} 负载电流`)
   const zero = g.constant(0, `${label} 空载电流 0`)
   return select(g, noLoad, zero, current, `${label} 负载电流选择`)
 }
@@ -1653,13 +1652,11 @@ function loadCurrent(g: Graph, vOut: Sig, R: Sig, noLoad: Sig, label: string): S
 function deadTimeDuty(g: Graph, duty: Sig, iL: Sig, fsw: Sig, deadTime: Sig, label: string): Sig {
   const zero = g.constant(0, `${label} 常数 0`)
   const one = g.constant(1, `${label} 常数 1`)
-  const half = g.constant(0.5, `${label} 常数 0.5`)
   const micro = g.constant(0.000001, `${label} µs→s`)
   const seconds = mul(g, deadTime, micro, `${label} Td(s)`)
   const rawRatio = mul(g, seconds, fsw, `${label} Td/Tsw`)
-  const ratio = clampSignal(g, rawRatio, zero, half, `${label} 死区占比限幅`)
   const direction = signOf(g, iL, `${label} 电流方向`)
-  const loss = mul(g, ratio, direction, `${label} 死区占空比损失`)
+  const loss = mul(g, rawRatio, direction, `${label} 死区占空比损失`)
   const limited = clampSignal(g, duty, zero, one, `${label} duty 限幅`)
   return clampSignal(
     g,

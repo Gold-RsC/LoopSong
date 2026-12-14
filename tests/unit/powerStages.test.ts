@@ -173,6 +173,18 @@ describe('功率级开关电路组件', () => {
     }
   })
 
+  it('空载模式下 R=0 也不会污染端口输出', () => {
+    const simulation = runStage(
+      'builtin.diansai-half-bridge-buck',
+      { d: 0.5, vin: 24 },
+      { dead_time: 0, no_load: true, R: 0 },
+    )
+    expect(stageOutput(simulation, 'i_load')).toBe(0)
+    for (const port of ['v_out', 'i_L', 'i_C', 'i_load', 'i_in']) {
+      expect(Number.isFinite(stageOutput(simulation, port))).toBe(true)
+    }
+  })
+
   it('极大负载电阻不会产生 NaN / Infinity', () => {
     const simulation = runStage(
       'builtin.diansai-half-bridge-buck',
