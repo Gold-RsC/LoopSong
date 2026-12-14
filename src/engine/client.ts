@@ -20,6 +20,7 @@ function structureKey(project: Project): string {
       id: block.id,
       type: block.type,
       trigger: block.trigger,
+      constexpr: block.constexpr === true,
     })),
     connections: project.connections.map((connection) => ({
       id: connection.id,

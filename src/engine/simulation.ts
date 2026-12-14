@@ -31,6 +31,10 @@ export class Simulation {
   private candidates: RuntimeBlock[] = []
   private executed: RuntimeBlock[] = []
   private activeGroups = new Map<string, boolean>()
+  /** 按拓扑序排列的 constexpr 块；启动时求值一次。 */
+  private constexprOrder: RuntimeBlock[]
+  /** 上游参数变化后，下一 tick 重新折叠一次。 */
+  private constexprDirty = false
 
   constructor(
     blocks: RuntimeBlock[],
@@ -53,6 +57,7 @@ export class Simulation {
     for (let index = 0; index < this.executionOrder.length; index += 1) {
       this.executionOrder[index].topoIndex = index
     }
+    this.constexprOrder = this.executionOrder.filter((block) => block.constexpr)
     this.dueMask = new Uint8Array(this.executionOrder.length)
     this.reset()
   }
@@ -64,6 +69,7 @@ export class Simulation {
     this.activeGroups.clear()
     this.candidates.length = 0
     this.executed.length = 0
+    this.constexprDirty = false
     for (const block of this.blocks) {
       block.reset()
       for (let index = 0; index < block.outputValues.length; index += 1) {
@@ -75,6 +81,7 @@ export class Simulation {
         }
       }
     }
+    this.evaluateConstexpr()
     this.scheduler.reset(this.blocks)
   }
 
@@ -85,6 +92,9 @@ export class Simulation {
   }
 
   updateParams(blockId: string, patch: Record<string, unknown>): void {
+    if (this.constexprOrder.length > 0) {
+      this.constexprDirty = true
+    }
     const handler = this.paramHandlers.get(blockId)
     if (handler) {
       handler(patch)
@@ -150,6 +160,40 @@ export class Simulation {
     }
   }
 
+  /**
+   * 按拓扑序重新计算所有 constexpr 块。
+   * 启动时调用一次；运行中上游参数变化后，在下一 tick 常数源更新完毕时再调用。
+   */
+  private evaluateConstexpr(): void {
+    this.constexprDirty = false
+    if (this.constexprOrder.length === 0) {
+      return
+    }
+    const time = this.tick / this.tickRate
+    for (const block of this.constexprOrder) {
+      this.readInputs(block)
+      block.step(this.createStepArgs(block, time))
+      for (let index = 0; index < block.outputValues.length; index += 1) {
+        const value = block.outputValues[index]
+        if (!Number.isFinite(value)) {
+          throw new SimulationError(`元件「${block.name}」输出非有限数值（NaN / Inf）`)
+        }
+        const offset = block.outputOffsets[index]
+        if (offset >= 0) {
+          this.values[offset] = value
+        }
+      }
+    }
+    for (const block of this.constexprOrder) {
+      for (let index = 0; index < block.outputValues.length; index += 1) {
+        const offset = block.outputOffsets[index]
+        if (offset >= 0) {
+          this.delayed[offset] = this.values[offset]
+        }
+      }
+    }
+  }
+
   private isTriggerGroupActive(groupId: string): boolean {
     const cached = this.activeGroups.get(groupId)
     if (cached !== undefined) {
@@ -199,6 +243,9 @@ export class Simulation {
     this.activeGroups.clear()
     this.executed.length = 0
     for (const block of candidates) {
+      if (block.constexpr) {
+        continue
+      }
       if (block.triggerGroups.length > 0 && !this.isBlockTriggered(block)) {
         continue
       }
@@ -216,6 +263,11 @@ export class Simulation {
         }
       }
       this.executed.push(block)
+    }
+
+    // 上游参数可能在上一个 tick 或暂停期间被修改：等常数源本 tick 更新后再折叠。
+    if (this.constexprDirty) {
+      this.evaluateConstexpr()
     }
 
     // z⁻¹ 等块在本 tick 所有组合输出稳定后再采样输入，下一 tick 才输出。

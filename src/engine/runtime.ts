@@ -38,6 +38,8 @@ export interface RuntimeBlock {
   topoIndex: number
   /** 该块所属的触发组；为空表示按周期调度。支持嵌套门控。 */
   triggerGroups: string[]
+  /** 常量表达式：启动时求值一次，之后不再进入调度队列。 */
+  constexpr: boolean
   reset: () => void
   step: (args: StepArgs) => void
   /** tick 末采样：用于 z⁻¹ 等需要读取本 tick 最终输入的块。 */
@@ -78,5 +80,6 @@ export function blockShell(ctx: BlockContext): Omit<RuntimeBlock, 'reset' | 'ste
     initialOutputs: new Float64Array(ctx.outputs.length),
     topoIndex: 0,
     triggerGroups: [],
+    constexpr: false,
   }
 }

@@ -134,6 +134,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
 
   const category = getBlockCategory(definition.category)
   const style = { '--node-color': category.color } as CSSProperties
+  const constexpr = block.constexpr === true
   const connectedPorts = new Set(connectedPortKey ? connectedPortKey.split('|') : [])
   const nodeFields = (definition.nodeFields ?? [])
     .map((key) => ({ key, field: definition.fields.find((candidate) => candidate.key === key) }))
@@ -142,14 +143,15 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   return (
     <div
       className={`flow-node${block.type === 'component' ? ' flow-node-component' : ''}${
-        selected ? ' flow-node-selected' : ''
-      }${data.connecting ? ' flow-node-connecting' : ''}${
-        issueLevel ? ` flow-node-${issueLevel}` : ''
-      }`}
+        constexpr ? ' flow-node-constexpr' : ''
+      }${selected ? ' flow-node-selected' : ''}${
+        data.connecting ? ' flow-node-connecting' : ''
+      }${issueLevel ? ` flow-node-${issueLevel}` : ''}`}
       style={style}
       data-testid="block-node"
       data-block-id={block.id}
       data-block-type={block.type}
+      data-constexpr={constexpr ? 'true' : undefined}
     >
       <header className="flow-node-header">
         <span className="flow-node-dot" aria-hidden="true" />
@@ -159,6 +161,14 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         >
           {block.name}
         </span>
+        {constexpr && (
+          <span
+            className="flow-node-constexpr-badge"
+            title="constexpr：启动时求值一次，输出保持为常数"
+          >
+            constexpr
+          </span>
+        )}
         {issueLevel && (
           <span
             className={`flow-node-issue flow-node-issue-${issueLevel}`}

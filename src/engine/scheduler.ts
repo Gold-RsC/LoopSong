@@ -85,7 +85,7 @@ export class Scheduler {
   reset(blocks: RuntimeBlock[]): void {
     this.heap.clear()
     for (const block of blocks) {
-      if (block.triggerGroups.length > 0) {
+      if (block.triggerGroups.length > 0 || block.constexpr) {
         continue
       }
       block.nextTick = block.trigger.offset
@@ -110,7 +110,7 @@ export class Scheduler {
 
   reschedule(blocks: RuntimeBlock[]): void {
     for (const block of blocks) {
-      if (block.triggerGroups.length > 0) {
+      if (block.triggerGroups.length > 0 || block.constexpr) {
         continue
       }
       block.nextTick += block.trigger.period

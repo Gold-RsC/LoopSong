@@ -72,6 +72,25 @@ test.describe('M1 画布编辑器', () => {
     await expect(page.locator('.flow-node[data-block-type="gain"]')).toBeVisible()
   })
 
+  test('常量表达式标记在节点上显示角标和虚线边框', async ({ page }) => {
+    await page.goto('/')
+    await page.locator('.palette').getByRole('button', { name: /常量/ }).first().click()
+    const node = page.locator('.flow-node[data-block-type="constant"]').first()
+    await node.click()
+
+    const toggle = page.getByRole('checkbox', { name: '只在启动时求值一次' })
+    await expect(toggle).toBeEnabled()
+    await toggle.check()
+
+    await expect(node).toHaveAttribute('data-constexpr', 'true')
+    await expect(node).toHaveClass(/flow-node-constexpr/)
+    await expect(node.locator('.flow-node-constexpr-badge')).toHaveText('constexpr')
+
+    await toggle.uncheck()
+    await expect(node).not.toHaveAttribute('data-constexpr', 'true')
+    await expect(node.locator('.flow-node-constexpr-badge')).toHaveCount(0)
+  })
+
   test('逻辑元件的布尔输入端口显示绿色', async ({ page }) => {
     await page.goto('/')
     await page

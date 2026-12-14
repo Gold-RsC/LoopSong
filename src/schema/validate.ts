@@ -10,6 +10,7 @@ import {
 } from '../components/definitions'
 import { FUNCTION_BLOCK_TYPE } from '../functions/definitions'
 import { functionDefinitionSchema, type FunctionDefinition } from '../functions/types'
+import { checkConstexprMark } from '../engine/constexpr'
 import type {
   BlockInstance,
   ComponentDefinition,
@@ -548,6 +549,28 @@ function validateComponentDefinition(
     insideComponent: true,
     label: component.name,
   })
+  validateConstexprMarks(component.blocks, component.connections, components, issues)
+}
+
+function validateConstexprMarks(
+  blocks: BlockInstance[],
+  connections: Connection[],
+  components: ComponentDefinition[],
+  issues: ValidationIssue[],
+): void {
+  for (const block of blocks) {
+    if (block.constexpr !== true) {
+      continue
+    }
+    const check = checkConstexprMark(block.id, blocks, connections, components)
+    if (!check.ok) {
+      issues.push({
+        severity: 'warning',
+        message: `「${block.name}」标记为 constexpr，但${check.reason}；该块将按普通元件运行`,
+        blockId: block.id,
+      })
+    }
+  }
 }
 
 function validateComponentCycles(
@@ -611,6 +634,7 @@ export function validateProject(project: Project): ValidationIssue[] {
   validateGraph(project.blocks, project.connections, issues, {
     components: project.components,
   })
+  validateConstexprMarks(project.blocks, project.connections, project.components, issues)
 
   return issues
 }

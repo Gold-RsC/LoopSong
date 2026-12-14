@@ -50,6 +50,7 @@ export interface ProjectState {
   updateBlockName: (id: string, name: string) => void
   updateBlockParams: (id: string, patch: Record<string, unknown>) => void
   updateBlockTrigger: (id: string, patch: Partial<TriggerConfig>) => void
+  updateBlockConstexpr: (id: string, enabled: boolean) => void
   addConnection: (connection: Connection) => void
   removeConnections: (ids: string[]) => void
   selectBlock: (id: string | null, additive?: boolean) => void
@@ -332,6 +333,21 @@ export const useProjectStore = create<ProjectState>()(
         }
         pushHistory(state)
         block.trigger = { ...block.trigger, ...patch }
+      })
+    },
+
+    updateBlockConstexpr: (id, enabled) => {
+      set((state) => {
+        const block = findBlock(state, id)
+        if (!block || (block.constexpr === true) === enabled) {
+          return
+        }
+        pushHistory(state)
+        if (enabled) {
+          block.constexpr = true
+        } else {
+          delete block.constexpr
+        }
       })
     },
 

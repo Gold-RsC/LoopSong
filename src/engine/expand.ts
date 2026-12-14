@@ -25,6 +25,8 @@ export interface ExpandedBlock {
   params: Record<string, unknown>
   trigger: TriggerConfig
   definition: BlockDefinition
+  /** 已通过自身标记与所属组件链的 constexpr 折叠候选。 */
+  constexpr: boolean
 }
 
 export interface ComponentBinding {
@@ -67,6 +69,8 @@ interface ExpandContext {
   binding?: ComponentBinding
   stack: string[]
   bindings: ComponentBinding[]
+  /** 所属组件实例链是否全部标记为 constexpr；顶层为 true。 */
+  constexprParent: boolean
 }
 
 interface InstanceExpansion {
@@ -82,6 +86,7 @@ export function expandProject(project: Project): ExpandedProject {
     prefix: '',
     stack: [],
     bindings,
+    constexprParent: true,
   }
   const result = expandGraph(project.blocks, project.connections, context)
   return {
@@ -127,23 +132,24 @@ function expandGraph(
         boundTargets: [],
       }
       context.bindings.push(binding)
+      const triggered = connections.some(
+        (connection) =>
+          connection.to.blockId === block.id && connection.to.port === COMPONENT_TRIGGER_PORT_ID,
+      )
       const inner = expandGraph(component.blocks, component.connections, {
         ...context,
         prefix: `${instanceId}::`,
         graphParams: params,
         binding,
         stack: [...context.stack, component.id],
+        // 触发门控优先于 constexpr：被触发的组件只能在触发时运行，不能折叠。
+        constexprParent: context.constexprParent && block.constexpr === true && !triggered,
       })
       expandedBlocks.push(...inner.blocks)
       expandedConnections.push(...inner.connections)
       triggerGroups.push(...inner.triggerGroups)
       instanceExpansions.set(block.id, { result: inner, binding })
-      if (
-        connections.some(
-          (connection) =>
-            connection.to.blockId === block.id && connection.to.port === COMPONENT_TRIGGER_PORT_ID,
-        )
-      ) {
+      if (triggered) {
         pendingTriggerGroups.set(block.id, {
           id: `${instanceId}::trigger`,
           members: inner.blocks.map((entry) => entry.id),
@@ -169,6 +175,13 @@ function expandGraph(
       params,
       trigger: block.trigger,
       definition,
+      // 组件接口是结构性的：组件实例标记后随内部一起折叠；
+      // 普通块需要自身标记，且所在组件链均已标记。
+      constexpr:
+        context.constexprParent &&
+        (block.type === COMPONENT_INPUT_TYPE ||
+          block.type === COMPONENT_OUTPUT_TYPE ||
+          block.constexpr === true),
     })
 
     if (context.binding) {

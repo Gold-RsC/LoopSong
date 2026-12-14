@@ -29,10 +29,12 @@ export function compileProject(project: Project): Compilation {
   }
 
   const outputIndex = new Map<string, number>()
+  const signalOwner: string[] = []
   let signalCount = 0
   for (const block of expanded.blocks) {
     for (const port of block.definition.outputs) {
       outputIndex.set(`${block.id}:${port.id}`, signalCount)
+      signalOwner[signalCount] = block.id
       signalCount += 1
     }
   }
@@ -73,6 +75,7 @@ export function compileProject(project: Project): Compilation {
     if (runtime.continuous) {
       runtime.trigger = { ...runtime.trigger, period: 1, offset: 0 }
     }
+    runtime.constexpr = block.constexpr
 
     for (let index = 0; index < definition.inputs.length; index += 1) {
       const port = definition.inputs[index]
@@ -93,6 +96,43 @@ export function compileProject(project: Project): Compilation {
 
   if (hasErrors(issues)) {
     return { simulation: null, issues }
+  }
+
+  // constexpr 折叠：只有输入全部来自常数源的候选块才会真正退出调度。
+  // 常数源包括参数固定的元件，以及已经折叠的 constexpr 输出。
+  const constantBlocks = new Set<string>()
+  for (const runtime of runtimeBlocks) {
+    if (runtime.type === 'constant' || runtime.type === 'componentParam') {
+      constantBlocks.add(runtime.id)
+    }
+  }
+  let constexprChanged = true
+  while (constexprChanged) {
+    constexprChanged = false
+    for (const runtime of runtimeBlocks) {
+      if (!runtime.constexpr || constantBlocks.has(runtime.id)) {
+        continue
+      }
+      let allConstant = true
+      for (let index = 0; index < runtime.inputSources.length; index += 1) {
+        const source = runtime.inputSources[index]
+        if (source < 0) {
+          continue
+        }
+        const owner = signalOwner[source]
+        if (!owner || !constantBlocks.has(owner)) {
+          allConstant = false
+          break
+        }
+      }
+      if (allConstant) {
+        constantBlocks.add(runtime.id)
+        constexprChanged = true
+      }
+    }
+  }
+  for (const runtime of runtimeBlocks) {
+    runtime.constexpr = runtime.constexpr && constantBlocks.has(runtime.id)
   }
 
   const runtimeById = new Map(runtimeBlocks.map((block) => [block.id, block]))

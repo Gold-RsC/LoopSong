@@ -25,6 +25,8 @@ export const blockInstanceSchema = z.object({
   position: positionSchema,
   params: z.record(z.string(), z.unknown()),
   trigger: triggerSchema,
+  /** 常量表达式：输入满足常数条件时只在启动阶段求值一次。 */
+  constexpr: z.boolean().optional(),
 })
 
 export const connectionSchema = z.object({

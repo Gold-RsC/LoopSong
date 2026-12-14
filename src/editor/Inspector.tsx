@@ -1,6 +1,14 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { getBlockCategory, resolveParams, type ParamField } from '../blocks/catalog'
-import { getDefinitionForBlock, isParamBinding } from '../components/definitions'
+import {
+  COMPONENT_BLOCK_TYPE,
+  COMPONENT_INPUT_TYPE,
+  COMPONENT_OUTPUT_TYPE,
+  COMPONENT_PARAM_TYPE,
+  getDefinitionForBlock,
+  isParamBinding,
+} from '../components/definitions'
+import { checkConstexprMark } from '../engine/constexpr'
 import type { ComponentParam } from '../schema/project'
 import { updateEngineParams } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
@@ -268,6 +276,7 @@ export default function Inspector() {
   const updateBlockName = useProjectStore((state) => state.updateBlockName)
   const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
   const updateBlockTrigger = useProjectStore((state) => state.updateBlockTrigger)
+  const updateBlockConstexpr = useProjectStore((state) => state.updateBlockConstexpr)
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
   const removeConnections = useProjectStore((state) => state.removeConnections)
   const beginEdit = useProjectStore((state) => state.beginEdit)
@@ -431,6 +440,14 @@ export default function Inspector() {
   const category = getBlockCategory(definition.category)
   const triggerLocked = running || definition.continuous === true
   const triggerHidden = definition.hideTrigger === true
+  const constexprEditable =
+    definition.type !== COMPONENT_INPUT_TYPE &&
+    definition.type !== COMPONENT_OUTPUT_TYPE &&
+    definition.type !== COMPONENT_PARAM_TYPE
+  const constexprMarked = block.constexpr === true
+  const constexprCheck = constexprEditable
+    ? checkConstexprMark(block.id, blocks, connections, project.components)
+    : null
 
   const commitParam = (key: string, value: unknown) => {
     updateBlockParams(block.id, { [key]: value })
@@ -550,6 +567,47 @@ export default function Inspector() {
               : ' 触发时更新输出，其余 tick 保持；运行中修改触发需暂停。'}
           </p>
         </section>
+
+        {constexprEditable && constexprCheck && (
+          <section className="inspector-section-block">
+            <h3>
+              常量表达式
+              {constexprMarked && <span className="badge">constexpr</span>}
+            </h3>
+            <label className="field-checkbox">
+              <input
+                type="checkbox"
+                checked={constexprMarked}
+                disabled={running || (!constexprMarked && !constexprCheck.ok)}
+                onChange={(event) => updateBlockConstexpr(block.id, event.target.checked)}
+              />
+              <span>只在启动时求值一次</span>
+            </label>
+            <p className="field-help">
+              输入均为常数时，标记后按拓扑序在启动阶段求值一次，输出保持为常数，不再参与后续 tick
+              调度。上游常数或参数变化后会自动重新折叠。
+            </p>
+            {definition.type === COMPONENT_BLOCK_TYPE && (
+              <p className="field-help">
+                组件要求所有输入为常数，且内部元件、组件、函数全部标记 constexpr。
+              </p>
+            )}
+            {definition.isFunction && (
+              <p className="field-help">
+                constexpr 函数应为纯函数：输入或参数变化时会重新求值一次，不应依赖内部状态。
+              </p>
+            )}
+            {!constexprMarked && !constexprCheck.ok && (
+              <p className="field-help">当前不可标记：{constexprCheck.reason}。</p>
+            )}
+            {constexprMarked && !constexprCheck.ok && (
+              <p className="inspector-running">
+                当前已不满足折叠条件（{constexprCheck.reason}），仿真时会按普通元件运行。
+              </p>
+            )}
+            {running && <p className="inspector-running">运行中不可修改常量表达式标记。</p>}
+          </section>
+        )}
 
         <section className="inspector-section-block">
           <h3>参数</h3>

@@ -1084,6 +1084,25 @@ button:disabled {
     box-shadow 0.15s;
 }
 
+/* constexpr 保留原有类别色、圆角与发光点，仅用虚线边框和角标区分。 */
+.flow-node-constexpr {
+  border-style: dashed;
+}
+
+.flow-node-constexpr-badge {
+  flex: none;
+  padding: 0 4px;
+  border: 1px dashed var(--node-color);
+  border-radius: 4px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 13px;
+  letter-spacing: 0.02em;
+}
+
 .flow-node-selected,
 .react-flow__node.selected .flow-node {
   border-color: var(--node-color);
