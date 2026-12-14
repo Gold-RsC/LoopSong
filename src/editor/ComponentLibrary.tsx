@@ -119,7 +119,13 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
       }))
       .filter((group) => group.components.length > 0)
       .sort((left, right) => {
-        const order = ['diansai-base', 'diansai-filter', 'diansai-measure', 'diansai-control']
+        const order = [
+          'diansai-base',
+          'diansai-filter',
+          'diansai-measure',
+          'diansai-power',
+          'diansai-control',
+        ]
         const leftIndex = order.indexOf(left.id)
         const rightIndex = order.indexOf(right.id)
         const leftRank = leftIndex >= 0 ? leftIndex : order.length

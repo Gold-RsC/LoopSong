@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-188%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-197%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-38%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -37,7 +37,7 @@
 LoopSong 是一个**纯浏览器端**的控制系统建模、仿真与调参工作台，面向电赛、课程实验和嵌入式控制算法验证：
 
 - 用节点和连线搭建控制回路；可把任意子图封装成可嵌套组件，复用对象与算法；
-- 内置电赛算法组件库：滤波、SOGI、SPLL、正弦分析器、功率计与 P / PI / PD / PID / PR / QPR；
+- 内置电赛算法组件库：滤波、SOGI、SPLL、正弦分析器、功率计、功率级开关电路与 P / PI / PD / PID / PR / QPR；
 - 组件支持触发子系统：把 `data_ready`、逻辑 bool 或触发脉冲接到「触发」输入，组件只在触发时执行并保持状态；
 - 函数库可导入自己的 `.js` 实现，绑定 Init / Update / Reset / Trigger，像元件一样拖入画布并整体导出；
 - 仿真跑在 Web Worker 里，UI 不卡顿；20,000 tick/s 是硬指标，典型 100 块场景实测约 74,000 tick/s，按顺序推进不跳 tick；
@@ -80,7 +80,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（188 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（197 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -94,7 +94,7 @@ E2E 默认使用 Microsoft Edge（`channel: 'msedge'`）。没有 Edge 时可安
 PLAYWRIGHT_CHANNEL=chromium npm run test:e2e
 ```
 
-`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 766 KB（gzip 约 245 KB），函数代码编辑器按需加载约 507 KB（gzip 约 171 KB），无需后端服务。
+`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 772 KB（gzip 约 247 KB），函数代码编辑器按需加载约 507 KB（gzip 约 171 KB），无需后端服务。
 
 ### 部署到 GitHub Pages
 
@@ -161,7 +161,7 @@ VCM（电压源模式）示例拓扑：
 
 ### 内置算法组件库
 
-内置算法组件库把 STM32 模板里的基础算法、滤波、交流测量与控制器封装为可直接拖入的组件，并按「基础 / 滤波 / 测量 / 控制器」分组；内部全部由求和、增益、乘法、除法、单位延迟、正弦 / 余弦、开方、atan2 等可见基础块搭建。
+内置算法组件库把基础算法、滤波、交流测量、功率级与控制器封装为可直接拖入的组件，并按「基础 / 滤波 / 测量 / 功率级 / 控制器」分组；内部全部由求和、增益、乘法、除法、单位延迟、正弦 / 余弦、开方、atan2 等可见基础块搭建。功率级组件是平均开关模型，不展开 PWM 纹波。
 
 #### 基础
 
@@ -190,6 +190,17 @@ VCM（电压源模式）示例拓扑：
 | 正弦分析器        | grid_freq、min/max_freq、幅值门限 | rms、freq、amplitude、theta、rms_total、dc_offset、ready、locked |
 | 单相功率计        | grid_freq、min/max_freq           | P、Q、S、PF、Vrms、Irms、freq、ready、locked                     |
 | DC Meter 直流测量 | window_size（0=无限）             | average、ripple、min_value、max_value、data_ready                |
+
+#### 功率级
+
+| 组件                | 输入                   | 输出                                    |
+| ------------------- | ---------------------- | --------------------------------------- |
+| 半桥 Buck 开关电路  | d、Vin                 | v_out、i_L、i_C、i_load、i_in           |
+| 半桥 Boost 开关电路 | d、Vin                 | v_out、i_L、i_C、i_load、i_in           |
+| 四管 Buck-Boost     | d、Vin                 | v_out、i_L、i_C、i_load、i_in           |
+| 全桥单相逆变        | d（0.5 为零输出）、Vin | v_out、i_L、i_C、i_load、i_in、v_bridge |
+
+四个组件均使用 L、C、死区 `Td`、开关频率 `fsw`、负载 `R` 和 `iL0` / `vout0` 初值作为参数。死区按 `Td·fsw` 折算为有效占空比损失，并随电感电流方向改变；开关频率只用于死区换算，不产生 PWM 纹波。
 
 #### 控制器
 
@@ -338,7 +349,7 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **188 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
+| 单元 / 集成 / 示例 / 组件测试     | **197 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
 | Playwright E2E                    | **38 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
@@ -347,7 +358,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、188 项单元测试、构建、许可证审计和 38 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、197 项单元测试、构建、许可证审计和 38 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 

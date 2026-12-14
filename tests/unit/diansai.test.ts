@@ -78,9 +78,9 @@ function run(
 }
 
 describe('内置算法组件库', () => {
-  it('按滤波、测量、控制器分门别类', () => {
+  it('按基础、滤波、测量、功率级与控制器分门别类', () => {
     const library = builtinComponents.filter((entry) => entry.libraryId?.startsWith('diansai-'))
-    expect(library).toHaveLength(16)
+    expect(library).toHaveLength(20)
 
     const groups: Record<string, { name: string; ids: string[] }> = {
       'diansai-base': {
@@ -98,6 +98,15 @@ describe('内置算法组件库', () => {
           'builtin.diansai-sin-analyzer',
           'builtin.diansai-power-meter',
           'builtin.diansai-dc-meter',
+        ],
+      },
+      'diansai-power': {
+        name: '功率级',
+        ids: [
+          'builtin.diansai-half-bridge-buck',
+          'builtin.diansai-half-bridge-boost',
+          'builtin.diansai-four-switch-buck-boost',
+          'builtin.diansai-full-bridge-inverter',
         ],
       },
       'diansai-control': {

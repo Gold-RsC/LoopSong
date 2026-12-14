@@ -300,6 +300,10 @@ const BASE_LIBRARY: ComponentLibraryMeta = {
   id: 'diansai-base',
   name: '基础',
 }
+const POWER_LIBRARY: ComponentLibraryMeta = {
+  id: 'diansai-power',
+  name: '功率级',
+}
 
 function component(
   id: string,
@@ -1563,6 +1567,261 @@ function resonantController(kind: 'pr' | 'qpr'): ComponentDefinition {
   )
 }
 
+function powerParams(L: number, C: number, R: number): ComponentParam[] {
+  return [
+    numberParam('L', '电感 L', L, 'H', 0.000001, 0.000000001),
+    numberParam('C', '电容 C', C, 'F', 0.000001, 0.000000001),
+    numberParam('dead_time', '死区 Td', 0.5, 'µs', 0.1, 0),
+    numberParam('fsw', '开关频率 fsw', 20000, 'Hz', 1000, 1),
+    numberParam('R', '负载电阻 R', R, 'Ω', 0.1, 0.001),
+    numberParam('iL0', '电感电流初值', 0, 'A', 0.01),
+    numberParam('vout0', '输出电压初值', 0, 'V', 0.01),
+  ]
+}
+
+const POWER_INPUTS: ComponentDefinition['inputs'] = [
+  { id: 'd', label: '占空比 d' },
+  { id: 'vin', label: '输入电压 Vin', unit: 'V' },
+]
+
+function powerOutputPorts(includeBridge = false): ComponentDefinition['outputs'] {
+  return [
+    { id: 'v_out', label: '输出电压', unit: 'V' },
+    { id: 'i_L', label: '电感电流', unit: 'A' },
+    { id: 'i_C', label: '电容电流', unit: 'A' },
+    { id: 'i_load', label: '负载电流', unit: 'A' },
+    { id: 'i_in', label: '输入电流', unit: 'A' },
+    ...(includeBridge ? [{ id: 'v_bridge', label: '桥臂电压', unit: 'V' }] : []),
+  ]
+}
+
+interface PowerStageValues {
+  vOut: Sig
+  iL: Sig
+  iC: Sig
+  iLoad: Sig
+  iIn: Sig
+  vBridge?: Sig
+}
+
+function linkPowerOutputs(g: Graph, values: PowerStageValues, includeBridge = false): void {
+  const vOut = g.output('v_out', '输出电压')
+  const iL = g.output('i_L', '电感电流')
+  const iC = g.output('i_C', '电容电流')
+  const iLoad = g.output('i_load', '负载电流')
+  const iIn = g.output('i_in', '输入电流')
+  g.link(values.vOut, vOut.id, 'u')
+  g.link(values.iL, iL.id, 'u')
+  g.link(values.iC, iC.id, 'u')
+  g.link(values.iLoad, iLoad.id, 'u')
+  g.link(values.iIn, iIn.id, 'u')
+  if (includeBridge && values.vBridge) {
+    const vBridge = g.output('v_bridge', '桥臂电压')
+    g.link(values.vBridge, vBridge.id, 'u')
+  }
+}
+
+function integratorState(g: Graph, initial: NumberBinding, name: string): Sig {
+  const id = g.add('integrator', name, { initial })
+  return { id, port: 'y' }
+}
+
+function signOf(g: Graph, u: Sig, name: string): Sig {
+  const id = g.add('sign', name)
+  g.link(u, id, 'u')
+  return { id, port: 'y' }
+}
+
+/**
+ * 平均死区模型：把 Td/Tsw 按电感电流方向折算成占空比损失。
+ * 正电流时有效占空比减小，负电流时增大；结果限幅到 0..1。
+ */
+function deadTimeDuty(g: Graph, duty: Sig, iL: Sig, fsw: Sig, deadTime: Sig, label: string): Sig {
+  const zero = g.constant(0, `${label} 常数 0`)
+  const one = g.constant(1, `${label} 常数 1`)
+  const half = g.constant(0.5, `${label} 常数 0.5`)
+  const micro = g.constant(0.000001, `${label} µs→s`)
+  const seconds = mul(g, deadTime, micro, `${label} Td(s)`)
+  const rawRatio = mul(g, seconds, fsw, `${label} Td/Tsw`)
+  const ratio = clampSignal(g, rawRatio, zero, half, `${label} 死区占比限幅`)
+  const direction = signOf(g, iL, `${label} 电流方向`)
+  const loss = mul(g, ratio, direction, `${label} 死区占空比损失`)
+  const limited = clampSignal(g, duty, zero, one, `${label} duty 限幅`)
+  return clampSignal(
+    g,
+    sum(g, [[limited], [loss, -1]], `${label} d_eff 修正`),
+    zero,
+    one,
+    `${label} d_eff`,
+  )
+}
+
+/** 两管同步 Buck 平均模型。 */
+function halfBridgeBuckStage(): ComponentDefinition {
+  return component(
+    'builtin.diansai-half-bridge-buck',
+    '半桥 Buck 开关电路',
+    '两管同步 Buck 平均开关模型：d_eff·Vin 经 LC 滤波输出；死区 Td 按电感电流方向折算为占空比损失。输出 v_out、i_L、i_C、i_load、i_in。',
+    powerParams(0.0001, 0.00047, 10),
+    POWER_INPUTS,
+    powerOutputPorts(),
+    (g) => {
+      const duty = g.input('d', '占空比 d')
+      const vin = g.input('vin', '输入电压 Vin')
+      const L = g.param('L', '电感 L')
+      const C = g.param('C', '电容 C')
+      const R = g.param('R', '负载电阻 R')
+      const fsw = g.param('fsw', '开关频率 fsw')
+      const deadTime = g.param('dead_time', '死区 Td')
+
+      const iL = integratorState(g, { $param: 'iL0' }, '电感电流 i_L')
+      const vOut = integratorState(g, { $param: 'vout0' }, '输出电压 v_out')
+      const dEff = deadTimeDuty(g, duty, iL, fsw, deadTime, 'Buck')
+
+      const vSwitch = mul(g, dEff, vin, 'Buck 开关节点平均电压')
+      const vL = sum(g, [[vSwitch], [vOut, -1]], 'Buck 电感电压')
+      g.link(div(g, vL, L, 'di_L/dt'), iL.id, 'u')
+
+      const iLoad = div(g, vOut, R, '负载电流')
+      const iC = sum(g, [[iL], [iLoad, -1]], 'Buck 电容电流')
+      g.link(div(g, iC, C, 'dv_out/dt'), vOut.id, 'u')
+      const iIn = mul(g, dEff, iL, 'Buck 输入电流')
+
+      linkPowerOutputs(g, { vOut, iL, iC, iLoad, iIn })
+    },
+    POWER_LIBRARY,
+  )
+}
+
+/** 两管同步 Boost 平均模型。 */
+function halfBridgeBoostStage(): ComponentDefinition {
+  return component(
+    'builtin.diansai-half-bridge-boost',
+    '半桥 Boost 开关电路',
+    '两管同步 Boost 平均开关模型：Vin 经电感升压到输出；死区 Td 按电感电流方向折算为占空比损失。输出 v_out、i_L、i_C、i_load、i_in。',
+    powerParams(0.00022, 0.00047, 50),
+    POWER_INPUTS,
+    powerOutputPorts(),
+    (g) => {
+      const duty = g.input('d', '占空比 d')
+      const vin = g.input('vin', '输入电压 Vin')
+      const L = g.param('L', '电感 L')
+      const C = g.param('C', '电容 C')
+      const R = g.param('R', '负载电阻 R')
+      const fsw = g.param('fsw', '开关频率 fsw')
+      const deadTime = g.param('dead_time', '死区 Td')
+      const one = g.constant(1, 'Boost 常数 1')
+
+      const iL = integratorState(g, { $param: 'iL0' }, '电感电流 i_L')
+      const vOut = integratorState(g, { $param: 'vout0' }, '输出电压 v_out')
+      const dEff = deadTimeDuty(g, duty, iL, fsw, deadTime, 'Boost')
+      const oneMinusD = sum(g, [[one], [dEff, -1]], 'Boost 1−d_eff')
+
+      const vOutSide = mul(g, oneMinusD, vOut, 'Boost 输出侧电压')
+      const vL = sum(g, [[vin], [vOutSide, -1]], 'Boost 电感电压')
+      g.link(div(g, vL, L, 'di_L/dt'), iL.id, 'u')
+
+      const iCellOut = mul(g, oneMinusD, iL, 'Boost 输出侧电流')
+      const iLoad = div(g, vOut, R, '负载电流')
+      const iC = sum(g, [[iCellOut], [iLoad, -1]], 'Boost 电容电流')
+      g.link(div(g, iC, C, 'dv_out/dt'), vOut.id, 'u')
+
+      linkPowerOutputs(g, { vOut, iL, iC, iLoad, iIn: iL })
+    },
+    POWER_LIBRARY,
+  )
+}
+
+/** 四管非反相 Buck-Boost 平均模型。 */
+function fourSwitchBuckBoostStage(): ComponentDefinition {
+  return component(
+    'builtin.diansai-four-switch-buck-boost',
+    '四管 Buck-Boost 开关电路',
+    '四管非反相 Buck-Boost 平均开关模型：输入侧占空比 d_eff、输出侧 1−d_eff；死区 Td 按电感电流方向折算为占空比损失。输出 v_out、i_L、i_C、i_load、i_in。',
+    powerParams(0.00022, 0.00047, 50),
+    POWER_INPUTS,
+    powerOutputPorts(),
+    (g) => {
+      const duty = g.input('d', '占空比 d')
+      const vin = g.input('vin', '输入电压 Vin')
+      const L = g.param('L', '电感 L')
+      const C = g.param('C', '电容 C')
+      const R = g.param('R', '负载电阻 R')
+      const fsw = g.param('fsw', '开关频率 fsw')
+      const deadTime = g.param('dead_time', '死区 Td')
+      const one = g.constant(1, 'Buck-Boost 常数 1')
+
+      const iL = integratorState(g, { $param: 'iL0' }, '电感电流 i_L')
+      const vOut = integratorState(g, { $param: 'vout0' }, '输出电压 v_out')
+      const dEff = deadTimeDuty(g, duty, iL, fsw, deadTime, 'Buck-Boost')
+      const oneMinusD = sum(g, [[one], [dEff, -1]], 'Buck-Boost 1−d_eff')
+
+      const vInSide = mul(g, dEff, vin, 'Buck-Boost 输入侧电压')
+      const vOutSide = mul(g, oneMinusD, vOut, 'Buck-Boost 输出侧电压')
+      const vL = sum(g, [[vInSide], [vOutSide, -1]], 'Buck-Boost 电感电压')
+      g.link(div(g, vL, L, 'di_L/dt'), iL.id, 'u')
+
+      const iCellOut = mul(g, oneMinusD, iL, 'Buck-Boost 输出侧电流')
+      const iLoad = div(g, vOut, R, '负载电流')
+      const iC = sum(g, [[iCellOut], [iLoad, -1]], 'Buck-Boost 电容电流')
+      g.link(div(g, iC, C, 'dv_out/dt'), vOut.id, 'u')
+      const iIn = mul(g, dEff, iL, 'Buck-Boost 输入电流')
+
+      linkPowerOutputs(g, { vOut, iL, iC, iLoad, iIn })
+    },
+    POWER_LIBRARY,
+  )
+}
+
+/** 全桥单相逆变平均模型。 */
+function fullBridgeInverterStage(): ComponentDefinition {
+  return component(
+    'builtin.diansai-full-bridge-inverter',
+    '全桥单相逆变开关电路',
+    '四管全桥单相逆变平均开关模型：d=0.5 时输出为零，d−0.5 控制桥臂差分电压；输出电压经 LC 滤波。死区 Td 按电感电流方向折算为占空比损失。输出 v_out、i_L、i_C、i_load、i_in、v_bridge。',
+    powerParams(0.002, 0.00001, 12),
+    [
+      { id: 'd', label: '桥臂占空比 d（0.5 为零输出）' },
+      { id: 'vin', label: '输入电压 Vin', unit: 'V' },
+    ],
+    powerOutputPorts(true),
+    (g) => {
+      const duty = g.input('d', '桥臂占空比 d')
+      const vin = g.input('vin', '输入电压 Vin')
+      const L = g.param('L', '电感 L')
+      const C = g.param('C', '电容 C')
+      const R = g.param('R', '负载电阻 R')
+      const fsw = g.param('fsw', '开关频率 fsw')
+      const deadTime = g.param('dead_time', '死区 Td')
+      const one = g.constant(1, '逆变常数 1')
+
+      const iL = integratorState(g, { $param: 'iL0' }, '电感电流 i_L')
+      const vOut = integratorState(g, { $param: 'vout0' }, '输出电压 v_out')
+      const dEff = deadTimeDuty(g, duty, iL, fsw, deadTime, '全桥')
+      const dDiff = sum(
+        g,
+        [
+          [dEff, 2],
+          [one, -1],
+        ],
+        '差分占空比 2d−1',
+      )
+      const vBridge = mul(g, dDiff, vin, '桥臂平均电压')
+
+      const vL = sum(g, [[vBridge], [vOut, -1]], '逆变电感电压')
+      g.link(div(g, vL, L, 'di_L/dt'), iL.id, 'u')
+
+      const iLoad = div(g, vOut, R, '负载电流')
+      const iC = sum(g, [[iL], [iLoad, -1]], '逆变电容电流')
+      g.link(div(g, iC, C, 'dv_out/dt'), vOut.id, 'u')
+      const iIn = mul(g, dDiff, iL, '逆变输入电流')
+
+      linkPowerOutputs(g, { vOut, iL, iC, iLoad, iIn, vBridge }, true)
+    },
+    POWER_LIBRARY,
+  )
+}
+
 export const diansaiComponents: ComponentDefinition[] = [
   sogiComponent(),
   softStartComponent(),
@@ -1580,4 +1839,8 @@ export const diansaiComponents: ComponentDefinition[] = [
   pidController(),
   resonantController('pr'),
   resonantController('qpr'),
+  halfBridgeBuckStage(),
+  halfBridgeBoostStage(),
+  fourSwitchBuckBoostStage(),
+  fullBridgeInverterStage(),
 ]

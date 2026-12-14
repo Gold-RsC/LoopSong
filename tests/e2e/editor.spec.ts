@@ -449,7 +449,7 @@ test('元件库隐藏非最小块，组件库展示组件预设', async ({ page 
   await page.getByRole('tab', { name: '组件库' }).click()
   const componentLibrary = page.locator('.component-library')
   await expect(componentLibrary.getByRole('heading', { name: '内置组件' })).toHaveCount(0)
-  for (const name of ['基础', '滤波', '测量', '控制器']) {
+  for (const name of ['基础', '滤波', '测量', '功率级', '控制器']) {
     await expect(componentLibrary.getByRole('heading', { name })).toBeVisible()
   }
   const preset = componentLibrary.getByRole('button', { name: /滑动平均滤波（5点）/ }).first()
