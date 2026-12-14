@@ -22,11 +22,12 @@ import { builtinComponents } from '../components/presets'
 import { loadLocalFunctions } from '../functions/library'
 import { builtinFunctions } from '../functions/presets'
 import { createId } from '../lib/id'
-import type { BlockInstance } from '../schema/project'
+import type { BlockInstance, Connection as ProjectConnection } from '../schema/project'
 import { useEngineStore } from '../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
+import { useViewStore } from '../store/viewStore'
 import RoutedEdge from './edges/RoutedEdge'
 import { buildRoutedEdges, type RoutingNode } from './edges/routing'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
@@ -47,6 +48,20 @@ function buildNodes(
     position: block.position,
     data: { blockId: block.id, connecting: block.id === connectingSourceId },
     selected: selected.has(block.id),
+  }))
+}
+
+function buildDefaultEdges(
+  connections: ProjectConnection[],
+  selectedConnectionId: string | null,
+): Edge[] {
+  return connections.map((connection) => ({
+    id: connection.id,
+    source: connection.from.blockId,
+    sourceHandle: connection.from.port,
+    target: connection.to.blockId,
+    targetHandle: connection.to.port,
+    selected: connection.id === selectedConnectionId,
   }))
 }
 
@@ -74,6 +89,7 @@ function CanvasInner() {
   const running = useEngineStore((state) => state.status.running)
   const fitViewRequest = useProjectStore((state) => state.fitViewRequest)
   const theme = useThemeStore((state) => state.theme)
+  const edgeStyle = useViewStore((state) => state.edgeStyle)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const lightTheme = theme === 'light'
   const placementRef = usePlacementContext()
@@ -130,15 +146,16 @@ function CanvasInner() {
     () => new Map(internalNodes.map((node) => [node.id, node])),
     [internalNodes],
   )
-  const edges = useMemo(
-    () =>
-      buildRoutedEdges(
-        graph.connections,
-        selectedConnectionId,
-        nodeLookup as unknown as ReadonlyMap<string, RoutingNode>,
-      ),
-    [graph.connections, nodeLookup, selectedConnectionId],
-  )
+  const edges = useMemo(() => {
+    if (edgeStyle === 'default') {
+      return buildDefaultEdges(graph.connections, selectedConnectionId)
+    }
+    return buildRoutedEdges(
+      graph.connections,
+      selectedConnectionId,
+      nodeLookup as unknown as ReadonlyMap<string, RoutingNode>,
+    )
+  }, [edgeStyle, graph.connections, nodeLookup, selectedConnectionId])
 
   const onNodesChange: OnNodesChange<BlockFlowNode> = useCallback(
     (changeset) => {

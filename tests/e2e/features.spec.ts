@@ -96,6 +96,35 @@ test.describe('M6 界面与质量控制', () => {
     expect(saved.global.tickRate).toBe(10000)
   })
 
+  test('设置中可切换正交连线与原始曲线并持久化', async ({ page }) => {
+    await loadJson(page, 'edge-style.json', runnableProject, 2)
+    await expect(page.locator('.react-flow__edge-path.edge-routed')).toHaveCount(1)
+
+    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByRole('menuitem', { name: /连线样式/ }).click()
+    await expect(page.locator('.react-flow__edge-path.edge-routed')).toHaveCount(0)
+    await expect(page.locator('.react-flow__edge-path')).toHaveCount(1)
+    expect(await page.evaluate(() => localStorage.getItem('loopsong.edgeStyle'))).toBe('default')
+
+    await page.reload()
+    await page.locator('[data-testid="project-file-input"]').setInputFiles({
+      name: 'edge-style.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(runnableProject), 'utf8'),
+    })
+    await expect(page.locator('.react-flow__edge-path')).toHaveCount(1)
+    await expect(page.locator('.react-flow__edge-path.edge-routed')).toHaveCount(0)
+
+    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByRole('menuitem', { name: '工程设置', exact: true }).click()
+    const edgeSelect = page.locator('.modal select').last()
+    await expect(edgeSelect).toHaveValue('default')
+    await edgeSelect.selectOption('orthogonal')
+    await page.getByRole('button', { name: '应用', exact: true }).click()
+    await expect(page.locator('.react-flow__edge-path.edge-routed')).toHaveCount(1)
+    expect(await page.evaluate(() => localStorage.getItem('loopsong.edgeStyle'))).toBe('orthogonal')
+  })
+
   test('校验错误高亮元件并打开诊断', async ({ page }) => {
     await loadJson(page, 'invalid.json', invalidProject, 1)
     await expect(page.locator('.flow-node-error')).toBeVisible()

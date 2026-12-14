@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
+import { useViewStore, type EdgeStyle } from '../store/viewStore'
 
 interface ProjectSettingsDialogProps {
   open: boolean
@@ -16,10 +17,13 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
   const setGlobal = useProjectStore((state) => state.setGlobal)
   const setMetaName = useProjectStore((state) => state.setMetaName)
   const running = useEngineStore((state) => state.status.running)
+  const edgeStyle = useViewStore((state) => state.edgeStyle)
+  const setEdgeStyle = useViewStore((state) => state.setEdgeStyle)
 
   const [name, setName] = useState(project.meta.name)
   const [tickRate, setTickRate] = useState(String(project.global.tickRate))
   const [mode, setMode] = useState(project.global.mode)
+  const [nextEdgeStyle, setNextEdgeStyle] = useState<EdgeStyle>(edgeStyle)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -47,6 +51,9 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
       setMetaName(trimmed)
     }
     setGlobal({ tickRate: rate, mode })
+    if (nextEdgeStyle !== edgeStyle) {
+      setEdgeStyle(nextEdgeStyle)
+    }
     onClose()
   }
 
@@ -118,6 +125,23 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
                 <option value="realtime">实时（1 s 仿真 ≤ 1 s 墙钟）</option>
                 <option value="max">尽快（可超过实时）</option>
               </select>
+            </span>
+          </label>
+
+          <label className="field-row">
+            <span className="field-label">连线样式</span>
+            <span className="field-control">
+              <select
+                className="field-input"
+                value={nextEdgeStyle}
+                onChange={(event) => setNextEdgeStyle(event.target.value as EdgeStyle)}
+              >
+                <option value="orthogonal">正交避障（自动绕开元件）</option>
+                <option value="default">原始曲线（React Flow 默认）</option>
+              </select>
+            </span>
+            <span className="field-help">
+              仅影响画布显示；保存在本机浏览器设置中，不写入工程文件。
             </span>
           </label>
 

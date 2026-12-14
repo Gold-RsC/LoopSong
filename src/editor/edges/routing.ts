@@ -97,10 +97,21 @@ interface Grid {
   rows: number
 }
 
+/** 0 = 起点，1 = 右，2 = 左，3 = 上，4 = 下。 */
+type Direction = 0 | 1 | 2 | 3 | 4
+
+const OPPOSITE: Record<Direction, Direction> = {
+  0: 0,
+  1: 2,
+  2: 1,
+  3: 4,
+  4: 3,
+}
+
 interface SearchNode {
   xi: number
   yi: number
-  dir: 0 | 1 | 2
+  dir: Direction
   g: number
   f: number
 }
@@ -209,8 +220,8 @@ function cellOf(grid: Grid, point: Point): { xi: number; yi: number } {
   }
 }
 
-function cellKey(xi: number, yi: number, dir: 0 | 1 | 2): number {
-  return ((yi * 100000 + xi) << 2) | dir
+function cellKey(xi: number, yi: number, dir: Direction): number {
+  return ((yi * 100000 + xi) << 3) | dir
 }
 
 class Queue {
@@ -307,20 +318,23 @@ function routeCells(grid: Grid, blocked: Uint8Array, start: Point, end: Point): 
       finalKey = key
       break
     }
-    const neighbors: Array<{ xi: number; yi: number; dir: 1 | 2 }> = []
+    const neighbors: Array<{ xi: number; yi: number; dir: 1 | 2 | 3 | 4 }> = []
     if (current.xi > 0) {
-      neighbors.push({ xi: current.xi - 1, yi: current.yi, dir: 1 })
+      neighbors.push({ xi: current.xi - 1, yi: current.yi, dir: 2 })
     }
     if (current.xi < grid.cols - 1) {
       neighbors.push({ xi: current.xi + 1, yi: current.yi, dir: 1 })
     }
     if (current.yi > 0) {
-      neighbors.push({ xi: current.xi, yi: current.yi - 1, dir: 2 })
+      neighbors.push({ xi: current.xi, yi: current.yi - 1, dir: 3 })
     }
     if (current.yi < grid.rows - 1) {
-      neighbors.push({ xi: current.xi, yi: current.yi + 1, dir: 2 })
+      neighbors.push({ xi: current.xi, yi: current.yi + 1, dir: 4 })
     }
     for (const neighbor of neighbors) {
+      if (current.dir !== 0 && neighbor.dir === OPPOSITE[current.dir]) {
+        continue
+      }
       const index = neighbor.yi * grid.cols + neighbor.xi
       if (blocked[index] === 1) {
         continue
@@ -344,8 +358,8 @@ function routeCells(grid: Grid, blocked: Uint8Array, start: Point, end: Point): 
   const cells: Array<{ xi: number; yi: number }> = []
   let key: number | undefined = finalKey
   while (key !== undefined) {
-    const dir = key & 3
-    const cell = Math.floor(key / 4)
+    const dir = key & 7
+    const cell = Math.floor(key / 8)
     const yi = Math.floor(cell / 100000)
     const xi = cell % 100000
     cells.push({ xi, yi })
@@ -355,7 +369,24 @@ function routeCells(grid: Grid, blocked: Uint8Array, start: Point, end: Point): 
     }
   }
   cells.reverse()
-  return cells.map((cell) => ({
+  // 环路擦除：状态里带方向时可能绕回同一格，这里把中间绕行剪掉。
+  const clean: Array<{ xi: number; yi: number }> = []
+  const seen = new Map<number, number>()
+  for (const cell of cells) {
+    const id = cell.yi * grid.cols + cell.xi
+    const existing = seen.get(id)
+    if (existing !== undefined) {
+      for (let index = existing + 1; index < clean.length; index += 1) {
+        const removed = clean[index]
+        seen.delete(removed.yi * grid.cols + removed.xi)
+      }
+      clean.length = existing + 1
+      continue
+    }
+    seen.set(id, clean.length)
+    clean.push(cell)
+  }
+  return clean.map((cell) => ({
     x: grid.x0 + cell.xi * CELL,
     y: grid.y0 + cell.yi * CELL,
   }))
@@ -406,6 +437,54 @@ function appendOrthogonal(points: Point[], target: Point, rects: NodeRect[]): bo
     }
   }
   return false
+}
+
+/** 两点之间能直接到达的正交折线；必要时返回带一个拐点的 L 形。 */
+function orthogonalLink(from: Point, to: Point, rects: NodeRect[]): Point[] | null {
+  if (Math.abs(from.x - to.x) < 0.01 || Math.abs(from.y - to.y) < 0.01) {
+    return segmentClear(from, to, rects, new Set()) ? [from, to] : null
+  }
+  const horizontal = [from, { x: to.x, y: from.y }, to]
+  const vertical = [from, { x: from.x, y: to.y }, to]
+  const candidates =
+    Math.abs(from.x - to.x) >= Math.abs(from.y - to.y)
+      ? [horizontal, vertical]
+      : [vertical, horizontal]
+  return candidates.find((candidate) => pathClear(candidate, rects, new Set())) ?? null
+}
+
+/**
+ * 拉直走线：从当前点尽量直接连到后面的点，删掉网格走线在端口附近
+ * 或障碍拐角处形成的小回环、小台阶。端点短桩与端口保持不变。
+ */
+function shortcutPath(points: Point[], rects: NodeRect[]): Point[] {
+  if (points.length <= 3) {
+    return points
+  }
+  const middle = points.slice(1, -1)
+  const result: Point[] = [middle[0]]
+  let index = 0
+  while (index < middle.length - 1) {
+    let jumped = false
+    for (let next = middle.length - 1; next > index + 1; next -= 1) {
+      const link = orthogonalLink(middle[index], middle[next], rects)
+      if (!link) {
+        continue
+      }
+      if (link.length === 3) {
+        result.push(link[1])
+      }
+      result.push(middle[next])
+      index = next
+      jumped = true
+      break
+    }
+    if (!jumped) {
+      result.push(middle[index + 1])
+      index += 1
+    }
+  }
+  return [points[0], ...result, points[points.length - 1]]
 }
 
 function roundedPath(points: Point[]): string {
@@ -464,19 +543,28 @@ function assemblePath(
   }
   points.push(entry.targetHandle.point)
 
-  for (let index = 0; index < points.length - 1; index += 1) {
+  const expanded = rects.map((rect) => ({
+    ...rect,
+    left: rect.left - NODE_MARGIN,
+    top: rect.top - NODE_MARGIN,
+    right: rect.right + NODE_MARGIN,
+    bottom: rect.bottom + NODE_MARGIN,
+  }))
+  const smoothed = simplify(shortcutPath(simplify(points), expanded))
+
+  for (let index = 0; index < smoothed.length - 1; index += 1) {
     const exclude = new Set<string>()
     if (index === 0) {
       exclude.add(entry.connection.from.blockId)
     }
-    if (index === points.length - 2) {
+    if (index === smoothed.length - 2) {
       exclude.add(entry.connection.to.blockId)
     }
-    if (!segmentClear(points[index], points[index + 1], rects, exclude)) {
+    if (!segmentClear(smoothed[index], smoothed[index + 1], rects, exclude)) {
       return null
     }
   }
-  return simplify(points)
+  return smoothed
 }
 
 /**
