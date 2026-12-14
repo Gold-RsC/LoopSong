@@ -8,7 +8,7 @@ const NODE_MARGIN = 32
 const STUB = 48
 const PADDING = 160
 const TURN_COST = 10
-const BEND_RADIUS = 6
+const BEND_RADIUS = 36
 
 /** 逐级降低净空重试，保证不出穿节点的线。 */
 const FALLBACK_MARGINS = [NODE_MARGIN, 12, 0]
