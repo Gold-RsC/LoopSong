@@ -7,6 +7,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useConnection,
+  useInternalNodes,
   useReactFlow,
   type Connection,
   type Edge,
@@ -21,15 +22,18 @@ import { builtinComponents } from '../components/presets'
 import { loadLocalFunctions } from '../functions/library'
 import { builtinFunctions } from '../functions/presets'
 import { createId } from '../lib/id'
-import type { BlockInstance, Connection as ProjectConnection } from '../schema/project'
+import type { BlockInstance } from '../schema/project'
 import { useEngineStore } from '../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
+import RoutedEdge from './edges/RoutedEdge'
+import { buildRoutedEdges, type RoutingNode } from './edges/routing'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
 import { usePlacementContext } from './placement'
 
 const nodeTypes = { block: BlockNode }
+const edgeTypes = { routed: RoutedEdge }
 
 function buildNodes(
   blocks: BlockInstance[],
@@ -43,17 +47,6 @@ function buildNodes(
     position: block.position,
     data: { blockId: block.id, connecting: block.id === connectingSourceId },
     selected: selected.has(block.id),
-  }))
-}
-
-function buildEdges(connections: ProjectConnection[], selectedConnectionId: string | null): Edge[] {
-  return connections.map((connection) => ({
-    id: connection.id,
-    source: connection.from.blockId,
-    sourceHandle: connection.from.port,
-    target: connection.to.blockId,
-    targetHandle: connection.to.port,
-    selected: connection.id === selectedConnectionId,
   }))
 }
 
@@ -131,9 +124,20 @@ function CanvasInner() {
     () => buildNodes(graph.blocks, selectedBlockIds, connectingSourceId),
     [connectingSourceId, graph.blocks, selectedBlockIds],
   )
+  const nodeIds = useMemo(() => graph.blocks.map((block) => block.id), [graph.blocks])
+  const internalNodes = useInternalNodes(nodeIds)
+  const nodeLookup = useMemo(
+    () => new Map(internalNodes.map((node) => [node.id, node])),
+    [internalNodes],
+  )
   const edges = useMemo(
-    () => buildEdges(graph.connections, selectedConnectionId),
-    [graph.connections, selectedConnectionId],
+    () =>
+      buildRoutedEdges(
+        graph.connections,
+        selectedConnectionId,
+        nodeLookup as unknown as ReadonlyMap<string, RoutingNode>,
+      ),
+    [graph.connections, nodeLookup, selectedConnectionId],
   )
 
   const onNodesChange: OnNodesChange<BlockFlowNode> = useCallback(
@@ -362,6 +366,7 @@ function CanvasInner() {
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}

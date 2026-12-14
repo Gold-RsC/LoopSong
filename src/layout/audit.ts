@@ -1,5 +1,6 @@
 import { COMPONENT_INPUT_TYPE, COMPONENT_OUTPUT_TYPE } from '../components/definitions'
 import type { BlockInstance, ComponentDefinition, Connection, Project } from '../schema/project'
+import { NODE_HEIGHT, NODE_WIDTH } from './positions'
 
 export type LayoutIssueKind = 'overlap' | 'too-close' | 'input-direction' | 'output-direction'
 
@@ -11,17 +12,17 @@ export interface LayoutIssue {
 }
 
 export interface LayoutAuditOptions {
-  /** 用于粗粒度审计的最小节点宽度；不要求等于真实渲染尺寸。 */
+  /** 节点宽度；默认使用画布真实节点宽度。 */
   width?: number
-  /** 用于粗粒度审计的最小节点高度。 */
+  /** 节点高度；默认使用实测最大节点高度。 */
   height?: number
   /** 两个节点边缘的最小间隔。 */
   minGap?: number
 }
 
 const DEFAULT_OPTIONS: Required<LayoutAuditOptions> = {
-  width: 140,
-  height: 80,
+  width: NODE_WIDTH,
+  height: NODE_HEIGHT,
   minGap: 16,
 }
 

@@ -31,7 +31,7 @@ function createProject(): string {
         id: 'gain',
         type: 'gain',
         name: '增益',
-        position: { x: 200, y: 0 },
+        position: { x: 260, y: 0 },
         params: { k: 3 },
         trigger: { period: 1, offset: 0, priority: 0 },
       },
@@ -39,7 +39,7 @@ function createProject(): string {
         id: 'scope',
         type: 'scope',
         name: '示波器',
-        position: { x: 400, y: 0 },
+        position: { x: 520, y: 0 },
         params: {
           bufferSize: 1000,
           timeWindow: 0.02,
