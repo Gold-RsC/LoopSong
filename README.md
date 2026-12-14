@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-197%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-199%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-38%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -80,7 +80,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（197 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（199 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -200,7 +200,9 @@ VCM（电压源模式）示例拓扑：
 | 四管 Buck-Boost     | d、Vin                 | v_out、i_L、i_C、i_load、i_in           |
 | 全桥单相逆变        | d（0.5 为零输出）、Vin | v_out、i_L、i_C、i_load、i_in、v_bridge |
 
-四个组件均使用 L、C、死区 `Td`、开关频率 `fsw`、负载 `R` 和 `iL0` / `vout0` 初值作为参数。死区按 `Td·fsw` 折算为有效占空比损失，并随电感电流方向改变；开关频率只用于死区换算，不产生 PWM 纹波。
+四个组件均使用 L、C、死区 `Td`、开关频率 `fsw`、负载 `R`、`no_load` 和 `iL0` / `vout0` 初值作为参数。`R` 会自动限幅到 0.001..1e12 Ω；勾选 `no_load` 时负载电流固定为 0，不再依赖 `R`。死区按 `Td·fsw` 折算为有效占空比损失，并随电感电流方向改变；开关频率只用于死区换算，不产生 PWM 纹波。
+
+空载时理想 LC 没有阻尼：Buck 可能围绕 `d·Vin` 持续振荡，Boost / Buck-Boost 可能持续爬升；这是平均模型本身的特性，数值仍然有限，不会因为空载或极大 `R` 产生 NaN / Infinity。
 
 #### 控制器
 
@@ -349,7 +351,7 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **197 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
+| 单元 / 集成 / 示例 / 组件测试     | **199 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
 | Playwright E2E                    | **38 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
@@ -358,7 +360,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、197 项单元测试、构建、许可证审计和 38 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、199 项单元测试、构建、许可证审计和 38 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 

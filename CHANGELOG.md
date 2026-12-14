@@ -7,7 +7,8 @@
 ### Added
 
 - 新增四个功率级平均开关模型组件：半桥 Buck、半桥 Boost、四管非反相 Buck-Boost、全桥单相逆变；输入占空比与 Vin。
-- 功率级组件输出 v_out、i_L、i_C、i_load、i_in，逆变额外输出 v_bridge；参数包含 L、C、死区 Td、fsw、负载 R 与初值。
+- 功率级组件输出 v_out、i_L、i_C、i_load、i_in，逆变额外输出 v_bridge；参数包含 L、C、死区 Td、fsw、负载 R、空载开关与初值。
+- 负载电阻自动限幅到 0.001..1e12 Ω，并增加 no_load 空载模式；空载或极大 R 不产生 NaN / Infinity。
 - 增加功率级拓扑图与平均模型方程文档。
 
 ## [1.7.0] - 2026-12-13

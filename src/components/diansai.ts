@@ -1574,6 +1574,13 @@ function powerParams(L: number, C: number, R: number): ComponentParam[] {
     numberParam('dead_time', '死区 Td', 0.5, 'µs', 0.1, 0),
     numberParam('fsw', '开关频率 fsw', 20000, 'Hz', 1000, 1),
     numberParam('R', '负载电阻 R', R, 'Ω', 0.1, 0.001),
+    {
+      id: 'no_load',
+      label: '空载（忽略 R）',
+      kind: 'boolean',
+      defaultValue: false,
+      help: '空载时负载电流固定为 0；否则 R 会自动限幅到 0.001..1e12 Ω',
+    },
     numberParam('iL0', '电感电流初值', 0, 'A', 0.01),
     numberParam('vout0', '输出电压初值', 0, 'V', 0.01),
   ]
@@ -1636,6 +1643,13 @@ function signOf(g: Graph, u: Sig, name: string): Sig {
  * 平均死区模型：把 Td/Tsw 按电感电流方向折算成占空比损失。
  * 正电流时有效占空比减小，负电流时增大；结果限幅到 0..1。
  */
+function loadCurrent(g: Graph, vOut: Sig, R: Sig, noLoad: Sig, label: string): Sig {
+  const safeR = saturation(g, R, 0.001, 1e12, `${label} 负载电阻限幅`)
+  const current = div(g, vOut, safeR, `${label} 负载电流`)
+  const zero = g.constant(0, `${label} 空载电流 0`)
+  return select(g, noLoad, zero, current, `${label} 负载电流选择`)
+}
+
 function deadTimeDuty(g: Graph, duty: Sig, iL: Sig, fsw: Sig, deadTime: Sig, label: string): Sig {
   const zero = g.constant(0, `${label} 常数 0`)
   const one = g.constant(1, `${label} 常数 1`)
@@ -1673,6 +1687,7 @@ function halfBridgeBuckStage(): ComponentDefinition {
       const R = g.param('R', '负载电阻 R')
       const fsw = g.param('fsw', '开关频率 fsw')
       const deadTime = g.param('dead_time', '死区 Td')
+      const noLoad = g.param('no_load', '空载')
 
       const iL = integratorState(g, { $param: 'iL0' }, '电感电流 i_L')
       const vOut = integratorState(g, { $param: 'vout0' }, '输出电压 v_out')
@@ -1682,7 +1697,7 @@ function halfBridgeBuckStage(): ComponentDefinition {
       const vL = sum(g, [[vSwitch], [vOut, -1]], 'Buck 电感电压')
       g.link(div(g, vL, L, 'di_L/dt'), iL.id, 'u')
 
-      const iLoad = div(g, vOut, R, '负载电流')
+      const iLoad = loadCurrent(g, vOut, R, noLoad, 'Buck')
       const iC = sum(g, [[iL], [iLoad, -1]], 'Buck 电容电流')
       g.link(div(g, iC, C, 'dv_out/dt'), vOut.id, 'u')
       const iIn = mul(g, dEff, iL, 'Buck 输入电流')
@@ -1710,6 +1725,7 @@ function halfBridgeBoostStage(): ComponentDefinition {
       const R = g.param('R', '负载电阻 R')
       const fsw = g.param('fsw', '开关频率 fsw')
       const deadTime = g.param('dead_time', '死区 Td')
+      const noLoad = g.param('no_load', '空载')
       const one = g.constant(1, 'Boost 常数 1')
 
       const iL = integratorState(g, { $param: 'iL0' }, '电感电流 i_L')
@@ -1722,7 +1738,7 @@ function halfBridgeBoostStage(): ComponentDefinition {
       g.link(div(g, vL, L, 'di_L/dt'), iL.id, 'u')
 
       const iCellOut = mul(g, oneMinusD, iL, 'Boost 输出侧电流')
-      const iLoad = div(g, vOut, R, '负载电流')
+      const iLoad = loadCurrent(g, vOut, R, noLoad, 'Boost')
       const iC = sum(g, [[iCellOut], [iLoad, -1]], 'Boost 电容电流')
       g.link(div(g, iC, C, 'dv_out/dt'), vOut.id, 'u')
 
@@ -1749,6 +1765,7 @@ function fourSwitchBuckBoostStage(): ComponentDefinition {
       const R = g.param('R', '负载电阻 R')
       const fsw = g.param('fsw', '开关频率 fsw')
       const deadTime = g.param('dead_time', '死区 Td')
+      const noLoad = g.param('no_load', '空载')
       const one = g.constant(1, 'Buck-Boost 常数 1')
 
       const iL = integratorState(g, { $param: 'iL0' }, '电感电流 i_L')
@@ -1762,7 +1779,7 @@ function fourSwitchBuckBoostStage(): ComponentDefinition {
       g.link(div(g, vL, L, 'di_L/dt'), iL.id, 'u')
 
       const iCellOut = mul(g, oneMinusD, iL, 'Buck-Boost 输出侧电流')
-      const iLoad = div(g, vOut, R, '负载电流')
+      const iLoad = loadCurrent(g, vOut, R, noLoad, 'Buck-Boost')
       const iC = sum(g, [[iCellOut], [iLoad, -1]], 'Buck-Boost 电容电流')
       g.link(div(g, iC, C, 'dv_out/dt'), vOut.id, 'u')
       const iIn = mul(g, dEff, iL, 'Buck-Boost 输入电流')
@@ -1793,6 +1810,7 @@ function fullBridgeInverterStage(): ComponentDefinition {
       const R = g.param('R', '负载电阻 R')
       const fsw = g.param('fsw', '开关频率 fsw')
       const deadTime = g.param('dead_time', '死区 Td')
+      const noLoad = g.param('no_load', '空载')
       const one = g.constant(1, '逆变常数 1')
 
       const iL = integratorState(g, { $param: 'iL0' }, '电感电流 i_L')
@@ -1811,7 +1829,7 @@ function fullBridgeInverterStage(): ComponentDefinition {
       const vL = sum(g, [[vBridge], [vOut, -1]], '逆变电感电压')
       g.link(div(g, vL, L, 'di_L/dt'), iL.id, 'u')
 
-      const iLoad = div(g, vOut, R, '负载电流')
+      const iLoad = loadCurrent(g, vOut, R, noLoad, '逆变')
       const iC = sum(g, [[iL], [iLoad, -1]], '逆变电容电流')
       g.link(div(g, iC, C, 'dv_out/dt'), vOut.id, 'u')
       const iIn = mul(g, dDiff, iL, '逆变输入电流')

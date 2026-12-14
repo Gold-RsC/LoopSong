@@ -160,4 +160,28 @@ describe('功率级开关电路组件', () => {
       0.1,
     )
   })
+
+  it('空载模式固定负载电流为 0', () => {
+    const simulation = runStage(
+      'builtin.diansai-half-bridge-buck',
+      { d: 0.5, vin: 24 },
+      { dead_time: 0, no_load: true },
+    )
+    expect(stageOutput(simulation, 'i_load')).toBe(0)
+    for (const port of ['v_out', 'i_L', 'i_C', 'i_load', 'i_in']) {
+      expect(Number.isFinite(stageOutput(simulation, port))).toBe(true)
+    }
+  })
+
+  it('极大负载电阻不会产生 NaN / Infinity', () => {
+    const simulation = runStage(
+      'builtin.diansai-half-bridge-buck',
+      { d: 0.5, vin: 24 },
+      { dead_time: 0, R: 1e12 },
+    )
+    expect(Math.abs(stageOutput(simulation, 'i_load'))).toBeLessThan(1e-9)
+    for (const port of ['v_out', 'i_L', 'i_C', 'i_load', 'i_in']) {
+      expect(Number.isFinite(stageOutput(simulation, port))).toBe(true)
+    }
+  })
 })
