@@ -6,6 +6,7 @@
 
 ### Added
 
+- 逻辑门、选择 cond、采样保持 enable、累加器 reset 等布尔输入在端口上显示为绿色；无声明输入按实际来源信号着色。
 - 新增「限幅（动态）」clamp 元件，`y = clamp(u, min, max)`，上下限可接线；组件内部的 min/max 串联已改为单个 clamp。
 - 新增四个功率级平均开关模型组件：半桥 Buck、半桥 Boost、四管非反相 Buck-Boost、全桥单相逆变；输入占空比与 Vin。
 - 功率级组件输出 v_out、i_L、i_C、i_load、i_in，逆变额外输出 v_bridge；参数包含 L、C、死区 Td、fsw、负载 R、空载开关与初值。

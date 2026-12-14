@@ -44,6 +44,25 @@ describe('元件目录', () => {
     }
   })
 
+  it('逻辑输入的期望类型声明为 bool', () => {
+    for (const type of ['and', 'or', 'not', 'xor']) {
+      expect(
+        getBlockDefinition(type)?.inputs.every((port) => port.kind === 'bool'),
+        type,
+      ).toBe(true)
+    }
+    expect(getBlockDefinition('select')?.inputs.find((port) => port.id === 'cond')?.kind).toBe(
+      'bool',
+    )
+    expect(
+      getBlockDefinition('sampleHold')?.inputs.find((port) => port.id === 'enable')?.kind,
+    ).toBe('bool')
+    expect(
+      getBlockDefinition('accumulator')?.inputs.find((port) => port.id === 'reset')?.kind,
+    ).toBe('bool')
+    expect(getBlockDefinition('triggerOut')?.inputs[0]?.kind).toBe('bool')
+  })
+
   it('默认参数覆盖所有可编辑字段', () => {
     for (const definition of blockDefinitions) {
       for (const field of definition.fields) {

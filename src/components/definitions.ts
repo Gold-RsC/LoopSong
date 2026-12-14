@@ -93,6 +93,7 @@ export function componentToBlockDefinition(component: ComponentDefinition): Bloc
         label: '触发',
         unit: '可选',
         optional: true,
+        kind: 'trigger',
       },
     ],
     outputs: component.outputs.map((port) => ({

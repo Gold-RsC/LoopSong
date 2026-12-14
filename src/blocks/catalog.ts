@@ -721,7 +721,7 @@ export const blockDefinitions: BlockDefinition[] = [
     category: 'logic',
     description: 'cond ≥ 0.5 时输出 a，否则输出 b。',
     inputs: [
-      { id: 'cond', label: 'cond' },
+      { id: 'cond', label: 'cond', kind: 'bool' },
       { id: 'a', label: 'a' },
       { id: 'b', label: 'b' },
     ],
@@ -737,8 +737,8 @@ export const blockDefinitions: BlockDefinition[] = [
     category: 'logic',
     description: 'a、b 均 ≥ 0.5 时输出 1，否则输出 0。',
     inputs: [
-      { id: 'a', label: 'a' },
-      { id: 'b', label: 'b' },
+      { id: 'a', label: 'a', kind: 'bool' },
+      { id: 'b', label: 'b', kind: 'bool' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
     defaultTrigger: trigger(),
@@ -752,8 +752,8 @@ export const blockDefinitions: BlockDefinition[] = [
     category: 'logic',
     description: 'a、b 任一 ≥ 0.5 时输出 1，否则输出 0。',
     inputs: [
-      { id: 'a', label: 'a' },
-      { id: 'b', label: 'b' },
+      { id: 'a', label: 'a', kind: 'bool' },
+      { id: 'b', label: 'b', kind: 'bool' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
     defaultTrigger: trigger(),
@@ -766,7 +766,7 @@ export const blockDefinitions: BlockDefinition[] = [
     label: '逻辑非',
     category: 'logic',
     description: '输入 < 0.5 时输出 1，否则输出 0。',
-    inputs: [{ id: 'u', label: 'u' }],
+    inputs: [{ id: 'u', label: 'u', kind: 'bool' }],
     outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
     defaultTrigger: trigger(),
     defaultParams: {},
@@ -779,8 +779,8 @@ export const blockDefinitions: BlockDefinition[] = [
     category: 'logic',
     description: 'a、b 逻辑值不同时输出 1，否则输出 0。',
     inputs: [
-      { id: 'a', label: 'a' },
-      { id: 'b', label: 'b' },
+      { id: 'a', label: 'a', kind: 'bool' },
+      { id: 'b', label: 'b', kind: 'bool' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
     defaultTrigger: trigger(),
@@ -794,7 +794,7 @@ export const blockDefinitions: BlockDefinition[] = [
     category: 'logic',
     description:
       '把布尔信号转换为触发：上升沿 / 下降沿输出单 tick 脉冲，电平模式在输入为 1 时持续输出。',
-    inputs: [{ id: 'u', label: 'u' }],
+    inputs: [{ id: 'u', label: 'u', kind: 'bool' }],
     outputs: [{ id: 'trig', label: 'trig', unit: '触发' }],
     defaultTrigger: trigger(),
     defaultParams: { mode: 'rising' },
@@ -820,7 +820,7 @@ export const blockDefinitions: BlockDefinition[] = [
     description: 'y += x；reset ≥ 0.5 时先清零再累加。prev 输出本次更新前的值。',
     inputs: [
       { id: 'x', label: 'x' },
-      { id: 'reset', label: 'reset', optional: true },
+      { id: 'reset', label: 'reset', optional: true, kind: 'bool' },
     ],
     outputs: [
       { id: 'y', label: 'y', unit: '累加' },
@@ -839,7 +839,7 @@ export const blockDefinitions: BlockDefinition[] = [
     description: 'enable ≥ 0.5 时 y = u，否则保持上一次输出。',
     inputs: [
       { id: 'u', label: 'u' },
-      { id: 'enable', label: 'enable' },
+      { id: 'enable', label: 'enable', kind: 'bool' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '保持' }],
     defaultTrigger: trigger(),

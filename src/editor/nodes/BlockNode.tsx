@@ -97,6 +97,15 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         .join('|'),
     [graph.connections, id],
   )
+  const incomingSources = useMemo(() => {
+    const sources = new Map<string, { blockId: string; port: string }>()
+    for (const connection of graph.connections) {
+      if (connection.to.blockId === id) {
+        sources.set(connection.to.port, connection.from)
+      }
+    }
+    return sources
+  }, [graph.connections, id])
   const issueLevel = useEngineStore((state) => {
     let level: 'error' | 'warning' | null = null
     for (const issue of state.issues) {
@@ -177,14 +186,27 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
               ? liveParams[paramKey]
               : undefined
           const displayValue = paramKey ? (liveValue ?? block.params[paramKey]) : undefined
-          const inputKind = port.id === COMPONENT_TRIGGER_PORT_ID ? 'trigger' : undefined
+          const source = incomingSources.get(port.id)
+          const sourceKind = source
+            ? signalTypes.get(`${source.blockId}:${source.port}`)
+            : undefined
+          const inputKind =
+            port.kind ??
+            (port.id === COMPONENT_TRIGGER_PORT_ID ? 'trigger' : undefined) ??
+            (sourceKind && sourceKind !== 'number' ? sourceKind : undefined)
           return (
             <div
               className={`flow-port flow-port-input${paramField ? ' flow-port-has-param' : ''}${
                 inputKind ? ` flow-port-${inputKind}` : ''
               }`}
               key={`in-${port.id}`}
-              title={inputKind === 'trigger' ? '触发输入：脉冲或逻辑电平' : undefined}
+              title={
+                inputKind === 'trigger'
+                  ? '触发输入：脉冲或逻辑电平'
+                  : inputKind === 'bool'
+                    ? '布尔输入：逻辑 0 / 1'
+                    : undefined
+              }
             >
               <Handle
                 className="flow-handle"

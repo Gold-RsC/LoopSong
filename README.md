@@ -14,8 +14,8 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-201%20passed-3ecf8e.svg)](#质量与性能)
-[![E2E](https://img.shields.io/badge/e2e-38%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-202%20passed-3ecf8e.svg)](#质量与性能)
+[![E2E](https://img.shields.io/badge/e2e-39%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff.svg?logo=vite&logoColor=white)](package.json)
@@ -80,7 +80,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（201 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（202 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -237,7 +237,7 @@ VCM（电压源模式）示例拓扑：
 
 组件实例带一个可选的「触发」输入。未连接时组件按内部周期运行；连接后按触发子系统执行：触发有效的 tick，组件内部所有块按拓扑序执行一次，其余 tick 冻结内部状态并保持输出。`data_ready` 和逻辑 bool 输出可以直接作为触发源；需要边沿时使用「触发输出」元件，支持上升沿、下降沿、为 1 时持续三种形式。
 
-信号颜色由结构推导，不是端口上的固定标签：比较 / 与 / 或 / 非 / 异或的输出按定义是 bool，并沿选择、采样保持、单位延迟和组件接口继续传播；算术运算不负责产生 bool，bool 逻辑统一用逻辑元件表达。`data_ready` 内部经过脉冲器，结构上推导为 trigger；任何输出接到组件触发输入时，也会在这条连接上承担 trigger 角色。
+信号颜色由结构推导，不是端口上的固定标签：比较 / 与 / 或 / 非 / 异或的输出按定义是 bool，并沿选择、采样保持、单位延迟和组件接口继续传播；算术运算不负责产生 bool，bool 逻辑统一用逻辑元件表达。逻辑与 / 或 / 非 / 异或、选择 cond、采样保持 enable、累加器 reset 等布尔输入会直接在端口上标绿。`data_ready` 内部经过脉冲器，结构上推导为 trigger；任何输出接到组件触发输入时，也会在这条连接上承担 trigger 角色。
 
 组件操作：
 
@@ -351,8 +351,8 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **201 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
-| Playwright E2E                    | **38 项通过**（Edge / CI 使用 Chromium）                          |
+| 单元 / 集成 / 示例 / 组件测试     | **202 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
+| Playwright E2E                    | **39 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
 | 20k 吞吐（200 块 / 16 通道）      | **约 371 ms**                                                     |
@@ -360,7 +360,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、201 项单元测试、构建、许可证审计和 38 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、202 项单元测试、构建、许可证审计和 39 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 

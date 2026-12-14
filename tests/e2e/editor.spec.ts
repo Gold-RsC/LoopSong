@@ -72,6 +72,17 @@ test.describe('M1 画布编辑器', () => {
     await expect(page.locator('.flow-node[data-block-type="gain"]')).toBeVisible()
   })
 
+  test('逻辑元件的布尔输入端口显示绿色', async ({ page }) => {
+    await page.goto('/')
+    await page
+      .locator('.palette')
+      .getByRole('button', { name: /逻辑与/ })
+      .click()
+    const node = page.locator('.flow-node').first()
+    await expect(node.locator('.flow-port-input.flow-port-bool')).toHaveCount(2)
+    await expect(node.locator('.flow-port-output.flow-port-bool')).toHaveCount(1)
+  })
+
   test('组件提供触发端口，逻辑库提供触发输出', async ({ page }) => {
     await page.goto('/')
     await loadExample(page)
