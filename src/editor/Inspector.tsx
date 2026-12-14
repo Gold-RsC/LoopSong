@@ -11,6 +11,7 @@ import {
   COMPONENT_OUTPUT_TYPE,
   COMPONENT_PARAM_TYPE,
   getDefinitionForBlock,
+  isComponentInterfaceType,
   isParamBinding,
 } from '../components/definitions'
 import { checkConstexprMark } from '../engine/constexpr'
@@ -443,6 +444,9 @@ export default function Inspector() {
   }
 
   const category = getBlockCategory(definition.category)
+  const accentColor = isComponentInterfaceType(definition.type)
+    ? getBlockCategory('source').color
+    : category.color
   const triggerLocked = running || definition.continuous === true
   const triggerHidden = definition.hideTrigger === true
   const constexprEditable =
@@ -475,7 +479,7 @@ export default function Inspector() {
 
       <div className="inspector-content">
         <div className="inspector-meta">
-          <span className="cat-dot" style={{ background: category.color }} aria-hidden="true" />
+          <span className="cat-dot" style={{ background: accentColor }} aria-hidden="true" />
           <span className="inspector-type">{definition.label}</span>
           <span className="inspector-id" title={block.id}>
             {block.id}

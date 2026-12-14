@@ -6,6 +6,7 @@ import {
   COMPONENT_OUTPUT_TYPE,
   COMPONENT_TRIGGER_PORT_ID,
   getDefinitionForBlock,
+  isComponentInterfaceType,
 } from '../../components/definitions'
 import { inferSignalTypes } from '../../components/signalTypes'
 import { useEngineStore } from '../../store/engineStore'
@@ -139,7 +140,10 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   }
 
   const category = getBlockCategory(definition.category)
-  const style = { '--node-color': category.color } as CSSProperties
+  const nodeColor = isComponentInterfaceType(definition.type)
+    ? getBlockCategory('source').color
+    : category.color
+  const style = { '--node-color': nodeColor } as CSSProperties
   const constexpr = isForcedConstexprType(block.type) || block.constexpr === true
   const followInputParams = definition.inputParamMode === 'follow'
   const connectedPorts = new Set(connectedPortKey ? connectedPortKey.split('|') : [])

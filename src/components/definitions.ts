@@ -13,6 +13,11 @@ export const COMPONENT_PARAM_TYPE = 'componentParam'
 /** 组件实例上的可选触发输入；组件定义本身不包含此端口。 */
 export const COMPONENT_TRIGGER_PORT_ID = '__trigger'
 
+/** 组件内部的输入 / 输出接口本质上是变量，使用与「变量」元件一致的颜色。 */
+export function isComponentInterfaceType(type: string): boolean {
+  return type === COMPONENT_INPUT_TYPE || type === COMPONENT_OUTPUT_TYPE
+}
+
 export interface ParamBinding {
   $param: string
 }
