@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增 `builtin.diansai-spwm`（SPWM 调制器）组件：与模板 `control/ac/spwm` 逐项对齐，使用 512 点 `Sin_Lut_Get` 查表，实现 `duty = clamp(0.5 + 0.5·amp·sin(theta), 0.02, 0.98)`、相位累加与回绕、`amp` 调制比限幅、`freq` 频率更新；可选 `phase` 外部相位输入配合 `phase_sync` 参数对应 `SPWM_Set_Phase`。
+
 ### Changed
 
 - AI 工程生成指南明确 `global.mode` 语义与默认值：默认并使用 `realtime`，只有用户明确要求离线批量 / 尽快运行时才使用 `max`；同步补充到生成前检查清单与生成任务模板。

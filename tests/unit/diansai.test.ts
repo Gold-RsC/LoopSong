@@ -80,7 +80,7 @@ function run(
 describe('内置算法组件库', () => {
   it('按基础、滤波、测量、功率级与控制器分门别类', () => {
     const library = builtinComponents.filter((entry) => entry.libraryId?.startsWith('diansai-'))
-    expect(library).toHaveLength(20)
+    expect(library).toHaveLength(21)
 
     const groups: Record<string, { name: string; ids: string[] }> = {
       'diansai-base': {
@@ -116,6 +116,7 @@ describe('内置算法组件库', () => {
           'builtin.diansai-pi',
           'builtin.diansai-pd',
           'builtin.diansai-mppt',
+          'builtin.diansai-spwm',
           'builtin.diansai-pid',
           'builtin.diansai-pr',
           'builtin.diansai-qpr',

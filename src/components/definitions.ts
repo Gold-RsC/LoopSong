@@ -92,6 +92,7 @@ export function componentToBlockDefinition(component: ComponentDefinition): Bloc
         id: port.id,
         label: port.label,
         unit: port.unit,
+        optional: port.optional,
       })),
       {
         id: COMPONENT_TRIGGER_PORT_ID,

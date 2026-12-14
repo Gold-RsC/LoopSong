@@ -308,7 +308,7 @@ ID 规则：
 
 注意：
 
-- 组件的**所有输入端口都是必需的**（组件定义里的输入没有 `optional` 概念），必须逐条连接；只有实例上的 `__trigger` 是可选触发输入。
+- 组件的输入端口默认都是必需的，必须逐条连接；组件定义中显式标了 `optional: true` 的输入可以省略（例如 SPWM 的 `phase` 外部相位输入，仅在 `phase_sync=true` 时需要连接）。实例上的 `__trigger` 是可选触发输入。
 - 输出端口用组件定义中的 id，例如 `out1`、`out2`；不要用显示标签当端口 id。
 - `params.componentId` 不能省略；其余参数可以省略并使用组件默认值，但推荐写全。
 - `trigger` 对组件实例仍要写；组件内部各块还有自己的触发周期，实例的 `__trigger` 负责整体门控。
@@ -344,14 +344,24 @@ ID 规则：
 
 #### 控制器
 
-| componentId           | 名称       | 输入     | 输出 | 主要参数                                                                     |
-| --------------------- | ---------- | -------- | ---- | ---------------------------------------------------------------------------- |
-| `builtin.diansai-p`   | P 控制器   | `r`、`y` | `u`  | `kp=1`、`out_min=-10`、`out_max=10`                                          |
-| `builtin.diansai-pi`  | PI 控制器  | `r`、`y` | `u`  | `kp=1`、`ki=50`、`out_min=-10`、`out_max=10`、`initial_output=0`             |
-| `builtin.diansai-pd`  | PD 控制器  | `r`、`y` | `u`  | `kp=1`、`kd=0.001`、`out_min=-10`、`out_max=10`、`initial_output=0`          |
-| `builtin.diansai-pid` | PID 控制器 | `r`、`y` | `u`  | `kp=1`、`ki=50`、`kd=0.001`、`out_min=-10`、`out_max=10`、`initial_output=0` |
-| `builtin.diansai-pr`  | PR 控制器  | `r`、`y` | `u`  | `kp=1`、`kr=100`、`f0=50`、`out_min=-10`、`out_max=10`                       |
-| `builtin.diansai-qpr` | QPR 控制器 | `r`、`y` | `u`  | `kp=1`、`kr=100`、`f0=50`、`wc=5`、`out_min=-10`、`out_max=10`               |
+| componentId            | 名称        | 输入                                                                       | 输出                                      | 主要参数                                                                     |
+| ---------------------- | ----------- | -------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `builtin.diansai-p`    | P 控制器    | `r`、`y`                                                                   | `u`                                       | `kp=1`、`out_min=-10`、`out_max=10`                                          |
+| `builtin.diansai-pi`   | PI 控制器   | `r`、`y`                                                                   | `u`                                       | `kp=1`、`ki=50`、`out_min=-10`、`out_max=10`、`initial_output=0`             |
+| `builtin.diansai-pd`   | PD 控制器   | `r`、`y`                                                                   | `u`                                       | `kp=1`、`kd=0.001`、`out_min=-10`、`out_max=10`、`initial_output=0`          |
+| `builtin.diansai-pid`  | PID 控制器  | `r`、`y`                                                                   | `u`                                       | `kp=1`、`ki=50`、`kd=0.001`、`out_min=-10`、`out_max=10`、`initial_output=0` |
+| `builtin.diansai-pr`   | PR 控制器   | `r`、`y`                                                                   | `u`                                       | `kp=1`、`kr=100`、`f0=50`、`out_min=-10`、`out_max=10`                       |
+| `builtin.diansai-qpr`  | QPR 控制器  | `r`、`y`                                                                   | `u`                                       | `kp=1`、`kr=100`、`f0=50`、`wc=5`、`out_min=-10`、`out_max=10`               |
+| `builtin.diansai-spwm` | SPWM 调制器 | `amp`（调制比 0~1）、`freq`（输出频率 Hz）、`phase?`（外部相位 rad，可选） | `duty`（占空比）、`theta`（本拍相位 rad） | `pwm_freq=20000`、`phase_sync=false`                                         |
+
+`builtin.diansai-spwm` 对齐模板 `control/ac/spwm`，是纯调制器，不包含测量与控制器：
+
+- 每个 PWM 周期调用一次；仿真中工程 `tickRate` 应与 `pwm_freq` 一致（默认都是 `20000`）。
+- 调制公式：`duty = clamp(0.5 + 0.5 * amp * Sin_Lut_Get(theta), 0.02, 0.98)`；`amp` 内部限幅到 `[0, 1]`，对应 `SPWM_Set_Amplitude`。
+- `freq` 对应 `SPWM_Set_Frequency`：每拍更新 `delta = 2π * freq / pwm_freq`。
+- 默认使用内部相位累加器：每拍输出当前 `theta` 后推进 `delta`，超过 `2π` 时减去 `2π`。
+- `phase_sync=true` 时每拍把 `phase` 输入归一化到 `[0, 2π)` 后作为本拍相位，对应 `SPWM_Set_Phase`；此时必须连接 `phase` 输入，否则未连接的输入按 0 处理。默认 `phase_sync=false` 时 `phase` 可省略。
+- 典型组合：`Sin_Analyzer -> PI / QPR -> amp`；并网时 `SPLL -> phase`（打开 `phase_sync`）并可将 `SPLL.fo -> freq`。输出 `duty` 可直接接全桥 / 半桥功率级的 `d` 输入。
 
 #### 功率级
 
@@ -439,7 +449,7 @@ ID 规则：
 - 组件内部不支持 `scope`。
 - 嵌套组件必须在同一工程的 `components` 中，或使用可自动补齐的内置组件。
 - 组件定义不能直接声明 `__trigger`；触发输入只存在于组件实例上。
-- 组件实例必须连接所有输入；内部别名块的 `in` 输入由外部连线在展开时自动接入，不需要在组件定义里连。
+- 组件实例必须连接所有必需输入；定义中标记 `optional: true` 的输入可以省略，未连接时内部读到 0。内部别名块的 `in` 输入由外部连线在展开时自动接入，不需要在组件定义里连。
 
 ---
 

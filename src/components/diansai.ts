@@ -1260,6 +1260,77 @@ function mpptController(): ComponentDefinition {
   )
 }
 
+/**
+ * SPWM 调制器：与模板 control/ac/spwm 一致。
+ * duty = clamp(0.5 + 0.5·amplitude·Sin_Lut_Get(theta), 0.02, 0.98)，
+ * 每拍输出本拍 theta 后推进相位并回绕。每个 PWM 周期调用一次；
+ * 仿真中请让 tickRate 与 pwm_freq 保持一致。
+ */
+function spwmComponent(): ComponentDefinition {
+  return component(
+    'builtin.diansai-spwm',
+    'SPWM 调制器',
+    '与模板 control/ac/spwm 一致：纯调制器，不含测量与控制器。duty = clamp(0.5 + 0.5·amplitude·Sin_Lut_Get(theta), 0.02, 0.98)，每拍输出本拍 theta 后推进相位并回绕；按 pwm_freq 节奏调用（仿真中 tickRate 应等于 pwm_freq）。amp 对应 SPWM_Set_Amplitude，freq 对应 SPWM_Set_Frequency，打开 phase_sync 后外部 phase 对应 SPWM_Set_Phase。',
+    [
+      numberParam('pwm_freq', 'PWM 载波频率', 20000, 'Hz', 1000),
+      {
+        id: 'phase_sync',
+        label: '外部相位同步',
+        kind: 'boolean',
+        defaultValue: false,
+        help: '打开后每拍用外部 phase 输入覆盖相位累加器（对应 SPWM_Set_Phase）',
+      },
+    ],
+    [
+      { id: 'amp', label: '调制比', unit: '0~1' },
+      { id: 'freq', label: '输出频率', unit: 'Hz' },
+      { id: 'phase', label: '外部相位', unit: 'rad', optional: true },
+    ],
+    [
+      { id: 'duty', label: '占空比' },
+      { id: 'theta', label: '本拍相位', unit: 'rad' },
+    ],
+    (g) => {
+      const amp = g.input('amp', '调制比')
+      const freq = g.input('freq', '输出频率')
+      const phaseInput = g.input('phase', '外部相位')
+      const pwmFreq = g.param('pwm_freq', 'PWM 载波频率')
+      const phaseSync = g.param('phase_sync', '外部相位同步')
+      const twoPi = g.constant(TWO_PI, '常数 2π')
+      const half = g.constant(0.5, '常数 0.5')
+
+      const amplitude = saturation(g, amp, 0, 1, '调制比限幅')
+      const omega = mul(g, freq, twoPi, '2π·freq')
+      const delta = div(g, omega, pwmFreq, '相位增量 delta')
+
+      const thetaState = delayOut(g, 0, 'theta')
+      const normalizedPhaseId = g.add('mod', '外部相位归一化')
+      g.link(phaseInput, normalizedPhaseId, 'a')
+      g.link(twoPi, normalizedPhaseId, 'b')
+      const normalizedPhase: Sig = { id: normalizedPhaseId, port: 'y' }
+      const phaseSource = select(g, phaseSync, normalizedPhase, thetaState, '相位来源')
+      const lookup = sinCos(g, phaseSource, 'Sin_Lut_Get', { method: 'lut' })
+
+      const ampSin = mul(g, amplitude, lookup.sin, 'amplitude·sin(theta)')
+      const scaled = mul(g, ampSin, half, '0.5·amplitude·sin(theta)')
+      const dutyRaw = sum(g, [[half], [scaled]], '占空比')
+      const duty = saturation(g, dutyRaw, 0.02, 0.98, '占空比限幅')
+
+      const thetaSum = sum(g, [[phaseSource], [delta]], 'theta+delta')
+      const thetaWrapped = sum(g, [[thetaSum], [twoPi, -1]], 'theta+delta−2π')
+      const shouldWrap = compare(g, thetaSum, twoPi, 'ge', 'theta>=2π')
+      const thetaNext = select(g, shouldWrap, thetaWrapped, thetaSum, '相位回绕')
+      g.link(thetaNext, thetaState.id, 'u')
+
+      const outDuty = g.output('duty', '占空比')
+      g.link(duty, outDuty.id, 'u')
+      const outTheta = g.output('theta', '本拍相位')
+      g.link(phaseSource, outTheta.id, 'u')
+    },
+    CONTROL_LIBRARY,
+  )
+}
+
 function pController(): ComponentDefinition {
   return component(
     'builtin.diansai-p',
@@ -1841,6 +1912,7 @@ export const diansaiComponents: ComponentDefinition[] = [
   powerMeter(),
   dcMeter(),
   mpptController(),
+  spwmComponent(),
   pController(),
   piController(),
   pdController(),

@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-219%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-222%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-44%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -37,7 +37,7 @@
 LoopSong 是一个**纯浏览器端**的控制系统建模、仿真与调参工作台，面向电赛、课程实验和嵌入式控制算法验证：
 
 - 用节点和连线搭建控制回路；可把任意子图封装成可嵌套组件，复用对象与算法；
-- 内置电赛算法组件库：滤波、SOGI、SPLL、正弦分析器、功率计、功率级开关电路与 P / PI / PD / PID / PR / QPR；
+- 内置电赛算法组件库：滤波、SOGI、SPLL、正弦分析器、功率计、SPWM 调制器、功率级开关电路与 P / PI / PD / PID / PR / QPR；
 - 组件支持触发子系统：把 `data_ready`、逻辑 bool 或触发脉冲接到「触发」输入，组件只在触发时执行并保持状态；
 - 常数输入可标记为 `constexpr`，只在启动时求值一次，输出保持为常数，不参与后续 tick 调度；常量源固定启用 constexpr；
 - 函数库可导入自己的 `.js` 实现，绑定 Init / Update / Reset / Trigger，像元件一样拖入画布并整体导出；
@@ -83,7 +83,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（219 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（222 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -97,7 +97,7 @@ E2E 默认使用 Microsoft Edge（`channel: 'msedge'`）。没有 Edge 时可安
 PLAYWRIGHT_CHANNEL=chromium npm run test:e2e
 ```
 
-`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 776 KB（gzip 约 245 KB），函数代码编辑器按需加载约 495 KB（gzip 约 162 KB），无需后端服务。
+`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 778 KB（gzip 约 246 KB），函数代码编辑器按需加载约 495 KB（gzip 约 162 KB），无需后端服务。
 
 ### 命令行仿真
 
@@ -241,17 +241,18 @@ VCM（电压源模式）示例拓扑：
 
 #### 控制器
 
-所有控制器组件均为 `r` / `y` 输入、`u` 输出；内部用求和、增益、乘法、单位延迟和饱和搭建，不再作为元件库中的原生控制器块提供（旧工程中的原生控制器块仍可加载运行）。
+P / PI / PD / PID / PR / QPR 控制器组件均为 `r` / `y` 输入、`u` 输出；SPWM 调制器为 `amp` / `freq` / 可选 `phase` 输入、`duty` / `theta` 输出。内部用求和、增益、乘法、单位延迟和饱和等基础块搭建，不再作为元件库中的原生控制器块提供（旧工程中的原生控制器块仍可加载运行）。
 
-| 组件            | 主要参数                                     | 说明                                                  |
-| --------------- | -------------------------------------------- | ----------------------------------------------------- |
-| P 控制器        | Kp、out_min、out_max                         | 位置式 `u = clamp(Kp·e)`                              |
-| PI 控制器       | Kp、Ki、out_min、out_max、initial_output     | 与模板 `control/common/pid` 一致：`Δu = Kp·Δe + Ki·e` |
-| PD 控制器       | Kp、Kd、out_min、out_max、initial_output     | 增量式 PD，D 为误差二阶差分，不除以 dt                |
-| PID 控制器      | Kp、Ki、Kd、out_min、out_max、initial_output | 增量式 PID，D 为误差二阶差分；输出限幅即抗饱和        |
-| PR 控制器       | Kp、Kr、f0、out_min、out_max                 | 理想比例谐振，Tustin 离散                             |
-| QPR 控制器      | Kp、Kr、f0、wc、out_min、out_max             | 与模板 `control/ac/qpr` 一致的准比例谐振              |
-| MPPT 扰动观察法 | step、min_duty、max_duty、period             | 每 period 拍比较输入功率；功率下降则反转扰动方向      |
+| 组件            | 主要参数                                     | 说明                                                                                    |
+| --------------- | -------------------------------------------- | --------------------------------------------------------------------------------------- |
+| P 控制器        | Kp、out_min、out_max                         | 位置式 `u = clamp(Kp·e)`                                                                |
+| PI 控制器       | Kp、Ki、out_min、out_max、initial_output     | 与模板 `control/common/pid` 一致：`Δu = Kp·Δe + Ki·e`                                   |
+| PD 控制器       | Kp、Kd、out_min、out_max、initial_output     | 增量式 PD，D 为误差二阶差分，不除以 dt                                                  |
+| PID 控制器      | Kp、Ki、Kd、out_min、out_max、initial_output | 增量式 PID，D 为误差二阶差分；输出限幅即抗饱和                                          |
+| PR 控制器       | Kp、Kr、f0、out_min、out_max                 | 理想比例谐振，Tustin 离散                                                               |
+| QPR 控制器      | Kp、Kr、f0、wc、out_min、out_max             | 与模板 `control/ac/qpr` 一致的准比例谐振                                                |
+| SPWM 调制器     | pwm_freq、phase_sync                         | 与模板 `control/ac/spwm` 一致：`duty = clamp(0.5 + 0.5·amp·sin_lut(theta), 0.02, 0.98)` |
+| MPPT 扰动观察法 | step、min_duty、max_duty、period             | 每 period 拍比较输入功率；功率下降则反转扰动方向                                        |
 
 这些组件的采样步长直接取当前工程的 `tickRate`（通过「仿真时钟」块的 `dt`），对应模板里的 `measure_freq` / `sample_freq` / `isr_freq`，不需要再单独填写采样频率。`SOGI 单相锁相环` 与模板一致，`u_D` 在锁定时约为输入基波峰值；`正弦分析器` 与 `单相功率计` 的 `data_ready` 由内部脉冲器整理为每基波周期一个 tick 的触发脉冲，等价于模板 `Sin_Analyzer_Data_Ready()` / `Power_Meter_Data_Ready()` 每个 tick 被调用一次并消费一次结果。
 
@@ -389,7 +390,7 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **219 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
+| 单元 / 集成 / 示例 / 组件测试     | **222 项通过**（含 11 个示例、组件定义稳定性与 8 项模板逐行对照） |
 | Playwright E2E                    | **44 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
@@ -398,7 +399,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、219 项单元测试、构建、许可证审计和 44 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、222 项单元测试、构建、许可证审计和 44 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 

@@ -19,13 +19,13 @@ npm run sim -- -p <工程.json> --audit-layout --quiet
 
 | 检查项                     | 结果                                                                     |
 | -------------------------- | ------------------------------------------------------------------------ |
-| 内置组件数量               | 20 个，全部为组件定义                                                    |
+| 内置组件数量               | 21 个，全部为组件定义                                                    |
 | 隐藏旧对象预设             | 已移除；一阶 / 二阶 / LC / 电机改为示例工程内部 `example.*` 对象         |
 | 控制器接口                 | P / PI / PD / PID / PR / QPR 全部使用 `r`、`y` → `u`                     |
 | 节点重叠 / 间距 / 接口方向 | **0 个问题**（196×180 真实节点足迹、16px 间距、接口方向检查）            |
-| 导线压元件                 | **0 条**（20 个组件全部用实际路径检测；正交走线保留 32px 节点净空）      |
+| 导线压元件                 | **0 条**（21 个组件全部用实际路径检测；正交走线保留 32px 节点净空）      |
 | 示例工程顶层复杂度         | 11 个示例全部通过块数 ≤12、闭环子系统 ≤2                                 |
-| 组件内部复杂度             | 18 个组件超过 12 块，5 个组件超过 2 个闭环组；按「叶子算法组件豁免」处理 |
+| 组件内部复杂度             | 19 个组件超过 12 块，5 个组件超过 2 个闭环组；按「叶子算法组件豁免」处理 |
 
 ### 叶子算法组件豁免
 
@@ -58,6 +58,7 @@ npm run sim -- -p <工程.json> --audit-layout --quiet
 | `builtin.diansai-pid`                    |   29 |      2 | 通过 | 叶子算法豁免 |
 | `builtin.diansai-pr`                     |   35 |      1 | 通过 | 叶子算法豁免 |
 | `builtin.diansai-qpr`                    |   42 |      1 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-spwm`                   |   24 |      1 | 通过 | 叶子算法豁免 |
 | `builtin.diansai-half-bridge-buck`       |   34 |      1 | 通过 | 叶子算法豁免 |
 | `builtin.diansai-half-bridge-boost`      |   36 |      1 | 通过 | 叶子算法豁免 |
 | `builtin.diansai-four-switch-buck-boost` |   38 |      1 | 通过 | 叶子算法豁免 |
@@ -73,6 +74,7 @@ npm run sim -- -p <工程.json> --audit-layout --quiet
 - 新增 `npm run sim -- --audit-layout` 布局检查命令。
 - 新增位置记忆回归测试：元件、组件、函数实例以及组件内部块坐标在保存 / 加载后保持不变。
 - AI 工程生成指南补充「节点布局硬性规则」与「叶子组件豁免」。
+- 新增 `builtin.diansai-spwm`（SPWM 调制器）：与模板 `control/ac/spwm` 逐项对齐，包含 `amp` / `freq` 必需输入、可选 `phase` 外部相位输入、`pwm_freq` 与 `phase_sync` 参数，输出 `duty` 与 `theta`；`templateFidelity.test.ts` 增加开环与外部相位同步两组逐 tick 对照测试。
 
 ## 后续维护
 

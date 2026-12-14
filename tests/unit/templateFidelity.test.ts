@@ -469,6 +469,50 @@ class RefPowerMeter {
   }
 }
 
+class RefSpwm {
+  pwmFreq: number
+  targetFreq: number
+  theta = 0
+  delta: number
+  amplitude: number
+  out = { duty: 0.5, theta: 0 }
+
+  constructor(pwmFreq: number, targetFreq: number, amplitude: number) {
+    this.pwmFreq = pwmFreq
+    this.targetFreq = targetFreq
+    this.delta = (2 * MATH_PI * targetFreq) / pwmFreq
+    this.amplitude = clamp(amplitude, 0, 1)
+  }
+
+  setAmplitude(amplitude: number): void {
+    this.amplitude = clamp(amplitude, 0, 1)
+  }
+
+  setFrequency(freq: number): void {
+    this.targetFreq = freq
+    this.delta = (2 * MATH_PI * freq) / this.pwmFreq
+  }
+
+  setPhase(theta: number): void {
+    theta = theta % TWO_PI
+    if (theta < 0) {
+      theta += TWO_PI
+    }
+    this.theta = theta
+  }
+
+  update(): number {
+    const duty = 0.5 + 0.5 * this.amplitude * sinLut(this.theta)
+    this.out.duty = clamp(duty, 0.02, 0.98)
+    this.out.theta = this.theta
+    this.theta += this.delta
+    if (this.theta >= TWO_PI) {
+      this.theta -= TWO_PI
+    }
+    return this.out.duty
+  }
+}
+
 function block(id: string, type: string, params: Record<string, unknown> = {}): BlockInstance {
   return {
     id,
@@ -688,6 +732,48 @@ describe('内置算法组件库与模板逐行一致性', () => {
         `tick ${tick} data_ready`,
       )
       expectClose(output(simulation, names.locked), reference.out.locked, `tick ${tick} locked`)
+    }
+  })
+
+  it('SPWM 调制器与 spwm.c 的参考实现逐 tick 一致', () => {
+    const simulation = createSimulation(
+      'builtin.diansai-spwm',
+      [
+        { waveform: 'sine', amplitude: 0.8, frequency: 50, offset: 0.5 },
+        { waveform: 'dc', amplitude: 50 },
+        {},
+      ],
+      {},
+    )
+    const reference = new RefSpwm(20000, 50, 0.8)
+    for (let tick = 0; tick < 4000; tick += 1) {
+      simulation.advance(1)
+      const time = tick / 20000
+      reference.setAmplitude(0.5 + 0.8 * Math.sin(2 * Math.PI * 50 * time))
+      reference.update()
+      expectClose(output(simulation, '输出 占空比'), reference.out.duty, `tick ${tick} duty`)
+      expectClose(output(simulation, '输出 本拍相位'), reference.out.theta, `tick ${tick} theta`)
+    }
+  })
+
+  it('SPWM 外部相位同步对应 SPWM_Set_Phase', () => {
+    const simulation = createSimulation(
+      'builtin.diansai-spwm',
+      [
+        { waveform: 'dc', amplitude: 0.6 },
+        { waveform: 'dc', amplitude: 50 },
+        { waveform: 'ramp', amplitude: TWO_PI * 50, offset: -1 },
+      ],
+      { phase_sync: true },
+    )
+    const reference = new RefSpwm(20000, 50, 0.6)
+    for (let tick = 0; tick < 2000; tick += 1) {
+      simulation.advance(1)
+      const time = tick / 20000
+      reference.setPhase(-1 + TWO_PI * 50 * time)
+      reference.update()
+      expectClose(output(simulation, '输出 占空比'), reference.out.duty, `tick ${tick} duty`)
+      expectClose(output(simulation, '输出 本拍相位'), reference.out.theta, `tick ${tick} theta`)
     }
   })
 })
