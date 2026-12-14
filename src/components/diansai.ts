@@ -246,13 +246,11 @@ function atan2(g: Graph, y: Sig, x: Sig, name: string): Sig {
 
 /** 与模板 clamp(x, min, max) 一致。 */
 function clampSignal(g: Graph, value: Sig, min: Sig, max: Sig, name: string): Sig {
-  const lowerId = g.add('max', `${name} 下限`)
-  g.link(value, lowerId, 'a')
-  g.link(min, lowerId, 'b')
-  const upperId = g.add('min', `${name} 上限`)
-  g.link({ id: lowerId, port: 'y' }, upperId, 'a')
-  g.link(max, upperId, 'b')
-  return { id: upperId, port: 'y' }
+  const id = g.add('clamp', name)
+  g.link(value, id, 'u')
+  g.link(min, id, 'min')
+  g.link(max, id, 'max')
+  return { id, port: 'y' }
 }
 
 function saturation(
@@ -413,13 +411,7 @@ function softStartComponent(): ComponentDefinition {
       const value = delayOut(g, { $param: 'start' }, '当前值')
       const upper = sum(g, [[value], [step]], '上限')
       const lower = sum(g, [[value], [step, -1]], '下限')
-      const upperId = g.add('min', '不超过上限')
-      g.link(target, upperId, 'a')
-      g.link(upper, upperId, 'b')
-      const lowerId = g.add('max', '不低于下限')
-      g.link({ id: upperId, port: 'y' }, lowerId, 'a')
-      g.link(lower, lowerId, 'b')
-      const next = { id: lowerId, port: 'y' }
+      const next = clampSignal(g, target, lower, upper, '软启动限幅')
       g.link(next, value.id, 'u')
       const out = g.output('out1', '软启动输出')
       g.link(next, out.id, 'u')

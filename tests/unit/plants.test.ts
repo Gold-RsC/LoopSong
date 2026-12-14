@@ -98,6 +98,30 @@ describe('数学 / 被控对象块', () => {
     expect(simulation.blocks.find((entry) => entry.id === 'delay')?.outputValues[0]).toBe(5)
   })
 
+  it('动态限幅 clamp 的上下限由输入信号决定', () => {
+    const simulation = compileOrThrow(
+      projectWith(
+        [
+          block({ id: 'u', type: 'variable', params: { initial: 5 } }),
+          block({ id: 'lo', type: 'variable', params: { initial: 0 } }),
+          block({ id: 'hi', type: 'variable', params: { initial: 3 } }),
+          block({ id: 'clamp', type: 'clamp' }),
+        ],
+        [
+          connect('c1', 'u', 'v', 'clamp', 'u'),
+          connect('c2', 'lo', 'v', 'clamp', 'min'),
+          connect('c3', 'hi', 'v', 'clamp', 'max'),
+        ],
+      ),
+    )
+    simulation.advance(1)
+    expect(simulation.blocks.find((entry) => entry.id === 'clamp')?.outputValues[0]).toBe(3)
+
+    simulation.updateParams('u', { initial: -2 })
+    simulation.advance(1)
+    expect(simulation.blocks.find((entry) => entry.id === 'clamp')?.outputValues[0]).toBe(0)
+  })
+
   it('Scope CSV 包含表头与采样行', () => {
     const simulation = compileOrThrow(
       projectWith(

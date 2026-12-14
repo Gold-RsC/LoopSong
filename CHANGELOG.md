@@ -6,6 +6,7 @@
 
 ### Added
 
+- 新增「限幅（动态）」clamp 元件，`y = clamp(u, min, max)`，上下限可接线；组件内部的 min/max 串联已改为单个 clamp。
 - 新增四个功率级平均开关模型组件：半桥 Buck、半桥 Boost、四管非反相 Buck-Boost、全桥单相逆变；输入占空比与 Vin。
 - 功率级组件输出 v_out、i_L、i_C、i_load、i_in，逆变额外输出 v_bridge；参数包含 L、C、死区 Td、fsw、负载 R、空载开关与初值。
 - 增加 no_load 空载模式；参数不强制上下限，空载或极大有限 R 不产生 NaN / Infinity。

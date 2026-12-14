@@ -149,6 +149,25 @@ export function createSelectBlock(ctx: BlockContext): RuntimeBlock {
   }
 }
 
+export function createClampBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+
+  return {
+    ...block,
+    continuous: true,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.initialOutputs[0] = 0
+    },
+    step: ({ inputs, connected }) => {
+      const value = connected[0] ? inputs[0] : 0
+      const minimum = connected[1] ? inputs[1] : Number.NEGATIVE_INFINITY
+      const maximum = connected[2] ? inputs[2] : Number.POSITIVE_INFINITY
+      block.outputValues[0] = Math.min(Math.max(value, minimum), maximum)
+    },
+  }
+}
+
 export function createAbsBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
 

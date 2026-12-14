@@ -470,6 +470,22 @@ export const blockDefinitions: BlockDefinition[] = [
     ],
   },
   {
+    type: 'clamp',
+    label: '限幅（动态）',
+    category: 'math',
+    description: 'y = clamp(u, min, max)；上下限为输入信号，未连接时分别视为 −∞ / +∞。',
+    inputs: [
+      { id: 'u', label: 'u' },
+      { id: 'min', label: '下限', optional: true },
+      { id: 'max', label: '上限', optional: true },
+    ],
+    outputs: [{ id: 'y', label: 'y', unit: '限幅' }],
+    defaultTrigger: trigger(),
+    defaultParams: {},
+    fields: [],
+    continuous: true,
+  },
+  {
     type: 'unitDelay',
     label: '单位延迟',
     category: 'math',
