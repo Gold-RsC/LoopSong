@@ -1,3 +1,4 @@
+import { normalizeInterfacePositions } from '../layout/positions'
 import type {
   BlockInstance,
   ComponentDefinition,
@@ -1850,4 +1851,4 @@ export const diansaiComponents: ComponentDefinition[] = [
   halfBridgeBoostStage(),
   fourSwitchBuckBoostStage(),
   fullBridgeInverterStage(),
-]
+].map(normalizeInterfacePositions)

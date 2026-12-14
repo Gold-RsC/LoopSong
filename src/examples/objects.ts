@@ -1,3 +1,4 @@
+import { normalizeInterfacePositions } from '../layout/positions'
 import type {
   BlockInstance,
   ComponentDefinition,
@@ -255,10 +256,10 @@ const dcMotorDef = base(
     paramSource('pL', 'L', 520, 700),
     block('divL', 'divide', '÷L', 700, 520),
     block('intI', 'integrator', '电流积分', 860, 520, { initial: 0 }),
-    paramSource('pKt', 'Kt', 520, 780),
-    paramSource('pB', 'B', 520, 860),
-    block('mulKtI', 'multiply', 'Kt·i', 700, 780),
-    block('mulBW', 'multiply', 'B·ω', 700, 860),
+    paramSource('pKt', 'Kt', 520, 800),
+    paramSource('pB', 'B', 520, 900),
+    block('mulKtI', 'multiply', 'Kt·i', 700, 800),
+    block('mulBW', 'multiply', 'B·ω', 700, 900),
     block('sumT', 'sum', 'Kt·i − Bω', 880, 780, { signs: [1, -1, 0, 0] }),
     paramSource('pJ', 'J', 880, 940),
     block('divJ', 'divide', '÷J', 1040, 780),
@@ -317,7 +318,7 @@ export const exampleObjects: ComponentDefinition[] = [
     R: 12,
   }),
   dcMotorDef,
-]
+].map(normalizeInterfacePositions)
 
 export const exampleObjectById = new Map(
   exampleObjects.map((component) => [component.id, component]),

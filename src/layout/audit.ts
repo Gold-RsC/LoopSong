@@ -1,0 +1,154 @@
+import { COMPONENT_INPUT_TYPE, COMPONENT_OUTPUT_TYPE } from '../components/definitions'
+import type { BlockInstance, ComponentDefinition, Connection, Project } from '../schema/project'
+
+export type LayoutIssueKind = 'overlap' | 'too-close' | 'input-direction' | 'output-direction'
+
+export interface LayoutIssue {
+  graph: string
+  kind: LayoutIssueKind
+  blockIds: string[]
+  message: string
+}
+
+export interface LayoutAuditOptions {
+  /** 用于粗粒度审计的最小节点宽度；不要求等于真实渲染尺寸。 */
+  width?: number
+  /** 用于粗粒度审计的最小节点高度。 */
+  height?: number
+  /** 两个节点边缘的最小间隔。 */
+  minGap?: number
+}
+
+const DEFAULT_OPTIONS: Required<LayoutAuditOptions> = {
+  width: 140,
+  height: 80,
+  minGap: 16,
+}
+
+interface Box {
+  id: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+function boxesOf(blocks: BlockInstance[], options: Required<LayoutAuditOptions>): Box[] {
+  return blocks.map((block) => ({
+    id: block.id,
+    x: block.position.x,
+    y: block.position.y,
+    width: options.width,
+    height: options.height,
+  }))
+}
+
+function overlapArea(a: Box, b: Box, gap: number): { x: number; y: number } {
+  return {
+    x: Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) + gap,
+    y: Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) + gap,
+  }
+}
+
+export function auditGraphLayout(
+  blocks: BlockInstance[],
+  connections: Connection[],
+  graph: string,
+  options: LayoutAuditOptions = {},
+): LayoutIssue[] {
+  const merged = { ...DEFAULT_OPTIONS, ...options }
+  const issues: LayoutIssue[] = []
+  const boxes = boxesOf(blocks, merged)
+
+  for (let left = 0; left < boxes.length; left += 1) {
+    for (let right = left + 1; right < boxes.length; right += 1) {
+      const a = boxes[left]
+      const b = boxes[right]
+      const raw = overlapArea(a, b, 0)
+      if (raw.x > 0 && raw.y > 0) {
+        issues.push({
+          graph,
+          kind: 'overlap',
+          blockIds: [a.id, b.id],
+          message: `「${a.id}」与「${b.id}」的节点位置重叠`,
+        })
+        continue
+      }
+      const padded = overlapArea(a, b, merged.minGap)
+      if (padded.x > 0 && padded.y > 0) {
+        issues.push({
+          graph,
+          kind: 'too-close',
+          blockIds: [a.id, b.id],
+          message: `「${a.id}」与「${b.id}」的节点间距小于 ${merged.minGap}px`,
+        })
+      }
+    }
+  }
+
+  const byId = new Map(blocks.map((block) => [block.id, block]))
+  for (const connection of connections) {
+    const source = byId.get(connection.from.blockId)
+    const target = byId.get(connection.to.blockId)
+    if (!source || !target) {
+      continue
+    }
+    if (source.type === COMPONENT_INPUT_TYPE && source.position.x >= target.position.x) {
+      issues.push({
+        graph,
+        kind: 'input-direction',
+        blockIds: [source.id, target.id],
+        message: `组件输入接口「${source.name}」应位于其下游块「${target.name}」左侧`,
+      })
+    }
+    if (target.type === COMPONENT_OUTPUT_TYPE && source.position.x >= target.position.x) {
+      issues.push({
+        graph,
+        kind: 'output-direction',
+        blockIds: [source.id, target.id],
+        message: `组件输出接口「${target.name}」应位于其上游块「${source.name}」右侧`,
+      })
+    }
+  }
+
+  return issues
+}
+
+export function auditProjectLayout(
+  project: Project,
+  options: LayoutAuditOptions = {},
+): LayoutIssue[] {
+  const issues = auditGraphLayout(
+    project.blocks,
+    project.connections,
+    `工程「${project.meta.name}」`,
+    options,
+  )
+  for (const component of project.components) {
+    issues.push(
+      ...auditGraphLayout(
+        component.blocks,
+        component.connections,
+        `组件「${component.name}」`,
+        options,
+      ),
+    )
+  }
+  return issues
+}
+
+export function auditComponentLayout(
+  component: ComponentDefinition,
+  options: LayoutAuditOptions = {},
+): LayoutIssue[] {
+  return auditGraphLayout(
+    component.blocks,
+    component.connections,
+    `组件「${component.name}」`,
+    options,
+  )
+}
+
+export function formatLayoutIssue(issue: LayoutIssue): string {
+  return `[${issue.graph}] ${issue.message}`
+}

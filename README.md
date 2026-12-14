@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-211%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-217%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-42%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -49,18 +49,18 @@ LoopSong 是一个**纯浏览器端**的控制系统建模、仿真与调参工�
 
 ## 功能
 
-| 模块        | 能力                                                                                                                                                                                                                  |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 画布 / 编辑 | React Flow 节点画布，拖拽或单击添加元件；端口拖线、点击端口再点目标节点均可连线；连线可选中删除；100 步撤销 / 重做；亮色 / 暗色主题。顶栏左侧为工程名、文件 / 设置菜单与撤销 / 重做，右侧为运行控制与状态。           |
-| 控制器      | P-only、增量式 PI、PD、PID、PR、QPR；`period` / `offset` 触发；输出限幅即抗饱和；前馈、复位初值、微分低通与微分对象可配置。                                                                                           |
-| 信号与对象  | 最小块：变量（确定性噪声）、函数发生器（正弦 / 方波 / 三角 / 锯齿 / 脉冲 / 阶跃 / 斜坡 / 噪声等）、求和、增益、乘法、除法、积分、饱和、单位延迟。复杂对象全部由这些最小块在组件内搭建。                               |
-| 用户组件    | 左侧库面板通过「元件库 / 组件库 / 函数库」标签切换；用选区创建组件；自定义接口数量与参数名称；组件可嵌套；双击组件主体进入编辑器，点击外部保存退出；组件按库分组、整库导入/导出，可新建空白组件，并可删除组件或整库。 |
-| 用户函数    | 导入 `.js`；绑定 Init / Update / Reset / Trigger 生命周期；结构化接口编辑器；输出可声明 number / bool / trigger；内置代码编辑器；单击或拖入画布；编辑后同步工程内实例；整库导出 `.functions.json`。                   |
-| 触发        | 组件可选触发输入；`data_ready` 与逻辑 bool 可直接作为触发源；触发输出支持上升沿 / 下降沿 / 为 1 时持续；被触发组件按子系统执行并保持输出。                                                                            |
-| 常量表达式  | 常数输入的元件、已全部标记的组件和纯函数可标记 `constexpr`，常量源固定启用；启动时按拓扑序求值一次，之后退出调度队列；上游常数或参数变化时自动重新折叠；节点以虚线边框和 `constexpr` 角标区分。                       |
-| 示波器      | 8 通道；通道开关；时基 / Y 倍率 / 触发电平任意输入；纵轴刻度按间距自动提高小数精度；Auto / Normal / Free 触发（边沿 / 电平 / 源）；引擎侧固定 30% 预触发；暂停显示与 CSV 导出。                                       |
-| 示例库      | 11 个电赛常见搭法，覆盖电源、逆变、电机、温控、信号与噪声滤波。                                                                                                                                                       |
-| 工程管理    | JSON 保存 / 加载、zod 校验、语义诊断、未连接必需端口红点提示；运行中增量下发参数，波形即时更新且 tick 不归零；运行错误会显示元件、端口、tick 与输入 / 参数，并标红对应节点。                                          |
+| 模块        | 能力                                                                                                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 画布 / 编辑 | React Flow 节点画布，拖拽或单击添加元件；端口拖线、点击端口再点目标节点均可连线；连线可选中删除；100 步撤销 / 重做；亮色 / 暗色主题。顶栏左侧为工程名、文件 / 设置菜单与撤销 / 重做，右侧为运行控制与状态。                                      |
+| 控制器      | P-only、增量式 PI、PD、PID、PR、QPR；`period` / `offset` 触发；输出限幅即抗饱和；前馈、复位初值、微分低通与微分对象可配置。                                                                                                                      |
+| 信号与对象  | 最小块：变量（确定性噪声）、函数发生器（正弦 / 方波 / 三角 / 锯齿 / 脉冲 / 阶跃 / 斜坡 / 噪声等）、求和、增益、乘法、除法、积分、饱和、单位延迟。复杂对象全部由这些最小块在组件内搭建。                                                          |
+| 用户组件    | 左侧库面板通过「元件库 / 组件库 / 函数库」标签切换；用选区创建组件；自定义接口数量与参数名称；组件可嵌套；双击组件主体进入编辑器，点击外部保存退出；组件按库分组、整库导入/导出，可新建空白组件，并可删除组件或整库。                            |
+| 用户函数    | 导入 `.js`；绑定 Init / Update / Reset / Trigger 生命周期；结构化接口编辑器；输出可声明 number / bool / trigger；内置代码编辑器；单击或拖入画布；编辑后同步工程内实例；整库导出 `.functions.json`。                                              |
+| 触发        | 组件可选触发输入；`data_ready` 与逻辑 bool 可直接作为触发源；触发输出支持上升沿 / 下降沿 / 为 1 时持续；被触发组件按子系统执行并保持输出。                                                                                                       |
+| 常量表达式  | 常数输入的元件、已全部标记的组件和纯函数可标记 `constexpr`，常量源固定启用；启动时按拓扑序求值一次，之后退出调度队列；上游常数或参数变化时自动重新折叠；节点以虚线边框和 `constexpr` 角标区分。                                                  |
+| 示波器      | 8 通道；通道开关；时基 / Y 倍率 / 触发电平任意输入；纵轴刻度按间距自动提高小数精度；Auto / Normal / Free 触发（边沿 / 电平 / 源）；引擎侧固定 30% 预触发；暂停显示与 CSV 导出。                                                                  |
+| 示例库      | 11 个电赛常见搭法，覆盖电源、逆变、电机、温控、信号与噪声滤波。                                                                                                                                                                                  |
+| 工程管理    | JSON 保存 / 加载、zod 校验、语义诊断、未连接必需端口红点提示；运行中增量下发参数，波形即时更新且 tick 不归零；运行错误会显示元件、端口、tick 与输入 / 参数，并标红对应节点；节点坐标随工程保存，支持 `--audit-layout` 检查重叠、间距与接口方向。 |
 
 ## 快速开始
 
@@ -83,7 +83,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（211 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（217 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -115,6 +115,9 @@ npm run sim -- -p project.json -n 20000 --set pi.kp=2 --set pi.ki=80 --json resu
 
 # 查看工程里所有可导出的运行时信号
 npm run sim -- -p project.json --list-signals
+
+# 检查节点重叠、间距与组件接口方向
+npm run sim -- -p project.json --audit-layout
 ```
 
 常用参数：
@@ -130,6 +133,7 @@ npm run sim -- -p project.json --list-signals
 | `--sample-every <整数>`    | CSV 采样间隔，默认每个 tick 采样                             |
 | `--set <blockId.param=值>` | 覆盖顶层块参数，值按 JSON 解析，可重复                       |
 | `--list-signals`           | 列出运行时块输出后退出                                       |
+| `--audit-layout`           | 检查节点重叠、间距与组件接口方向后退出                       |
 | `--quiet`                  | 只输出错误与最终文件信息                                     |
 
 - 命令行固定以 `max` 模式尽可能快地推进，不受实时节拍限制。
@@ -137,6 +141,7 @@ npm run sim -- -p project.json --list-signals
 - 信号名使用运行时块 id；组件内部块带实例前缀（`inst::inner.port`），用 `--list-signals` 查看。组件实例的对外输出不直接以实例 id 出现；推荐把示波器接到组件输出，或使用内部输出别名。
 - CSV 每个采样点对应执行后的 tick；`--ticks 5` 会得到 5 行数据（另有表头）。
 - 运行时出现 NaN / Inf 或块异常会立即停止，并打印元件、端口、tick、输入与参数。
+- `--audit-layout` 返回 0 表示布局通过；返回 1 表示存在重叠、间距过小或接口方向问题。
 
 ### 部署到 GitHub Pages
 
@@ -383,7 +388,7 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **211 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
+| 单元 / 集成 / 示例 / 组件测试     | **217 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
 | Playwright E2E                    | **42 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
@@ -392,7 +397,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、211 项单元测试、构建、许可证审计和 42 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、217 项单元测试、构建、许可证审计和 42 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 
@@ -435,6 +440,7 @@ CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 
 
 - [策划书.md](策划书.md)：需求、锁定决策、接口规格、里程碑与验收标准
 - [AI_PROJECT_GUIDE.md](docs/AI_PROJECT_GUIDE.md)：给其他 AI / 自动化工具的单文件工程 JSON 契约、元件 / 组件 / 函数库目录与搭建方法
+- [COMPONENT_LIBRARY_AUDIT.md](docs/COMPONENT_LIBRARY_AUDIT.md)：内置组件库的布局、接口与复杂度审查结果
 - [BENCHMARK.md](BENCHMARK.md)：20k 吞吐、UI 响应性与测试环境
 - [CHANGELOG.md](CHANGELOG.md)：版本变更记录
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)：第三方组件与许可证

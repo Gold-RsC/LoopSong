@@ -133,6 +133,27 @@ describe('命令行仿真', () => {
     expect(rows).toHaveLength(4)
   })
 
+  it('布局审计能通过规范工程并发现重叠节点', async () => {
+    const projectPath = createProject()
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(await runSimulationCli(['-p', projectPath, '--audit-layout', '--quiet'])).toBe(0)
+
+    const project = JSON.parse(readFileSync(projectPath, 'utf8')) as {
+      blocks: { id: string; position: { x: number; y: number } }[]
+    }
+    const gain = project.blocks.find((block) => block.id === 'gain')
+    const source = project.blocks.find((block) => block.id === 'src')
+    if (!gain || !source) {
+      throw new Error('测试工程缺少块')
+    }
+    gain.position = { ...source.position }
+    writeFileSync(projectPath, JSON.stringify(project), 'utf8')
+    expect(await runSimulationCli(['-p', projectPath, '--audit-layout', '--quiet'])).toBe(1)
+    logSpy.mockRestore()
+    errorSpy.mockRestore()
+  })
+
   it('缺少 --project 时返回用法错误', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const code = await runSimulationCli([])

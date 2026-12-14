@@ -2,6 +2,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync 
 import { dirname, resolve } from 'node:path'
 import { hydrateBuiltinProject } from '../components/hydrate'
 import { compileProject } from '../engine/compile'
+import { auditProjectLayout, formatLayoutIssue } from '../layout/audit'
 import type { RuntimeBlock } from '../engine/runtime'
 import { SimulationError } from '../engine/simulation'
 import { decodeProject, ProjectFormatError, type Project } from '../schema/project'
@@ -23,6 +24,7 @@ const HELP = `LoopSong 命令行仿真
   --scope <scopeId>       指定使用哪个示波器的通道作为默认信号
   --sample-every <整数>   CSV 采样间隔 tick，默认 1
   --list-signals          列出所有可导出的运行时信号后退出
+  --audit-layout          检查节点重叠、间距与接口方向后退出
 
 参数覆盖：
   --set <blockId.param=值> 覆盖顶层块参数，可重复；值按 JSON 解析
@@ -35,6 +37,7 @@ const HELP = `LoopSong 命令行仿真
   npm run sim -- -p proj.json -n 40000 --signal gain.y --csv run.csv
   npm run sim -- -p proj.json -n 20000 --set pi.kp=2 --set pi.ki=80 --json result.json
   npm run sim -- -p proj.json --list-signals
+  npm run sim -- -p proj.json --audit-layout
 
 说明：
   - 仿真在命令行中按 "max" 模式尽可能快地推进。
@@ -53,6 +56,7 @@ interface CliOptions {
   scopeId?: string
   sampleEvery: number
   listSignals: boolean
+  auditLayout: boolean
   quiet: boolean
   overrides: string[]
 }
@@ -99,6 +103,7 @@ function parseArgs(argv: string[]): CliOptions | 'help' {
     signals: [],
     sampleEvery: 1,
     listSignals: false,
+    auditLayout: false,
     quiet: false,
     overrides: [],
   }
@@ -148,6 +153,9 @@ function parseArgs(argv: string[]): CliOptions | 'help' {
         break
       case '--list-signals':
         options.listSignals = true
+        break
+      case '--audit-layout':
+        options.auditLayout = true
         break
       case '--quiet':
         options.quiet = true
@@ -449,6 +457,21 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
     } else {
       console.error(`读取工程失败：${error instanceof Error ? error.message : String(error)}`)
     }
+    return 1
+  }
+
+  if (options.auditLayout) {
+    const layoutIssues = auditProjectLayout(project)
+    if (layoutIssues.length === 0) {
+      if (!options.quiet) {
+        console.log('布局检查通过：没有重叠、间距过小或接口方向问题。')
+      }
+      return 0
+    }
+    for (const issue of layoutIssues) {
+      console.log(formatLayoutIssue(issue))
+    }
+    console.error(`布局检查失败：${layoutIssues.length} 个问题`)
     return 1
   }
 

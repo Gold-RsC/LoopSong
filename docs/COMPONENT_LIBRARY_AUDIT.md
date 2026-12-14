@@ -1,0 +1,80 @@
+# 内置组件库审查报告
+
+审查对象：`src/components/presets.ts` 中的内置组件（`builtin.diansai-*`），以及示例工程专用的 `example.*` 对象。
+
+审查基准：
+
+- `docs/AI_PROJECT_GUIDE.md` 第 8.7 节：控制回路组件化硬性规则；
+- 节点布局规范：无重叠、最小间距、组件输入接口在左 / 输出接口在右、必要的交叉线允许；
+- 节点坐标必须随工程保存 / 恢复。
+
+审查命令：
+
+```bash
+npx vitest run tests/unit/layoutAudit.test.ts
+npm run sim -- -p <工程.json> --audit-layout --quiet
+```
+
+## 结论
+
+| 检查项                     | 结果                                                                     |
+| -------------------------- | ------------------------------------------------------------------------ |
+| 内置组件数量               | 20 个，全部为组件定义                                                    |
+| 隐藏旧对象预设             | 已移除；一阶 / 二阶 / LC / 电机改为示例工程内部 `example.*` 对象         |
+| 控制器接口                 | P / PI / PD / PID / PR / QPR 全部使用 `r`、`y` → `u`                     |
+| 节点重叠 / 间距 / 接口方向 | **0 个问题**（140×80 最小足迹、16px 间距、接口方向检查）                 |
+| 示例工程顶层复杂度         | 11 个示例全部通过块数 ≤12、闭环子系统 ≤2                                 |
+| 组件内部复杂度             | 18 个组件超过 12 块，5 个组件超过 2 个闭环组；按「叶子算法组件豁免」处理 |
+
+### 叶子算法组件豁免
+
+内置组件库的定位是**已经封装好的叶子算法**。SOGI、SPLL、正弦分析器、功率计、DC Meter、MPPT、功率级和内置控制器实现内部天然需要较多块；它们的内部实现不是 AI 生成项目的顶层控制组合。按 AI 指南 8.7.5 节，这些组件内部不受 12 块 / 2 个闭环组限制，但必须满足：
+
+- 作为组件暴露，内部算法不在项目顶层展开；
+- 接口语义清晰；
+- 内部节点布局通过检查；
+- 必要的交叉线允许保留。
+
+如果强制把该阈值套用到内部实现，需要继续拆分子组件，但这会牺牲与 STM32 模板逐项对照的可读性和可维护性，因此不采用。
+
+## 复杂度明细
+
+| 组件                                     | 块数 | 闭环组 | 布局 | 结论         |
+| ---------------------------------------- | ---: | -----: | ---- | ------------ |
+| `builtin.diansai-sogi`                   |   41 |      2 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-soft-start`             |    7 |      1 | 通过 | 通过         |
+| `builtin.diansai-sliding`                |   13 |      1 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-kalman`                 |   16 |      2 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-harmonic`               |   87 |      3 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-spll`                   |   53 |      1 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-sin-analyzer`           |   87 |      3 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-power-meter`            |   99 |      3 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-dc-meter`               |   40 |      8 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-mppt`                   |   24 |      4 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-p`                      |    7 |      0 | 通过 | 通过         |
+| `builtin.diansai-pi`                     |   14 |      1 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-pd`                     |   29 |      2 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-pid`                    |   29 |      2 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-pr`                     |   35 |      1 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-qpr`                    |   42 |      1 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-half-bridge-buck`       |   34 |      1 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-half-bridge-boost`      |   36 |      1 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-four-switch-buck-boost` |   38 |      1 | 通过 | 叶子算法豁免 |
+| `builtin.diansai-full-bridge-inverter`   |   37 |      1 | 通过 | 叶子算法豁免 |
+
+## 本轮修正
+
+- 内置组件和示例对象的 `componentInput` 统一放到内部图左侧，`componentOutput` 统一放到右侧；参数源和内部块保持原坐标。
+- 修复直流电机示例对象中 `pL` / `pKt` / `pB`、`mulKtI` / `mulBW` 间距过小的问题。
+- 新增布局审计模块 `src/layout/audit.ts` 与复杂度统计 `src/layout/readability.ts`。
+- 新增 `npm run sim -- --audit-layout` 布局检查命令。
+- 新增位置记忆回归测试：元件、组件、函数实例以及组件内部块坐标在保存 / 加载后保持不变。
+- AI 工程生成指南补充「节点布局硬性规则」与「叶子组件豁免」。
+
+## 后续维护
+
+影响内置组件布局、组件复杂度或布局审计规则时，必须同步更新本报告与 `CHANGELOG.md`，并重新运行：
+
+```bash
+npx vitest run tests/unit/layoutAudit.test.ts tests/unit/positionMemory.test.ts
+```
