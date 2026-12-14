@@ -8,15 +8,14 @@ import {
 } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
-import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
-import { useViewStore } from '../store/viewStore'
 import ToolbarMenu from './ToolbarMenu'
 
 interface ToolbarProps {
   onSave: () => void
   onLoad: () => void
   onOpenSettings: () => void
+  onOpenSystemSettings: () => void
   onOpenDiagnostics: () => void
   onOpenExamples: () => void
 }
@@ -25,6 +24,7 @@ export default function Toolbar({
   onSave,
   onLoad,
   onOpenSettings,
+  onOpenSystemSettings,
   onOpenDiagnostics,
   onOpenExamples,
 }: ToolbarProps) {
@@ -36,10 +36,6 @@ export default function Toolbar({
   const undo = useProjectStore((state) => state.undo)
   const redo = useProjectStore((state) => state.redo)
   const pushNotice = useUiStore((state) => state.pushNotice)
-  const theme = useThemeStore((state) => state.theme)
-  const toggleTheme = useThemeStore((state) => state.toggleTheme)
-  const edgeStyle = useViewStore((state) => state.edgeStyle)
-  const toggleEdgeStyle = useViewStore((state) => state.toggleEdgeStyle)
   const [busy, setBusy] = useState(false)
 
   const running = status.running
@@ -160,19 +156,7 @@ export default function Toolbar({
           label="设置"
           items={[
             { key: 'settings', label: '工程设置', onSelect: onOpenSettings },
-            {
-              key: 'edge-style',
-              label:
-                edgeStyle === 'orthogonal'
-                  ? '连线样式：正交避障（切换为原始曲线）'
-                  : '连线样式：原始曲线（切换为正交避障）',
-              onSelect: toggleEdgeStyle,
-            },
-            {
-              key: 'theme',
-              label: theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题',
-              onSelect: toggleTheme,
-            },
+            { key: 'system-settings', label: '系统设置', onSelect: onOpenSystemSettings },
           ]}
         />
 

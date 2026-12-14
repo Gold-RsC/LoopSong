@@ -6,6 +6,7 @@ import DiagnosticsDialog from './editor/DiagnosticsDialog'
 import ExampleLibraryDialog from './editor/ExampleLibraryDialog'
 import NoticeBar from './editor/NoticeBar'
 import ProjectSettingsDialog from './editor/ProjectSettingsDialog'
+import SystemSettingsDialog from './editor/SystemSettingsDialog'
 import Workspace from './editor/Workspace'
 import Toolbar from './editor/Toolbar'
 import {
@@ -28,6 +29,7 @@ import ScopePanel from './scope/ScopePanel'
 export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [systemSettingsOpen, setSystemSettingsOpen] = useState(false)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [examplesOpen, setExamplesOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -234,6 +236,7 @@ export default function App() {
         store.selectConnection(null)
         setAboutOpen(false)
         setSettingsOpen(false)
+        setSystemSettingsOpen(false)
         setDiagnosticsOpen(false)
       }
     }
@@ -248,6 +251,7 @@ export default function App() {
         onSave={handleSave}
         onLoad={handleOpenFileDialog}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSystemSettings={() => setSystemSettingsOpen(true)}
         onOpenDiagnostics={() => setDiagnosticsOpen(true)}
         onOpenExamples={() => setExamplesOpen(true)}
       />
@@ -275,6 +279,10 @@ export default function App() {
       <AppFooter onOpenAbout={() => setAboutOpen(true)} />
 
       <ProjectSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SystemSettingsDialog
+        open={systemSettingsOpen}
+        onClose={() => setSystemSettingsOpen(false)}
+      />
       <DiagnosticsDialog open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
       <ExampleLibraryDialog
         open={examplesOpen}

@@ -96,12 +96,20 @@ test.describe('M6 界面与质量控制', () => {
     expect(saved.global.tickRate).toBe(10000)
   })
 
-  test('设置中可切换正交连线与原始曲线并持久化', async ({ page }) => {
+  test('系统设置可切换连线样式与主题预览并持久化', async ({ page }) => {
     await loadJson(page, 'edge-style.json', runnableProject, 2)
     await expect(page.locator('.react-flow__edge-path.edge-routed')).toHaveCount(1)
 
     await page.getByRole('button', { name: '设置', exact: true }).click()
-    await page.getByRole('menuitem', { name: /连线样式/ }).click()
+    await page.getByRole('menuitem', { name: '系统设置', exact: true }).click()
+    await expect(page.getByRole('dialog')).toContainText('系统设置')
+    await expect(page.getByTestId('theme-option-dark').locator('.theme-preview')).toBeVisible()
+    await expect(page.getByTestId('theme-option-light').locator('.theme-preview')).toBeVisible()
+    await expect(page.getByTestId('edge-style-option-orthogonal').locator('svg')).toBeVisible()
+    await expect(page.getByTestId('edge-style-option-default').locator('svg')).toBeVisible()
+
+    await page.getByTestId('edge-style-option-default').click()
+    await page.getByRole('button', { name: '应用', exact: true }).click()
     await expect(page.locator('.react-flow__edge-path.edge-routed')).toHaveCount(0)
     await expect(page.locator('.react-flow__edge-path')).toHaveCount(1)
     expect(await page.evaluate(() => localStorage.getItem('loopsong.edgeStyle'))).toBe('default')
@@ -116,10 +124,12 @@ test.describe('M6 界面与质量控制', () => {
     await expect(page.locator('.react-flow__edge-path.edge-routed')).toHaveCount(0)
 
     await page.getByRole('button', { name: '设置', exact: true }).click()
-    await page.getByRole('menuitem', { name: '工程设置', exact: true }).click()
-    const edgeSelect = page.locator('.modal select').last()
-    await expect(edgeSelect).toHaveValue('default')
-    await edgeSelect.selectOption('orthogonal')
+    await page.getByRole('menuitem', { name: '系统设置', exact: true }).click()
+    await expect(page.getByTestId('edge-style-option-default')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await page.getByTestId('edge-style-option-orthogonal').click()
     await page.getByRole('button', { name: '应用', exact: true }).click()
     await expect(page.locator('.react-flow__edge-path.edge-routed')).toHaveCount(1)
     expect(await page.evaluate(() => localStorage.getItem('loopsong.edgeStyle'))).toBe('orthogonal')

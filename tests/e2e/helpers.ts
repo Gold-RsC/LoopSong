@@ -18,6 +18,10 @@ export async function saveProject(page: Page): Promise<void> {
 }
 
 export async function toggleTheme(page: Page): Promise<void> {
+  const current = await page.locator('html').getAttribute('data-theme')
+  const target = current === 'dark' ? 'light' : 'dark'
   await page.getByRole('button', { name: '设置', exact: true }).click()
-  await page.getByRole('menuitem', { name: /切换到(亮色|暗色)主题/ }).click()
+  await page.getByRole('menuitem', { name: '系统设置', exact: true }).click()
+  await page.getByTestId(`theme-option-${target}`).click()
+  await page.getByRole('button', { name: '应用', exact: true }).click()
 }

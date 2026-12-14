@@ -90,6 +90,9 @@ function CanvasInner() {
   const fitViewRequest = useProjectStore((state) => state.fitViewRequest)
   const theme = useThemeStore((state) => state.theme)
   const edgeStyle = useViewStore((state) => state.edgeStyle)
+  const showGrid = useViewStore((state) => state.showGrid)
+  const snapToGrid = useViewStore((state) => state.snapToGrid)
+  const showMiniMap = useViewStore((state) => state.showMiniMap)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const lightTheme = theme === 'light'
   const placementRef = usePlacementContext()
@@ -437,7 +440,7 @@ function CanvasInner() {
         multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
         minZoom={0.2}
         maxZoom={2}
-        snapToGrid
+        snapToGrid={snapToGrid}
         snapGrid={[16, 16]}
         deleteKeyCode={null}
         nodesDraggable={!running}
@@ -445,14 +448,16 @@ function CanvasInner() {
         edgesReconnectable={!running}
         proOptions={{ hideAttribution: false }}
       >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={22}
-          size={1}
-          color={lightTheme ? '#c6d2e2' : '#1e2632'}
-        />
+        {showGrid && (
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={22}
+            size={1}
+            color={lightTheme ? '#c6d2e2' : '#1e2632'}
+          />
+        )}
         <Controls position="bottom-right" showInteractive={false} />
-        {graph.blocks.length > 0 && (
+        {graph.blocks.length > 0 && showMiniMap && (
           <MiniMap
             position="top-right"
             pannable

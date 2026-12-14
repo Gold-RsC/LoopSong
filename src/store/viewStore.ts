@@ -2,37 +2,93 @@ import { create } from 'zustand'
 
 export type EdgeStyle = 'orthogonal' | 'default'
 
-const STORAGE_KEY = 'loopsong.edgeStyle'
+const EDGE_STYLE_KEY = 'loopsong.edgeStyle'
+const SHOW_GRID_KEY = 'loopsong.showGrid'
+const SNAP_TO_GRID_KEY = 'loopsong.snapToGrid'
+const SHOW_MINIMAP_KEY = 'loopsong.showMiniMap'
+const REDUCE_MOTION_KEY = 'loopsong.reduceMotion'
 
-function readStoredEdgeStyle(): EdgeStyle {
+function readEdgeStyle(): EdgeStyle {
   if (typeof window === 'undefined') {
     return 'orthogonal'
   }
-  const stored = window.localStorage.getItem(STORAGE_KEY)
+  const stored = window.localStorage.getItem(EDGE_STYLE_KEY)
   return stored === 'default' || stored === 'orthogonal' ? stored : 'orthogonal'
 }
 
-function persistEdgeStyle(edgeStyle: EdgeStyle): void {
+function readBool(key: string, fallback: boolean): boolean {
+  if (typeof window === 'undefined') {
+    return fallback
+  }
+  const stored = window.localStorage.getItem(key)
+  if (stored === 'true') {
+    return true
+  }
+  if (stored === 'false') {
+    return false
+  }
+  return fallback
+}
+
+function persist(key: string, value: string): void {
   if (typeof window !== 'undefined') {
-    window.localStorage.setItem(STORAGE_KEY, edgeStyle)
+    window.localStorage.setItem(key, value)
+  }
+}
+
+function applyMotion(reduceMotion: boolean): void {
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.motion = reduceMotion ? 'reduced' : 'normal'
   }
 }
 
 interface ViewState {
   edgeStyle: EdgeStyle
+  showGrid: boolean
+  snapToGrid: boolean
+  showMiniMap: boolean
+  reduceMotion: boolean
   setEdgeStyle: (edgeStyle: EdgeStyle) => void
   toggleEdgeStyle: () => void
+  setShowGrid: (showGrid: boolean) => void
+  setSnapToGrid: (snapToGrid: boolean) => void
+  setShowMiniMap: (showMiniMap: boolean) => void
+  setReduceMotion: (reduceMotion: boolean) => void
 }
 
+const initialReduceMotion = readBool(REDUCE_MOTION_KEY, false)
+applyMotion(initialReduceMotion)
+
 export const useViewStore = create<ViewState>()((set, get) => ({
-  edgeStyle: readStoredEdgeStyle(),
+  edgeStyle: readEdgeStyle(),
+  showGrid: readBool(SHOW_GRID_KEY, true),
+  snapToGrid: readBool(SNAP_TO_GRID_KEY, true),
+  showMiniMap: readBool(SHOW_MINIMAP_KEY, true),
+  reduceMotion: initialReduceMotion,
   setEdgeStyle: (edgeStyle) => {
-    persistEdgeStyle(edgeStyle)
+    persist(EDGE_STYLE_KEY, edgeStyle)
     set({ edgeStyle })
   },
   toggleEdgeStyle: () => {
     const next: EdgeStyle = get().edgeStyle === 'orthogonal' ? 'default' : 'orthogonal'
-    persistEdgeStyle(next)
+    persist(EDGE_STYLE_KEY, next)
     set({ edgeStyle: next })
+  },
+  setShowGrid: (showGrid) => {
+    persist(SHOW_GRID_KEY, String(showGrid))
+    set({ showGrid })
+  },
+  setSnapToGrid: (snapToGrid) => {
+    persist(SNAP_TO_GRID_KEY, String(snapToGrid))
+    set({ snapToGrid })
+  },
+  setShowMiniMap: (showMiniMap) => {
+    persist(SHOW_MINIMAP_KEY, String(showMiniMap))
+    set({ showMiniMap })
+  },
+  setReduceMotion: (reduceMotion) => {
+    persist(REDUCE_MOTION_KEY, String(reduceMotion))
+    applyMotion(reduceMotion)
+    set({ reduceMotion })
   },
 }))
