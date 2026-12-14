@@ -1,6 +1,6 @@
 import { useMemo, type CSSProperties } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { getBlockCategory, type ParamField } from '../../blocks/catalog'
+import { getBlockCategory, isForcedConstexprType, type ParamField } from '../../blocks/catalog'
 import {
   COMPONENT_INPUT_TYPE,
   COMPONENT_OUTPUT_TYPE,
@@ -134,7 +134,8 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
 
   const category = getBlockCategory(definition.category)
   const style = { '--node-color': category.color } as CSSProperties
-  const constexpr = block.constexpr === true
+  const constexpr = isForcedConstexprType(block.type) || block.constexpr === true
+  const followInputParams = definition.inputParamMode === 'follow'
   const connectedPorts = new Set(connectedPortKey ? connectedPortKey.split('|') : [])
   const nodeFields = (definition.nodeFields ?? [])
     .map((key) => ({ key, field: definition.fields.find((candidate) => candidate.key === key) }))
@@ -153,6 +154,14 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
       data-block-type={block.type}
       data-constexpr={constexpr ? 'true' : undefined}
     >
+      {constexpr && (
+        <span
+          className="flow-node-constexpr-badge"
+          title="constexpr：启动时求值一次，输出保持为常数"
+        >
+          constexpr
+        </span>
+      )}
       <header className="flow-node-header">
         <span className="flow-node-dot" aria-hidden="true" />
         <span
@@ -161,14 +170,6 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         >
           {block.name}
         </span>
-        {constexpr && (
-          <span
-            className="flow-node-constexpr-badge"
-            title="constexpr：启动时求值一次，输出保持为常数"
-          >
-            constexpr
-          </span>
-        )}
         {issueLevel && (
           <span
             className={`flow-node-issue flow-node-issue-${issueLevel}`}
@@ -195,7 +196,9 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
             connectedParam && paramKey && liveParams && paramKey in liveParams
               ? liveParams[paramKey]
               : undefined
-          const displayValue = paramKey ? (liveValue ?? block.params[paramKey]) : undefined
+          const displayValue = paramKey
+            ? (liveValue ?? block.params[paramKey] ?? definition.defaultParams[paramKey])
+            : undefined
           const source = incomingSources.get(port.id)
           const sourceKind = source
             ? signalTypes.get(`${source.blockId}:${source.port}`)
@@ -234,10 +237,14 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                   }`}
                   title={
                     connectedParam
-                      ? liveValue !== undefined
-                        ? '当前跟随连接输入更新'
-                        : '参数端口已连接：首次触发使用设定值作为初值'
-                      : '可直接设定；连接后以设定值为初值'
+                      ? followInputParams
+                        ? '连接后以输入为准，当前跟随输入更新'
+                        : liveValue !== undefined
+                          ? '当前跟随连接输入更新'
+                          : '参数端口已连接：首次触发使用设定值作为初值'
+                      : followInputParams
+                        ? '可直接设定；连接后以输入为准'
+                        : '可直接设定；连接后以设定值为初值'
                   }
                 >
                   {formatParamValue(paramField, displayValue)}

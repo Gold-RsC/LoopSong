@@ -54,18 +54,24 @@ export function createDivideBlock(ctx: BlockContext): RuntimeBlock {
 
 export function createSaturationBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
+  let liveParams: Record<string, number> | null = null
 
   const blockImpl: RuntimeBlock = {
     ...block,
+    continuous: true,
     reset: () => {
+      liveParams = null
       blockImpl.outputValues[0] = 0
       blockImpl.initialOutputs[0] = 0
     },
-    step: ({ inputs }: StepArgs) => {
-      const minimum = paramNumber(blockImpl.params, 'min', -1)
-      const maximum = paramNumber(blockImpl.params, 'max', 1)
+    step: ({ inputs, connected }: StepArgs) => {
+      // 下限 / 上限端口连接后以输入为准；未连接时使用参数设定值。
+      const minimum = connected[1] ? inputs[1] : paramNumber(blockImpl.params, 'min', -1)
+      const maximum = connected[2] ? inputs[2] : paramNumber(blockImpl.params, 'max', 1)
+      liveParams = { min: minimum, max: maximum }
       blockImpl.outputValues[0] = Math.min(maximum, Math.max(minimum, inputs[0]))
     },
+    getLiveParams: () => liveParams,
   }
 
   return blockImpl

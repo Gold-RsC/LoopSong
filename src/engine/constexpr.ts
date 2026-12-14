@@ -1,4 +1,4 @@
-import type { BlockDefinition } from '../blocks/catalog'
+import { isForcedConstexprType, type BlockDefinition } from '../blocks/catalog'
 import {
   COMPONENT_BLOCK_TYPE,
   COMPONENT_INPUT_TYPE,
@@ -18,6 +18,8 @@ const INTRINSIC_CONSTANT_TYPES = new Set(['constant', COMPONENT_PARAM_TYPE])
 export interface ConstexprMarkCheck {
   ok: boolean
   reason?: string
+  /** 常量源等由结构强制启用，界面只读。 */
+  forced?: boolean
 }
 
 export interface ConstantAnalysisOptions {
@@ -201,6 +203,9 @@ export function checkConstexprMark(
   }
   if (META_TYPES.has(block.type)) {
     return { ok: false, reason: '组件接口与参数源由组件结构自动管理' }
+  }
+  if (isForcedConstexprType(block.type)) {
+    return { ok: true, forced: true }
   }
   const definition = definitionOf(block, components)
   if (!definition) {

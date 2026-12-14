@@ -113,6 +113,8 @@ describe('constexpr 常量表达式', () => {
       [connection('c1', ['src', 'v'], ['g', 'u'])],
     )
     const simulation = compile(project)
+    // 常量源即使没有显式标记，也固定折叠为 constexpr。
+    expect(runtime(simulation, 'src').constexpr).toBe(true)
     expect(runtime(simulation, 'g').constexpr).toBe(true)
     expect(runtime(simulation, 'g').outputValues[0]).toBe(6)
 

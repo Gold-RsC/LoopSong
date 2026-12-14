@@ -244,9 +244,9 @@ function atan2(g: Graph, y: Sig, x: Sig, name: string): Sig {
   return { id, port: 'theta' }
 }
 
-/** 与模板 clamp(x, min, max) 一致。 */
+/** 与模板 clamp(x, min, max) 一致：上下限由动态输入给定。 */
 function clampSignal(g: Graph, value: Sig, min: Sig, max: Sig, name: string): Sig {
-  const id = g.add('clamp', name)
+  const id = g.add('saturation', name)
   g.link(value, id, 'u')
   g.link(min, id, 'min')
   g.link(max, id, 'max')

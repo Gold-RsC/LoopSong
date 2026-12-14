@@ -1,4 +1,4 @@
-import type { BlockDefinition } from '../blocks/catalog'
+import { isForcedConstexprType, type BlockDefinition } from '../blocks/catalog'
 import {
   COMPONENT_BLOCK_TYPE,
   COMPONENT_INPUT_TYPE,
@@ -175,13 +175,14 @@ function expandGraph(
       params,
       trigger: block.trigger,
       definition,
-      // 组件接口是结构性的：组件实例标记后随内部一起折叠；
+      // 常量源固定折叠；组件接口随已标记的组件链折叠；
       // 普通块需要自身标记，且所在组件链均已标记。
       constexpr:
-        context.constexprParent &&
-        (block.type === COMPONENT_INPUT_TYPE ||
-          block.type === COMPONENT_OUTPUT_TYPE ||
-          block.constexpr === true),
+        isForcedConstexprType(block.type) ||
+        (context.constexprParent &&
+          (block.type === COMPONENT_INPUT_TYPE ||
+            block.type === COMPONENT_OUTPUT_TYPE ||
+            block.constexpr === true)),
     })
 
     if (context.binding) {

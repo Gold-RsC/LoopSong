@@ -60,6 +60,12 @@ export interface BlockDefinition {
   nodeFields?: string[]
   /** 输入端口 → 对应可编辑参数键；参数值显示在端口旁。 */
   inputParamMap?: Record<string, string>
+  /**
+   * 参数端口连接后的行为：
+   * - initial：首拍使用设定值，随后跟随输入（函数发生器）；
+   * - follow：连接后立即以输入为准（饱和 / 限幅）。
+   */
+  inputParamMode?: 'initial' | 'follow'
   /** 内部/组件专用块，不在主元件库显示。 */
   hidden?: boolean
   /** 组件实例的动态定义。 */
@@ -68,6 +74,11 @@ export interface BlockDefinition {
   isFunction?: boolean
   /** 组件实例内部块各自触发，隐藏实例触发设置。 */
   hideTrigger?: boolean
+}
+
+/** 常量源天然是常量表达式，必须固定启用 constexpr，不能关闭。 */
+export function isForcedConstexprType(type: string): boolean {
+  return type === 'constant' || type === 'componentParam'
 }
 
 export const blockCategories: BlockCategory[] = [
@@ -457,10 +468,14 @@ export const blockDefinitions: BlockDefinition[] = [
   },
   {
     type: 'saturation',
-    label: '饱和',
+    label: '饱和 / 限幅',
     category: 'math',
-    description: 'y = clamp(u, min, max)。',
-    inputs: [{ id: 'u', label: 'u' }],
+    description: 'y = clamp(u, min, max)；上下限可直接设定，也可接线动态给定。',
+    inputs: [
+      { id: 'u', label: 'u' },
+      { id: 'min', label: '下限', optional: true },
+      { id: 'max', label: '上限', optional: true },
+    ],
     outputs: [{ id: 'y', label: 'y', unit: '输出' }],
     defaultTrigger: trigger(),
     defaultParams: { min: -1, max: 1 },
@@ -468,21 +483,7 @@ export const blockDefinitions: BlockDefinition[] = [
       { kind: 'number', key: 'min', label: '下限', step: 0.1 },
       { kind: 'number', key: 'max', label: '上限', step: 0.1 },
     ],
-  },
-  {
-    type: 'clamp',
-    label: '限幅（动态）',
-    category: 'math',
-    description: 'y = clamp(u, min, max)；上下限为输入信号，未连接时分别视为 −∞ / +∞。',
-    inputs: [
-      { id: 'u', label: 'u' },
-      { id: 'min', label: '下限', optional: true },
-      { id: 'max', label: '上限', optional: true },
-    ],
-    outputs: [{ id: 'y', label: 'y', unit: '限幅' }],
-    defaultTrigger: trigger(),
-    defaultParams: {},
-    fields: [],
+    inputParamMode: 'follow',
     continuous: true,
   },
   {
@@ -940,7 +941,6 @@ const nodeFieldMap: Record<string, string[]> = {
   sum: ['signs'],
   gain: ['k'],
   integrator: ['initial'],
-  saturation: ['min', 'max'],
   scope: ['timeWindow'],
 }
 
@@ -952,6 +952,7 @@ const inputParamMapMap: Record<string, Record<string, string>> = {
     phase: 'phase',
     offset: 'offset',
   },
+  saturation: { min: 'min', max: 'max' },
 }
 
 for (const definition of blockDefinitions) {

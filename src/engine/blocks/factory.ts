@@ -22,7 +22,6 @@ import {
   createAbsBlock,
   createAccumulatorBlock,
   createAtan2Block,
-  createClampBlock,
   createCompareBlock,
   createExpBlock,
   createLnBlock,
@@ -81,8 +80,6 @@ export function createRuntimeBlock(ctx: BlockContext): RuntimeBlock {
       return createDivideBlock(ctx)
     case 'saturation':
       return createSaturationBlock(ctx)
-    case 'clamp':
-      return createClampBlock(ctx)
     case 'unitDelay':
       return createUnitDelayBlock(ctx)
     case 'sinCos':

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isForcedConstexprType } from '../blocks/catalog'
 
 const finiteNumber = z.number().refine(Number.isFinite, { message: '必须是有限数值' })
 
@@ -133,6 +134,25 @@ function coerceNumericString(value: unknown): unknown {
   return Number.isFinite(parsed) ? parsed : value
 }
 
+/** 块类型迁移与结构固有标记：限幅并入饱和，常量源固定 constexpr。 */
+function normalizeBlockTypes(project: Project): void {
+  const migrate = (blocks: BlockInstance[]): void => {
+    for (const block of blocks) {
+      if (block.type === 'clamp') {
+        block.type = 'saturation'
+        block.params = { min: -1, max: 1, ...block.params }
+      }
+      if (isForcedConstexprType(block.type)) {
+        block.constexpr = true
+      }
+    }
+  }
+  migrate(project.blocks)
+  for (const component of project.components) {
+    migrate(component.blocks)
+  }
+}
+
 /** 兼容旧工程：组件参数曾被文本框写成字符串，这里按定义类型恢复数值。 */
 export function normalizeProjectNumbers(project: Project): Project {
   const components = new Map(project.components.map((component) => [component.id, component]))
@@ -199,13 +219,13 @@ export function decodeProject(text: string): Project {
     )
   }
 
+  normalizeBlockTypes(parsed.data)
   return normalizeProjectNumbers(parsed.data)
 }
 
 export function encodeProject(project: Project): string {
-  const output: Project = {
-    ...project,
-    meta: { ...project.meta, updatedAt: new Date().toISOString() },
-  }
+  const output: Project = structuredClone(project)
+  output.meta = { ...output.meta, updatedAt: new Date().toISOString() }
+  normalizeBlockTypes(output)
   return JSON.stringify(output, null, 2)
 }

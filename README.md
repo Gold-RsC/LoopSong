@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-209%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-210%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-40%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -39,7 +39,7 @@ LoopSong 是一个**纯浏览器端**的控制系统建模、仿真与调参工�
 - 用节点和连线搭建控制回路；可把任意子图封装成可嵌套组件，复用对象与算法；
 - 内置电赛算法组件库：滤波、SOGI、SPLL、正弦分析器、功率计、功率级开关电路与 P / PI / PD / PID / PR / QPR；
 - 组件支持触发子系统：把 `data_ready`、逻辑 bool 或触发脉冲接到「触发」输入，组件只在触发时执行并保持状态；
-- 常数输入可标记为 `constexpr`，只在启动时求值一次，输出保持为常数，不参与后续 tick 调度；
+- 常数输入可标记为 `constexpr`，只在启动时求值一次，输出保持为常数，不参与后续 tick 调度；常量源固定启用 constexpr；
 - 函数库可导入自己的 `.js` 实现，绑定 Init / Update / Reset / Trigger，像元件一样拖入画布并整体导出；
 - 仿真跑在 Web Worker 里，UI 不卡顿；20,000 tick/s 是硬指标，典型 100 块场景实测约 74,000 tick/s，按顺序推进不跳 tick；
 - 控制器实现与 STM32 增量式 PI / QPR 模板对齐，参数可直接映射到嵌入式代码；
@@ -56,7 +56,7 @@ LoopSong 是一个**纯浏览器端**的控制系统建模、仿真与调参工�
 | 用户组件    | 左侧库面板通过「元件库 / 组件库 / 函数库」标签切换；用选区创建组件；自定义接口数量与参数名称；组件可嵌套；双击组件主体进入编辑器，点击外部保存退出；组件按库分组、整库导入/导出，可新建空白组件，并可删除组件或整库。 |
 | 用户函数    | 导入 `.js`；绑定 Init / Update / Reset / Trigger 生命周期；结构化接口编辑器；输出可声明 number / bool / trigger；内置代码编辑器；单击或拖入画布；编辑后同步工程内实例；整库导出 `.functions.json`。                   |
 | 触发        | 组件可选触发输入；`data_ready` 与逻辑 bool 可直接作为触发源；触发输出支持上升沿 / 下降沿 / 为 1 时持续；被触发组件按子系统执行并保持输出。                                                                            |
-| 常量表达式  | 常数输入的元件、已全部标记的组件和纯函数可标记 `constexpr`；启动时按拓扑序求值一次，之后退出调度队列；上游常数或参数变化时自动重新折叠；节点以虚线边框和 `constexpr` 角标区分。                                       |
+| 常量表达式  | 常数输入的元件、已全部标记的组件和纯函数可标记 `constexpr`，常量源固定启用；启动时按拓扑序求值一次，之后退出调度队列；上游常数或参数变化时自动重新折叠；节点以虚线边框和 `constexpr` 角标区分。                       |
 | 示波器      | 8 通道；通道开关；时基 / Y 倍率 / 触发电平任意输入；纵轴刻度按间距自动提高小数精度；Auto / Normal / Free 触发（边沿 / 电平 / 源）；引擎侧固定 30% 预触发；暂停显示与 CSV 导出。                                       |
 | 示例库      | 11 个电赛常见搭法，覆盖电源、逆变、电机、温控、信号与噪声滤波。                                                                                                                                                       |
 | 工程管理    | JSON 保存 / 加载、zod 校验、语义诊断、未连接必需端口红点提示；运行中增量下发参数，波形即时更新且 tick 不归零。                                                                                                        |
@@ -82,7 +82,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（209 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（210 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -235,13 +235,13 @@ VCM（电压源模式）示例拓扑：
 - QPR / PR 的 Tustin 系数分子分母同除 `k²` 后计算，避免 20 kHz 下 `a0 ≈ 1.6e9` 的大中间量；代数上与模板系数等价。
 - 仿真使用 double 精度，C 模板使用 float32，因此极小量级上会有浮点差异；算法顺序、系数公式与状态更新顺序保持一致。
 
-元件库按信号源、数学、逻辑、示波器分类；控制器已移入组件库，旧工程中的原生控制器块仍保留兼容。数学类提供求和、增益、乘除、开方、幂、指数、对数、绝对值、最值、动态限幅 clamp、取整、取余、符号、正弦 / 余弦、atan2 等；逻辑类提供比较、选择、逻辑与、或、非、异或、触发输出；另有常量、仿真时钟、累加器、采样保持等基础块。单位延迟支持初值，并可直接作为反馈环中的唯一延迟。
+元件库按信号源、数学、逻辑、示波器分类；控制器已移入组件库，旧工程中的原生控制器块仍保留兼容。数学类提供求和、增益、乘除、开方、幂、指数、对数、绝对值、最值、饱和 / 限幅、取整、取余、符号、正弦 / 余弦、atan2 等；逻辑类提供比较、选择、逻辑与、或、非、异或、触发输出；另有常量、仿真时钟、累加器、采样保持等基础块。单位延迟支持初值，并可直接作为反馈环中的唯一延迟。「饱和 / 限幅」的上下限参数直接显示在输入端口旁：未连接时使用设定值，连接后跟随输入信号。
 
 组件实例带一个可选的「触发」输入。未连接时组件按内部周期运行；连接后按触发子系统执行：触发有效的 tick，组件内部所有块按拓扑序执行一次，其余 tick 冻结内部状态并保持输出。`data_ready` 和逻辑 bool 输出可以直接作为触发源；需要边沿时使用「触发输出」元件，支持上升沿、下降沿、为 1 时持续三种形式。
 
 信号颜色由结构推导，不是端口上的固定标签：比较 / 与 / 或 / 非 / 异或的输出按定义是 bool，并沿选择、采样保持、单位延迟和组件接口继续传播；算术运算不负责产生 bool，bool 逻辑统一用逻辑元件表达。逻辑与 / 或 / 非 / 异或、选择 cond、采样保持 enable、累加器 reset 等布尔输入会直接在端口上标绿。`data_ready` 内部经过脉冲器，结构上推导为 trigger；任何输出接到组件触发输入时，也会在这条连接上承担 trigger 角色。
 
-常数输入可标记为 `constexpr`：元件要求所有输入为常数；组件还要求内部元件、组件、函数全部标记；函数由用户确认后标记，并应为纯函数。标记后按拓扑序在启动阶段求值一次，输出保持为常数并退出调度队列；修改上游常数或参数后，会在下一 tick 自动重新折叠。被标记的节点保留原有类别色和发光点，以虚线边框与 `constexpr` 角标区分。
+常数输入可标记为 `constexpr`：元件要求所有输入为常数；组件还要求内部元件、组件、函数全部标记；函数由用户确认后标记，并应为纯函数。常量源天然是常量表达式，固定启用且不能关闭。标记后按拓扑序在启动阶段求值一次，输出保持为常数并退出调度队列；修改上游常数或参数后，会在下一 tick 自动重新折叠。被标记的节点保留原有类别色和发光点，以虚线边框与 `constexpr` 角标区分；角标悬在节点上边框外侧，不挤占名称宽度。
 
 组件操作：
 
@@ -355,7 +355,7 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **209 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
+| 单元 / 集成 / 示例 / 组件测试     | **210 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
 | Playwright E2E                    | **40 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
@@ -364,7 +364,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、209 项单元测试、构建、许可证审计和 40 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、210 项单元测试、构建、许可证审计和 40 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 

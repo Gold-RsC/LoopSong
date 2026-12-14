@@ -1,7 +1,7 @@
 import { current, type Draft } from 'immer'
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
-import { getBlockDefinition } from '../blocks/catalog'
+import { getBlockDefinition, isForcedConstexprType } from '../blocks/catalog'
 import { builtinComponents } from '../components/presets'
 import { createId } from '../lib/id'
 import {
@@ -212,6 +212,7 @@ export const useProjectStore = create<ProjectState>()(
           position,
           params: structuredClone(definition.defaultParams),
           trigger: { ...definition.defaultTrigger },
+          ...(isForcedConstexprType(type) ? { constexpr: true } : {}),
         })
         state.selectedBlockIds = [id]
         state.selectedConnectionId = null
@@ -340,6 +341,10 @@ export const useProjectStore = create<ProjectState>()(
       set((state) => {
         const block = findBlock(state, id)
         if (!block || (block.constexpr === true) === enabled) {
+          return
+        }
+        // 常量源固定为 constexpr，禁止关闭。
+        if (isForcedConstexprType(block.type) && !enabled) {
           return
         }
         pushHistory(state)

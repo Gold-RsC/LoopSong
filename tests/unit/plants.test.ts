@@ -98,14 +98,14 @@ describe('数学 / 被控对象块', () => {
     expect(simulation.blocks.find((entry) => entry.id === 'delay')?.outputValues[0]).toBe(5)
   })
 
-  it('动态限幅 clamp 的上下限由输入信号决定', () => {
+  it('饱和 / 限幅的上下限可由输入信号动态决定', () => {
     const simulation = compileOrThrow(
       projectWith(
         [
           block({ id: 'u', type: 'variable', params: { initial: 5 } }),
           block({ id: 'lo', type: 'variable', params: { initial: 0 } }),
           block({ id: 'hi', type: 'variable', params: { initial: 3 } }),
-          block({ id: 'clamp', type: 'clamp' }),
+          block({ id: 'clamp', type: 'saturation', params: { min: -1, max: 1 } }),
         ],
         [
           connect('c1', 'u', 'v', 'clamp', 'u'),

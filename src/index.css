@@ -1074,6 +1074,7 @@ button:disabled {
 
 .flow-node {
   --node-color: #4ea8ff;
+  position: relative;
   overflow: visible;
   border: 1px solid var(--border-strong);
   border-radius: 9px;
@@ -1090,17 +1091,22 @@ button:disabled {
 }
 
 .flow-node-constexpr-badge {
-  flex: none;
+  position: absolute;
+  top: -8px;
+  right: 10px;
+  z-index: 2;
   padding: 0 4px;
   border: 1px dashed var(--node-color);
   border-radius: 4px;
   background: var(--bg-panel);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
   color: var(--text);
   font-family: var(--mono);
   font-size: 8.5px;
   font-weight: 600;
   line-height: 13px;
   letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .flow-node-selected,

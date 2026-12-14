@@ -1,5 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { getBlockCategory, resolveParams, type ParamField } from '../blocks/catalog'
+import {
+  getBlockCategory,
+  isForcedConstexprType,
+  resolveParams,
+  type ParamField,
+} from '../blocks/catalog'
 import {
   COMPONENT_BLOCK_TYPE,
   COMPONENT_INPUT_TYPE,
@@ -444,7 +449,8 @@ export default function Inspector() {
     definition.type !== COMPONENT_INPUT_TYPE &&
     definition.type !== COMPONENT_OUTPUT_TYPE &&
     definition.type !== COMPONENT_PARAM_TYPE
-  const constexprMarked = block.constexpr === true
+  const constexprForced = isForcedConstexprType(definition.type)
+  const constexprMarked = constexprForced || block.constexpr === true
   const constexprCheck = constexprEditable
     ? checkConstexprMark(block.id, blocks, connections, project.components)
     : null
@@ -578,15 +584,21 @@ export default function Inspector() {
               <input
                 type="checkbox"
                 checked={constexprMarked}
-                disabled={running || (!constexprMarked && !constexprCheck.ok)}
+                disabled={constexprForced || running || (!constexprMarked && !constexprCheck.ok)}
                 onChange={(event) => updateBlockConstexpr(block.id, event.target.checked)}
               />
               <span>只在启动时求值一次</span>
             </label>
-            <p className="field-help">
-              输入均为常数时，标记后按拓扑序在启动阶段求值一次，输出保持为常数，不再参与后续 tick
-              调度。上游常数或参数变化后会自动重新折叠。
-            </p>
+            {constexprForced ? (
+              <p className="field-help">
+                常量源天然是常量表达式，固定启用 constexpr，不能关闭；参数变化后自动重新求值。
+              </p>
+            ) : (
+              <p className="field-help">
+                输入均为常数时，标记后按拓扑序在启动阶段求值一次，输出保持为常数，不再参与后续 tick
+                调度。上游常数或参数变化后会自动重新折叠。
+              </p>
+            )}
             {definition.type === COMPONENT_BLOCK_TYPE && (
               <p className="field-help">
                 组件要求所有输入为常数，且内部元件、组件、函数全部标记 constexpr。
@@ -618,6 +630,11 @@ export default function Inspector() {
           )}
           {definition.type === 'variable' && (
             <p className="field-help">set 端口连接后：首次触发使用初始值，随后跟随写入值更新。</p>
+          )}
+          {definition.inputParamMode === 'follow' && (
+            <p className="field-help">
+              下限 / 上限端口连接后以输入为准；未连接时使用这里的参数设定值。
+            </p>
           )}
           {definition.fields.length === 0 ? (
             <p className="field-help">该元件没有可编辑参数。</p>

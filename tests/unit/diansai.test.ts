@@ -150,7 +150,7 @@ describe('内置算法组件库', () => {
     expect(harmonic?.params.some((param) => param.id === 'q')).toBe(false)
     for (const id of ['builtin.diansai-sin-analyzer', 'builtin.diansai-power-meter']) {
       const entry = library.find((candidate) => candidate.id === id)
-      expect(entry?.blocks.some((block) => block.type === 'clamp')).toBe(true)
+      expect(entry?.blocks.some((block) => block.type === 'saturation')).toBe(true)
       expect(entry?.blocks.some((block) => block.type === 'min')).toBe(false)
       expect(entry?.blocks.some((block) => block.type === 'max')).toBe(false)
     }

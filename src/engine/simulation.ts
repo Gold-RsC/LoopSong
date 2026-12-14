@@ -221,6 +221,10 @@ export class Simulation {
   }
 
   private stepOnce(): void {
+    // 参数更新或上游变化后，先折叠常数表达式，再执行本 tick 的普通块与触发组。
+    if (this.constexprDirty) {
+      this.evaluateConstexpr()
+    }
     const due = this.scheduler.popDue(this.tick)
     const time = this.tick / this.tickRate
     const hasGatedBlocks = this.gatedBlocks.length > 0
@@ -263,11 +267,6 @@ export class Simulation {
         }
       }
       this.executed.push(block)
-    }
-
-    // 上游参数可能在上一个 tick 或暂停期间被修改：等常数源本 tick 更新后再折叠。
-    if (this.constexprDirty) {
-      this.evaluateConstexpr()
     }
 
     // z⁻¹ 等块在本 tick 所有组合输出稳定后再采样输入，下一 tick 才输出。

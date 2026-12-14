@@ -24,6 +24,27 @@ describe('工程数据模型', () => {
     expect(decoded.global).toEqual(project.global)
   })
 
+  it('旧 clamp 块迁移为饱和，常量源固定写入 constexpr', () => {
+    const project = createEmptyProject()
+    const base = {
+      name: 'block',
+      position: { x: 0, y: 0 },
+      trigger: { period: 1, offset: 0, priority: 0 },
+    }
+    project.blocks = [
+      { ...base, id: 'clamp', type: 'clamp', params: {} },
+      { ...base, id: 'constant', type: 'constant', params: { value: 2 } },
+    ]
+    const decoded = decodeProject(JSON.stringify(project))
+    expect(decoded.blocks.find((block) => block.id === 'clamp')?.type).toBe('saturation')
+    expect(decoded.blocks.find((block) => block.id === 'constant')?.constexpr).toBe(true)
+
+    const encoded = JSON.parse(encodeProject(decoded)) as {
+      blocks: { id: string; constexpr?: boolean }[]
+    }
+    expect(encoded.blocks.find((block) => block.id === 'constant')?.constexpr).toBe(true)
+  })
+
   it('拒绝未知版本与非法 offset', () => {
     const project = createEmptyProject()
     expect(() => decodeProject(JSON.stringify({ ...project, version: 2 }))).toThrow(

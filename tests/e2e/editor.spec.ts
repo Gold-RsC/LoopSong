@@ -72,23 +72,44 @@ test.describe('M1 画布编辑器', () => {
     await expect(page.locator('.flow-node[data-block-type="gain"]')).toBeVisible()
   })
 
-  test('常量表达式标记在节点上显示角标和虚线边框', async ({ page }) => {
+  test('常量固定启用 constexpr，普通元件可手动切换', async ({ page }) => {
     await page.goto('/')
     await page.locator('.palette').getByRole('button', { name: /常量/ }).first().click()
-    const node = page.locator('.flow-node[data-block-type="constant"]').first()
-    await node.click()
+    const constantNode = page.locator('.flow-node[data-block-type="constant"]').first()
+    await constantNode.click()
 
-    const toggle = page.getByRole('checkbox', { name: '只在启动时求值一次' })
-    await expect(toggle).toBeEnabled()
-    await toggle.check()
+    const constantToggle = page.getByRole('checkbox', { name: '只在启动时求值一次' })
+    await expect(constantToggle).toBeChecked()
+    await expect(constantToggle).toBeDisabled()
+    await expect(constantNode).toHaveAttribute('data-constexpr', 'true')
+    await expect(constantNode).toHaveClass(/flow-node-constexpr/)
+    await expect(constantNode.locator('.flow-node-constexpr-badge')).toHaveText('constexpr')
 
-    await expect(node).toHaveAttribute('data-constexpr', 'true')
-    await expect(node).toHaveClass(/flow-node-constexpr/)
-    await expect(node.locator('.flow-node-constexpr-badge')).toHaveText('constexpr')
+    const titleBox = await constantNode.locator('.flow-node-title').boundingBox()
+    const badgeBox = await constantNode.locator('.flow-node-constexpr-badge').boundingBox()
+    expect(titleBox).not.toBeNull()
+    expect(badgeBox).not.toBeNull()
+    if (titleBox && badgeBox) {
+      expect(badgeBox.y).toBeLessThan(titleBox.y)
+    }
 
-    await toggle.uncheck()
-    await expect(node).not.toHaveAttribute('data-constexpr', 'true')
-    await expect(node.locator('.flow-node-constexpr-badge')).toHaveCount(0)
+    await page
+      .locator('.palette')
+      .getByRole('button', { name: /增益 gain/ })
+      .click()
+    const gainNode = page.locator('.flow-node[data-block-type="gain"]').first()
+    await gainNode.click()
+    const gainToggle = page.getByRole('checkbox', { name: '只在启动时求值一次' })
+    await expect(gainToggle).toBeEnabled()
+    await gainToggle.check()
+
+    await expect(gainNode).toHaveAttribute('data-constexpr', 'true')
+    await expect(gainNode).toHaveClass(/flow-node-constexpr/)
+    await expect(gainNode.locator('.flow-node-constexpr-badge')).toHaveText('constexpr')
+
+    await gainToggle.uncheck()
+    await expect(gainNode).not.toHaveAttribute('data-constexpr', 'true')
+    await expect(gainNode.locator('.flow-node-constexpr-badge')).toHaveCount(0)
   })
 
   test('逻辑元件的布尔输入端口显示绿色', async ({ page }) => {
