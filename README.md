@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-215%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-206%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-41%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -83,7 +83,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（215 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（206 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -146,21 +146,9 @@ VCM（电压源模式）示例拓扑：
 
 ## 组件系统
 
-界面里的「元件」只保留最小块；LC 滤波器、一阶惯性、二阶系统、直流电机、二阶状态空间等复杂对象，以及 P / PI / PD / PID / PR / QPR 控制器都封装为组件预设。预设内部只使用求和、增益、乘法、除法、积分器、单位延迟等可见基础块，不依赖隐藏元件。
+界面里的「元件」只保留最小块；控制器与电赛算法组件封装在组件库中。示例工程所需的 LC、直流电机、一阶 / 二阶对象等物理对象定义随工程自身保存在 `components` 中，以 `example.*` 标识，只在加载对应示例时作为「示例对象」分组出现，不属于全局内置元件库；未使用的旧对象预设已删除。
 
-左侧库面板通过「元件库 / 组件库 / 函数库」标签切换；组件库按「基础 / 滤波 / 测量 / 控制器 / 本地 / 导入」分组，所有组件节点使用同一颜色。组件库搜索框下方可直接导入 `.library.json` 组件库。组件实例只暴露输入/输出接口和参数，内部图不占画布；组件内部嵌套其他组件时，编辑器中直接显示嵌套组件节点，不再展开其内部图。
-
-| 内置组件            | 主要参数           | 输出       |
-| ------------------- | ------------------ | ---------- |
-| 一阶惯性环节        | K、τ               | y          |
-| 一阶低通滤波器（τ） | τ                  | y          |
-| 二阶系统            | ωn、ζ、K           | y、v       |
-| 二阶欠阻尼对象      | ωn、ζ、K           | y          |
-| LC 滤波器           | L、C、R            | u_c、i_L   |
-| Buck 输出滤波器     | Vin、L、C、R       | u_o、i_L   |
-| 直流电机            | R、L、Ke、Kt、J、B | ω、i       |
-| 二阶状态空间（2×2） | A11…D              | y          |
-| 双积分器            | K                  | 位置、速度 |
+左侧库面板通过「元件库 / 组件库 / 函数库」标签切换；组件库按「基础 / 滤波 / 测量 / 功率级 / 控制器 / 示例对象 / 本地 / 导入」分组，所有组件节点使用同一颜色。组件库搜索框下方可直接导入 `.library.json` 组件库。组件实例只暴露输入/输出接口和参数，内部图不占画布；组件内部嵌套其他组件时，编辑器中直接显示嵌套组件节点，不再展开其内部图。
 
 ### 内置算法组件库
 
@@ -356,7 +344,7 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **215 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
+| 单元 / 集成 / 示例 / 组件测试     | **206 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
 | Playwright E2E                    | **41 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
@@ -365,13 +353,12 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、215 项单元测试、构建、许可证审计和 41 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、206 项单元测试、构建、许可证审计和 41 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 
 - 反馈环的回边保留 1 tick 状态；无环连线在同一 tick 内即时传播。需要显式延迟时使用单位延迟块。
 - 连续块（积分器、乘法、除法等）每 tick 更新，`period` 固定为 1、`offset` 固定为 0。
-- 状态空间预设为 2×2 SISO + Euler，未做通用 n 阶 / MIMO / RK4。
 - 表达式发生器、示波器 RMS 自动测量尚未实现。
 - 组件内部暂不支持示波器；组件参数可绑定内部块参数，但嵌套组件的实例参数暂不支持跨层绑定。
 - 运行中可改参数和示波器触发；拓扑、块触发与全局设置需暂停后修改。

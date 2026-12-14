@@ -6,7 +6,7 @@ import { decodeProject } from '../../src/schema/project'
 import { validateProject } from '../../src/schema/validate'
 
 const guide = readFileSync(new URL('../../docs/AI_PROJECT_GUIDE.md', import.meta.url), 'utf8')
-const jsonFences = [...guide.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => match[1])
+const jsonFences = [...guide.matchAll(/```json\r?\n([\s\S]*?)```/g)].map((match) => match[1])
 
 describe('AI 工程指南', () => {
   it('所有 JSON 示例均可解析', () => {

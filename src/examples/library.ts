@@ -1,5 +1,6 @@
 import type { BlockInstance, Connection, Project } from '../schema/project'
 import { builtinComponents } from '../components/presets'
+import { exampleObjects } from './objects'
 import { createVcmExample } from './vcmProject'
 
 export interface ExampleProject {
@@ -52,7 +53,9 @@ function controller(
   return block(id, 'component', name, x, y, { componentId, ...params })
 }
 
-const builtinById = new Map(builtinComponents.map((component) => [component.id, component]))
+const availableById = new Map(
+  [...builtinComponents, ...exampleObjects].map((component) => [component.id, component]),
+)
 
 function project(
   name: string,
@@ -68,7 +71,7 @@ function project(
     blocks,
     connections,
     components: [...new Set(componentIds)].map((id) =>
-      structuredClone(builtinById.get(id) as (typeof builtinComponents)[number]),
+      structuredClone(availableById.get(id) as (typeof exampleObjects)[number]),
     ),
   }
 }
@@ -94,7 +97,7 @@ function createBuckVoltageExample(): Project {
       }),
       block('vin', 'gain', '输入电压 Vin', 520, 160, { k: 24 }),
       block('lc', 'component', 'Buck LC 滤波', 780, 160, {
-        componentId: 'builtin.lc',
+        componentId: 'example.lc',
         L: 0.0001,
         C: 0.00047,
         R: 2,
@@ -113,7 +116,7 @@ function createBuckVoltageExample(): Project {
       link('c6', ['lc', 'out1'], ['scope', 'ch2']),
       link('c7', ['pi', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.lc', 'builtin.diansai-pi'],
+    ['example.lc', 'builtin.diansai-pi'],
   )
 }
 
@@ -138,7 +141,7 @@ function createBuckCurrentExample(): Project {
       }),
       block('vin', 'gain', '输入电压 Vin', 520, 160, { k: 24 }),
       block('lc', 'component', 'Buck LC 滤波', 780, 160, {
-        componentId: 'builtin.lc',
+        componentId: 'example.lc',
         L: 0.0001,
         C: 0.00047,
         R: 2,
@@ -157,7 +160,7 @@ function createBuckCurrentExample(): Project {
       link('c6', ['lc', 'out2'], ['scope', 'ch2']),
       link('c7', ['pi', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.lc', 'builtin.diansai-pi'],
+    ['example.lc', 'builtin.diansai-pi'],
   )
 }
 
@@ -181,7 +184,7 @@ function createMotorSpeedExample(): Project {
         initial_output: 0,
       }),
       block('motor', 'component', '直流电机（电枢+机械）', 520, 140, {
-        componentId: 'builtin.dc-motor',
+        componentId: 'example.dc-motor',
         R: 1,
         L: 0.001,
         Ke: 0.01,
@@ -202,7 +205,7 @@ function createMotorSpeedExample(): Project {
       link('c5', ['motor', 'out1'], ['scope', 'ch2']),
       link('c6', ['pi', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.dc-motor', 'builtin.diansai-pi'],
+    ['example.dc-motor', 'builtin.diansai-pi'],
   )
 }
 
@@ -227,7 +230,7 @@ function createTemperatureExample(): Project {
         initial_output: 0,
       }),
       block('plant', 'component', '加热对象（τ=0.5 s）', 520, 160, {
-        componentId: 'builtin.first-order',
+        componentId: 'example.first-order',
         K: 1,
         tau: 0.5,
       }),
@@ -244,7 +247,7 @@ function createTemperatureExample(): Project {
       link('c5', ['plant', 'out1'], ['scope', 'ch2']),
       link('c6', ['pid', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.first-order', 'builtin.diansai-pid'],
+    ['example.first-order', 'builtin.diansai-pid'],
   )
 }
 
@@ -269,7 +272,7 @@ function createSecondOrderExample(): Project {
         initial_output: 0,
       }),
       block('plant', 'component', '二阶对象（ωn=10, ζ=0.1）', 520, 150, {
-        componentId: 'builtin.second-order-underdamped',
+        componentId: 'example.second-order-underdamped',
         wn: 10,
         zeta: 0.1,
         K: 1,
@@ -287,7 +290,7 @@ function createSecondOrderExample(): Project {
       link('c5', ['plant', 'out1'], ['scope', 'ch2']),
       link('c6', ['pid', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.second-order-underdamped', 'builtin.diansai-pid'],
+    ['example.second-order-underdamped', 'builtin.diansai-pid'],
   )
 }
 
@@ -319,7 +322,7 @@ function createBuckCascadeExample(): Project {
       }),
       block('vin', 'gain', '输入电压 Vin', 780, 160, { k: 24 }),
       block('lc', 'component', 'Buck LC 滤波', 1040, 160, {
-        componentId: 'builtin.lc',
+        componentId: 'example.lc',
         L: 0.0001,
         C: 0.00047,
         R: 2,
@@ -346,7 +349,7 @@ function createBuckCascadeExample(): Project {
       link('c10', ['lc', 'out2'], ['scope', 'ch4']),
       link('c11', ['ipi', 'u'], ['scope', 'ch5']),
     ],
-    ['builtin.lc', 'builtin.diansai-pi'],
+    ['example.lc', 'builtin.diansai-pi'],
   )
 }
 
@@ -377,7 +380,7 @@ function createMotorCascadeExample(): Project {
         initial_output: 0,
       }),
       block('motor', 'component', '直流电机（电枢+机械）', 780, 160, {
-        componentId: 'builtin.dc-motor',
+        componentId: 'example.dc-motor',
         R: 1,
         L: 0.001,
         Ke: 0.01,
@@ -406,7 +409,7 @@ function createMotorCascadeExample(): Project {
       link('c10', ['motor', 'out2'], ['scope', 'ch4']),
       link('c11', ['ipi', 'u'], ['scope', 'ch5']),
     ],
-    ['builtin.dc-motor', 'builtin.diansai-pi'],
+    ['example.dc-motor', 'builtin.diansai-pi'],
   )
 }
 
@@ -435,7 +438,7 @@ function createMotorPositionExample(): Project {
         initial_output: 0,
       }),
       block('motor', 'component', '直流电机（转速输出）', 780, 140, {
-        componentId: 'builtin.dc-motor',
+        componentId: 'example.dc-motor',
         R: 1,
         L: 0.001,
         Ke: 0.01,
@@ -465,7 +468,7 @@ function createMotorPositionExample(): Project {
       link('c9', ['motor', 'out1'], ['scope', 'ch3']),
       link('c10', ['spi', 'u'], ['scope', 'ch4']),
     ],
-    ['builtin.dc-motor', 'builtin.diansai-p', 'builtin.diansai-pi'],
+    ['example.dc-motor', 'builtin.diansai-p', 'builtin.diansai-pi'],
   )
 }
 
@@ -495,7 +498,7 @@ function createSignalFilterExample(): Project {
         signs: [1, 1, 0, 0],
       }),
       block('lp', 'component', '100Hz 二阶低通（ζ=0.707）', 520, 160, {
-        componentId: 'builtin.second-order',
+        componentId: 'example.second-order',
         wn,
         zeta,
         K: 1,
@@ -517,7 +520,7 @@ function createSignalFilterExample(): Project {
       link('c5', ['sum', 'y'], ['scope', 'ch2']),
       link('c6', ['lp', 'out1'], ['scope', 'ch3']),
     ],
-    ['builtin.second-order'],
+    ['example.second-order'],
   )
 }
 
@@ -542,7 +545,7 @@ function createGridCurrentExample(): Project {
       }),
       block('bridge', 'gain', '桥电压增益', 520, 160, { k: 400 }),
       block('l', 'component', '并网 LCL/LC 滤波', 780, 150, {
-        componentId: 'builtin.lc',
+        componentId: 'example.lc',
         L: 0.002,
         C: 0.00001,
         R: 12,
@@ -561,7 +564,7 @@ function createGridCurrentExample(): Project {
       link('c6', ['l', 'out2'], ['scope', 'ch2']),
       link('c7', ['qpr', 'u'], ['scope', 'ch3']),
     ],
-    ['builtin.lc', 'builtin.diansai-qpr'],
+    ['example.lc', 'builtin.diansai-qpr'],
   )
 }
 

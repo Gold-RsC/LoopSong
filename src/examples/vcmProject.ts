@@ -1,5 +1,10 @@
 import { builtinComponents } from '../components/presets'
+import { exampleObjects } from './objects'
 import type { Project } from '../schema/project'
+
+const availableById = new Map(
+  [...builtinComponents, ...exampleObjects].map((component) => [component.id, component]),
+)
 
 export function createVcmExample(): Project {
   const now = new Date().toISOString()
@@ -123,7 +128,7 @@ export function createVcmExample(): Project {
         name: 'LC 滤波器',
         position: { x: 1500, y: 140 },
         params: {
-          componentId: 'builtin.lc',
+          componentId: 'example.lc',
           L: 0.002,
           C: capacitance,
           R: resistance,
@@ -216,8 +221,8 @@ export function createVcmExample(): Project {
         to: { blockId: 'scope-main', port: 'ch4' },
       },
     ],
-    components: ['builtin.lc', 'builtin.diansai-pi', 'builtin.diansai-qpr'].map((id) =>
-      structuredClone(builtinComponents.find((entry) => entry.id === id)!),
+    components: ['example.lc', 'builtin.diansai-pi', 'builtin.diansai-qpr'].map((id) =>
+      structuredClone(availableById.get(id)!),
     ),
   }
 }

@@ -87,7 +87,7 @@ describe('嵌套组件依赖', () => {
 
 describe('内置组件空定义修复', () => {
   it('进入空的内置组件定义时从内置预设恢复内部图', () => {
-    const source = builtinComponents.find((component) => component.id === 'builtin.second-order')
+    const source = builtinComponents.find((component) => component.id === 'builtin.diansai-pi')
     expect(source).toBeDefined()
     if (!source) {
       return
@@ -112,7 +112,7 @@ describe('内置组件空定义修复', () => {
 
 describe('删除组件定义', () => {
   it('未使用的组件定义可以直接删除', () => {
-    const source = builtinComponents.find((component) => component.id === 'builtin.first-order')
+    const source = builtinComponents.find((component) => component.id === 'builtin.diansai-pi')
     if (!source) {
       throw new Error('缺少预设')
     }
@@ -125,7 +125,7 @@ describe('删除组件定义', () => {
   })
 
   it('正在被实例使用的组件定义不会被删除', () => {
-    const source = builtinComponents.find((component) => component.id === 'builtin.first-order')
+    const source = builtinComponents.find((component) => component.id === 'builtin.diansai-pi')
     if (!source) {
       throw new Error('缺少预设')
     }
@@ -135,7 +135,7 @@ describe('删除组件定义', () => {
       {
         id: 'inst',
         type: 'component',
-        name: '一阶',
+        name: 'PI',
         position: { x: 0, y: 0 },
         params: { componentId: source.id },
         trigger: { period: 1, offset: 0, priority: 0 },

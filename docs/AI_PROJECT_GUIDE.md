@@ -324,20 +324,6 @@ ID 规则：
 
 连接时使用**输入 / 输出 id**；括号内是界面显示标签。
 
-#### 基础对象
-
-| componentId                        | 名称            | 输入                | 输出                               | 主要参数                                                                        |
-| ---------------------------------- | --------------- | ------------------- | ---------------------------------- | ------------------------------------------------------------------------------- |
-| `builtin.first-order`              | 一阶惯性环节    | `in1`（u）          | `out1`（y）                        | `K=1`、`tau=0.01`                                                               |
-| `builtin.low-pass`                 | 一阶低通滤波器  | `in1`（u）          | `out1`（y）                        | `K=1`、`tau=0.01`                                                               |
-| `builtin.second-order`             | 二阶系统        | `in1`（u）          | `out1`（y）、`out2`（v）           | `wn=62.83`、`zeta=0.707`、`K=1`                                                 |
-| `builtin.second-order-underdamped` | 二阶欠阻尼对象  | `in1`（u）          | `out1`（y）、`out2`（v）           | `wn=10`、`zeta=0.1`、`K=1`                                                      |
-| `builtin.lc`                       | LC 滤波器       | `in1`（u）          | `out1`（u_c）、`out2`（i_L）       | `L=0.002`、`C=1e-5`、`R=12`                                                     |
-| `builtin.buck-filter`              | Buck 输出滤波器 | `in1`（占空比 d）   | `out1`（u_o）、`out2`（i_L）       | `Vin=24`、`L=1e-4`、`C=4.7e-4`、`R=2`                                           |
-| `builtin.dc-motor`                 | 直流电机        | `in1`（电枢电压 u） | `out1`（转速 ω）、`out2`（电流 i） | `R=1`、`L=0.001`、`Ke=0.01`、`Kt=0.01`、`J=1e-4`、`B=1e-5`                      |
-| `builtin.state-space`              | 二阶状态空间    | `in1`（u）          | `out1`（y）                        | `a11=0`、`a12=1`、`a21=-100`、`a22=-2`、`b1=0`、`b2=100`、`c1=1`、`c2=0`、`d=0` |
-| `builtin.double-integrator`        | 双积分器        | `in1`（u）          | `out1`（位置）、`out2`（速度）     | `K=1`                                                                           |
-
 #### 基础 / 滤波 / 测量
 
 | componentId                    | 名称                    | 输入                               | 输出                                                                                                                                                  | 主要参数                                                                                             |
@@ -620,13 +606,13 @@ ID 规则：
 
 ### 8.7 完整闭环示例
 
-下面工程使用内置 PI 与一阶对象，导入时会自动补齐组件定义：
+下面工程使用内置 PI 与一个增益对象，导入时会自动补齐 PI 组件定义：
 
 ```json
 {
   "version": 1,
   "meta": {
-    "name": "AI 一阶闭环示例",
+    "name": "AI PI 闭环示例",
     "createdAt": "2026-12-14T00:00:00.000Z",
     "updatedAt": "2026-12-14T00:00:00.000Z"
   },
@@ -667,14 +653,10 @@ ID 规则：
     },
     {
       "id": "plant",
-      "type": "component",
-      "name": "一阶对象",
+      "type": "gain",
+      "name": "被控增益对象",
       "position": { "x": 580, "y": 160 },
-      "params": {
-        "componentId": "builtin.first-order",
-        "K": 2,
-        "tau": 0.05
-      },
+      "params": { "k": 2 },
       "trigger": { "period": 1, "offset": 0, "priority": 0 }
     },
     {
@@ -701,17 +683,17 @@ ID 规则：
     },
     {
       "id": "c2",
-      "from": { "blockId": "plant", "port": "out1" },
+      "from": { "blockId": "plant", "port": "y" },
       "to": { "blockId": "pi", "port": "y" }
     },
     {
       "id": "c3",
       "from": { "blockId": "pi", "port": "u" },
-      "to": { "blockId": "plant", "port": "in1" }
+      "to": { "blockId": "plant", "port": "u" }
     },
     {
       "id": "c4",
-      "from": { "blockId": "plant", "port": "out1" },
+      "from": { "blockId": "plant", "port": "y" },
       "to": { "blockId": "scope", "port": "ch1" }
     },
     {
