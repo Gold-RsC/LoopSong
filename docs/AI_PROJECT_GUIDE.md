@@ -730,6 +730,47 @@ ref ─▶ [ 电流环 r / y → u ] ─▶ 对象 ─▶ out
 }
 ```
 
+### 8.9 命令行仿真
+
+不启动浏览器也可以运行工程、做批量参数实验并导出数据：
+
+```bash
+# 运行 2 秒，导出 CSV
+npm run sim -- --project path/to/project.json --seconds 2 --csv out.csv
+
+# 运行固定 tick 数，选择信号
+npm run sim -- -p project.json -n 40000 --signal gain.y --csv run.csv
+
+# 参数扫描，导出最终值 JSON
+npm run sim -- -p project.json -n 20000 --set pi.kp=2 --set pi.ki=80 --json result.json
+
+# 查看所有可导出的运行时信号
+npm run sim -- -p project.json --list-signals
+```
+
+| 参数                       | 说明                                                         |
+| -------------------------- | ------------------------------------------------------------ |
+| `--ticks, -n <整数>`       | 运行指定 tick 数                                             |
+| `--seconds, -s <秒>`       | 运行指定秒数，按工程 `tickRate` 换算                         |
+| `--csv <文件>`             | 导出 `tick,time,信号...` CSV                                 |
+| `--json <文件>`            | 导出最终 tick / time / 信号值 JSON                           |
+| `--signal <blockId.port>`  | 指定信号，可重复；组件内部块用运行时 id（如 `inst::gain.y`） |
+| `--scope <scopeId>`        | 用指定示波器的通道作为默认信号                               |
+| `--sample-every <整数>`    | CSV 采样间隔 tick，默认 1                                    |
+| `--set <blockId.param=值>` | 覆盖顶层块参数，值按 JSON 解析，可重复                       |
+| `--list-signals`           | 列出所有运行时块输出后退出                                   |
+| `--quiet`                  | 只输出错误与最终文件信息                                     |
+
+行为约定：
+
+- 命令行固定以 `max` 模式运行，不受实时节拍限制。
+- 未指定 `--signal` 时优先使用示波器通道源；工程没有示波器时默认导出顶层基础块输出。
+- 信号名是运行时块 id；组件内部块带实例前缀（`inst::inner.port`），先用 `--list-signals` 查看最稳妥。组件实例的对外输出不会以实例 id 出现在运行时信号列表里，推荐把示波器接到组件输出让默认导出自动解析，或使用内部输出别名（如 `inst::out.y`）。
+- `--ticks N` 的 CSV 有 N 行数据（表头另计），每个采样点对应执行后的 tick。
+- `--set` 只覆盖顶层块的参数；组件实例参数直接用实例块 id 覆盖。
+- 运行时出现 NaN / Inf 或块异常会立即停止，并打印元件、端口、tick、输入与参数。
+- 批量实验的典型循环：复制工程 JSON → `--set` 改参数 → `--json` / `--csv` 收集结果 → 在脚本里比较。
+
 ---
 
 ## 9. 导入、校验与常见错误
@@ -795,6 +836,7 @@ ref ─▶ [ 电流环 r / y → u ] ─▶ 对象 ─▶ out
 - [ ] 顶层控制回路较多时，已把控制器 / 滤波 / 限幅封装为组件，反馈信号通过组件输入接入；必要时整环封装为子系统。
 - [ ] 常量源之外没有随意标记 constexpr。
 - [ ] 文件可被 JSON 解析，没有注释、尾逗号、NaN、Infinity。
+- [ ] 已用 `npm run sim -- -p <工程.json> -n <本次运行的 tick 数> --quiet` 或浏览器导入验证过编译与运行。
 
 可直接给生成 AI 的任务模板：
 
@@ -805,7 +847,7 @@ ref ─▶ [ 电流环 r / y → u ] ─▶ 对象 ─▶ out
 要求：使用内置组件时只写 params.componentId，不需要展开内部定义；
 使用自定义组件时完整写入 components；所有必需输入都要连接；
 控制回路较多时优先封装为组件，反馈信号通过组件输入接入，避免顶层交叉回环；
-最后按第 10 节检查清单自检。
+最后按第 10 节检查清单自检；环境允许时用 npm run sim -- -p <文件> -n 100 --quiet 做一次无界面运行验证。
 ```
 
 ---

@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-207%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-211%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-42%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -83,7 +83,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（207 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（211 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -98,6 +98,45 @@ PLAYWRIGHT_CHANNEL=chromium npm run test:e2e
 ```
 
 `dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 772 KB（gzip 约 247 KB），函数代码编辑器按需加载约 507 KB（gzip 约 171 KB），无需后端服务。
+
+### 命令行仿真
+
+不启动浏览器也可以直接运行工程并导出数据：
+
+```bash
+# 跑 2 秒，按示波器通道导出 CSV
+npm run sim -- --project path/to/project.json --seconds 2 --csv out.csv
+
+# 跑固定 tick 数，选择指定信号
+npm run sim -- -p project.json -n 40000 --signal gain.y --csv run.csv
+
+# 覆盖参数做批量实验，并导出最终值 JSON
+npm run sim -- -p project.json -n 20000 --set pi.kp=2 --set pi.ki=80 --json result.json
+
+# 查看工程里所有可导出的运行时信号
+npm run sim -- -p project.json --list-signals
+```
+
+常用参数：
+
+| 参数                       | 说明                                                         |
+| -------------------------- | ------------------------------------------------------------ |
+| `--ticks, -n <整数>`       | 运行指定 tick 数                                             |
+| `--seconds, -s <秒>`       | 运行指定秒数（按工程 `tickRate` 换算）                       |
+| `--csv <文件>`             | 导出 `tick,time,信号...` CSV                                 |
+| `--json <文件>`            | 导出最终 tick / time / 信号值 JSON                           |
+| `--signal <blockId.port>`  | 指定信号，可重复；支持组件内部运行时 id（如 `inst::gain.y`） |
+| `--scope <scopeId>`        | 指定用哪个示波器的通道作为默认信号                           |
+| `--sample-every <整数>`    | CSV 采样间隔，默认每个 tick 采样                             |
+| `--set <blockId.param=值>` | 覆盖顶层块参数，值按 JSON 解析，可重复                       |
+| `--list-signals`           | 列出运行时块输出后退出                                       |
+| `--quiet`                  | 只输出错误与最终文件信息                                     |
+
+- 命令行固定以 `max` 模式尽可能快地推进，不受实时节拍限制。
+- 未指定 `--signal` 时优先使用示波器通道源；没有示波器则导出顶层基础块输出。
+- 信号名使用运行时块 id；组件内部块带实例前缀（`inst::inner.port`），用 `--list-signals` 查看。组件实例的对外输出不直接以实例 id 出现；推荐把示波器接到组件输出，或使用内部输出别名。
+- CSV 每个采样点对应执行后的 tick；`--ticks 5` 会得到 5 行数据（另有表头）。
+- 运行时出现 NaN / Inf 或块异常会立即停止，并打印元件、端口、tick、输入与参数。
 
 ### 部署到 GitHub Pages
 
@@ -344,7 +383,7 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **207 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
+| 单元 / 集成 / 示例 / 组件测试     | **211 项通过**（含 11 个示例、组件定义稳定性与 6 项模板逐行对照） |
 | Playwright E2E                    | **42 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
@@ -353,7 +392,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、207 项单元测试、构建、许可证审计和 42 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、211 项单元测试、构建、许可证审计和 42 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 
