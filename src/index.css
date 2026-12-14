@@ -1374,6 +1374,15 @@ button:disabled {
   border-color: rgba(255, 107, 107, 0.3);
 }
 
+button.status-chip.status-error {
+  font: inherit;
+  cursor: pointer;
+}
+
+button.status-chip.status-error:hover {
+  background: rgba(255, 107, 107, 0.18);
+}
+
 /* ── 属性面板表单 ─────────────────────────── */
 
 .inspector-content {
@@ -1629,6 +1638,16 @@ button:disabled {
 .diagnostic-warning .diagnostic-level {
   background: rgba(245, 177, 76, 0.15);
   color: var(--warn-text);
+}
+
+.diagnostic-runtime {
+  align-items: flex-start;
+  border: 1px solid rgba(255, 107, 107, 0.25);
+  background: rgba(255, 107, 107, 0.08);
+}
+
+.diagnostic-runtime .diagnostic-body {
+  word-break: break-word;
 }
 
 .diagnostic-body strong {

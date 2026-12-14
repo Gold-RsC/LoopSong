@@ -9,7 +9,9 @@ interface DiagnosticsDialogProps {
 
 export default function DiagnosticsDialog({ open, onClose }: DiagnosticsDialogProps) {
   const issues = useEngineStore((state) => state.issues)
+  const runtimeIssue = useEngineStore((state) => state.status.errorIssue)
   const blocks = useProjectStore((state) => state.project.blocks)
+  const allIssues = runtimeIssue ? [runtimeIssue, ...issues] : issues
 
   useEffect(() => {
     if (!open) {
@@ -54,22 +56,31 @@ export default function DiagnosticsDialog({ open, onClose }: DiagnosticsDialogPr
         </header>
 
         <div className="modal-body">
-          {issues.length === 0 ? (
+          {runtimeIssue && (
+            <p className="field-help">
+              仿真运行已停止。运行错误会标出出错元件、端口、tick，并附带当时的输入与参数；修改后请点击「复位」再重新运行。
+            </p>
+          )}
+          {allIssues.length === 0 ? (
             <p className="muted">没有发现问题。</p>
           ) : (
             <ul className="diagnostics-list">
-              {issues.map((issue, index) => (
+              {allIssues.map((issue, index) => (
                 <li
-                  key={`${issue.message}-${index}`}
-                  className={`diagnostic-item diagnostic-${issue.severity}`}
+                  key={`${issue.source ?? 'compile'}-${issue.message}-${index}`}
+                  className={`diagnostic-item diagnostic-${issue.severity}${
+                    issue.source === 'runtime' ? ' diagnostic-runtime' : ''
+                  }`}
                 >
                   <span className="diagnostic-level">
                     {issue.severity === 'error' ? '错误' : '警告'}
                   </span>
                   <span className="diagnostic-body">
-                    {issue.blockId && blockNames.get(issue.blockId) && (
-                      <strong>{blockNames.get(issue.blockId)}：</strong>
-                    )}
+                    {issue.source !== 'runtime' &&
+                      issue.blockId &&
+                      blockNames.get(issue.blockId) && (
+                        <strong>{blockNames.get(issue.blockId)}：</strong>
+                      )}
                     {issue.message}
                   </span>
                 </li>

@@ -1,5 +1,6 @@
 import * as Comlink from 'comlink'
 import type { Project } from '../schema/project'
+import type { ValidationIssue } from '../schema/validate'
 import { compileProject } from './compile'
 import { SimulationError, Simulation } from './simulation'
 import type { CompileResult, EngineStatus, RunMode, ScopeFrame } from './types'
@@ -18,6 +19,7 @@ export class EngineHost {
   private overrunTicks = 0
   private tps = 0
   private error: string | null = null
+  private errorIssue: ValidationIssue | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
   private statusCallback: ((status: EngineStatus) => void) | null = null
   private scopeCallback: ((frames: ScopeFrame[]) => void) | null = null
@@ -34,6 +36,7 @@ export class EngineHost {
     this.overrunTicks = 0
     this.tps = 0
     this.error = null
+    this.errorIssue = null
     this.tickRate = project.global.tickRate
     this.mode = project.global.mode
 
@@ -49,7 +52,15 @@ export class EngineHost {
     } catch (error) {
       this.simulation = null
       this.error = error instanceof Error ? error.message : '工程编译失败'
-      const issues = [{ severity: 'error' as const, message: this.error }]
+      const details = error instanceof SimulationError ? error.details : undefined
+      const issues = [
+        {
+          severity: 'error' as const,
+          message: this.error,
+          blockId: details?.blockId,
+          ...(details ? { source: 'runtime' as const } : {}),
+        },
+      ]
       this.publishStatus(true)
       this.publishScope()
       return { ok: false, issues }
@@ -65,6 +76,7 @@ export class EngineHost {
     }
     this.running = true
     this.error = null
+    this.errorIssue = null
     this.overrunTicks = 0
     const now = performance.now()
     this.wallStart = now
@@ -90,6 +102,8 @@ export class EngineHost {
     }
     this.running = false
     this.stopLoop()
+    this.error = null
+    this.errorIssue = null
     try {
       this.simulation.advance(Math.max(1, Math.floor(count)))
     } catch (error) {
@@ -105,7 +119,12 @@ export class EngineHost {
     this.overrunTicks = 0
     this.tps = 0
     this.error = null
-    this.simulation?.reset()
+    this.errorIssue = null
+    try {
+      this.simulation?.reset()
+    } catch (error) {
+      this.handleSimulationError(error)
+    }
     this.lastStatusPublish = 0
     this.lastScopePublish = 0
     this.publishStatus(true)
@@ -195,6 +214,13 @@ export class EngineHost {
         : error instanceof Error
           ? error.message
           : '仿真运行错误'
+    const details = error instanceof SimulationError ? error.details : undefined
+    this.errorIssue = {
+      severity: 'error',
+      message: this.error,
+      blockId: details?.blockId,
+      source: 'runtime',
+    }
     this.publishStatus(true)
     this.publishScope()
   }
@@ -234,6 +260,7 @@ export class EngineHost {
       tps: this.tps,
       overrunTicks: this.overrunTicks,
       error: this.error,
+      errorIssue: this.errorIssue,
       liveParams: this.simulation?.getLiveParams() ?? {},
     }
   }

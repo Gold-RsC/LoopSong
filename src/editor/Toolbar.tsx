@@ -40,8 +40,11 @@ export default function Toolbar({
   const [busy, setBusy] = useState(false)
 
   const running = status.running
-  const errorCount = issues.filter((issue) => issue.severity === 'error').length
-  const warningCount = issues.length - errorCount
+  const runtimeIssue = status.errorIssue
+  const totalIssueCount = issues.length + (runtimeIssue ? 1 : 0)
+  const errorCount =
+    issues.filter((issue) => issue.severity === 'error').length + (runtimeIssue ? 1 : 0)
+  const warningCount = totalIssueCount - errorCount
 
   const statusLabel = status.error
     ? '错误'
@@ -190,15 +193,26 @@ export default function Toolbar({
 
       <div className="toolbar-right">
         <div className="run-status" aria-label="运行状态">
-          <span
-            className={`status-chip status-${status.error ? 'error' : running ? 'running' : 'idle'}`}
-          >
-            <span className="status-dot" aria-hidden="true" />
-            {statusLabel}
-          </span>
-          {issues.length > 0 && (
+          {status.error ? (
+            <button
+              className="status-chip status-error"
+              type="button"
+              onClick={onOpenDiagnostics}
+              title={status.error}
+              aria-label={`仿真错误：${status.error}。打开诊断`}
+            >
+              <span className="status-dot" aria-hidden="true" />
+              错误
+            </button>
+          ) : (
+            <span className={`status-chip status-${running ? 'running' : 'idle'}`}>
+              <span className="status-dot" aria-hidden="true" />
+              {statusLabel}
+            </span>
+          )}
+          {totalIssueCount > 0 && (
             <button className="status-chip status-issues" type="button" onClick={onOpenDiagnostics}>
-              问题 {issues.length}
+              问题 {totalIssueCount}
               {errorCount > 0 ? `（错误 ${errorCount}）` : `（警告 ${warningCount}）`}
             </button>
           )}

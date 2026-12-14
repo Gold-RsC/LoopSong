@@ -28,10 +28,14 @@ export interface RuntimeBlock {
   nextTick: number
   inputValues: Float64Array
   inputSources: Int32Array
+  /** 输入端口 id，用于运行时错误定位。 */
+  inputPortIds: string[]
   /** 反馈环回边：读取上一 tick 的输出，其余输入读取当前 tick 刚写入的值。 */
   inputDelayed: boolean[]
   inputConnected: boolean[]
   outputValues: Float64Array
+  /** 输出端口 id，用于运行时错误定位。 */
+  outputPortIds: string[]
   outputOffsets: Int32Array
   initialOutputs: Float64Array
   /** 拓扑执行序号；同一 tick 内按此顺序执行。 */
@@ -73,9 +77,11 @@ export function blockShell(ctx: BlockContext): Omit<RuntimeBlock, 'reset' | 'ste
     nextTick: ctx.trigger.offset,
     inputValues: new Float64Array(ctx.inputs.length),
     inputSources: new Int32Array(ctx.inputs.length).fill(-1),
+    inputPortIds: ctx.inputs.map((port) => port.id),
     inputDelayed: ctx.inputs.map(() => false),
     inputConnected: [...ctx.connected],
     outputValues: new Float64Array(ctx.outputs.length),
+    outputPortIds: ctx.outputs.map((port) => port.id),
     outputOffsets: new Int32Array(ctx.outputs.length).fill(-1),
     initialOutputs: new Float64Array(ctx.outputs.length),
     topoIndex: 0,

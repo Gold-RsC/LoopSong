@@ -2,11 +2,113 @@ import type { ScopeFrame } from './types'
 import type { RuntimeBlock, StepArgs, TriggerGroupRuntime } from './runtime'
 import { Scheduler } from './scheduler'
 
+export type SimulationErrorPhase = 'update' | 'constexpr' | 'reset' | 'endTick' | 'params'
+
+export interface SimulationErrorDetails {
+  blockId?: string
+  blockName?: string
+  blockType?: string
+  portId?: string
+  tick?: number
+  time?: number
+  value?: number
+  phase?: SimulationErrorPhase
+  inputs?: Record<string, number>
+  params?: Record<string, unknown>
+  cause?: string
+}
+
 export class SimulationError extends Error {
-  constructor(message: string) {
+  readonly details: SimulationErrorDetails
+
+  constructor(message: string, details: SimulationErrorDetails = {}) {
     super(message)
     this.name = 'SimulationError'
+    this.details = details
   }
+}
+
+function describeValue(value: number): string {
+  if (Number.isNaN(value)) {
+    return 'NaN'
+  }
+  if (value === Number.POSITIVE_INFINITY) {
+    return '+Infinity'
+  }
+  if (value === Number.NEGATIVE_INFINITY) {
+    return '-Infinity'
+  }
+  return String(value)
+}
+
+function formatNumber(value: number): string {
+  if (!Number.isFinite(value)) {
+    return describeValue(value)
+  }
+  if (value === 0) {
+    return '0'
+  }
+  const magnitude = Math.abs(value)
+  if (magnitude >= 1e6 || magnitude < 1e-4) {
+    return value.toExponential(3)
+  }
+  return String(Number(value.toPrecision(6)))
+}
+
+function formatTime(time: number): string {
+  if (time === 0) {
+    return '0'
+  }
+  if (Math.abs(time) < 1e-3) {
+    return time.toExponential(3)
+  }
+  return String(Number(time.toPrecision(6)))
+}
+
+function summarizeInputs(block: RuntimeBlock): {
+  values: Record<string, number>
+  text: string
+} {
+  const values: Record<string, number> = {}
+  const parts: string[] = []
+  for (let index = 0; index < block.inputPortIds.length; index += 1) {
+    const port = block.inputPortIds[index] ?? `#${index}`
+    const value = block.inputValues[index]
+    values[port] = value
+    parts.push(`${port}=${formatNumber(value)}${block.inputConnected[index] ? '' : '（未连接）'}`)
+  }
+  return { values, text: parts.join('、') }
+}
+
+function summarizeParams(params: Record<string, unknown>): {
+  values: Record<string, unknown>
+  text: string
+} {
+  const values: Record<string, unknown> = {}
+  const parts: string[] = []
+  for (const [key, value] of Object.entries(params)) {
+    if (key === 'functionDefinition' || key === 'componentId') {
+      continue
+    }
+    if (parts.length >= 8) {
+      parts.push('…')
+      break
+    }
+    if (typeof value === 'number') {
+      values[key] = value
+      parts.push(`${key}=${formatNumber(value)}`)
+    } else if (typeof value === 'boolean') {
+      values[key] = value
+      parts.push(`${key}=${value ? 'true' : 'false'}`)
+    } else if (typeof value === 'string') {
+      values[key] = value
+      parts.push(`${key}="${value.length > 30 ? `${value.slice(0, 30)}…` : value}"`)
+    } else if (Array.isArray(value) && value.every((item) => typeof item === 'number')) {
+      values[key] = value
+      parts.push(`${key}=[${value.map((item) => formatNumber(item as number)).join(',')}]`)
+    }
+  }
+  return { values, text: parts.join('、') }
 }
 
 /**
@@ -71,7 +173,7 @@ export class Simulation {
     this.executed.length = 0
     this.constexprDirty = false
     for (const block of this.blocks) {
-      block.reset()
+      this.runBlockReset(block)
       for (let index = 0; index < block.outputValues.length; index += 1) {
         const offset = block.outputOffsets[index]
         if (offset >= 0) {
@@ -105,7 +207,14 @@ export class Simulation {
       return
     }
     block.params = { ...block.params, ...patch }
-    block.onParamsChanged?.(block.params)
+    try {
+      block.onParamsChanged?.(block.params)
+    } catch (error) {
+      if (error instanceof SimulationError) {
+        throw error
+      }
+      throw this.createBlockFailure(block, error, 'params')
+    }
   }
 
   getScopeFrames(): ScopeFrame[] {
@@ -160,6 +269,122 @@ export class Simulation {
     }
   }
 
+  private createBlockFailure(
+    block: RuntimeBlock,
+    error: unknown,
+    phase: SimulationErrorPhase,
+  ): SimulationError {
+    const cause = error instanceof Error ? error.message : String(error)
+    const inputs = summarizeInputs(block)
+    const params = summarizeParams(block.params)
+    const phaseLabel =
+      phase === 'constexpr'
+        ? '常量表达式求值'
+        : phase === 'reset'
+          ? '复位'
+          : phase === 'endTick'
+            ? 'tick 末采样'
+            : phase === 'params'
+              ? '参数更新'
+              : '执行'
+    let message = `仿真在 tick ${this.tick}（t=${formatTime(this.tick / this.tickRate)} s）停止：元件「${block.name}」（${block.type}，id=${block.id}）${phaseLabel}失败：${cause}。`
+    if (inputs.text) {
+      message += ` 输入：${inputs.text}。`
+    }
+    if (params.text) {
+      message += ` 参数：${params.text}。`
+    }
+    return new SimulationError(message, {
+      blockId: block.id,
+      blockName: block.name,
+      blockType: block.type,
+      tick: this.tick,
+      time: this.tick / this.tickRate,
+      phase,
+      inputs: inputs.values,
+      params: params.values,
+      cause,
+    })
+  }
+
+  private createNonFiniteError(
+    block: RuntimeBlock,
+    portId: string,
+    value: number,
+  ): SimulationError {
+    const inputs = summarizeInputs(block)
+    const params = summarizeParams(block.params)
+    const inputLabel = block.constexpr ? '常量表达式元件' : '元件'
+    let message = `仿真在 tick ${this.tick}（t=${formatTime(this.tick / this.tickRate)} s）停止：${inputLabel}「${block.name}」（${block.type}，id=${block.id}）的输出 ${portId} 为 ${describeValue(value)}。`
+    if (inputs.text) {
+      message += ` 输入：${inputs.text}。`
+    }
+    if (params.text) {
+      message += ` 参数：${params.text}。`
+    }
+    message += ' 可能原因：除以 0、定义域外运算、数值溢出或反馈发散。'
+    return new SimulationError(message, {
+      blockId: block.id,
+      blockName: block.name,
+      blockType: block.type,
+      portId,
+      tick: this.tick,
+      time: this.tick / this.tickRate,
+      value,
+      inputs: inputs.values,
+      params: params.values,
+    })
+  }
+
+  private runBlockReset(block: RuntimeBlock): void {
+    try {
+      block.reset()
+    } catch (error) {
+      if (error instanceof SimulationError) {
+        throw error
+      }
+      throw this.createBlockFailure(block, error, 'reset')
+    }
+  }
+
+  private runBlockStep(block: RuntimeBlock, args: StepArgs, phase: SimulationErrorPhase): void {
+    try {
+      block.step(args)
+    } catch (error) {
+      if (error instanceof SimulationError) {
+        throw error
+      }
+      throw this.createBlockFailure(block, error, phase)
+    }
+  }
+
+  private runBlockEndTick(block: RuntimeBlock, args: StepArgs): void {
+    if (!block.endTick) {
+      return
+    }
+    try {
+      block.endTick(args)
+    } catch (error) {
+      if (error instanceof SimulationError) {
+        throw error
+      }
+      throw this.createBlockFailure(block, error, 'endTick')
+    }
+  }
+
+  private checkAndWriteOutputs(block: RuntimeBlock): void {
+    for (let index = 0; index < block.outputValues.length; index += 1) {
+      const value = block.outputValues[index]
+      if (!Number.isFinite(value)) {
+        throw this.createNonFiniteError(block, block.outputPortIds[index] ?? `#${index}`, value)
+      }
+      const offset = block.outputOffsets[index]
+      if (offset >= 0) {
+        this.values[offset] = value
+      }
+    }
+  }
+
   /**
    * 按拓扑序重新计算所有 constexpr 块。
    * 启动时调用一次；运行中上游参数变化后，在下一 tick 常数源更新完毕时再调用。
@@ -172,17 +397,8 @@ export class Simulation {
     const time = this.tick / this.tickRate
     for (const block of this.constexprOrder) {
       this.readInputs(block)
-      block.step(this.createStepArgs(block, time))
-      for (let index = 0; index < block.outputValues.length; index += 1) {
-        const value = block.outputValues[index]
-        if (!Number.isFinite(value)) {
-          throw new SimulationError(`元件「${block.name}」输出非有限数值（NaN / Inf）`)
-        }
-        const offset = block.outputOffsets[index]
-        if (offset >= 0) {
-          this.values[offset] = value
-        }
-      }
+      this.runBlockStep(block, this.createStepArgs(block, time), 'constexpr')
+      this.checkAndWriteOutputs(block)
     }
     for (const block of this.constexprOrder) {
       for (let index = 0; index < block.outputValues.length; index += 1) {
@@ -254,18 +470,8 @@ export class Simulation {
         continue
       }
       this.readInputs(block)
-      block.step(this.createStepArgs(block, time))
-
-      for (let index = 0; index < block.outputValues.length; index += 1) {
-        const value = block.outputValues[index]
-        if (!Number.isFinite(value)) {
-          throw new SimulationError(`元件「${block.name}」输出非有限数值（NaN / Inf）`)
-        }
-        const offset = block.outputOffsets[index]
-        if (offset >= 0) {
-          this.values[offset] = value
-        }
-      }
+      this.runBlockStep(block, this.createStepArgs(block, time), 'update')
+      this.checkAndWriteOutputs(block)
       this.executed.push(block)
     }
 
@@ -275,7 +481,7 @@ export class Simulation {
         continue
       }
       this.readInputs(block)
-      block.endTick(this.createStepArgs(block, time))
+      this.runBlockEndTick(block, this.createStepArgs(block, time))
     }
 
     for (const block of due) {

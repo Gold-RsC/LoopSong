@@ -239,7 +239,25 @@ describe('仿真引擎', () => {
     if (!simulation) {
       return
     }
-    expect(() => simulation.advance(1)).toThrow(SimulationError)
+    try {
+      simulation.advance(1)
+      expect.fail('应当抛出 SimulationError')
+    } catch (error) {
+      expect(error).toBeInstanceOf(SimulationError)
+      if (!(error instanceof SimulationError)) {
+        return
+      }
+      expect(error.message).toContain('元件「g1」')
+      expect(error.message).toContain('输出 y')
+      expect(error.message).toContain('tick 0')
+      expect(error.message).toContain('+Infinity')
+      expect(error.message).toContain('输入：u=')
+      expect(error.message).toContain('参数：k=10')
+      expect(error.details.blockId).toBe('g1')
+      expect(error.details.portId).toBe('y')
+      expect(error.details.tick).toBe(0)
+      expect(error.details.value).toBe(Number.POSITIVE_INFINITY)
+    }
   })
 
   it('非法参数与未连接必需输入阻止编译', () => {

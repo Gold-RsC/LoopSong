@@ -26,6 +26,8 @@ export interface ValidationIssue {
   message: string
   blockId?: string
   connectionId?: string
+  /** 运行时错误会带上该标记，诊断面板据此避免重复拼接元件名。 */
+  source?: 'compile' | 'runtime'
 }
 
 function finite(value: unknown): value is number {

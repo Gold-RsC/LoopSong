@@ -34,6 +34,8 @@ export default function App() {
   const pushNotice = useUiStore((state) => state.pushNotice)
   const pushNoticeLines = useUiStore((state) => state.pushNoticeLines)
   const project = useProjectStore((state) => state.project)
+  const runtimeIssue = useEngineStore((state) => state.status.errorIssue)
+  const lastRuntimeErrorRef = useRef<string | null>(null)
 
   const handleSave = useCallback(() => {
     downloadProject(useProjectStore.getState().project)
@@ -132,6 +134,19 @@ export default function App() {
     }, 150)
     return () => window.clearTimeout(timer)
   }, [project])
+
+  useEffect(() => {
+    if (!runtimeIssue) {
+      lastRuntimeErrorRef.current = null
+      return
+    }
+    const key = `${runtimeIssue.blockId ?? ''}|${runtimeIssue.message}`
+    if (lastRuntimeErrorRef.current === key) {
+      return
+    }
+    lastRuntimeErrorRef.current = key
+    pushNotice(runtimeIssue.message, 'error')
+  }, [pushNotice, runtimeIssue])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

@@ -80,6 +80,63 @@ function parseTick(text: string): number {
 }
 
 test.describe('M2 仿真引擎与示波器', () => {
+  test('运行错误显示元件、端口、tick 与输入参数', async ({ page }) => {
+    await page.goto('/')
+    const errorProject = {
+      version: 1,
+      meta: {
+        name: 'M2 运行错误',
+        createdAt: '2026-12-14T00:00:00.000Z',
+        updatedAt: '2026-12-14T00:00:00.000Z',
+      },
+      global: { tickRate: 20000, mode: 'realtime' },
+      blocks: [
+        {
+          id: 'v1',
+          type: 'variable',
+          name: '大数',
+          position: { x: 0, y: 0 },
+          params: { initial: 1e308 },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        },
+        {
+          id: 'g1',
+          type: 'gain',
+          name: '溢出增益',
+          position: { x: 240, y: 0 },
+          params: { k: 10 },
+          trigger: { period: 1, offset: 0, priority: 0 },
+        },
+      ],
+      connections: [
+        { id: 'c1', from: { blockId: 'v1', port: 'v' }, to: { blockId: 'g1', port: 'u' } },
+      ],
+      components: [],
+    }
+    await page.locator('[data-testid="project-file-input"]').setInputFiles({
+      name: 'runtime-error.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(errorProject)),
+    })
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+
+    await page.getByRole('button', { name: '开始', exact: true }).click()
+    const errorChip = page.locator('button.status-chip.status-error')
+    await expect(errorChip).toBeVisible()
+    await expect(errorChip).toHaveAttribute('title', /输出 y/)
+    await expect(page.locator('.flow-node[data-block-id="g1"]')).toHaveClass(/flow-node-error/)
+
+    await errorChip.click()
+    const dialog = page.getByRole('dialog', { name: '工程诊断' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('输出 y')
+    await expect(dialog).toContainText('+Infinity')
+    await expect(dialog).toContainText('tick 0')
+    await expect(dialog).toContainText('输入：u=')
+    await expect(dialog).toContainText('参数：k=10')
+    await expect(page.locator('.diagnostic-runtime')).toHaveCount(1)
+  })
+
   test('运行、暂停、单步与复位', async ({ page }, testInfo) => {
     await loadProject(page, testInfo)
     await expect(page.locator('.scope-chips, .scope-channels')).toContainText('增益')

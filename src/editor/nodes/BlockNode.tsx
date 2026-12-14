@@ -106,7 +106,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     }
     return sources
   }, [graph.connections, id])
-  const issueLevel = useEngineStore((state) => {
+  const validationIssueLevel = useEngineStore((state) => {
     let level: 'error' | 'warning' | null = null
     for (const issue of state.issues) {
       if (issue.blockId !== id) {
@@ -119,6 +119,12 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     }
     return level
   })
+  // 组件内部块的运行时错误 id 带实例前缀，外层组件节点据此一起标红。
+  const runtimeErrorHere = useEngineStore((state) => {
+    const errorBlockId = state.status.errorIssue?.blockId
+    return Boolean(errorBlockId && (errorBlockId === id || errorBlockId.startsWith(`${id}::`)))
+  })
+  const issueLevel = runtimeErrorHere ? 'error' : validationIssueLevel
   const liveParams = useEngineStore((state) => state.status.liveParams[id])
   const running = useEngineStore((state) => state.status.running)
   const startConnection = useProjectStore((state) => state.startConnection)
