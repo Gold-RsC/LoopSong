@@ -427,10 +427,6 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
         ))}
         {groups.length === 0 && <p className="palette-no-result">没有匹配的组件</p>}
       </div>
-
-      <p className="palette-hint">
-        {running ? '运行中：暂停后可放置组件' : '拖拽到画布，或单击放置到视口中央'}
-      </p>
     </aside>
   )
 }

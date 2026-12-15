@@ -439,10 +439,6 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
         )}
       </div>
 
-      <p className="palette-hint">
-        {running ? '运行中：暂停后可放置函数' : '算法示例可直接使用；编辑示例会另存为本地副本'}
-      </p>
-
       {dialogInitial && (
         <FunctionBindingDialog
           initial={dialogInitial}

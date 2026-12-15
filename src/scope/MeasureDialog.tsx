@@ -107,8 +107,7 @@ export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps)
           ) : (
             <>
               <p className="scope-dialog-meta">
-                统计范围：打开弹窗时的显示窗口快照 · 时基 {formatTime(snapshot.timeWindow)} · 样本{' '}
-                {snapshot.time.length} 点
+                窗口快照 · 时基 {formatTime(snapshot.timeWindow)} · {snapshot.time.length} 点
               </p>
 
               <section className="scope-dialog-section" aria-label="通道对比">
@@ -259,10 +258,9 @@ export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps)
                   </>
                 )}
                 <p className="scope-dialog-hint">
-                  基波频率由各通道时间域测量自动确定并显示在图例中；频谱图与相位谱按 1–
-                  {MAX_HARMONIC_ORDER} 次谐波绘制，相位以显示窗口起点为参考。谐波表每格显示「幅值 /
-                  占基波比例」；THD 统计至第 {MAX_HARMONIC_ORDER} 次或 Nyquist 频率以内的谐波（Hann
-                  窗离散傅里叶分析，高于 Nyquist 的分量会混叠，不参与计算）。
+                  Hann 窗 FFT · 基波频率自动检测；频谱 / 相位谱按 1–{MAX_HARMONIC_ORDER}{' '}
+                  次谐波绘制（相位相对窗口起点）；THD 统计至第 {MAX_HARMONIC_ORDER} 次或 Nyquist
+                  以内的谐波。
                 </p>
               </section>
             </>

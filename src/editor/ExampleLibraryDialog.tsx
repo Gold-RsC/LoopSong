@@ -53,7 +53,6 @@ export default function ExampleLibraryDialog({ open, onClose, onLoad }: ExampleL
         </header>
 
         <div className="modal-body">
-          <p className="muted">选择一个示例载入画布。所有工程均可直接运行、保存或继续修改参数。</p>
           <div className="example-grid">
             {exampleProjects.map((example) => (
               <article className="example-card" key={example.id}>

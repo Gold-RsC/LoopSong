@@ -101,10 +101,6 @@ export default function Palette({ hideHeader = false }: { hideHeader?: boolean }
         ))}
         {groups.length === 0 && <p className="palette-no-result">没有匹配的元件</p>}
       </div>
-
-      <p className="palette-hint">
-        {running ? '运行中：暂停后可编辑拓扑' : '拖拽到画布，或单击放置到视口中央'}
-      </p>
     </aside>
   )
 }

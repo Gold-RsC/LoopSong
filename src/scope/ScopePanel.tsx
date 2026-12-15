@@ -234,7 +234,6 @@ export default function ScopePanel() {
   const project = useProjectStore((state) => state.project)
   const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
   const frames = useEngineStore((state) => state.scopeFrames)
-  const running = useEngineStore((state) => state.status.running)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const theme = useThemeStore((state) => state.theme)
   const channelColors = theme === 'light' ? LIGHT_CHANNEL_COLORS : DARK_CHANNEL_COLORS
@@ -532,12 +531,10 @@ export default function ScopePanel() {
           <span className="scope-collapsed-title">示波器</span>
           {activeScope && (
             <span className="scope-collapsed-meta">
-              {visibleSeries.length} 个可见通道 · 时基{' '}
+              {visibleSeries.length} 通道 · 时基{' '}
               {Number.isFinite(timeWindow) ? `${Number((timeWindow * 1000).toFixed(3))} ms` : '—'}
             </span>
           )}
-          <span className="scope-collapsed-spacer" />
-          <span className="scope-collapsed-hint">点击展开</span>
         </button>
       </section>
     )
@@ -573,7 +570,6 @@ export default function ScopePanel() {
       <header className="scope-header">
         <div className="scope-heading">
           <h2>示波器</h2>
-          <span className="badge">{running ? '采样中' : hasData ? '已暂停' : '待运行'}</span>
         </div>
 
         {scopes.length > 1 && (

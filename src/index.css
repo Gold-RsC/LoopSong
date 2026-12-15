@@ -2473,15 +2473,6 @@ button.status-chip.status-error:hover {
   font-size: 10.5px;
 }
 
-.scope-collapsed-spacer {
-  flex: 1;
-}
-
-.scope-collapsed-hint {
-  color: var(--text-faint);
-  font-size: 10.5px;
-}
-
 .scope-toolbar {
   display: flex;
   flex-wrap: wrap;

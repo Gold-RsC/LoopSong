@@ -106,7 +106,7 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
                 onChange={(event) => setTickRate(event.target.value)}
               />
             </span>
-            <span className="field-help">默认 20000；1 s 墙钟需按顺序完成该数量 tick。</span>
+            <span className="field-help">默认 20000 tick/s</span>
           </label>
 
           <label className="field-row">

@@ -56,7 +56,6 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
           <p className="modal-lead">
             <strong>LoopSong</strong> v{__APP_VERSION__} · 浏览器端控制系统建模、仿真与调参工作台
           </p>
-          <p className="muted">当前处于 M6（性能 / 测试 / 文档）阶段，已完成 MVP 功能与验收。</p>
 
           <h3>许可证</h3>
           <p>

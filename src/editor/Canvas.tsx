@@ -493,7 +493,7 @@ function CanvasInner() {
             ? '已选择起点：点击目标节点完成连线（Esc 取消）'
             : selectedConnectionId
               ? '连线已选中 · Delete 删除'
-              : '连线：拖到端口 / 节点，或点击输出手柄再点目标节点'}
+              : '拖动端口或点击端口连线'}
         </span>
         <span>
           元件 {graph.blocks.length} · 连线 {graph.connections.length}
