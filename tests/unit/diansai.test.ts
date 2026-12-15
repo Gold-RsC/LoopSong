@@ -157,6 +157,18 @@ describe('内置算法组件库', () => {
     }
   })
 
+  it('内置组件内部块与输出端口也已迁移类型和输入设定值', () => {
+    const sinAnalyzer = builtinComponents.find(
+      (entry) => entry.id === 'builtin.diansai-sin-analyzer',
+    )
+    expect(sinAnalyzer?.outputs.find((port) => port.id === 'out7')?.kind).toBe('trigger')
+    expect(sinAnalyzer?.outputs.find((port) => port.id === 'out8')?.kind).toBe('bool')
+    const spwm = builtinComponents.find((entry) => entry.id === 'builtin.diansai-spwm')
+    const saturation = spwm?.blocks.find((entry) => entry.type === 'saturation')
+    expect(saturation?.inputValues).toBeDefined()
+    expect(saturation?.params).not.toHaveProperty('min')
+  })
+
   it('滑动平均与模板 filter/sliding 的 5 点窗口一致', () => {
     const simulation = run('builtin.diansai-sliding', [{ waveform: 'dc', amplitude: 1 }], 1)
     expect(output(simulation, '输出 y')).toBeCloseTo(0.2, 10)

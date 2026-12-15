@@ -1,3 +1,4 @@
+import { migrateLegacyInputParams } from '../blocks/catalog'
 import { normalizeInterfacePositions } from '../layout/positions'
 import type {
   BlockInstance,
@@ -766,8 +767,8 @@ function sinAnalyzer(): ComponentDefinition {
       { id: 'out4', label: 'theta', unit: 'rad' },
       { id: 'out5', label: 'rms_total', unit: 'V' },
       { id: 'out6', label: 'dc_offset', unit: 'V' },
-      { id: 'out7', label: 'data_ready' },
-      { id: 'out8', label: 'locked' },
+      { id: 'out7', label: 'data_ready', kind: 'trigger' },
+      { id: 'out8', label: 'locked', kind: 'bool' },
     ],
     (g) => {
       const sample = g.input('in1', '采样值')
@@ -933,8 +934,8 @@ function powerMeter(): ComponentDefinition {
       { id: 'out5', label: 'Vrms', unit: 'V' },
       { id: 'out6', label: 'Irms', unit: 'A' },
       { id: 'out7', label: 'freq', unit: 'Hz' },
-      { id: 'out8', label: 'data_ready' },
-      { id: 'out9', label: 'locked' },
+      { id: 'out8', label: 'data_ready', kind: 'trigger' },
+      { id: 'out9', label: 'locked', kind: 'bool' },
     ],
     (g) => {
       const v = g.input('in1', '电压')
@@ -1121,7 +1122,7 @@ function dcMeter(): ComponentDefinition {
       { id: 'out2', label: 'ripple' },
       { id: 'out3', label: 'min_value' },
       { id: 'out4', label: 'max_value' },
-      { id: 'out5', label: 'data_ready' },
+      { id: 'out5', label: 'data_ready', kind: 'trigger' },
     ],
     (g) => {
       const sample = g.input('in1', '采样值')
@@ -1923,4 +1924,10 @@ export const diansaiComponents: ComponentDefinition[] = [
   halfBridgeBoostStage(),
   fourSwitchBuckBoostStage(),
   fullBridgeInverterStage(),
-].map(normalizeInterfacePositions)
+].map((component) => {
+  const result = normalizeInterfacePositions(component)
+  for (const block of result.blocks) {
+    migrateLegacyInputParams(block)
+  }
+  return result
+})
