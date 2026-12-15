@@ -48,6 +48,8 @@ export interface HarmonicComponent {
   order: number
   frequencyHz: number
   amplitude: number
+  /** 相对窗口起点的相位角（度），范围 -180..180 */
+  phaseDeg: number
   relativePercent: number | null
 }
 
@@ -572,10 +574,12 @@ export function analyzeHarmonics(
       imaginary -= sample * Math.sin(angle)
     }
     const amplitude = (2 * Math.hypot(real, imaginary)) / windowSum
+    const phaseDeg = (Math.atan2(imaginary, real) * 180) / Math.PI
     components.push({
       order,
       frequencyHz,
       amplitude,
+      phaseDeg,
       relativePercent: null,
     })
   }

@@ -11,10 +11,24 @@ export interface ScopeTriggerConfig {
   edge: ScopeTriggerEdge
   level: number
   portId: string
+  /** 两次有效触发之间的最小时间间隔（秒）；0 表示不做 holdoff */
+  holdoffSeconds?: number
+  /** 触发点前的窗口占比（0..0.99）；默认 0.3 */
+  preFraction?: number
+}
+
+interface AcceptedTrigger {
+  seq: number
+  time: number
 }
 
 function emptyFrame(scopeId: string): ScopeFrame {
   return { scopeId, time: new Float32Array(0), channels: [], triggered: false }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min
+  return Math.min(max, Math.max(min, value))
 }
 
 export class ScopeBuffer {
@@ -25,6 +39,11 @@ export class ScopeBuffer {
   private channels: Float64Array[]
   private writeIndex = 0
   private count = 0
+  private totalSamples = 0
+  private triggerConfigKey = ''
+  private triggerProcessedSeq = 0
+  private triggerLastAcceptedTime: number | null = null
+  private acceptedTriggers: AcceptedTrigger[] = []
 
   constructor(size: number, portIds: string[], connected: boolean[]) {
     this.size = Math.max(100, Math.floor(size))
@@ -41,6 +60,8 @@ export class ScopeBuffer {
     }
     this.writeIndex = 0
     this.count = 0
+    this.totalSamples = 0
+    this.resetTriggerState()
   }
 
   sample(time: number, inputs: Float64Array): void {
@@ -52,6 +73,7 @@ export class ScopeBuffer {
     if (this.count < this.size) {
       this.count += 1
     }
+    this.totalSamples += 1
   }
 
   getFrame(
@@ -67,8 +89,13 @@ export class ScopeBuffer {
 
     const requestedSamples = Math.max(1, Math.round(timeWindow * tickRate))
     const windowSamples = Math.min(requestedSamples, this.count)
-    const preSamples = Math.max(1, Math.floor(windowSamples * TRIGGER_PRE_FRACTION))
-    const postSamples = windowSamples - preSamples
+    const preFraction = clamp(trigger.preFraction ?? TRIGGER_PRE_FRACTION, 0, 0.99)
+    const preSamples = Math.min(
+      Math.max(0, windowSamples - 1),
+      Math.max(0, Math.floor(windowSamples * preFraction)),
+    )
+    const stride = Math.max(1, Math.ceil(windowSamples / maxPoints))
+    const points = Math.ceil(windowSamples / stride)
 
     let triggerChannel = this.portIds.findIndex(
       (portId) => portId === trigger.portId && this.connected[this.portIds.indexOf(portId)],
@@ -77,36 +104,27 @@ export class ScopeBuffer {
       triggerChannel = this.connected.findIndex(Boolean)
     }
 
+    const oldestSeq = this.totalSamples - this.count
     let startOffset = Math.max(0, this.count - windowSamples)
     let triggered = false
 
     if (trigger.mode !== 'free' && triggerChannel >= 0) {
-      for (let offset = this.count - 1 - postSamples; offset >= preSamples; offset -= 1) {
-        const index = this.physicalIndex(offset)
-        const previousIndex = this.physicalIndex(offset - 1)
-        const previous = this.channels[triggerChannel][previousIndex]
-        const current = this.channels[triggerChannel][index]
-        if (!Number.isFinite(previous) || !Number.isFinite(current)) {
-          continue
-        }
-        const matches =
-          trigger.edge === 'rising'
-            ? previous < trigger.level && current >= trigger.level
-            : previous > trigger.level && current <= trigger.level
-        if (matches) {
-          startOffset = offset - preSamples
-          triggered = true
-          break
-        }
+      const selectedSeq = this.updateTriggerState(
+        trigger,
+        triggerChannel,
+        preSamples,
+        points,
+        stride,
+      )
+      if (selectedSeq != null) {
+        startOffset = selectedSeq - preSamples - oldestSeq
+        triggered = true
       }
-
       if (!triggered && trigger.mode === 'normal') {
         return emptyFrame(scopeId)
       }
     }
 
-    const stride = Math.max(1, Math.ceil(windowSamples / maxPoints))
-    const points = Math.ceil(windowSamples / stride)
     const channelIndices: number[] = []
     for (let channel = 0; channel < this.channels.length; channel += 1) {
       if (this.connected[channel]) {
@@ -155,6 +173,109 @@ export class ScopeBuffer {
       rows.push(values.join(','))
     }
     return `${rows.join('\n')}\n`
+  }
+
+  private resetTriggerState(): void {
+    this.triggerConfigKey = ''
+    this.triggerProcessedSeq = 0
+    this.triggerLastAcceptedTime = null
+    this.acceptedTriggers = []
+  }
+
+  private indexForSeq(seq: number): number {
+    const offset = this.writeIndex - (this.totalSamples - seq)
+    return ((offset % this.size) + this.size) % this.size
+  }
+
+  /**
+   * 顺序扫描新采样并维护带 holdoff 的触发序列：
+   * - 触发配置 / 预处理比例变化时，从当前缓冲区最旧样本重建触发历史；
+   * - 触发间隔小于 holdoff 的边沿被忽略；
+   * - 返回仍可构成完整显示窗口的最新有效触发的绝对序号。
+   */
+  private updateTriggerState(
+    trigger: ScopeTriggerConfig,
+    triggerChannel: number,
+    preSamples: number,
+    points: number,
+    stride: number,
+  ): number | null {
+    const oldestSeq = this.totalSamples - this.count
+    const holdoffSeconds = Math.max(0, trigger.holdoffSeconds ?? 0)
+    const configKey = [
+      trigger.mode,
+      trigger.edge,
+      trigger.level,
+      triggerChannel,
+      holdoffSeconds,
+      preSamples,
+    ].join('|')
+
+    if (this.triggerConfigKey !== configKey || this.triggerProcessedSeq < oldestSeq) {
+      this.triggerConfigKey = configKey
+      this.triggerProcessedSeq = oldestSeq
+      this.triggerLastAcceptedTime = null
+      this.acceptedTriggers = []
+    }
+
+    const minimumDisplaySeq = oldestSeq + preSamples
+    if (this.acceptedTriggers.length > 0) {
+      let cut = 0
+      while (
+        cut < this.acceptedTriggers.length &&
+        this.acceptedTriggers[cut].seq < minimumDisplaySeq
+      ) {
+        cut += 1
+      }
+      if (cut > 0) {
+        this.acceptedTriggers.splice(0, cut)
+      }
+    }
+
+    const channel = this.channels[triggerChannel]
+    let previousValue = Number.NaN
+    const firstSeq = Math.max(this.triggerProcessedSeq, oldestSeq)
+    if (this.triggerProcessedSeq > oldestSeq) {
+      const previousIndex = this.indexForSeq(this.triggerProcessedSeq - 1)
+      previousValue = channel[previousIndex]
+    }
+
+    for (let seq = firstSeq; seq < this.totalSamples; seq += 1) {
+      const index = this.indexForSeq(seq)
+      const value = channel[index]
+      if (Number.isFinite(previousValue) && Number.isFinite(value)) {
+        const matches =
+          trigger.edge === 'rising'
+            ? previousValue < trigger.level && value >= trigger.level
+            : previousValue > trigger.level && value <= trigger.level
+        if (matches) {
+          const time = this.time[index]
+          const holdoffSatisfied =
+            this.triggerLastAcceptedTime == null ||
+            holdoffSeconds <= 0 ||
+            time - this.triggerLastAcceptedTime >= holdoffSeconds - 1e-12
+          if (holdoffSatisfied) {
+            this.triggerLastAcceptedTime = time
+            if (seq >= minimumDisplaySeq) {
+              this.acceptedTriggers.push({ seq, time })
+            }
+          }
+        }
+      }
+      previousValue = value
+    }
+    this.triggerProcessedSeq = this.totalSamples
+
+    const lastSeq = this.totalSamples - 1
+    for (let index = this.acceptedTriggers.length - 1; index >= 0; index -= 1) {
+      const triggerSeq = this.acceptedTriggers[index].seq
+      const startSeq = triggerSeq - preSamples
+      const endSeq = startSeq + (points - 1) * stride
+      if (startSeq >= oldestSeq && endSeq <= lastSeq) {
+        return triggerSeq
+      }
+    }
+    return null
   }
 
   private physicalIndex(offset: number): number {

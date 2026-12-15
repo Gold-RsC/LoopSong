@@ -50,6 +50,7 @@ interface UPlotChartProps {
   onSelectionChange: (selection: ScopeSelectionRange | null) => void
   onExportSelection?: () => void
   showTriggerMarker: boolean
+  triggerMarkerFraction: number
 }
 
 interface HoverPoint {
@@ -189,6 +190,7 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
     onSelectionChange,
     onExportSelection,
     showTriggerMarker,
+    triggerMarkerFraction,
   },
   ref,
 ) {
@@ -540,7 +542,8 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
     const plotHeight = overRect.height * scale
 
     if (showTriggerMarker) {
-      const x = plotLeft + plotWidth * 0.3
+      const markerFraction = Math.min(1, Math.max(0, triggerMarkerFraction))
+      const x = plotLeft + plotWidth * markerFraction
       context.save()
       context.strokeStyle = accent
       context.globalAlpha = 0.55
@@ -648,7 +651,11 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
         }}
       >
         {showTriggerMarker && (
-          <div className="scope-trigger-marker" style={{ left: '30%' }} aria-hidden="true">
+          <div
+            className="scope-trigger-marker"
+            style={{ left: `${Math.min(1, Math.max(0, triggerMarkerFraction)) * 100}%` }}
+            aria-hidden="true"
+          >
             <span className="scope-trigger-marker-label">触发</span>
           </div>
         )}

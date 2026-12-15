@@ -52,7 +52,7 @@ export default function LibraryPanel({ onCollapse }: LibraryPanelProps) {
             title="折叠库面板"
             onClick={onCollapse}
           >
-            <span aria-hidden="true">‹</span>
+            <span aria-hidden="true">◀</span>
           </button>
         )}
       </div>

@@ -8,6 +8,7 @@ import {
 } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
+import { detectLayoutPreset, useLayoutStore, type LayoutPreset } from '../store/layoutStore'
 import { useUiStore } from '../store/uiStore'
 import ToolbarMenu from './ToolbarMenu'
 
@@ -38,6 +39,10 @@ export default function Toolbar({
   const autoLayout = useProjectStore((state) => state.autoLayout)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const [busy, setBusy] = useState(false)
+  const libraryCollapsed = useLayoutStore((state) => state.libraryCollapsed)
+  const inspectorCollapsed = useLayoutStore((state) => state.inspectorCollapsed)
+  const scopeCollapsed = useLayoutStore((state) => state.scopeCollapsed)
+  const applyLayoutPreset = useLayoutStore((state) => state.applyLayoutPreset)
 
   const running = status.running
   const runtimeIssue = status.errorIssue
@@ -102,6 +107,33 @@ export default function Toolbar({
       setBusy(false)
     }
   }
+
+  const activeLayoutPreset = detectLayoutPreset({
+    libraryCollapsed,
+    inspectorCollapsed,
+    scopeCollapsed,
+  })
+  const layoutPresets: Array<{
+    id: LayoutPreset
+    label: string
+    title: string
+  }> = [
+    {
+      id: 'edit',
+      label: '编辑模式',
+      title: '编辑模式：展开库与属性面板，收起示波器',
+    },
+    {
+      id: 'debug',
+      label: '调试模式',
+      title: '调试模式：展开属性与示波器，收起库面板',
+    },
+    {
+      id: 'canvas',
+      label: '专注画布',
+      title: '专注画布：收起两侧面板与示波器',
+    },
+  ]
 
   return (
     <header className="toolbar">
@@ -201,6 +233,24 @@ export default function Toolbar({
             <path d="M6 4.25h4.5v5.75" fill="none" />
           </svg>
         </button>
+
+        <span className="toolbar-divider" aria-hidden="true" />
+
+        <div className="layout-preset-group" role="group" aria-label="布局预设">
+          {layoutPresets.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className={`layout-preset-btn${activeLayoutPreset === preset.id ? ' is-active' : ''}`}
+              aria-pressed={activeLayoutPreset === preset.id}
+              aria-label={preset.label}
+              title={preset.title}
+              onClick={() => applyLayoutPreset(preset.id)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="toolbar-right">

@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { analyzeHarmonics, measureChannels, type ChannelMeasurement } from './scopeAnalysis'
+import HarmonicSpectrumChart from './HarmonicSpectrumChart'
 import type { ReadoutSeries } from './scopeExport'
 import {
   EMPTY_READOUT,
@@ -34,6 +35,8 @@ function thdCell(thdPercent: number | null): string {
 export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps) {
   const measurements = useMemo(() => measureChannels(snapshot.time, snapshot.channels), [snapshot])
 
+  const [spectrumMode, setSpectrumMode] = useState<'magnitude' | 'phase'>('magnitude')
+
   const harmonics = useMemo(
     () =>
       snapshot.channels.map((channel, index) => {
@@ -54,7 +57,7 @@ export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps)
       }
     }
     const orders: number[] = []
-    for (let order = 2; order <= maxOrder; order += 1) {
+    for (let order = 1; order <= maxOrder; order += 1) {
       orders.push(order)
     }
     return orders
@@ -162,72 +165,100 @@ export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps)
               </section>
 
               <section className="scope-dialog-section" aria-label="谐波对比">
-                <h3>谐波对比（FFT）</h3>
+                <div className="scope-dialog-section-head">
+                  <h3>FFT 频谱图 / 相位谱</h3>
+                  <div className="scope-spectrum-toggle" role="group" aria-label="频谱显示模式">
+                    <button
+                      type="button"
+                      className={spectrumMode === 'magnitude' ? 'is-active' : ''}
+                      aria-pressed={spectrumMode === 'magnitude'}
+                      onClick={() => setSpectrumMode('magnitude')}
+                    >
+                      幅值谱
+                    </button>
+                    <button
+                      type="button"
+                      className={spectrumMode === 'phase' ? 'is-active' : ''}
+                      aria-pressed={spectrumMode === 'phase'}
+                      onClick={() => setSpectrumMode('phase')}
+                    >
+                      相位谱
+                    </button>
+                  </div>
+                </div>
                 {harmonicOrders.length === 0 ? (
                   <p className="muted">
                     当前窗口无法自动估计基波频率（不足一个完整周期或直流信号），无法进行谐波对比。
                   </p>
                 ) : (
-                  <div className="scope-dialog-scroll scope-harmonic-scroll">
-                    <table className="scope-harmonic-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">谐波次数</th>
-                          {snapshot.series.map((entry, index) => (
-                            <th scope="col" key={entry.key} title={entry.label}>
-                              <i
-                                className="channel-dot"
-                                style={{ background: entry.color }}
-                                aria-hidden="true"
-                              />
-                              <span className="scope-harmonic-channel">
-                                {entry.label || `ch${index + 1}`}
-                              </span>
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {harmonicOrders.map((order) => (
-                          <tr key={order}>
-                            <td>{order} 次</td>
-                            {snapshot.series.map((entry, index) => {
-                              const component = harmonics[index]?.components.find(
-                                (item) => item.order === order,
-                              )
-                              return (
-                                <td
-                                  key={entry.key}
-                                  title={
-                                    component
-                                      ? `幅值 ${formatSig(component.amplitude, 8)} · 频率 ${formatFrequencyPrecise(component.frequencyHz)}`
-                                      : undefined
-                                  }
-                                >
-                                  {component ? (
-                                    <span className="scope-harmonic-value">
-                                      <span>{formatSig(component.amplitude, 5)}</span>
-                                      <span className="scope-harmonic-percent">
-                                        {component.relativePercent == null
-                                          ? EMPTY_READOUT
-                                          : `${component.relativePercent.toFixed(3)}%`}
-                                      </span>
-                                    </span>
-                                  ) : (
-                                    EMPTY_READOUT
-                                  )}
-                                </td>
-                              )
-                            })}
+                  <>
+                    <HarmonicSpectrumChart
+                      series={snapshot.series}
+                      harmonics={harmonics}
+                      mode={spectrumMode}
+                    />
+                    <div className="scope-dialog-scroll scope-harmonic-scroll">
+                      <table className="scope-harmonic-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">谐波次数</th>
+                            {snapshot.series.map((entry, index) => (
+                              <th scope="col" key={entry.key} title={entry.label}>
+                                <i
+                                  className="channel-dot"
+                                  style={{ background: entry.color }}
+                                  aria-hidden="true"
+                                />
+                                <span className="scope-harmonic-channel">
+                                  {entry.label || `ch${index + 1}`}
+                                </span>
+                              </th>
+                            ))}
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody>
+                          {harmonicOrders.map((order) => (
+                            <tr key={order}>
+                              <td>{order === 1 ? '1 次 (基波)' : `${order} 次`}</td>
+                              {snapshot.series.map((entry, index) => {
+                                const component = harmonics[index]?.components.find(
+                                  (item) => item.order === order,
+                                )
+                                return (
+                                  <td
+                                    key={entry.key}
+                                    title={
+                                      component
+                                        ? `幅值 ${formatSig(component.amplitude, 8)} · 相位 ${component.phaseDeg.toFixed(2)}° · 频率 ${formatFrequencyPrecise(component.frequencyHz)}`
+                                        : undefined
+                                    }
+                                  >
+                                    {component ? (
+                                      <span className="scope-harmonic-value">
+                                        <span>{formatSig(component.amplitude, 5)}</span>
+                                        <span className="scope-harmonic-percent">
+                                          {component.relativePercent == null
+                                            ? EMPTY_READOUT
+                                            : `${component.relativePercent.toFixed(3)}%`}
+                                        </span>
+                                      </span>
+                                    ) : (
+                                      EMPTY_READOUT
+                                    )}
+                                  </td>
+                                )
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
                 <p className="scope-dialog-hint">
-                  基波频率由各通道时间域测量自动确定；谐波表每格显示「幅值 / 占基波比例」；THD
-                  统计至第 {MAX_HARMONIC_ORDER} 次或 Nyquist 频率以内的谐波（Hann
+                  基波频率由各通道时间域测量自动确定并显示在图例中；频谱图与相位谱按 1–
+                  {MAX_HARMONIC_ORDER} 次谐波绘制，相位以显示窗口起点为参考。谐波表每格显示「幅值 /
+                  占基波比例」；THD 统计至第 {MAX_HARMONIC_ORDER} 次或 Nyquist 频率以内的谐波（Hann
                   窗离散傅里叶分析，高于 Nyquist 的分量会混叠，不参与计算）。
                 </p>
               </section>

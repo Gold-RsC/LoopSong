@@ -219,6 +219,7 @@ describe('示波器谐波分析与 THD', () => {
     expect(harmonic!.fundamentalHz).toBe(50)
     expect(harmonic!.fundamentalAmplitude).toBeCloseTo(1, 2)
     expect(harmonic!.fundamentalRms).toBeCloseTo(Math.SQRT1_2, 2)
+    expect(harmonic!.components[0].phaseDeg).toBeCloseTo(-90, 0)
     expect(harmonic!.thdPercent).not.toBeNull()
     expect(harmonic!.thdPercent!).toBeLessThan(0.05)
     expect(harmonic!.components[0].relativePercent).toBeCloseTo(100, 4)
@@ -243,6 +244,17 @@ describe('示波器谐波分析与 THD', () => {
     expect(third!.amplitude).toBeCloseTo(0.5, 2)
     expect(third!.relativePercent).toBeCloseTo(50, 0)
     expect(harmonic!.thdPercent).toBeCloseTo(50, 0)
+
+    const shiftedTime = new Float64Array(count)
+    const shiftedValues = new Float64Array(count)
+    const phase = (30 * Math.PI) / 180
+    for (let index = 0; index < count; index += 1) {
+      const t = index / sampleRate
+      shiftedTime[index] = t
+      shiftedValues[index] = Math.cos(2 * Math.PI * 50 * t + phase)
+    }
+    const shifted = analyzeHarmonics(shiftedTime, shiftedValues, 50, 3)
+    expect(shifted!.components[0].phaseDeg).toBeCloseTo(30, 1)
   })
 
   it('直流、非法基波频率或超出 Nyquist 时返回空分析', () => {

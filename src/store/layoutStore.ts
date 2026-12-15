@@ -13,6 +13,42 @@ export const DEFAULT_SCOPE_HEIGHT = 300
 
 const LAYOUT_STORAGE_KEY = 'loopsong.layout'
 
+export type LayoutPreset = 'edit' | 'debug' | 'canvas'
+
+export const LAYOUT_PRESETS: Record<
+  LayoutPreset,
+  Omit<LayoutSnapshot, 'libraryCollapsed' | 'inspectorCollapsed' | 'scopeCollapsed'> & {
+    libraryCollapsed: boolean
+    inspectorCollapsed: boolean
+    scopeCollapsed: boolean
+  }
+> = {
+  edit: {
+    libraryWidth: 240,
+    inspectorWidth: 272,
+    scopeHeight: 300,
+    libraryCollapsed: false,
+    inspectorCollapsed: false,
+    scopeCollapsed: true,
+  },
+  debug: {
+    libraryWidth: 240,
+    inspectorWidth: 300,
+    scopeHeight: 360,
+    libraryCollapsed: true,
+    inspectorCollapsed: false,
+    scopeCollapsed: false,
+  },
+  canvas: {
+    libraryWidth: 240,
+    inspectorWidth: 272,
+    scopeHeight: 300,
+    libraryCollapsed: true,
+    inspectorCollapsed: true,
+    scopeCollapsed: true,
+  },
+}
+
 interface LayoutSnapshot {
   libraryWidth: number
   inspectorWidth: number
@@ -32,6 +68,7 @@ interface LayoutState extends LayoutSnapshot {
   resetLibraryWidth: () => void
   resetInspectorWidth: () => void
   resetScopeHeight: () => void
+  applyLayoutPreset: (preset: LayoutPreset) => void
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -111,6 +148,23 @@ function snapshotOf(state: LayoutState): LayoutSnapshot {
   }
 }
 
+export function detectLayoutPreset(snapshot: {
+  libraryCollapsed: boolean
+  inspectorCollapsed: boolean
+  scopeCollapsed: boolean
+}): LayoutPreset | null {
+  if (snapshot.libraryCollapsed && snapshot.inspectorCollapsed && snapshot.scopeCollapsed) {
+    return 'canvas'
+  }
+  if (!snapshot.libraryCollapsed && !snapshot.inspectorCollapsed && snapshot.scopeCollapsed) {
+    return 'edit'
+  }
+  if (snapshot.libraryCollapsed && !snapshot.inspectorCollapsed && !snapshot.scopeCollapsed) {
+    return 'debug'
+  }
+  return null
+}
+
 export const useLayoutStore = create<LayoutState>()((set, get) => {
   const commit = (patch: Partial<LayoutSnapshot>) => {
     const next = { ...snapshotOf(get()), ...patch }
@@ -129,5 +183,6 @@ export const useLayoutStore = create<LayoutState>()((set, get) => {
     resetLibraryWidth: () => commit({ libraryWidth: DEFAULT_LIBRARY_WIDTH }),
     resetInspectorWidth: () => commit({ inspectorWidth: DEFAULT_INSPECTOR_WIDTH }),
     resetScopeHeight: () => commit({ scopeHeight: DEFAULT_SCOPE_HEIGHT }),
+    applyLayoutPreset: (preset) => commit({ ...LAYOUT_PRESETS[preset] }),
   }
 })

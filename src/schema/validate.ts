@@ -349,6 +349,22 @@ function validateGraph(
           blockId: block.id,
         })
       }
+      const triggerHoldoff = semanticParams.triggerHoldoff
+      if (finite(triggerHoldoff) && triggerHoldoff < 0) {
+        issues.push({
+          severity: 'error',
+          message: `「${block.name}」触发 Holdoff 不能为负数`,
+          blockId: block.id,
+        })
+      }
+      const triggerPreFraction = semanticParams.triggerPreFraction
+      if (finite(triggerPreFraction) && (triggerPreFraction < 0 || triggerPreFraction > 0.99)) {
+        issues.push({
+          severity: 'error',
+          message: `「${block.name}」预触发比例必须在 0 到 0.99 之间`,
+          blockId: block.id,
+        })
+      }
     }
   }
 

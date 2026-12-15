@@ -128,6 +128,14 @@ function ScopeToolGroup({
   children,
 }: ScopeToolGroupProps) {
   const bodyRef = useRef<HTMLDivElement>(null)
+  const collapseTimerRef = useRef<number | null>(null)
+
+  const clearCollapseTimer = () => {
+    if (collapseTimerRef.current != null) {
+      window.clearTimeout(collapseTimerRef.current)
+      collapseTimerRef.current = null
+    }
+  }
 
   useEffect(() => {
     const body = bodyRef.current
@@ -143,14 +151,22 @@ function ScopeToolGroup({
     }
   }, [expanded])
 
+  useEffect(() => () => clearCollapseTimer(), [])
+
   return (
     <section
       className={`scope-tool-group${expanded ? ' is-open' : ''}`}
       aria-label={label}
+      onMouseEnter={clearCollapseTimer}
       onMouseLeave={() => {
-        if (expanded) {
-          onCollapse(id)
+        clearCollapseTimer()
+        if (!expanded) {
+          return
         }
+        collapseTimerRef.current = window.setTimeout(() => {
+          collapseTimerRef.current = null
+          onCollapse(id)
+        }, 200)
       }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -168,7 +184,7 @@ function ScopeToolGroup({
       >
         <span>{label}</span>
         <span className="scope-tool-group-caret" aria-hidden="true">
-          ›
+          ▸
         </span>
       </button>
       <div ref={bodyRef} className="scope-tool-group-collapse" aria-hidden={!expanded}>
@@ -219,6 +235,13 @@ export default function ScopePanel() {
     : 'rising'
   const triggerLevelValue = Number(scopeParams.triggerLevel ?? 0)
   const triggerLevel = Number.isFinite(triggerLevelValue) ? triggerLevelValue : 0
+  const triggerHoldoffValue = Number(scopeParams.triggerHoldoff ?? 0)
+  const triggerHoldoff =
+    Number.isFinite(triggerHoldoffValue) && triggerHoldoffValue > 0 ? triggerHoldoffValue : 0
+  const triggerPreFractionValue = Number(scopeParams.triggerPreFraction ?? 0.3)
+  const triggerPreFraction = Number.isFinite(triggerPreFractionValue)
+    ? Math.min(0.99, Math.max(0, triggerPreFractionValue))
+    : 0.3
 
   const series = useMemo<ScopeSeries[]>(() => {
     if (!activeScope) {
@@ -409,7 +432,7 @@ export default function ScopePanel() {
           onClick={() => setScopeCollapsed(false)}
         >
           <span className="scope-collapsed-arrow" aria-hidden="true">
-            ▴
+            ▲
           </span>
           <span className="scope-collapsed-title">示波器</span>
           {activeScope && (
@@ -495,7 +518,7 @@ export default function ScopePanel() {
           title="折叠示波器面板"
           onClick={() => setScopeCollapsed(true)}
         >
-          <span aria-hidden="true">▾</span>
+          <span aria-hidden="true">▼</span>
         </button>
       </header>
 
@@ -603,6 +626,41 @@ export default function ScopePanel() {
                 </option>
               ))}
             </select>
+          </label>
+          <label className="scope-control">
+            <span>Holdoff</span>
+            <ScopeNumberInput
+              value={Number((triggerHoldoff * 1000).toFixed(3))}
+              ariaLabel="触发 Holdoff"
+              min={0}
+              step={0.1}
+              suffix="ms"
+              disabled={triggerMode === 'free'}
+              onCommit={(value) => {
+                const seconds = value / 1000
+                if (seconds >= 0) {
+                  updateScopeParam({ triggerHoldoff: seconds })
+                }
+              }}
+            />
+          </label>
+          <label className="scope-control">
+            <span>预触发</span>
+            <ScopeNumberInput
+              value={Number((triggerPreFraction * 100).toFixed(2))}
+              ariaLabel="预触发比例"
+              min={0}
+              max={99}
+              step={5}
+              suffix="%"
+              disabled={triggerMode === 'free'}
+              onCommit={(value) => {
+                const fraction = value / 100
+                if (fraction >= 0 && fraction <= 0.99) {
+                  updateScopeParam({ triggerPreFraction: fraction })
+                }
+              }}
+            />
           </label>
           <span className="scope-trigger-status-wrap">
             <span className="scope-trigger-status-label">状态</span>
@@ -717,6 +775,7 @@ export default function ScopePanel() {
             onSelectionChange={setSelection}
             onExportSelection={handleExportSelection}
             showTriggerMarker={triggerMarkerVisible}
+            triggerMarkerFraction={triggerPreFraction}
           />
         ) : (
           <div className="scope-empty">

@@ -74,7 +74,9 @@ description: 为 LoopSong 生成可直接导入的单一 JSON 工程文件；包
         "triggerMode": "auto",
         "triggerEdge": "rising",
         "triggerLevel": 0,
-        "triggerSource": ""
+        "triggerSource": "",
+        "triggerHoldoff": 0,
+        "triggerPreFraction": 0.3
       },
       "trigger": { "period": 1, "offset": 0, "priority": 0 }
     }
@@ -292,15 +294,17 @@ ID 规则：
 
 `scope` 只能放在顶层工程，不能放进组件内部。
 
-| 字段 / 参数     | 说明                                        |
-| --------------- | ------------------------------------------- |
-| 输入            | `ch1` … `ch8` 全部可选                      |
-| `bufferSize`    | 每通道缓冲点数，整数且 `>=100`，默认 100000 |
-| `timeWindow`    | 显示时间窗，秒，`>0`，默认 0.02             |
-| `triggerMode`   | `auto` / `normal` / `free`                  |
-| `triggerEdge`   | `rising` / `falling`                        |
-| `triggerLevel`  | 触发电平                                    |
-| `triggerSource` | 触发源；通常留空使用第一个连接通道          |
+| 字段 / 参数          | 说明                                                            |
+| -------------------- | --------------------------------------------------------------- |
+| 输入                 | `ch1` … `ch8` 全部可选                                          |
+| `bufferSize`         | 每通道缓冲点数，整数且 `>=100`，默认 100000                     |
+| `timeWindow`         | 显示时间窗，秒，`>0`，默认 0.02                                 |
+| `triggerMode`        | `auto` / `normal` / `free`                                      |
+| `triggerEdge`        | `rising` / `falling`                                            |
+| `triggerLevel`       | 触发电平                                                        |
+| `triggerSource`      | 触发源；通常留空使用第一个连接通道                              |
+| `triggerHoldoff`     | 两次有效触发之间的最小时间间隔（秒），`>=0`，默认 0（关闭）     |
+| `triggerPreFraction` | 触发点在显示窗口中的位置占比，`0..0.99`，默认 0.3（30% 预触发） |
 
 至少连接一个通道；未连接通道只产生警告，不阻止编译。
 
@@ -793,7 +797,9 @@ ref ─▶ [ 电流环子系统 ref → y ] ─▶ out
         "triggerMode": "auto",
         "triggerEdge": "rising",
         "triggerLevel": 0.5,
-        "triggerSource": ""
+        "triggerSource": "",
+        "triggerHoldoff": 0,
+        "triggerPreFraction": 0.3
       },
       "trigger": { "period": 1, "offset": 0, "priority": 0 }
     }

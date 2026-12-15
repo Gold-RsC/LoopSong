@@ -207,6 +207,8 @@ export function createScopeBlock(ctx: BlockContext): RuntimeBlock {
         edge,
         level: paramNumber(blockImpl.params, 'triggerLevel', 0),
         portId: paramString(blockImpl.params, 'triggerSource', ''),
+        holdoffSeconds: paramNumber(blockImpl.params, 'triggerHoldoff', 0),
+        preFraction: paramNumber(blockImpl.params, 'triggerPreFraction', 0.3),
       })
     },
     getScopeCsv: () => buffer.toCsv(),

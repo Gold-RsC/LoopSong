@@ -378,7 +378,7 @@ function InspectorHeader({ count, onCollapse }: { count?: ReactNode; onCollapse?
             title="折叠属性面板"
             onClick={onCollapse}
           >
-            <span aria-hidden="true">›</span>
+            <span aria-hidden="true">▶</span>
           </button>
         )}
       </span>

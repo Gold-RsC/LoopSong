@@ -1,4 +1,10 @@
 import { useEffect, useState } from 'react'
+import {
+  detectLayoutPreset,
+  LAYOUT_PRESETS,
+  useLayoutStore,
+  type LayoutPreset,
+} from '../store/layoutStore'
 import { useThemeStore, type Theme } from '../store/themeStore'
 import { useViewStore, type EdgeStyle } from '../store/viewStore'
 
@@ -10,6 +16,8 @@ interface SystemSettingsDialogProps {
 interface SystemSettingsContentProps {
   onClose: () => void
 }
+
+type CanvasOptionKey = 'grid' | 'snap' | 'minimap' | 'motion'
 
 const THEME_OPTIONS: Array<{ value: Theme; label: string; description: string }> = [
   { value: 'dark', label: '暗色模式', description: '深色画布，适合长时间调试' },
@@ -34,6 +42,16 @@ const EDGE_OPTIONS: Array<{
     description: 'React Flow 默认贝塞尔曲线',
     path: 'M 70 26 C 114 26 104 52 150 52',
   },
+]
+
+const LAYOUT_OPTIONS: Array<{
+  value: LayoutPreset
+  label: string
+  description: string
+}> = [
+  { value: 'edit', label: '编辑模式', description: '展开库与属性，收起示波器' },
+  { value: 'debug', label: '调试模式', description: '展开属性与示波器，收起库' },
+  { value: 'canvas', label: '专注画布', description: '收起两侧面板与示波器' },
 ]
 
 function ThemePreview({ theme }: { theme: Theme }) {
@@ -74,6 +92,129 @@ function EdgePreview({ path }: { path: string }) {
   )
 }
 
+function CanvasOptionPreview({ option, active }: { option: CanvasOptionKey; active: boolean }) {
+  if (option === 'grid') {
+    return (
+      <div
+        className={`option-preview option-preview-grid${active ? ' is-on' : ''}`}
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 220 78" role="presentation">
+          <rect
+            className="option-node option-node-accent"
+            x={34}
+            y={18}
+            width={40}
+            height={20}
+            rx={5}
+          />
+          <rect className="option-node" x={142} y={40} width={40} height={20} rx={5} />
+          <path className="option-wire" d="M 74 28 L 102 28 L 102 50 L 142 50" />
+        </svg>
+      </div>
+    )
+  }
+  if (option === 'snap') {
+    return (
+      <div
+        className={`option-preview option-preview-snap${active ? ' is-on' : ''}`}
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 220 78" role="presentation">
+          <line className="option-guide" x1={98} x2={98} y1={6} y2={72} />
+          <line className="option-guide" x1={14} x2={206} y1={42} y2={42} />
+          <rect
+            className="option-node option-node-accent"
+            x={active ? 84 : 92}
+            y={active ? 35 : 26}
+            width={28}
+            height={14}
+            rx={4}
+          />
+          <rect
+            className="option-node"
+            x={active ? 126 : 132}
+            y={active ? 35 : 46}
+            width={28}
+            height={14}
+            rx={4}
+          />
+          {active && (
+            <>
+              <circle className="option-snap-dot" cx={98} cy={42} r={2.5} />
+              <circle className="option-snap-dot" cx={140} cy={42} r={2.5} />
+            </>
+          )}
+        </svg>
+      </div>
+    )
+  }
+  if (option === 'minimap') {
+    return (
+      <div
+        className={`option-preview option-preview-minimap${active ? ' is-on' : ''}`}
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 220 78" role="presentation">
+          <rect
+            className="option-node option-node-accent"
+            x={28}
+            y={22}
+            width={38}
+            height={18}
+            rx={4}
+          />
+          <rect className="option-node" x={82} y={34} width={38} height={18} rx={4} />
+          <rect className="option-node" x={132} y={48} width={38} height={18} rx={4} />
+          <g className="option-minimap">
+            <rect className="option-minimap-box" x={156} y={8} width={54} height={32} rx={4} />
+            <rect className="option-minimap-node" x={163} y={15} width={12} height={5} rx={1.5} />
+            <rect className="option-minimap-node" x={179} y={21} width={12} height={5} rx={1.5} />
+            <rect className="option-minimap-node" x={193} y={27} width={11} height={5} rx={1.5} />
+          </g>
+        </svg>
+      </div>
+    )
+  }
+  return (
+    <div
+      className={`option-preview option-preview-motion${active ? ' is-on' : ''}`}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 220 78" role="presentation">
+        <g className="option-motion-trail">
+          <line x1={54} y1={39} x2={134} y2={39} />
+          <line x1={72} y1={27} x2={124} y2={27} />
+          <line x1={86} y1={51} x2={112} y2={51} />
+        </g>
+        <circle className="option-motion-dot" cx={150} cy={39} r={9} />
+        <rect
+          className="option-node option-node-accent"
+          x={156}
+          y={29}
+          width={38}
+          height={20}
+          rx={5}
+        />
+      </svg>
+    </div>
+  )
+}
+
+function LayoutPresetPreview({ preset }: { preset: LayoutPreset }) {
+  const layout = LAYOUT_PRESETS[preset]
+  return (
+    <div className="layout-preview" aria-hidden="true">
+      <div className="layout-preview-body">
+        {!layout.libraryCollapsed && <span className="layout-preview-pane lp-library" />}
+        <span className="layout-preview-pane lp-canvas" />
+        {!layout.inspectorCollapsed && <span className="layout-preview-pane lp-inspector" />}
+      </div>
+      {!layout.scopeCollapsed && <span className="layout-preview-pane lp-scope" />}
+    </div>
+  )
+}
+
 function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
   const theme = useThemeStore((state) => state.theme)
   const setTheme = useThemeStore((state) => state.setTheme)
@@ -87,6 +228,10 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
   const setSnapToGrid = useViewStore((state) => state.setSnapToGrid)
   const setShowMiniMap = useViewStore((state) => state.setShowMiniMap)
   const setReduceMotion = useViewStore((state) => state.setReduceMotion)
+  const libraryCollapsed = useLayoutStore((state) => state.libraryCollapsed)
+  const inspectorCollapsed = useLayoutStore((state) => state.inspectorCollapsed)
+  const scopeCollapsed = useLayoutStore((state) => state.scopeCollapsed)
+  const applyLayoutPreset = useLayoutStore((state) => state.applyLayoutPreset)
 
   const [nextTheme, setNextTheme] = useState<Theme>(theme)
   const [nextEdgeStyle, setNextEdgeStyle] = useState<EdgeStyle>(edgeStyle)
@@ -94,6 +239,10 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
   const [nextSnapToGrid, setNextSnapToGrid] = useState(snapToGrid)
   const [nextShowMiniMap, setNextShowMiniMap] = useState(showMiniMap)
   const [nextReduceMotion, setNextReduceMotion] = useState(reduceMotion)
+  const [nextLayoutPreset, setNextLayoutPreset] = useState<LayoutPreset | null>(() =>
+    detectLayoutPreset({ libraryCollapsed, inspectorCollapsed, scopeCollapsed }),
+  )
+  const [layoutPresetTouched, setLayoutPresetTouched] = useState(false)
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -105,6 +254,43 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
 
+  const canvasOptions: Array<{
+    key: CanvasOptionKey
+    label: string
+    description: string
+    active: boolean
+    onToggle: () => void
+  }> = [
+    {
+      key: 'grid',
+      label: '点阵网格',
+      description: '画布背景显示点阵网格，关闭后保持纯色',
+      active: nextShowGrid,
+      onToggle: () => setNextShowGrid((value) => !value),
+    },
+    {
+      key: 'snap',
+      label: '网格吸附',
+      description: '拖拽元件时吸附到 16px 网格',
+      active: nextSnapToGrid,
+      onToggle: () => setNextSnapToGrid((value) => !value),
+    },
+    {
+      key: 'minimap',
+      label: '画布小地图',
+      description: '在右上角显示整体导航缩略图',
+      active: nextShowMiniMap,
+      onToggle: () => setNextShowMiniMap((value) => !value),
+    },
+    {
+      key: 'motion',
+      label: '减少动态效果',
+      description: '缩短界面过渡与弹窗动画',
+      active: nextReduceMotion,
+      onToggle: () => setNextReduceMotion((value) => !value),
+    },
+  ]
+
   const apply = () => {
     setTheme(nextTheme)
     setEdgeStyle(nextEdgeStyle)
@@ -112,6 +298,9 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
     setSnapToGrid(nextSnapToGrid)
     setShowMiniMap(nextShowMiniMap)
     setReduceMotion(nextReduceMotion)
+    if (layoutPresetTouched && nextLayoutPreset) {
+      applyLayoutPreset(nextLayoutPreset)
+    }
     onClose()
   }
 
@@ -189,51 +378,55 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
 
           <section className="settings-section">
             <h3>画布与交互</h3>
-            <div className="settings-toggle-list">
-              <label className="settings-toggle">
-                <span className="settings-toggle-copy">
-                  <strong>显示画布点阵网格</strong>
-                  <small>关闭后画布背景保持纯色</small>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={nextShowGrid}
-                  onChange={(event) => setNextShowGrid(event.target.checked)}
-                />
-              </label>
-              <label className="settings-toggle">
-                <span className="settings-toggle-copy">
-                  <strong>拖拽吸附 16px 网格</strong>
-                  <small>关闭后可自由摆放节点</small>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={nextSnapToGrid}
-                  onChange={(event) => setNextSnapToGrid(event.target.checked)}
-                />
-              </label>
-              <label className="settings-toggle">
-                <span className="settings-toggle-copy">
-                  <strong>显示画布小地图</strong>
-                  <small>在右上角显示整体导航缩略图</small>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={nextShowMiniMap}
-                  onChange={(event) => setNextShowMiniMap(event.target.checked)}
-                />
-              </label>
-              <label className="settings-toggle">
-                <span className="settings-toggle-copy">
-                  <strong>减少动态效果</strong>
-                  <small>缩短界面过渡与弹窗动画</small>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={nextReduceMotion}
-                  onChange={(event) => setNextReduceMotion(event.target.checked)}
-                />
-              </label>
+            <div className="preview-options">
+              {canvasOptions.map((option) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  className={`preview-option settings-option-card${option.active ? ' is-selected' : ''}`}
+                  aria-pressed={option.active}
+                  data-testid={`canvas-option-${option.key}`}
+                  onClick={option.onToggle}
+                >
+                  <CanvasOptionPreview option={option.key} active={option.active} />
+                  <span className="settings-option-head">
+                    <span className="preview-option-title">{option.label}</span>
+                    <span
+                      className={`option-switch${option.active ? ' is-on' : ''}`}
+                      aria-hidden="true"
+                    >
+                      <span />
+                    </span>
+                  </span>
+                  <span className="preview-option-desc">{option.description}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="settings-section">
+            <h3>工作区布局</h3>
+            <div className="preview-options layout-preset-options">
+              {LAYOUT_OPTIONS.map((option) => {
+                const selected = nextLayoutPreset === option.value
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`preview-option${selected ? ' is-selected' : ''}`}
+                    aria-pressed={selected}
+                    data-testid={`layout-preset-${option.value}`}
+                    onClick={() => {
+                      setNextLayoutPreset(option.value)
+                      setLayoutPresetTouched(true)
+                    }}
+                  >
+                    <LayoutPresetPreview preset={option.value} />
+                    <span className="preview-option-title">{option.label}</span>
+                    <span className="preview-option-desc">{option.description}</span>
+                  </button>
+                )
+              })}
             </div>
           </section>
         </div>

@@ -107,6 +107,12 @@ test.describe('M6 界面与质量控制', () => {
     await expect(page.getByTestId('theme-option-light').locator('.theme-preview')).toBeVisible()
     await expect(page.getByTestId('edge-style-option-orthogonal').locator('svg')).toBeVisible()
     await expect(page.getByTestId('edge-style-option-default').locator('svg')).toBeVisible()
+    for (const option of ['grid', 'snap', 'minimap', 'motion']) {
+      await expect(page.getByTestId(`canvas-option-${option}`)).toBeVisible()
+    }
+    for (const preset of ['edit', 'debug', 'canvas']) {
+      await expect(page.getByTestId(`layout-preset-${preset}`)).toBeVisible()
+    }
 
     await page.getByTestId('edge-style-option-default').click()
     await page.getByRole('button', { name: '应用', exact: true }).click()
@@ -146,9 +152,11 @@ test.describe('M6 界面与质量控制', () => {
 
     await page.getByRole('button', { name: '设置', exact: true }).click()
     await page.getByRole('menuitem', { name: '系统设置', exact: true }).click()
-    const gridToggle = page.getByRole('checkbox', { name: /显示画布点阵网格/ })
-    await expect(gridToggle).toBeChecked()
-    await gridToggle.uncheck()
+    const gridOption = page.getByTestId('canvas-option-grid')
+    await expect(gridOption).toHaveAttribute('aria-pressed', 'true')
+    await expect(gridOption.locator('.option-preview')).toBeVisible()
+    await gridOption.click()
+    await expect(gridOption).toHaveAttribute('aria-pressed', 'false')
     await page.getByRole('button', { name: '应用', exact: true }).click()
     await expect(page.locator('.react-flow__background')).toHaveCount(0)
   })
@@ -242,6 +250,31 @@ test.describe('M6 界面与质量控制', () => {
     expect(saved).toContain('"libraryWidth":304')
     expect(saved).toContain('"inspectorWidth":332')
     expect(saved).toContain('"scopeHeight":350')
+  })
+
+  test('顶栏布局预设一键切换编辑 / 调试 / 专注画布', async ({ page }) => {
+    await page.goto('/')
+    const editPreset = page.getByRole('button', { name: '编辑模式', exact: true })
+    const debugPreset = page.getByRole('button', { name: '调试模式', exact: true })
+    const canvasPreset = page.getByRole('button', { name: '专注画布', exact: true })
+
+    await debugPreset.click()
+    await expect(page.locator('.library-panel')).toHaveCount(0)
+    await expect(page.locator('.inspector')).toBeVisible()
+    await expect(page.locator('.scope-panel-collapsed')).toHaveCount(0)
+    await expect(debugPreset).toHaveAttribute('aria-pressed', 'true')
+
+    await canvasPreset.click()
+    await expect(page.locator('.library-panel')).toHaveCount(0)
+    await expect(page.locator('.inspector')).toHaveCount(0)
+    await expect(page.locator('.scope-panel-collapsed')).toBeVisible()
+    await expect(canvasPreset).toHaveAttribute('aria-pressed', 'true')
+
+    await editPreset.click()
+    await expect(page.locator('.library-panel')).toBeVisible()
+    await expect(page.locator('.inspector')).toBeVisible()
+    await expect(page.locator('.scope-panel-collapsed')).toBeVisible()
+    await expect(editPreset).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('自动布局按钮与 Ctrl+Shift+L 会按数据流重排节点', async ({ page }) => {
@@ -538,7 +571,19 @@ test('示波器支持通道开关、时基、Y 倍率与触发', async ({ page }
   await page.waitForTimeout(400)
   await page.screenshot({ path: testInfo.outputPath('scope-auto.png'), fullPage: true })
 
+  await page.locator('.scope-toolbar').getByRole('button', { name: '显示', exact: true }).click()
+  await page.waitForTimeout(350)
   await page.locator('.scope-toolbar').getByRole('button', { name: '触发', exact: true }).click()
+  await expect(page.getByLabel('触发 Holdoff')).toHaveValue('0')
+  await expect(page.getByLabel('预触发比例')).toHaveValue('30')
+  await page.getByLabel('触发 Holdoff').fill('24')
+  await expect(page.getByLabel('触发 Holdoff')).toHaveValue('24')
+  await page.getByLabel('预触发比例').fill('50')
+  await expect(page.getByLabel('预触发比例')).toHaveValue('50')
+  await expect(page.locator('.scope-trigger-marker')).toHaveAttribute('style', /left:\s*50%/)
+  await page.getByLabel('预触发比例').fill('30')
+  await page.getByLabel('触发 Holdoff').fill('0')
+
   await page.getByLabel('触发模式').selectOption('normal')
   await page.getByLabel('触发边沿').selectOption('falling')
   await page.getByLabel('触发电平').fill('1000')
@@ -605,10 +650,20 @@ test('示波器支持游标读数、区间测量、测量弹窗、谐波分析�
   await expect(harmonicTable.locator('thead th')).toHaveCount(5)
   await expect(harmonicTable.locator('thead')).toContainText('参考正弦')
   await expect(harmonicTable.locator('thead')).toContainText('LC 滤波器')
+  await expect(harmonicTable.locator('tbody tr')).toHaveCount(10)
   const harmonicRow = harmonicTable.locator('tbody tr').first()
   await expect(harmonicRow.locator('td')).toHaveCount(5)
-  await expect(harmonicRow).toContainText('次')
-  await expect(harmonicRow).toContainText('%')
+  await expect(harmonicRow).toContainText('基波')
+  await expect(harmonicRow).toContainText('100.000%')
+  const spectrumLegend = dialog.locator('.scope-spectrum-legend')
+  await expect(spectrumLegend).toContainText('基波')
+  await expect(spectrumLegend).toContainText('Hz')
+  await expect(dialog.locator('.scope-spectrum-svg')).toBeVisible()
+  const phaseButton = dialog.getByRole('button', { name: '相位谱', exact: true })
+  await phaseButton.click()
+  await expect(phaseButton).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.locator('.scope-spectrum-svg')).toHaveAttribute('aria-label', 'FFT 相位谱')
+  await dialog.getByRole('button', { name: '幅值谱', exact: true }).click()
 
   await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
   await expect(dialog).toHaveCount(0)

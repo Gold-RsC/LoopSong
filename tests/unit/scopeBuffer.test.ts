@@ -89,6 +89,62 @@ describe('示波器环形缓冲', () => {
     expect(frame.time.length).toBe(0)
   })
 
+  it('预触发比例决定触发点在窗口中的位置', () => {
+    const buffer = new ScopeBuffer(400, ['ch1'], [true])
+    for (let index = 0; index < 200; index += 1) {
+      const pulse = index > 0 && index % 20 === 0 ? 1 : -1
+      buffer.sample(index / 1000, Float64Array.from([pulse]))
+    }
+
+    const early = buffer.getFrame('scope', 0.1, 1000, 1200, {
+      mode: 'auto',
+      edge: 'rising',
+      level: 0,
+      portId: 'ch1',
+      preFraction: 0.3,
+    })
+    expect(early.triggered).toBe(true)
+    expect(early.time[30]).toBeCloseTo(0.12, 6)
+    expect(early.channels[0].data[30]).toBeGreaterThan(0)
+    expect(early.channels[0].data[29]).toBeLessThan(0)
+
+    const late = buffer.getFrame('scope', 0.1, 1000, 1200, {
+      mode: 'auto',
+      edge: 'rising',
+      level: 0,
+      portId: 'ch1',
+      preFraction: 0.5,
+    })
+    expect(late.triggered).toBe(true)
+    expect(late.time[50]).toBeCloseTo(0.14, 6)
+    expect(late.channels[0].data[50]).toBeGreaterThan(0)
+    expect(late.channels[0].data[49]).toBeLessThan(0)
+  })
+
+  it('Holdoff 忽略间隔内的触发边沿', () => {
+    const buffer = new ScopeBuffer(400, ['ch1'], [true])
+    for (let index = 0; index < 200; index += 1) {
+      const pulse = index > 0 && index % 5 === 0 ? 1 : -1
+      buffer.sample(index / 1000, Float64Array.from([pulse]))
+    }
+    const base = { mode: 'auto' as const, edge: 'rising' as const, level: 0, portId: 'ch1' }
+
+    const noHoldoff = buffer.getFrame('scope', 0.1, 1000, 1200, base)
+    expect(noHoldoff.triggered).toBe(true)
+    expect(noHoldoff.time[30]).toBeCloseTo(0.13, 6)
+
+    const held = buffer.getFrame('scope', 0.1, 1000, 1200, {
+      ...base,
+      holdoffSeconds: 0.03,
+    })
+    expect(held.triggered).toBe(true)
+    expect(held.time[30]).toBeCloseTo(0.125, 6)
+    expect(held.channels[0].data[30]).toBeGreaterThan(0)
+    // 再切回无 Holdoff 时重新按完整历史计算
+    const restored = buffer.getFrame('scope', 0.1, 1000, 1200, base)
+    expect(restored.time[30]).toBeCloseTo(0.13, 6)
+  })
+
   it('reset 清空缓冲', () => {
     const buffer = new ScopeBuffer(100, ['ch1'], [true])
     buffer.sample(0.001, Float64Array.from([1]))

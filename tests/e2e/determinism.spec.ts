@@ -55,8 +55,13 @@ async function runToTicks(page: import('@playwright/test').Page, ticks: number) 
 }
 
 async function exportCsv(page: import('@playwright/test').Page, path: string) {
+  const exportToggle = page
+    .locator('.scope-toolbar')
+    .getByRole('button', { name: '导出', exact: true })
+  if ((await exportToggle.getAttribute('aria-expanded')) !== 'true') {
+    await exportToggle.click()
+  }
   const downloadPromise = page.waitForEvent('download')
-  await page.locator('.scope-toolbar').getByRole('button', { name: '导出', exact: true }).click()
   await page.getByRole('button', { name: '导出 CSV', exact: true }).click()
   const download = await downloadPromise
   await download.saveAs(path)
