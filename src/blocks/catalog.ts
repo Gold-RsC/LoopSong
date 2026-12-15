@@ -121,17 +121,13 @@ export const blockDefinitions: BlockDefinition[] = [
     type: 'variable',
     label: '变量',
     category: 'source',
-    description: '可复现的常量 / 噪声变量，可被写入。',
+    description:
+      '可被写入的数值变量：set 端口接线或设定常数时从第一拍起直接输出该值，否则输出初始值。',
     inputs: [{ id: 'set', label: 'set', unit: '写入', optional: true }],
     outputs: [{ id: 'v', label: 'v', unit: '数值' }],
     defaultTrigger: trigger(),
-    defaultParams: { initial: 0, noiseVariance: 0, noiseSeed: 1, writable: true },
-    fields: [
-      { kind: 'number', key: 'initial', label: '初始值' },
-      { kind: 'number', key: 'noiseVariance', label: '噪声方差', min: 0, step: 0.01 },
-      { kind: 'number', key: 'noiseSeed', label: '噪声种子', step: 1 },
-      { kind: 'boolean', key: 'writable', label: '允许写入' },
-    ],
+    defaultParams: { initial: 0 },
+    fields: [{ kind: 'number', key: 'initial', label: '初始值' }],
   },
   {
     type: 'constant',
@@ -918,7 +914,6 @@ export const blockDefinitions: BlockDefinition[] = [
 ]
 
 const nodeFieldMap: Record<string, string[]> = {
-  variable: ['noiseVariance', 'noiseSeed'],
   constant: ['value'],
   compare: ['mode'],
   round: ['mode'],

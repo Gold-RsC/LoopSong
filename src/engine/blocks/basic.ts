@@ -1,5 +1,5 @@
 import { createGaussian } from '../noise'
-import { paramBoolean, paramNumber, paramNumberList, paramString } from '../params'
+import { paramNumber, paramNumberList, paramString } from '../params'
 import { blockShell, type BlockContext, type RuntimeBlock, type StepArgs } from '../runtime'
 import { ScopeBuffer, type ScopeTriggerEdge, type ScopeTriggerMode } from '../scopeBuffer'
 
@@ -11,41 +11,18 @@ function wrap01(value: number): number {
 
 export function createVariableBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
-  let value = paramNumber(ctx.params, 'initial', 0)
-  let seed = paramNumber(ctx.params, 'noiseSeed', 1)
-  let setInitialized = false
-  let gaussian = createGaussian(`variable:${seed}`)
-
   const blockImpl: RuntimeBlock = {
     ...block,
     reset: () => {
-      value = paramNumber(blockImpl.params, 'initial', 0)
-      seed = paramNumber(blockImpl.params, 'noiseSeed', 1)
-      setInitialized = false
-      gaussian = createGaussian(`variable:${seed}`)
-      blockImpl.outputValues[0] = value
-      blockImpl.initialOutputs[0] = value
+      const initial = paramNumber(blockImpl.params, 'initial', 0)
+      blockImpl.outputValues[0] = initial
+      blockImpl.initialOutputs[0] = initial
     },
     step: ({ inputs, connected }: StepArgs) => {
-      const writable = paramBoolean(blockImpl.params, 'writable', true)
       const initial = paramNumber(blockImpl.params, 'initial', 0)
-      const variance = Math.max(0, paramNumber(blockImpl.params, 'noiseVariance', 0))
-      const followInput = writable && connected[0] && setInitialized
-      const base = followInput ? inputs[0] : initial
-      const noise = variance > 0 ? Math.sqrt(variance) * gaussian.next() : 0
-      setInitialized = true
-      value = base + noise
-      blockImpl.outputValues[0] = value
-    },
-    onParamsChanged: () => {
-      const nextSeed = paramNumber(blockImpl.params, 'noiseSeed', 1)
-      if (nextSeed !== seed) {
-        seed = nextSeed
-        gaussian = createGaussian(`variable:${seed}`)
-      }
+      blockImpl.outputValues[0] = connected[0] ? inputs[0] : initial
     },
   }
-
   return blockImpl
 }
 

@@ -196,8 +196,8 @@ describe('仿真引擎', () => {
         [
           block({
             id: 'v1',
-            type: 'variable',
-            params: { initial: 0, noiseVariance: 1, noiseSeed: seed },
+            type: 'function',
+            params: { waveform: 'noise', amplitude: 1, noiseSeed: seed },
           }),
         ],
         [],

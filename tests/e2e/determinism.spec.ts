@@ -13,10 +13,10 @@ const project = {
   blocks: [
     {
       id: 'noise',
-      type: 'variable',
-      name: '噪声变量',
+      type: 'function',
+      name: '噪声信号',
       position: { x: 100, y: 160 },
-      params: { initial: 0, noiseVariance: 1, noiseSeed: 42 },
+      params: { waveform: 'noise', amplitude: 1, noiseSeed: 42 },
       trigger: { period: 1, offset: 0, priority: 0 },
     },
     {
@@ -31,7 +31,7 @@ const project = {
   connections: [
     {
       id: 'c1',
-      from: { blockId: 'noise', port: 'v' },
+      from: { blockId: 'noise', port: 'y' },
       to: { blockId: 'scope', port: 'ch1' },
     },
   ],

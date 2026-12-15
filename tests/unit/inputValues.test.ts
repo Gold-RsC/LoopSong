@@ -81,7 +81,7 @@ describe('输入端口直接设定常数', () => {
   it('端口接线后设定值自动停用，始终使用输入信号', () => {
     const project = projectWith(
       [
-        block('src', 'variable', { initial: 5, writable: false }),
+        block('src', 'variable', { initial: 5 }),
         block('sum', 'sum', { signs: [1, 1, 0, 0] }, { a: 100, b: 1 }),
       ],
       [connection('c1', ['src', 'v'], ['sum', 'a'])],
@@ -126,7 +126,7 @@ describe('输入端口直接设定常数', () => {
     const fnWired = compileOrThrow(
       projectWith(
         [
-          block('src', 'variable', { initial: 5, writable: false }),
+          block('src', 'variable', { initial: 5 }),
           block('fn', 'function', { waveform: 'dc', amplitude: 2, offset: 0 }, { amplitude: 7 }),
         ],
         [connection('c1', ['src', 'v'], ['fn', 'amplitude'])],

@@ -71,10 +71,10 @@ describe('元件目录', () => {
     }
   })
 
-  it('变量块不再提供单位参数', () => {
+  it('变量块只保留初始值，不再提供单位 / 写入开关 / 噪声参数', () => {
     const definition = getBlockDefinition('variable')
-    expect(definition?.fields.some((field) => field.key === 'unit')).toBe(false)
-    expect(definition?.defaultParams).not.toHaveProperty('unit')
+    expect(definition?.fields.map((field) => field.key)).toEqual(['initial'])
+    expect(definition?.defaultParams).toEqual({ initial: 0 })
   })
 
   it('resolveParams 合并默认值且不共享引用', () => {

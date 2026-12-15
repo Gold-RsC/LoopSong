@@ -31,8 +31,6 @@ const SHORT_LABELS: Record<string, string> = {
   min: 'min',
   max: 'max',
   initial: '初值',
-  noiseVariance: 'σ²',
-  noiseSeed: 'seed',
   amplitude: 'A',
   frequency: 'f',
   phase: 'φ',

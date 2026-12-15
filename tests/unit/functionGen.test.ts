@@ -131,40 +131,32 @@ describe('函数发生器波形', () => {
 })
 
 describe('变量块', () => {
-  it('可写变量接受 set 输入', () => {
-    const simulation = compileOrThrow(
+  it('set 输入与其他输入一致：接线或设定值从第一拍生效，否则输出初始值', () => {
+    const connected = compileOrThrow(
       projectWith(
         [
           block({ id: 'src', type: 'variable', params: { initial: 7 } }),
-          block({ id: 'dst', type: 'variable', params: { initial: 0, writable: true } }),
+          block({ id: 'dst', type: 'variable', params: { initial: 0 } }),
         ],
         [{ id: 'c1', from: { blockId: 'src', port: 'v' }, to: { blockId: 'dst', port: 'set' } }],
       ),
     )
-    // 首次触发使用 initial=0，随后跟随 set 输入
-    simulation.advance(1)
-    expect(simulation.blocks[1].outputValues[0]).toBe(0)
-    simulation.advance(1)
-    expect(simulation.blocks[1].outputValues[0]).toBeCloseTo(7)
-  })
+    connected.advance(1)
+    expect(connected.blocks[1].outputValues[0]).toBeCloseTo(7)
 
-  it('噪声方差与种子影响输出', () => {
-    const run = (variance: number, seed: number): number => {
-      const simulation = compileOrThrow(
-        projectWith([
-          block({
-            id: 'v',
-            type: 'variable',
-            params: { initial: 0, noiseVariance: variance, noiseSeed: seed },
-          }),
-        ]),
-      )
-      simulation.advance(1)
-      return simulation.blocks[0].outputValues[0]
-    }
-    expect(run(0, 42)).toBe(0)
-    expect(run(1, 42)).not.toBe(0)
-    expect(run(1, 42)).toBe(run(1, 42))
-    expect(run(1, 43)).not.toBe(run(1, 42))
+    const direct = compileOrThrow(
+      projectWith(
+        [block({ id: 'v', type: 'variable', params: { initial: 2 }, inputValues: { set: 3 } })],
+        [],
+      ),
+    )
+    direct.advance(1)
+    expect(direct.blocks[0].outputValues[0]).toBeCloseTo(3)
+
+    const fallback = compileOrThrow(
+      projectWith([block({ id: 'v', type: 'variable', params: { initial: 2 } })], []),
+    )
+    fallback.advance(1)
+    expect(fallback.blocks[0].outputValues[0]).toBeCloseTo(2)
   })
 })

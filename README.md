@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-233%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-232%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-45%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -54,7 +54,7 @@ LoopSong 是一个**纯浏览器端**的控制系统建模、仿真与调参工�
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 画布 / 编辑 | React Flow 节点画布，拖拽或单击添加元件；端口拖线、点击端口再点目标节点均可连线；连线可选中删除；100 步撤销 / 重做；亮色 / 暗色主题。顶栏左侧为工程名、文件 / 设置菜单与撤销 / 重做，右侧为运行控制与状态。                                      |
 | 控制器      | P-only、增量式 PI、PD、PID、PR、QPR；`period` / `offset` 触发；输出限幅即抗饱和；前馈、复位初值、微分低通与微分对象可配置。                                                                                                                      |
-| 信号与对象  | 最小块：变量（确定性噪声）、函数发生器（正弦 / 方波 / 三角 / 锯齿 / 脉冲 / 阶跃 / 斜坡 / 噪声等）、求和、增益、乘法、除法、积分、饱和、单位延迟。复杂对象全部由这些最小块在组件内搭建。                                                          |
+| 信号与对象  | 最小块：变量（可由 set 输入写入）、函数发生器（正弦 / 方波 / 三角 / 锯齿 / 脉冲 / 阶跃 / 斜坡 / 噪声等）、求和、增益、乘法、除法、积分、饱和、单位延迟。复杂对象全部由这些最小块在组件内搭建。                                                   |
 | 用户组件    | 左侧库面板通过「元件库 / 组件库 / 函数库」标签切换；用选区创建组件；自定义接口数量与参数名称；组件可嵌套；双击组件主体进入编辑器，点击外部保存退出；组件按库分组、整库导入/导出，可新建空白组件，并可删除组件或整库。                            |
 | 用户函数    | 导入 `.js`；绑定 Init / Update / Reset / Trigger 生命周期；结构化接口编辑器；输出可声明 number / bool / trigger；内置代码编辑器；单击或拖入画布；编辑后同步工程内实例；整库导出 `.functions.json`。                                              |
 | 触发        | 组件可选触发输入；`data_ready` 与逻辑 bool 可直接作为触发源；触发输出支持上升沿 / 下降沿 / 为 1 时持续；被触发组件按子系统执行并保持输出。                                                                                                       |
@@ -84,7 +84,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（233 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（232 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -98,7 +98,7 @@ E2E 默认使用 Microsoft Edge（`channel: 'msedge'`）。没有 Edge 时可安
 PLAYWRIGHT_CHANNEL=chromium npm run test:e2e
 ```
 
-`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 784 KB（gzip 约 247 KB），函数代码编辑器按需加载约 495 KB（gzip 约 162 KB），无需后端服务。
+`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 783 KB（gzip 约 247 KB），函数代码编辑器按需加载约 495 KB（gzip 约 162 KB），无需后端服务。
 
 ### 命令行仿真
 
@@ -391,7 +391,7 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **233 项通过**（含 11 个示例、组件定义稳定性与 8 项模板逐行对照） |
+| 单元 / 集成 / 示例 / 组件测试     | **232 项通过**（含 11 个示例、组件定义稳定性与 8 项模板逐行对照） |
 | Playwright E2E                    | **45 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
@@ -400,7 +400,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、233 项单元测试、构建、许可证审计和 45 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、232 项单元测试、构建、许可证审计和 45 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 
