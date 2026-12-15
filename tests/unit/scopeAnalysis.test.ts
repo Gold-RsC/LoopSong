@@ -1,16 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import {
+  analyzeHarmonics,
   computeSelection,
+  findCrossings,
+  findExtrema,
+  findNearestSampleIndex,
   interpolateSample,
   measureChannel,
   measureChannels,
   readCursor,
+  snapCursorTime,
 } from '../../src/scope/scopeAnalysis'
 import {
   EMPTY_READOUT,
   formatFrequency,
+  formatFrequencyPrecise,
   formatSig,
   formatTime,
+  formatTimePrecise,
   formatValue,
 } from '../../src/scope/scopeFormat'
 
@@ -147,15 +154,121 @@ describe('示波器游标区间测量', () => {
     expect(selection.channels[0].start).toBeCloseTo(5)
     expect(selection.channels[0].end).toBeCloseTo(15)
     expect(selection.channels[0].change).toBeCloseTo(10)
+    expect(selection.channels[0].min).toBeCloseTo(5)
+    expect(selection.channels[0].max).toBeCloseTo(15)
+    expect(selection.channels[0].mean).toBeCloseTo(10)
+    expect(selection.channels[0].rms).toBeCloseTo(Math.sqrt(350 / 3))
     expect(selection.channels[1].start).toBeCloseTo(1)
     expect(selection.channels[1].end).toBeNull()
     expect(selection.channels[1].change).toBeNull()
+    expect(selection.channels[1].min).toBeCloseTo(1)
+    expect(selection.channels[1].max).toBeCloseTo(1)
+    expect(selection.channels[1].mean).toBeCloseTo(1)
   })
 
   it('零宽度区间的时间倒数为空', () => {
     const selection = computeSelection([0, 1], [[0, 1]], 0.3, 0.3)
     expect(selection.delta).toBe(0)
     expect(selection.reciprocalHz).toBeNull()
+  })
+})
+
+describe('示波器吸附辅助', () => {
+  it('查找最近采样点', () => {
+    const time = [0, 1, 2, 3]
+    expect(findNearestSampleIndex(time, -1)).toBe(0)
+    expect(findNearestSampleIndex(time, 0.4)).toBe(0)
+    expect(findNearestSampleIndex(time, 0.6)).toBe(1)
+    expect(findNearestSampleIndex(time, 2.5)).toBe(2)
+    expect(findNearestSampleIndex(time, 9)).toBe(3)
+    expect(findNearestSampleIndex([], 0)).toBe(-1)
+  })
+
+  it('检测上升与下降穿越时刻', () => {
+    const crossings = findCrossings([0, 1, 2, 3, 4], [-1, 1, -1, 1, -1])
+    expect(crossings).toEqual([
+      expect.closeTo(0.5),
+      expect.closeTo(1.5),
+      expect.closeTo(2.5),
+      expect.closeTo(3.5),
+    ])
+    expect(findCrossings([0, 1, 2], [5, 5, 5])).toEqual([])
+  })
+
+  it('检测局部极值时刻', () => {
+    expect(findExtrema([0, 1, 2, 3, 4], [0, 2, 1, -1, 0])).toEqual([1, 3])
+    expect(findExtrema([0, 1, 2, 3], [0, 1, 2, 3])).toEqual([])
+  })
+
+  it('按模式吸附游标时间并保留最近样本序号', () => {
+    const time = [0, 1, 2, 3, 4]
+    const values = [-1, 1, -1, 1, -1]
+    expect(snapCursorTime(time, values, 0.6, 'off')).toEqual({ time: 0.6, sampleIndex: 1 })
+    expect(snapCursorTime(time, values, 0.6, 'sample')).toEqual({ time: 1, sampleIndex: 1 })
+    expect(snapCursorTime(time, values, 0.2, 'zero')).toEqual({ time: 0.5, sampleIndex: 0 })
+    expect(snapCursorTime(time, values, 2.1, 'extrema')).toEqual({ time: 2, sampleIndex: 2 })
+    expect(snapCursorTime([0, 1, 2], [1, 1, 1], 0.7, 'zero')).toEqual({ time: 0.7, sampleIndex: 1 })
+  })
+})
+
+describe('示波器谐波分析与 THD', () => {
+  it('纯正弦波的基波幅值、有效值与 THD', () => {
+    const { time, values } = sineSamples(50, 1, 0, 0.1, 20000)
+    const harmonic = analyzeHarmonics(time, values, 50, 10)
+    expect(harmonic).not.toBeNull()
+    expect(harmonic!.fundamentalHz).toBe(50)
+    expect(harmonic!.fundamentalAmplitude).toBeCloseTo(1, 2)
+    expect(harmonic!.fundamentalRms).toBeCloseTo(Math.SQRT1_2, 2)
+    expect(harmonic!.thdPercent).not.toBeNull()
+    expect(harmonic!.thdPercent!).toBeLessThan(0.05)
+    expect(harmonic!.components[0].relativePercent).toBeCloseTo(100, 4)
+    expect(harmonic!.components.some((component) => component.order === 3)).toBe(true)
+  })
+
+  it('叠加三次谐波时 THD 反映相对幅值', () => {
+    const sampleRate = 20000
+    const count = 2001
+    const time = new Float64Array(count)
+    const values = new Float64Array(count)
+    for (let index = 0; index < count; index += 1) {
+      const t = index / sampleRate
+      time[index] = t
+      values[index] = Math.sin(2 * Math.PI * 50 * t) + 0.5 * Math.sin(2 * Math.PI * 150 * t)
+    }
+    const harmonic = analyzeHarmonics(time, values, 50, 10)
+    expect(harmonic).not.toBeNull()
+    expect(harmonic!.components[0].amplitude).toBeCloseTo(1, 2)
+    const third = harmonic!.components.find((component) => component.order === 3)
+    expect(third).toBeDefined()
+    expect(third!.amplitude).toBeCloseTo(0.5, 2)
+    expect(third!.relativePercent).toBeCloseTo(50, 0)
+    expect(harmonic!.thdPercent).toBeCloseTo(50, 0)
+  })
+
+  it('直流、非法基波频率或超出 Nyquist 时返回空分析', () => {
+    expect(analyzeHarmonics([0, 1, 2, 3], [5, 5, 5, 5], 0.1)).not.toBeNull()
+    const direct = analyzeHarmonics([0, 1, 2, 3], [5, 5, 5, 5], 0.1)
+    expect(direct!.thdPercent).toBeNull()
+    expect(analyzeHarmonics([0, 1, 2, 3], [1, 2, 3, 4], 0)).toBeNull()
+    expect(analyzeHarmonics([0, 1, 2, 3], [1, 2, 3, 4], -10)).toBeNull()
+    expect(analyzeHarmonics([0, 0.001, 0.002, 0.003], [1, 2, 3, 4], 600)).toBeNull()
+    expect(analyzeHarmonics([0, 1], [1, 2], 50)).toBeNull()
+  })
+
+  it('只统计 Nyquist 频率以内的谐波阶次', () => {
+    const sampleRate = 1000
+    const count = 201
+    const time = new Float64Array(count)
+    const values = new Float64Array(count)
+    for (let index = 0; index < count; index += 1) {
+      time[index] = index / sampleRate
+      values[index] = Math.sin(2 * Math.PI * 100 * time[index])
+    }
+    const harmonic = analyzeHarmonics(time, values, 100, 20)
+    expect(harmonic).not.toBeNull()
+    const maxFrequency = Math.max(...harmonic!.components.map((component) => component.frequencyHz))
+    expect(maxFrequency).toBeLessThan(sampleRate / 2)
+    expect(harmonic!.components.length).toBeLessThanOrEqual(4)
   })
 })
 
@@ -177,5 +290,16 @@ describe('示波器读数格式化', () => {
     expect(formatSig(0.70710678, 5)).toBe('0.70711')
     expect(formatSig(-0)).toBe('0')
     expect(formatValue(1200000)).toBe('1.2e6')
+  })
+
+  it('测量弹窗使用更高精度的频率与周期格式', () => {
+    expect(formatFrequencyPrecise(50)).toBe('50.000000 Hz')
+    expect(formatFrequencyPrecise(20000)).toBe('20.000000 kHz')
+    expect(formatFrequencyPrecise(2500000)).toBe('2.500000 MHz')
+    expect(formatFrequencyPrecise(null)).toBe(EMPTY_READOUT)
+    expect(formatTimePrecise(0.02)).toBe('20.000000 ms')
+    expect(formatTimePrecise(0.00005)).toBe('50.000000 µs')
+    expect(formatTimePrecise(2)).toBe('2.000000 s')
+    expect(formatTimePrecise(null)).toBe(EMPTY_READOUT)
   })
 })

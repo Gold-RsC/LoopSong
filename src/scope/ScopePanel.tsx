@@ -1,15 +1,20 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { getBlockDefinition } from '../blocks/catalog'
 import { getEngineScopeCsv, updateEngineParams } from '../engine/client'
+import type { ScopeFrame } from '../engine/types'
 import { useEngineStore } from '../store/engineStore'
 import { downloadText } from '../store/persistence'
 import { useProjectStore } from '../store/projectStore'
-import type { ScopeFrame } from '../engine/types'
 import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
-import UPlotChart, { type ScopeSeries } from './UPlotChart'
-import { measureChannels } from './scopeAnalysis'
-import { formatFrequency, formatTime, formatValue } from './scopeFormat'
+import MeasureDialog, { type ScopeMeasureSnapshot } from './MeasureDialog'
+import type { SnapMode } from './scopeAnalysis'
+import { buildScopeCsv } from './scopeExport'
+import UPlotChart, {
+  type ScopeSelectionRange,
+  type ScopeSeries,
+  type UPlotChartHandle,
+} from './UPlotChart'
 
 const DARK_CHANNEL_COLORS = [
   '#f2b94b',
@@ -98,6 +103,10 @@ function isTriggerEdge(value: unknown): value is TriggerEdge {
   return value === 'rising' || value === 'falling'
 }
 
+function isSnapMode(value: unknown): value is SnapMode {
+  return value === 'off' || value === 'sample' || value === 'zero' || value === 'extrema'
+}
+
 export default function ScopePanel() {
   const project = useProjectStore((state) => state.project)
   const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
@@ -111,8 +120,12 @@ export default function ScopePanel() {
   const [selectedScopeId, setSelectedScopeId] = useState<string | null>(null)
   const [hiddenChannels, setHiddenChannels] = useState<Set<string>>(new Set())
   const [yScale, setYScale] = useState(1)
-  const [showMeasure, setShowMeasure] = useState(true)
   const [frozenFrames, setFrozenFrames] = useState<Record<string, ScopeFrame>>({})
+  const [snapMode, setSnapMode] = useState<SnapMode>('off')
+  const [snapChannelKey, setSnapChannelKey] = useState('')
+  const [selection, setSelection] = useState<ScopeSelectionRange | null>(null)
+  const [measureSnapshot, setMeasureSnapshot] = useState<ScopeMeasureSnapshot | null>(null)
+  const chartRef = useRef<UPlotChartHandle>(null)
 
   const scopes = useMemo(
     () => project.blocks.filter((block) => block.type === 'scope'),
@@ -156,6 +169,14 @@ export default function ScopePanel() {
     [hiddenChannels, series],
   )
 
+  const snapChannelKeyResolved = visibleSeries.some((entry) => entry.key === snapChannelKey)
+    ? snapChannelKey
+    : (visibleSeries[0]?.key ?? '')
+  const snapChannelIndex = Math.max(
+    0,
+    visibleSeries.findIndex((entry) => entry.key === snapChannelKeyResolved),
+  )
+
   const storedTriggerSource =
     typeof scopeParams.triggerSource === 'string' ? scopeParams.triggerSource : ''
   const triggerSourceKey =
@@ -188,28 +209,53 @@ export default function ScopePanel() {
     }
   }, [displayedFrame, triggerMode, visibleSeries])
 
-  const showMeasurePanel = showMeasure && Boolean(activeScope) && visibleSeries.length > 0
-
-  const measurements = useMemo(() => {
-    if (!showMeasurePanel) return []
-    const stats = measureChannels(chartData.time, chartData.channels)
-    return visibleSeries.map((entry, index) => ({
-      entry,
-      data: stats[index],
-    }))
-  }, [chartData, showMeasurePanel, visibleSeries])
-
   const hasData = chartData.time.length > 0
   const timeWindow = Number(activeScope?.params.timeWindow ?? 0.02)
   const triggerMarkerVisible =
     Boolean(activeScope) &&
     triggerMode !== 'free' &&
-    Boolean(frame?.triggered) &&
+    Boolean(displayedFrame?.triggered) &&
     visibleSeries.length > 0
+
+  const copyText = (text: string, successMessage = '已复制到剪贴板') => {
+    const write = async () => {
+      let copied = false
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text)
+          copied = true
+        }
+      } catch {
+        copied = false
+      }
+      if (!copied) {
+        const textarea = document.createElement('textarea')
+        textarea.value = text
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        try {
+          copied = document.execCommand('copy')
+        } catch {
+          copied = false
+        }
+        textarea.remove()
+      }
+      pushNotice(
+        copied ? successMessage : '复制失败，请检查浏览器剪贴板权限',
+        copied ? 'info' : 'warning',
+      )
+    }
+    void write()
+  }
 
   const updateScopeParam = (patch: Record<string, unknown>) => {
     if (!activeScope) {
       return
+    }
+    if ('timeWindow' in patch) {
+      setSelection(null)
     }
     updateBlockParams(activeScope.id, patch)
     void updateEngineParams(activeScope.id, patch)
@@ -240,6 +286,59 @@ export default function ScopePanel() {
     pushNotice('示波器数据已导出为 CSV', 'info')
   }
 
+  const handleExportPng = () => {
+    if (!activeScope) {
+      return
+    }
+    const dataUrl = chartRef.current?.exportPng() ?? null
+    if (!dataUrl) {
+      pushNotice('当前没有可导出的波形画面', 'warning')
+      return
+    }
+    const anchor = document.createElement('a')
+    anchor.href = dataUrl
+    anchor.download = `${activeScope.name}-波形.png`
+    anchor.click()
+    pushNotice('已导出波形截图 PNG', 'info')
+  }
+
+  const handleCopyReadout = () => {
+    const text = chartRef.current?.getReadoutText() ?? null
+    if (!text) {
+      pushNotice('暂无游标读数可复制，请先将鼠标移到波形上或框选区间', 'warning')
+      return
+    }
+    copyText(text, '已复制当前读数')
+  }
+
+  const handleExportSelection = () => {
+    if (!activeScope || !selection) {
+      pushNotice('请先拖动框选一个区间', 'warning')
+      return
+    }
+    const csv = buildScopeCsv(
+      chartData.time,
+      chartData.channels,
+      visibleSeries.map((entry) => entry.key),
+      selection.startTime,
+      selection.endTime,
+    )
+    downloadText(`${activeScope.name}-区间.csv`, csv, 'text/csv')
+    pushNotice('已导出区间 CSV', 'info')
+  }
+
+  const openMeasureDialog = () => {
+    if (!activeScope) {
+      return
+    }
+    setMeasureSnapshot({
+      time: chartData.time,
+      channels: chartData.channels.map((channel) => channel.slice()),
+      series: visibleSeries.map((entry) => ({ ...entry })),
+      timeWindow: Number.isFinite(timeWindow) ? timeWindow : 0.02,
+    })
+  }
+
   const triggerStatus =
     triggerMode === 'free'
       ? '自由运行'
@@ -254,10 +353,7 @@ export default function ScopePanel() {
             : '待采集'
 
   return (
-    <section
-      className={`scope-panel${showMeasurePanel ? ' scope-panel-measuring' : ''}`}
-      aria-label="示波器"
-    >
+    <section className="scope-panel" aria-label="示波器">
       <header className="scope-header">
         <div className="scope-heading">
           <h2>示波器</h2>
@@ -273,7 +369,10 @@ export default function ScopePanel() {
                 role="tab"
                 aria-selected={scope.id === activeScope?.id}
                 className={`scope-tab${scope.id === activeScope?.id ? ' scope-tab-active' : ''}`}
-                onClick={() => setSelectedScopeId(scope.id)}
+                onClick={() => {
+                  setSelectedScopeId(scope.id)
+                  setSelection(null)
+                }}
               >
                 {scope.name}
               </button>
@@ -307,12 +406,20 @@ export default function ScopePanel() {
 
         <div className="scope-actions">
           <button
-            className={`btn btn-small${showMeasure ? ' scope-measure-toggle-active' : ''}`}
+            className="btn btn-small"
             type="button"
-            aria-pressed={showMeasure}
-            onClick={() => setShowMeasure((value) => !value)}
+            disabled={!activeScope}
+            onClick={openMeasureDialog}
           >
             测量
+          </button>
+          <button
+            className="btn btn-small"
+            type="button"
+            disabled={!hasData}
+            onClick={handleCopyReadout}
+          >
+            复制读数
           </button>
           <button
             className="btn btn-small"
@@ -326,6 +433,14 @@ export default function ScopePanel() {
             }}
           >
             {scopePaused ? '继续显示' : '暂停显示'}
+          </button>
+          <button
+            className="btn btn-small"
+            type="button"
+            disabled={!activeScope || !hasData}
+            onClick={handleExportPng}
+          >
+            导出 PNG
           </button>
           <button
             className="btn btn-small"
@@ -372,6 +487,44 @@ export default function ScopePanel() {
             }}
           />
         </label>
+
+        <label className="scope-control">
+          <span>吸附</span>
+          <select
+            className="scope-select"
+            aria-label="游标吸附"
+            value={snapMode}
+            onChange={(event) => {
+              const next = event.target.value
+              if (isSnapMode(next)) {
+                setSnapMode(next)
+              }
+            }}
+          >
+            <option value="off">关闭</option>
+            <option value="sample">采样点</option>
+            <option value="zero">过零点</option>
+            <option value="extrema">极值</option>
+          </select>
+        </label>
+
+        {snapMode !== 'off' && visibleSeries.length > 1 && (
+          <label className="scope-control">
+            <span>基准</span>
+            <select
+              className="scope-select"
+              aria-label="吸附通道"
+              value={snapChannelKeyResolved}
+              onChange={(event) => setSnapChannelKey(event.target.value)}
+            >
+              {visibleSeries.map((entry) => (
+                <option key={entry.key} value={entry.key}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <label className="scope-control">
           <span>触发</span>
@@ -436,71 +589,29 @@ export default function ScopePanel() {
         <span className="scope-trigger-status">{triggerStatus}</span>
       </div>
 
-      {showMeasurePanel && (
-        <div className="scope-measure" aria-label="窗口测量">
-          <div className="scope-measure-scroll">
-            <table className="scope-measure-table">
-              <thead>
-                <tr>
-                  <th scope="col">通道</th>
-                  <th scope="col">频率</th>
-                  <th scope="col">周期</th>
-                  <th scope="col">最大</th>
-                  <th scope="col">最小</th>
-                  <th scope="col">峰峰值</th>
-                  <th scope="col">均值</th>
-                  <th scope="col">RMS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {measurements.map(({ entry, data }) => (
-                  <tr key={entry.key}>
-                    <th scope="row" title={entry.label}>
-                      <i
-                        className="channel-dot"
-                        style={{ background: entry.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="scope-measure-channel">{entry.label}</span>
-                    </th>
-                    <td
-                      title={
-                        data.frequencyHz == null
-                          ? '当前窗口内不足一个完整周期，无法估计频率'
-                          : undefined
-                      }
-                    >
-                      {formatFrequency(data.frequencyHz)}
-                    </td>
-                    <td>{formatTime(data.periodSeconds)}</td>
-                    <td>{formatValue(data.max)}</td>
-                    <td>{formatValue(data.min)}</td>
-                    <td>{formatValue(data.peakToPeak)}</td>
-                    <td>{formatValue(data.mean)}</td>
-                    <td>{formatValue(data.rms)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
       <div className="scope-plot">
         {activeScope && visibleSeries.length > 0 ? (
           <UPlotChart
+            ref={chartRef}
             series={visibleSeries}
             time={chartData.time}
             channels={chartData.channels}
             paused={scopePaused || chartData.waitingTrigger}
             yScale={yScale}
+            snapMode={snapMode}
+            snapChannelIndex={snapChannelIndex}
+            tickRate={project.global.tickRate}
+            selection={selection}
+            onSelectionChange={setSelection}
+            onCopyText={copyText}
+            onExportSelection={handleExportSelection}
+            showTriggerMarker={triggerMarkerVisible}
           />
         ) : (
           <div className="scope-empty">
             {activeScope ? '所有通道已关闭' : '从元件库添加示波器并连接通道'}
           </div>
         )}
-        {triggerMarkerVisible && <span className="scope-trigger-marker" aria-hidden="true" />}
         {activeScope && visibleSeries.length > 0 && !hasData && (
           <div className="scope-empty scope-empty-overlay">
             {chartData.waitingTrigger
@@ -509,6 +620,14 @@ export default function ScopePanel() {
           </div>
         )}
       </div>
+
+      {measureSnapshot && (
+        <MeasureDialog
+          snapshot={measureSnapshot}
+          onClose={() => setMeasureSnapshot(null)}
+          onCopyText={copyText}
+        />
+      )}
     </section>
   )
 }

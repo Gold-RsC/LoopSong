@@ -452,8 +452,8 @@ function CanvasInner() {
           <Background
             variant={BackgroundVariant.Dots}
             gap={22}
-            size={1}
-            color={lightTheme ? '#c6d2e2' : '#1e2632'}
+            size={1.4}
+            color={lightTheme ? '#a9bbd1' : '#3f516b'}
           />
         )}
         <Controls position="bottom-right" showInteractive={false} />

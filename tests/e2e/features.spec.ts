@@ -131,8 +131,26 @@ test.describe('M6 界面与质量控制', () => {
     )
     await page.getByTestId('edge-style-option-orthogonal').click()
     await page.getByRole('button', { name: '应用', exact: true }).click()
+
     await expect(page.locator('.react-flow__edge-path.edge-routed')).toHaveCount(1)
     expect(await page.evaluate(() => localStorage.getItem('loopsong.edgeStyle'))).toBe('orthogonal')
+  })
+
+  test('画布默认显示可见点阵网格并可在系统设置中关闭', async ({ page }) => {
+    await page.goto('/')
+    const dots = page.locator('.react-flow__background-pattern.dots')
+    await expect(dots).toHaveCount(1)
+    expect(await dots.evaluate((element) => getComputedStyle(element).fill)).toBe(
+      'rgb(63, 81, 107)',
+    )
+
+    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByRole('menuitem', { name: '系统设置', exact: true }).click()
+    const gridToggle = page.getByRole('checkbox', { name: /显示画布点阵网格/ })
+    await expect(gridToggle).toBeChecked()
+    await gridToggle.uncheck()
+    await page.getByRole('button', { name: '应用', exact: true }).click()
+    await expect(page.locator('.react-flow__background')).toHaveCount(0)
   })
 
   test('自动布局按钮与 Ctrl+Shift+L 会按数据流重排节点', async ({ page }) => {
@@ -444,19 +462,37 @@ test('示波器支持通道开关、时基、Y 倍率与触发', async ({ page }
   await page.getByRole('button', { name: '暂停', exact: true }).click()
 })
 
-test('示波器支持游标读数、区间测量与窗口统计', async ({ page }, testInfo) => {
+test('示波器支持游标读数、区间测量、测量弹窗、谐波分析与导出', async ({ page }, testInfo) => {
   await page.goto('/')
   await loadExample(page)
   await page.getByRole('button', { name: '开始', exact: true }).click()
   await expect(page.locator('.status-chip.status-running')).toContainText('运行中')
+  await expect(page.locator('.scope-trigger-status')).toContainText('已触发')
 
-  const measureTable = page.locator('.scope-measure-table')
-  await expect(measureTable).toBeVisible()
+  // 测量弹窗：通道统计与谐波分析
+  await page.locator('.scope-actions').getByRole('button', { name: '测量', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '示波器测量与分析' })
+  await expect(dialog).toBeVisible()
+  const measureTable = dialog.locator('.scope-measure-table')
   await expect(measureTable.locator('thead')).toContainText('频率')
   await expect(measureTable.locator('thead')).toContainText('RMS')
   await expect(measureTable.locator('tbody tr')).toHaveCount(4)
-  await expect(measureTable.locator('tbody')).toContainText(/Hz/)
+  const firstRow = measureTable.locator('tbody tr').first()
+  await expect(firstRow.locator('td').nth(0)).toHaveText(/\d+\.\d{6} (Hz|kHz|MHz)/)
+  await expect(firstRow.locator('td').nth(1)).toHaveText(/\d+\.\d{6} (ns|µs|ms|s)/)
+  const harmonicSummary = dialog.locator('.scope-harmonic-summary')
+  await expect(harmonicSummary).toBeVisible()
+  await expect(harmonicSummary).toContainText('THD')
+  await expect(dialog.locator('.scope-harmonic-table tbody tr').first()).toContainText('基波')
+  await dialog.getByLabel('谐波分析通道').selectOption({ index: 1 })
+  await expect(harmonicSummary).toContainText('基波频率')
 
+  await dialog.getByRole('button', { name: '复制结果', exact: true }).click()
+  await expect(page.locator('.notice-message').last()).toContainText('已复制测量结果')
+  await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
+  await expect(dialog).toHaveCount(0)
+
+  // 暂停显示后使用冻结窗口做游标分析
   await page.getByRole('button', { name: '暂停显示', exact: true }).click()
   const layer = page.locator('.scope-cursor-layer')
   await expect(layer).toBeVisible()
@@ -470,8 +506,18 @@ test('示波器支持游标读数、区间测量与窗口统计', async ({ page 
   await expect(tooltip).toBeVisible()
   await expect(tooltip).toContainText('t')
   await expect(tooltip).toContainText('y')
-  await expect(tooltip).toContainText(/ms|µs|ns|s/)
+  await expect(tooltip).toContainText('样本')
+  await expect(tooltip).toContainText('tick')
+  await expect(page.locator('.scope-trigger-marker-label')).toContainText('触发')
 
+  // 游标吸附到过零点
+  await page.getByLabel('游标吸附').selectOption('zero')
+  await expect(page.getByLabel('吸附通道')).toBeVisible()
+  await page.mouse.move(plot.x + plot.width * 0.32, midY)
+  await expect(tooltip).toBeVisible()
+  await page.getByLabel('游标吸附').selectOption('off')
+
+  // 框选区间：Δt、1/Δt 与每通道最小 / 最大 / 平均 / RMS
   await page.mouse.move(plot.x + plot.width * 0.25, midY)
   await page.mouse.down()
   await page.mouse.move(plot.x + plot.width * 0.5, midY, { steps: 5 })
@@ -483,14 +529,65 @@ test('示波器支持游标读数、区间测量与窗口统计', async ({ page 
   await expect(readout).toContainText('Δt')
   await expect(readout).toContainText('1/Δt')
   await expect(readout).toContainText(/Hz/)
+  await expect(readout).toContainText('最小')
+  await expect(readout).toContainText('最大')
+  await expect(readout).toContainText('平均')
+  await expect(readout).toContainText('RMS')
   await expect(page.locator('.scope-selection-box')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('scope-cursor-measure.png'), fullPage: true })
 
+  // 复制区间读数
+  await page.getByRole('button', { name: '复制区间读数' }).click()
+  await expect(page.locator('.notice-message').last()).toContainText('已复制区间读数')
+
+  // 导出区间 CSV
+  const intervalDownloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出区间 CSV' }).click()
+  const intervalDownload = await intervalDownloadPromise
+  expect(intervalDownload.suggestedFilename()).toContain('区间.csv')
+  const intervalPath = testInfo.outputPath('scope-interval.csv')
+  await intervalDownload.saveAs(intervalPath)
+  const intervalCsv = await readFile(intervalPath, 'utf8')
+  const intervalLines = intervalCsv.trim().split(/\r?\n/)
+  expect(intervalLines[0]).toBe('time,ch1,ch2,ch3,ch4')
+  expect(intervalLines.length).toBeGreaterThan(2)
+
+  // 导出带游标 / 读数的 PNG
+  const pngDownloadPromise = page.waitForEvent('download')
+  await page
+    .locator('.scope-actions')
+    .getByRole('button', { name: '导出 PNG', exact: true })
+    .click()
+  const pngDownload = await pngDownloadPromise
+  expect(pngDownload.suggestedFilename()).toContain('波形.png')
+  const pngPath = testInfo.outputPath('scope-waveform.png')
+  await pngDownload.saveAs(pngPath)
+  const pngBytes = await readFile(pngPath)
+  expect(pngBytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
+
+  // 顶栏「复制读数」复制当前区间读数
+  await page
+    .locator('.scope-actions')
+    .getByRole('button', { name: '复制读数', exact: true })
+    .click()
+  await expect(page.locator('.notice-message').last()).toContainText('已复制当前读数')
+
+  // 清除区间按钮
   await page.getByRole('button', { name: '清除游标区间' }).click()
   await expect(readout).toHaveCount(0)
 
-  await page.locator('.scope-actions').getByRole('button', { name: '测量', exact: true }).click()
-  await expect(measureTable).toHaveCount(0)
+  // 方向键微调游标 + C 复制游标读数 + Esc 清除
+  await page.mouse.click(plot.x + plot.width * 0.45, midY)
+  await expect(tooltip).toBeVisible()
+  const timeBefore = await tooltip.locator('.scope-readout-row').first().locator('b').innerText()
+  await page.keyboard.press('ArrowRight')
+  await expect
+    .poll(async () => tooltip.locator('.scope-readout-row').first().locator('b').innerText())
+    .not.toBe(timeBefore)
+  await page.keyboard.press('c')
+  await expect(page.locator('.notice-message').last()).toContainText('已复制游标读数')
+  await page.keyboard.press('Escape')
+
   await page.getByRole('button', { name: '继续显示', exact: true }).click()
   await page.getByRole('button', { name: '暂停', exact: true }).click()
 })

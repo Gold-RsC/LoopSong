@@ -22,7 +22,7 @@
   --code-operator: #b6a8ff;
   --code-property: #9ad7ff;
   --canvas-bg: #0b0e13;
-  --grid-dot: #1e2632;
+  --grid-dot: #3f516b;
   --toolbar-bg: linear-gradient(180deg, #171d26, #12171f);
   --canvas-vignette: radial-gradient(ellipse at center, transparent 25%, rgba(8, 10, 14, 0.6) 100%);
   --canvas-empty-bg: rgba(17, 22, 30, 0.72);
@@ -72,7 +72,7 @@
   --code-operator: #6941c6;
   --code-property: #0b6b8a;
   --canvas-bg: #eef3f9;
-  --grid-dot: #c6d2e2;
+  --grid-dot: #a9bbd1;
   --toolbar-bg: linear-gradient(180deg, #ffffff, #eef3f9);
   --canvas-vignette: radial-gradient(
     ellipse at center,
@@ -2171,11 +2171,7 @@ button.status-chip.status-error:hover {
 /* ── 示波器控制栏 ─────────────────────────── */
 
 .scope-panel {
-  height: 258px;
-}
-
-.scope-panel.scope-panel-measuring {
-  height: 372px;
+  height: 300px;
 }
 
 .scope-controlbar {
@@ -2264,17 +2260,34 @@ button.status-chip.status-error:hover {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 30%;
-  z-index: 3;
-  border-left: 1px dashed var(--accent);
-  opacity: 0.55;
+  width: 1px;
   pointer-events: none;
 }
 
-.scope-measure-toggle-active {
-  border-color: var(--accent);
-  color: var(--text);
-  background: var(--bg-elevated);
+.scope-trigger-marker::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-left: 1px dashed var(--accent);
+  opacity: 0.45;
+}
+
+.scope-trigger-marker-label {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--accent);
+  color: #ffffff;
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 1.35;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  opacity: 0.9;
 }
 
 /* ── 示波器游标与区间测量 ─────────────────── */
@@ -2286,6 +2299,15 @@ button.status-chip.status-error:hover {
   cursor: crosshair;
   touch-action: none;
   user-select: none;
+}
+
+.scope-cursor-layer:focus {
+  outline: none;
+}
+
+.scope-cursor-layer:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
 }
 
 .scope-cursor-layer * {
@@ -2374,6 +2396,19 @@ button.status-chip.status-error:hover {
   flex: none;
 }
 
+.scope-readout-meta {
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 1px solid var(--border);
+  font-size: 9.5px;
+}
+
+.scope-readout-meta span,
+.scope-readout-meta b {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
 .scope-selection-box {
   position: absolute;
   top: 0;
@@ -2437,13 +2472,20 @@ button.status-chip.status-error:hover {
   color: var(--text-faint);
 }
 
-.scope-selection-header > span {
+.scope-selection-header > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.scope-cursor-layer .scope-selection-clear {
+.scope-selection-actions {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.scope-cursor-layer .scope-selection-action {
   flex: none;
   padding: 1px 5px;
   border: 1px solid var(--border-strong);
@@ -2456,7 +2498,7 @@ button.status-chip.status-error:hover {
   pointer-events: auto;
 }
 
-.scope-selection-clear:hover {
+.scope-cursor-layer .scope-selection-action:hover {
   border-color: var(--accent);
   color: var(--text);
 }
@@ -2474,22 +2516,33 @@ button.status-chip.status-error:hover {
 
 .scope-selection-channels {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .scope-selection-channel {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  max-width: 280px;
+  gap: 2px 5px;
 }
 
 .scope-selection-channel-label {
+  max-width: 170px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-dim);
+}
+
+.scope-selection-stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+.scope-selection-stats span {
+  white-space: nowrap;
 }
 
 .scope-selection-channel b {
@@ -2501,46 +2554,63 @@ button.status-chip.status-error:hover {
   flex: none;
 }
 
-/* ── 示波器窗口测量 ───────────────────────── */
+/* ── 示波器测量弹窗 ───────────────────────── */
 
-.scope-measure {
-  flex: none;
-  padding: 3px 14px 4px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-panel);
+.modal-measure {
+  width: min(980px, 100%);
+  max-height: 88vh;
 }
 
-.scope-measure-scroll {
-  max-height: 104px;
+.scope-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.scope-dialog-meta {
+  margin: 0;
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.scope-dialog-section h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+
+.scope-dialog-scroll {
   overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel-2);
 }
 
 .scope-measure-table {
   width: 100%;
   border-collapse: collapse;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
 }
 
 .scope-measure-table th,
 .scope-measure-table td {
-  padding: 2px 8px;
+  padding: 6px 10px;
   white-space: nowrap;
   text-align: right;
 }
 
 .scope-measure-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--bg-panel);
   color: var(--text-faint);
   font-weight: 500;
+  background: var(--bg-panel-2);
 }
 
 .scope-measure-table th:first-child,
 .scope-measure-table td:first-child {
-  width: 26%;
   text-align: left;
 }
 
@@ -2569,6 +2639,105 @@ button.status-chip.status-error:hover {
 .scope-measure-table tbody .channel-dot {
   display: inline-block;
   vertical-align: middle;
+}
+
+.scope-harmonic-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+
+.scope-fundamental-input {
+  width: 120px;
+  font-family: var(--mono);
+}
+
+.scope-harmonic-detected {
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.scope-harmonic-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.scope-harmonic-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-panel-2);
+}
+
+.scope-harmonic-summary span {
+  color: var(--text-faint);
+  font-size: 10.5px;
+}
+
+.scope-harmonic-summary b {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.scope-harmonic-scroll {
+  max-height: 220px;
+}
+
+.scope-harmonic-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.scope-harmonic-table th,
+.scope-harmonic-table td {
+  padding: 5px 10px;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.scope-harmonic-table th:first-child,
+.scope-harmonic-table td:first-child {
+  text-align: left;
+}
+
+.scope-harmonic-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-panel-2);
+  color: var(--text-faint);
+  font-weight: 500;
+}
+
+.scope-harmonic-table tbody tr {
+  border-top: 1px solid var(--border);
+}
+
+.scope-harmonic-table tbody td {
+  color: var(--text);
+}
+
+.scope-harmonic-table tbody tr.is-fundamental td {
+  color: var(--accent);
+}
+
+.scope-dialog-hint {
+  margin: 8px 0 0;
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 1.55;
 }
 
 /* ── 示例库 ───────────────────────────────── */
