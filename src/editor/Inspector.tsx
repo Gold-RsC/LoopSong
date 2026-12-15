@@ -28,6 +28,7 @@ interface NumberInputProps {
   min?: number
   max?: number
   step?: number
+  ariaLabel?: string
   onCommit: (value: number) => void
   onFocus?: () => void
   onBlur?: () => void
@@ -39,6 +40,7 @@ function NumberInput({
   min,
   max,
   step,
+  ariaLabel,
   onCommit,
   onFocus,
   onBlur,
@@ -54,7 +56,14 @@ function NumberInput({
       min={min}
       max={max}
       step={step}
+      aria-label={ariaLabel}
       disabled={disabled}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          event.preventDefault()
+        }
+      }}
+      onWheel={(event) => event.currentTarget.blur()}
       onFocus={() => {
         setFocused(true)
         setDraft(String(value))
@@ -79,6 +88,7 @@ function NumberInput({
 interface InputConstantInputProps {
   value: number | undefined
   disabled?: boolean
+  kind?: 'number' | 'bool' | 'trigger'
   ariaLabel?: string
   onCommit: (value: number | null) => void
   onFocus?: () => void
@@ -88,6 +98,7 @@ interface InputConstantInputProps {
 function InputConstantInput({
   value,
   disabled,
+  kind = 'number',
   ariaLabel,
   onCommit,
   onFocus,
@@ -97,6 +108,27 @@ function InputConstantInput({
   const [draft, setDraft] = useState('')
   const display = disabled || value === undefined ? '' : String(value)
 
+  if (kind === 'bool' || kind === 'trigger') {
+    return (
+      <select
+        className={`field-input input-constant-select${kind === 'bool' ? ' is-bool' : ' is-trigger'}`}
+        value={disabled ? '' : value === undefined ? '' : String(value)}
+        aria-label={ariaLabel}
+        disabled={disabled}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        onChange={(event) => {
+          const raw = event.target.value
+          onCommit(raw === '' ? null : Number(raw))
+        }}
+      >
+        <option value="">{disabled ? '已连接' : '未设置'}</option>
+        <option value="0">0</option>
+        <option value="1">1</option>
+      </select>
+    )
+  }
+
   return (
     <input
       className="field-input"
@@ -104,8 +136,14 @@ function InputConstantInput({
       step="any"
       value={focused ? draft : display}
       aria-label={ariaLabel}
-      placeholder={disabled ? '已连接' : '未设置（0）'}
+      placeholder={disabled ? '已连接' : '未设置'}
       disabled={disabled}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          event.preventDefault()
+        }
+      }}
+      onWheel={(event) => event.currentTarget.blur()}
       onFocus={() => {
         setFocused(true)
         setDraft(display)
@@ -506,14 +544,26 @@ export default function Inspector() {
     : category.color
   const resolvedParams = resolveParams(definition, block.params)
   const mappedParamKeys = new Set(Object.values(definition.inputParamMap ?? {}))
-  const configurableFields = definition.fields.filter((field) => !mappedParamKeys.has(field.key))
+  const boundMappedPorts = new Set(
+    definition.inputs
+      .filter((port) => {
+        const paramKey = definition.inputParamMap?.[port.id]
+        return Boolean(paramKey && isParamBinding(block.params[paramKey]))
+      })
+      .map((port) => port.id),
+  )
+  const configurableFields = definition.fields.filter(
+    (field) =>
+      isParamBinding(block.params[field.key]) ||
+      (!mappedParamKeys.has(field.key) && !(definition.type === 'sum' && field.key === 'signs')),
+  )
   const connectedInputIds = new Set(
     connections
       .filter((candidate) => candidate.to.blockId === block.id)
       .map((candidate) => candidate.to.port),
   )
   const inputValuePorts = definition.inputs.filter((port) => {
-    if (port.id === COMPONENT_TRIGGER_PORT_ID) {
+    if (port.id === COMPONENT_TRIGGER_PORT_ID || boundMappedPorts.has(port.id)) {
       return false
     }
     return !(block.type === COMPONENT_INPUT_TYPE && port.id === 'in')
@@ -523,12 +573,7 @@ export default function Inspector() {
       const value = block.inputValues[portId]
       return typeof value === 'number' && Number.isFinite(value) ? value : undefined
     }
-    const paramKey = definition.inputParamMap?.[portId]
-    if (!paramKey) {
-      return undefined
-    }
-    const legacy = resolvedParams[paramKey]
-    return typeof legacy === 'number' && Number.isFinite(legacy) ? legacy : undefined
+    return undefined
   }
   const triggerLocked = running || definition.continuous === true
   const triggerHidden = definition.hideTrigger === true
@@ -560,6 +605,18 @@ export default function Inspector() {
     if (running) {
       void updateEngineInputValues(block.id, next)
     }
+  }
+
+  const commitSumCoefficient = (inputIndex: number, coefficient: number) => {
+    const raw = Array.isArray(resolvedParams.signs) ? resolvedParams.signs : [1, 1, 1, 1]
+    const next = raw.map((value) =>
+      typeof value === 'number' && Number.isFinite(value) ? value : 1,
+    )
+    while (next.length < definition.inputs.length) {
+      next.push(1)
+    }
+    next[inputIndex] = coefficient
+    commitParam('signs', next)
   }
 
   const commitTrigger = (patch: { period?: number; offset?: number; priority?: number }) => {
@@ -774,38 +831,65 @@ export default function Inspector() {
             <p className="field-help">
               端口未连接时使用这里的常数；连接导线后设定值自动停用，改用输入信号。
             </p>
-            <div className="input-value-grid">
+            <div className={`input-value-grid${definition.type === 'sum' ? ' is-sum-inputs' : ''}`}>
               {inputValuePorts.map((port) => {
                 const connected = connectedInputIds.has(port.id)
                 const value = inputValueOf(port.id)
-                const missingRequired = !port.optional && !connected && value === undefined
+                const portKind = port.kind ?? 'number'
+                const inputIndex =
+                  definition.type === 'sum'
+                    ? definition.inputs.findIndex((candidate) => candidate.id === port.id)
+                    : -1
+                const sumSigns =
+                  inputIndex >= 0 && Array.isArray(resolvedParams.signs)
+                    ? resolvedParams.signs
+                    : null
+                const coefficient =
+                  sumSigns !== null
+                    ? typeof sumSigns[inputIndex] === 'number' &&
+                      Number.isFinite(sumSigns[inputIndex])
+                      ? sumSigns[inputIndex]
+                      : 1
+                    : undefined
                 return (
-                  <label className="field-row" key={port.id}>
+                  <label
+                    className={`field-row${definition.type === 'sum' ? ' sum-input-row' : ''}`}
+                    key={port.id}
+                  >
                     <span className="field-label">
                       {port.label || port.id}
                       {port.label !== port.id && <span className="field-unit">{port.id}</span>}
                       {port.unit && <em className="field-unit">{port.unit}</em>}
-                      {connected ? (
-                        <span className="field-required is-connected">已连接</span>
-                      ) : missingRequired ? (
-                        <span className="field-required">需输入或设定值</span>
-                      ) : null}
+                      {portKind === 'bool' && <span className="field-kind-tag is-bool">bool</span>}
+                      {portKind === 'trigger' && (
+                        <span className="field-kind-tag is-trigger">trigger</span>
+                      )}
                     </span>
-                    <span className="field-control">
+                    <span
+                      className={`field-control${
+                        definition.type === 'sum' ? ' sum-input-controls' : ''
+                      }`}
+                    >
+                      {definition.type === 'sum' && inputIndex >= 0 && (
+                        <NumberInput
+                          value={coefficient ?? 1}
+                          step={0.1}
+                          ariaLabel={`${port.label || port.id} 比例系数`}
+                          onCommit={(next) => commitSumCoefficient(inputIndex, next)}
+                          onFocus={beginEdit}
+                          onBlur={endEdit}
+                        />
+                      )}
                       <InputConstantInput
                         value={value}
                         disabled={connected}
+                        kind={portKind}
                         ariaLabel={`${port.label || port.id} 输入设定值`}
                         onCommit={(next) => commitInputValue(port.id, next)}
                         onFocus={beginEdit}
                         onBlur={endEdit}
                       />
                     </span>
-                    {missingRequired && (
-                      <span className="field-help field-warn-text">
-                        该输入必须连接，或在此填写设定值。
-                      </span>
-                    )}
                   </label>
                 )
               })}

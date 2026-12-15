@@ -92,6 +92,7 @@ export function componentToBlockDefinition(component: ComponentDefinition): Bloc
         id: port.id,
         label: port.label,
         unit: port.unit,
+        kind: port.kind,
         optional: port.optional,
       })),
       {
@@ -106,6 +107,7 @@ export function componentToBlockDefinition(component: ComponentDefinition): Bloc
       id: port.id,
       label: port.label,
       unit: port.unit,
+      kind: port.kind,
     })),
     defaultTrigger: { period: 1, offset: 0, priority: 0 },
     defaultParams: componentDefaultParams(component),

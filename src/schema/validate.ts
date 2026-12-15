@@ -454,6 +454,18 @@ function validateGraph(
           blockId: block.id,
         })
       }
+      if (
+        (input.kind === 'bool' || input.kind === 'trigger') &&
+        hasInputValue(input.id) &&
+        inputValues[input.id] !== 0 &&
+        inputValues[input.id] !== 1
+      ) {
+        issues.push({
+          severity: 'error',
+          message: `「${block.name}」${input.kind === 'bool' ? '布尔' : '触发'}输入 ${input.label} 的设定值只能是 0 或 1`,
+          blockId: block.id,
+        })
+      }
     }
 
     if (block.type === 'scope') {

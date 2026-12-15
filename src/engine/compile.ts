@@ -54,10 +54,10 @@ export function compileProject(project: Project): Compilation {
     const inputValues = block.inputValues ?? {}
     const legacyDefaults = definition.inputs.map((port) => {
       const paramKey = definition.inputParamMap?.[port.id]
-      if (!paramKey) {
+      if (!paramKey || !Object.prototype.hasOwnProperty.call(block.params, paramKey)) {
         return undefined
       }
-      const value = resolvedParams[paramKey]
+      const value = block.params[paramKey]
       return typeof value === 'number' && Number.isFinite(value) ? value : undefined
     })
     const fallbackValues = definition.inputs.map((port, index) => {

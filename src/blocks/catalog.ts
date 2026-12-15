@@ -933,7 +933,6 @@ const nodeFieldMap: Record<string, string[]> = {
   pid: ['kp', 'ki', 'kd', 'tf'],
   pr: ['kp', 'kr', 'f0'],
   qpr: ['kp', 'kr', 'f0', 'wc'],
-  sum: ['signs'],
   gain: ['k'],
   integrator: ['initial'],
   scope: ['timeWindow'],
@@ -953,6 +952,38 @@ const inputParamMapMap: Record<string, Record<string, string>> = {
 for (const definition of blockDefinitions) {
   definition.nodeFields = nodeFieldMap[definition.type] ?? []
   definition.inputParamMap = inputParamMapMap[definition.type] ?? {}
+}
+
+/**
+ * 兼容旧工程：把映射在 params 里的输入直接值迁移到统一的 inputValues。
+ * 仅迁移有限数值的旧参数，组件参数绑定 `{ $param }` 保留原样。
+ */
+export function migrateLegacyInputParams(block: {
+  type: string
+  params: Record<string, unknown>
+  inputValues?: Record<string, number>
+}): void {
+  const definition = getBlockDefinition(block.type)
+  const mapping = definition?.inputParamMap
+  if (!mapping) {
+    return
+  }
+  let changed = false
+  let next = block.inputValues ? { ...block.inputValues } : undefined
+  for (const [portId, paramKey] of Object.entries(mapping)) {
+    const raw = block.params[paramKey]
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+      continue
+    }
+    if (!next || !Object.prototype.hasOwnProperty.call(next, portId)) {
+      next = { ...(next ?? {}), [portId]: raw }
+    }
+    delete block.params[paramKey]
+    changed = true
+  }
+  if (changed && next && Object.keys(next).length > 0) {
+    block.inputValues = next
+  }
 }
 
 const definitionMap = new Map(blockDefinitions.map((definition) => [definition.type, definition]))

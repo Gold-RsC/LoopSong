@@ -28,6 +28,12 @@ function defaultValueForKind(kind: string): unknown {
   return 0
 }
 
+const PORT_KIND_OPTIONS = [
+  { value: 'number', label: '数值' },
+  { value: 'bool', label: '布尔' },
+  { value: 'trigger', label: '触发' },
+] as const
+
 export default function ComponentEditor() {
   const project = useProjectStore((state) => state.project)
   const editStack = useProjectStore((state) => state.editStack)
@@ -263,6 +269,24 @@ export default function ComponentEditor() {
                     })
                   }
                 />
+                <select
+                  className="field-input component-port-kind"
+                  value={port.kind ?? 'number'}
+                  aria-label={`输入接口 ${port.id} 类型`}
+                  onFocus={beginEdit}
+                  onBlur={endEdit}
+                  onChange={(event) =>
+                    updateComponentPort(component.id, 'input', port.id, {
+                      kind: event.target.value as 'number' | 'bool' | 'trigger',
+                    })
+                  }
+                >
+                  {PORT_KIND_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
                 <button
                   className="icon-btn"
                   type="button"
@@ -304,6 +328,24 @@ export default function ComponentEditor() {
                     })
                   }
                 />
+                <select
+                  className="field-input component-port-kind"
+                  value={port.kind ?? 'number'}
+                  aria-label={`输出接口 ${port.id} 类型`}
+                  onFocus={beginEdit}
+                  onBlur={endEdit}
+                  onChange={(event) =>
+                    updateComponentPort(component.id, 'output', port.id, {
+                      kind: event.target.value as 'number' | 'bool' | 'trigger',
+                    })
+                  }
+                >
+                  {PORT_KIND_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
                 <button
                   className="icon-btn"
                   type="button"

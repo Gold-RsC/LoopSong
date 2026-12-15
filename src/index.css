@@ -1539,6 +1539,60 @@ button.status-chip.status-error:hover {
   gap: 8px;
 }
 
+.input-value-grid.is-sum-inputs {
+  grid-template-columns: 1fr;
+}
+
+.sum-input-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.sum-input-controls > .field-input:first-child {
+  flex: 0 0 62px;
+}
+
+.sum-input-controls > .field-input:last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.field-kind-tag {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
+.field-kind-tag.is-bool {
+  color: #9bd49d;
+}
+
+.field-kind-tag.is-trigger {
+  color: #ffbd6b;
+}
+
+.input-constant-select.is-bool {
+  color: #9bd49d;
+}
+
+.input-constant-select.is-trigger {
+  color: #ffbd6b;
+}
+
+/* 数字输入框不显示上下微调箭头，避免误触。 */
+.field-input[type='number']::-webkit-inner-spin-button,
+.field-input[type='number']::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.field-input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 .field-required {
   margin-left: auto;
   color: var(--warn-text);
@@ -2027,6 +2081,14 @@ button.status-chip.status-error:hover {
   justify-content: flex-start;
 }
 
+.flow-port-coef {
+  margin-left: 2px;
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
 .flow-port-param {
   margin-left: auto;
   overflow: hidden;
@@ -2056,6 +2118,14 @@ button.status-chip.status-error:hover {
 
 .flow-port-param-constant {
   color: var(--text);
+}
+
+.flow-port-bool .flow-port-param-constant {
+  color: #9bd49d;
+}
+
+.flow-port-trigger .flow-port-param-constant {
+  color: #ffbd6b;
 }
 
 /* 未接线但已设定直接常数：像 PCB 的 no-connect 标记一样用 X 盖住端口焊盘。 */
@@ -2426,6 +2496,10 @@ button.status-chip.status-error:hover {
   min-width: 0;
   padding: 4px 6px;
   font-size: 11px;
+}
+
+.component-port-kind {
+  flex: 0 0 62px;
 }
 
 .component-param-label {

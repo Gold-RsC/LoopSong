@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-230%20passed-3ecf8e.svg)](#质量与性能)
+[![Tests](https://img.shields.io/badge/unit%20tests-232%20passed-3ecf8e.svg)](#质量与性能)
 [![E2E](https://img.shields.io/badge/e2e-45%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -84,7 +84,7 @@ npm run preview        # 本地预览构建结果
 常用质量命令：
 
 ```bash
-npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（230 项）
+npm run test           # Vitest 单元 / 集成 / 示例 / 组件测试（232 项）
 npm run verify         # ESLint + 测试 + 构建 + 生产依赖许可证审计
 npm run test:e2e       # Playwright E2E，默认使用系统 Edge
 npm run test:all       # 单元测试 + 性能基准
@@ -98,7 +98,7 @@ E2E 默认使用 Microsoft Edge（`channel: 'msedge'`）。没有 Edge 时可安
 PLAYWRIGHT_CHANNEL=chromium npm run test:e2e
 ```
 
-`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 780 KB（gzip 约 246 KB），函数代码编辑器按需加载约 495 KB（gzip 约 162 KB），无需后端服务。
+`dist/` 为纯静态产物并使用相对资源路径，可直接部署到 GitHub Pages 子路径或任意静态托管。主包约 783 KB（gzip 约 247 KB），函数代码编辑器按需加载约 495 KB（gzip 约 162 KB），无需后端服务。
 
 ### 命令行仿真
 
@@ -270,11 +270,11 @@ P / PI / PD / PID / PR / QPR 控制器组件均为 `r` / `y` 输入、`u` 输出
 - QPR / PR 的 Tustin 系数分子分母同除 `k²` 后计算，避免 20 kHz 下 `a0 ≈ 1.6e9` 的大中间量；代数上与模板系数等价。
 - 仿真使用 double 精度，C 模板使用 float32，因此极小量级上会有浮点差异；算法顺序、系数公式与状态更新顺序保持一致。
 
-元件库按信号源、数学、逻辑、示波器分类；控制器已移入组件库，旧工程中的原生控制器块仍保留兼容。数学类提供求和、增益、乘除、开方、幂、指数、对数、绝对值、最值、饱和 / 限幅、取整、取余、符号、正弦 / 余弦、atan2 等；逻辑类提供比较、选择、逻辑与、或、非、异或、触发输出；另有常量、仿真时钟、累加器、采样保持等基础块。单位延迟支持初值，并可直接作为反馈环中的唯一延迟。「饱和 / 限幅」的上下限参数直接显示在输入端口旁：未连接时使用设定值，连接后跟随输入信号。
+元件库按信号源、数学、逻辑、示波器分类；控制器已移入组件库，旧工程中的原生控制器块仍保留兼容。数学类提供求和、增益、乘除、开方、幂、指数、对数、绝对值、最值、饱和 / 限幅、取整、取余、符号、正弦 / 余弦、atan2 等；逻辑类提供比较、选择、逻辑与、或、非、异或、触发输出；另有常量、仿真时钟、累加器、采样保持等基础块。单位延迟支持初值，并可直接作为反馈环中的唯一延迟。所有输入端口未接线时都可以直接设定常数（也可清空）；求和块的比例系数按 `a/b/c/d` 输入逐项编辑并显示在端口旁；`bool` / `trigger` 输入的设定值只能是 `0` 或 `1`。
 
 组件实例带一个可选的「触发」输入。未连接时组件按内部周期运行；连接后按触发子系统执行：触发有效的 tick，组件内部所有块按拓扑序执行一次，其余 tick 冻结内部状态并保持输出。`data_ready` 和逻辑 bool 输出可以直接作为触发源；需要边沿时使用「触发输出」元件，支持上升沿、下降沿、为 1 时持续三种形式。
 
-信号颜色由结构推导，不是端口上的固定标签：比较 / 与 / 或 / 非 / 异或的输出按定义是 bool，并沿选择、采样保持、单位延迟和组件接口继续传播；算术运算不负责产生 bool，bool 逻辑统一用逻辑元件表达。逻辑与 / 或 / 非 / 异或、选择 cond、采样保持 enable、累加器 reset 等布尔输入会直接在端口上标绿。`data_ready` 内部经过脉冲器，结构上推导为 trigger；任何输出接到组件触发输入时，也会在这条连接上承担 trigger 角色。
+信号颜色由结构推导，不是端口上的固定标签：比较 / 与 / 或 / 非 / 异或的输出按定义是 bool，并沿选择、采样保持、单位延迟和组件接口继续传播；算术运算不负责产生 bool，bool 逻辑统一用逻辑元件表达。逻辑与 / 或 / 非 / 异或、选择 cond、采样保持 enable、累加器 reset 等布尔输入会直接在端口上标绿。`data_ready` 内部经过脉冲器，结构上推导为 trigger；任何输出接到组件触发输入时，也会在这条连接上承担 trigger 角色。组件接口可在组件编辑器中声明端口类型（数值 / 布尔 / 触发），声明后实例端口按该类型着色并传播对应信号语义。
 
 常数输入可标记为 `constexpr`：元件要求所有输入为常数；组件还要求内部元件、组件、函数全部标记；函数由用户确认后标记，并应为纯函数。常量源天然是常量表达式，固定启用且不能关闭。标记后按拓扑序在启动阶段求值一次，输出保持为常数并退出调度队列；修改上游常数或参数后，会在下一 tick 自动重新折叠。被标记的节点保留原有类别色和发光点，以虚线边框与 `constexpr` 角标区分；角标悬在节点上边框外侧，不挤占名称宽度。
 
@@ -391,7 +391,7 @@ docs/screenshots/  # README 展示图
 
 | 项目                              | 结果                                                              |
 | --------------------------------- | ----------------------------------------------------------------- |
-| 单元 / 集成 / 示例 / 组件测试     | **230 项通过**（含 11 个示例、组件定义稳定性与 8 项模板逐行对照） |
+| 单元 / 集成 / 示例 / 组件测试     | **232 项通过**（含 11 个示例、组件定义稳定性与 8 项模板逐行对照） |
 | Playwright E2E                    | **45 项通过**（Edge / CI 使用 Chromium）                          |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）             |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                   |
@@ -400,7 +400,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证            |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                           |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、230 项单元测试、构建、许可证审计和 45 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、232 项单元测试、构建、许可证审计和 45 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 

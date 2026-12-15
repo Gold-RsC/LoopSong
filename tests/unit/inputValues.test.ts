@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { hydrateBuiltinProject } from '../../src/components/hydrate'
+import { inferSignalTypes } from '../../src/components/signalTypes'
 import { compileProject } from '../../src/engine/compile'
 import { validateProject } from '../../src/schema/validate'
 import type {
@@ -173,5 +175,78 @@ describe('输入端口直接设定常数', () => {
     simulation.updateInputValues('inst', { in1: 10 })
     simulation.advance(1)
     expect(simulation.getScopeFrames()[0].channels[0].data[1]).toBeCloseTo(11)
+  })
+
+  it('导入旧工程时把函数 / 饱和的历史参数迁移到统一的 inputValues', () => {
+    const source: Project = projectWith(
+      [
+        block('fn', 'function', { waveform: 'dc', amplitude: 2, frequency: 10, offset: 0 }),
+        block('sat', 'saturation', { min: -2, max: 2 }, { u: 1 }),
+      ],
+      [],
+    )
+    const hydrated = hydrateBuiltinProject(source)
+    const fn = hydrated.blocks[0]
+    const sat = hydrated.blocks[1]
+    expect(fn.inputValues).toEqual({ amplitude: 2, frequency: 10, offset: 0 })
+    expect(fn.params).not.toHaveProperty('amplitude')
+    expect(sat.inputValues).toEqual({ u: 1, min: -2, max: 2 })
+    expect(sat.params).not.toHaveProperty('min')
+    expect(compileProject(hydrated).simulation).not.toBeNull()
+  })
+
+  it('bool / trigger 端口设定值只能是 0 或 1，并按声明类型传播信号语义', () => {
+    const gate = block('gate', 'and', {}, { a: 1, b: 0 })
+    expect(validateProject(projectWith([gate], [])).filter((i) => i.severity === 'error')).toEqual(
+      [],
+    )
+    const simulation = compileOrThrow(projectWith([gate], []))
+    simulation.advance(1)
+    expect(simulation.blocks[0].outputValues[0]).toBeCloseTo(0)
+
+    const invalid = validateProject(projectWith([block('gate', 'and', {}, { a: 2 })], []))
+    expect(
+      invalid.some(
+        (issue) =>
+          issue.severity === 'error' &&
+          issue.message.includes('布尔输入') &&
+          issue.message.includes('0 或 1'),
+      ),
+    ).toBe(true)
+
+    const component: ComponentDefinition = {
+      id: 'bool-pass',
+      name: '布尔直通',
+      description: '',
+      inputs: [{ id: 'in1', label: 'in', kind: 'bool' }],
+      outputs: [{ id: 'out1', label: 'out', kind: 'bool' }],
+      params: [],
+      blocks: [
+        block('in', 'componentInput', { portId: 'in1' }),
+        block('out', 'componentOutput', { portId: 'out1' }),
+      ],
+      connections: [connection('c1', ['in', 'y'], ['out', 'u'])],
+    }
+    const instance = block('inst', 'component', { componentId: 'bool-pass' }, { in1: 1 })
+    const types = inferSignalTypes([instance], [], [component])
+    expect(types.get('inst:out1')).toBe('bool')
+    expect(
+      validateProject(
+        projectWith(
+          [block('inst', 'component', { componentId: 'bool-pass' }, { in1: 1 })],
+          [],
+          [component],
+        ),
+      ).filter((issue) => issue.severity === 'error'),
+    ).toEqual([])
+    expect(
+      validateProject(
+        projectWith(
+          [block('inst', 'component', { componentId: 'bool-pass' }, { in1: 3 })],
+          [],
+          [component],
+        ),
+      ).some((issue) => issue.message.includes('0 或 1')),
+    ).toBe(true)
   })
 })

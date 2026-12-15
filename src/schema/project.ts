@@ -62,6 +62,8 @@ export const componentPortSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1).max(80),
   unit: z.string().max(40).optional(),
+  /** 端口信号类型；缺省按 number 处理。 */
+  kind: z.enum(['number', 'bool', 'trigger']).optional(),
   /** 可选组件输入端口可以不接线；未接时内部读到 0。 */
   optional: z.boolean().optional(),
 })

@@ -86,12 +86,12 @@ function inferBlockOutputs(
     }
     const componentInputTypes = new Map<string, InferredType>()
     for (const input of component.inputs) {
-      componentInputTypes.set(input.id, inputTypes.get(input.id) ?? 'unknown')
+      componentInputTypes.set(input.id, input.kind ?? inputTypes.get(input.id) ?? 'unknown')
     }
     const inferred = inferComponentOutputs(component, components, componentInputTypes, stack)
     const result = new Map<string, InferredType>()
     for (const port of definition.outputs) {
-      result.set(port.id, inferred.get(port.id) ?? 'unknown')
+      result.set(port.id, port.kind ?? inferred.get(port.id) ?? 'unknown')
     }
     return result
   }
@@ -280,28 +280,36 @@ export function inferSignalTypes(
   blocks: BlockInstance[],
   connections: Connection[],
   components: ComponentDefinition[],
+  graphInputKinds?: Map<string, SignalType>,
 ): Map<string, SignalType> {
-  let byConnections = GRAPH_CACHE.get(blocks)
-  if (!byConnections) {
-    byConnections = new WeakMap()
-    GRAPH_CACHE.set(blocks, byConnections)
-  }
-  let byComponents = byConnections.get(connections)
-  if (!byComponents) {
-    byComponents = new WeakMap()
-    byConnections.set(connections, byComponents)
-  }
-  const cached = byComponents.get(components)
-  if (cached) {
-    return cached
+  let byComponents: WeakMap<object, Map<string, SignalType>> | undefined
+  let byConnections: WeakMap<object, WeakMap<object, Map<string, SignalType>>> | undefined
+  if (!graphInputKinds) {
+    byConnections = GRAPH_CACHE.get(blocks)
+    if (!byConnections) {
+      byConnections = new WeakMap()
+      GRAPH_CACHE.set(blocks, byConnections)
+    }
+    byComponents = byConnections.get(connections)
+    if (!byComponents) {
+      byComponents = new WeakMap()
+      byConnections.set(connections, byComponents)
+    }
+    const cached = byComponents.get(components)
+    if (cached) {
+      return cached
+    }
   }
 
-  const inferred = inferGraph(blocks, connections, components, undefined, new Set())
+  const graphTypes = graphInputKinds ? new Map<string, InferredType>(graphInputKinds) : undefined
+  const inferred = inferGraph(blocks, connections, components, graphTypes, new Set())
   const result = new Map<string, SignalType>()
   for (const [key, type] of inferred) {
     result.set(key, type === 'unknown' ? 'number' : type)
   }
 
-  byComponents.set(components, result)
+  if (byComponents) {
+    byComponents.set(components, result)
+  }
   return result
 }

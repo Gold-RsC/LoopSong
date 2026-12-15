@@ -1,3 +1,4 @@
+import { migrateLegacyInputParams } from '../blocks/catalog'
 import { builtinComponents } from './presets'
 import { COMPONENT_BLOCK_TYPE } from './definitions'
 import { FUNCTION_BLOCK_TYPE, functionDefaultParams } from '../functions/definitions'
@@ -83,6 +84,7 @@ export function hydrateBuiltinProject(project: Project): Project {
         ensureBuiltinComponent(componentId)
       }
       hydrateFunctionBlock(block)
+      migrateLegacyInputParams(block)
     }
   }
 

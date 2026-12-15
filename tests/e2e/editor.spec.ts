@@ -464,6 +464,7 @@ test('可新建空白组件并自定义接口、参数和内部块', async ({ pa
   await expect(editor.locator('.flow-node')).toHaveCount(0)
 
   await editor.getByRole('button', { name: '+ 输入' }).click()
+  await editor.getByLabel('输入接口 in1 类型').selectOption('bool')
   await editor.getByRole('button', { name: '+ 输出' }).click()
   await editor.getByRole('button', { name: '+ 参数' }).click()
   await expect(editor.locator('.flow-node')).toHaveCount(3)
@@ -474,6 +475,7 @@ test('可新建空白组件并自定义接口、参数和内部块', async ({ pa
   await expect(editor).toBeHidden()
   const componentNode = page.locator('.flow-node[data-block-type="component"]')
   await expect(componentNode).toHaveCount(1)
+  await expect(componentNode.locator('.flow-port-bool')).toHaveCount(1)
   await componentNode.locator('.flow-node-body').click()
   const paramRow = page.locator('.field-row').filter({ hasText: '参数 1' })
   await expect(paramRow.locator('input[type="number"]')).toBeVisible()

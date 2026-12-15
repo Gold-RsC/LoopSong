@@ -84,9 +84,16 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   const project = useProjectStore((state) => state.project)
   const editStack = useProjectStore((state) => state.editStack)
   const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
+  const declaredInputKinds = useMemo(
+    () =>
+      graph.component
+        ? new Map(graph.component.inputs.map((port) => [port.id, port.kind ?? ('number' as const)]))
+        : undefined,
+    [graph.component],
+  )
   const signalTypes = useMemo(
-    () => inferSignalTypes(graph.blocks, graph.connections, project.components),
-    [graph.blocks, graph.connections, project.components],
+    () => inferSignalTypes(graph.blocks, graph.connections, project.components, declaredInputKinds),
+    [declaredInputKinds, graph.blocks, graph.connections, project.components],
   )
   const block = graph.blocks.find((candidate) => candidate.id === id)
   const connectedPortKey = useMemo(
@@ -191,20 +198,27 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
       </header>
 
       <div className="flow-node-body">
-        {definition.inputs.map((port) => {
+        {definition.inputs.map((port, portIndex) => {
           if (block.type === COMPONENT_INPUT_TYPE) {
             return null
           }
           const connected = connectedPorts.has(port.id)
-          const paramKey = definition.inputParamMap?.[port.id]
+          const sumSigns =
+            definition.type === 'sum' && Array.isArray(block.params.signs)
+              ? block.params.signs
+              : definition.type === 'sum' && Array.isArray(definition.defaultParams.signs)
+                ? definition.defaultParams.signs
+                : null
+          const coefficient =
+            sumSigns !== null
+              ? typeof sumSigns[portIndex] === 'number' && Number.isFinite(sumSigns[portIndex])
+                ? sumSigns[portIndex]
+                : 1
+              : undefined
           const explicitMap = block.inputValues
-          const hasExplicit = Boolean(
-            explicitMap && Object.prototype.hasOwnProperty.call(explicitMap, port.id),
-          )
-          const rawValue = hasExplicit
-            ? explicitMap?.[port.id]
-            : paramKey
-              ? (block.params[paramKey] ?? definition.defaultParams[paramKey])
+          const rawValue =
+            explicitMap && Object.prototype.hasOwnProperty.call(explicitMap, port.id)
+              ? explicitMap[port.id]
               : undefined
           const fallbackValue =
             port.id !== COMPONENT_TRIGGER_PORT_ID &&
@@ -249,6 +263,11 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                 <span className="flow-port-constant-x" aria-hidden="true" />
               )}
               <span className="flow-port-label">{port.label}</span>
+              {coefficient !== undefined && (
+                <span className="flow-port-coef" title="比例系数">
+                  ×{formatNumber(coefficient)}
+                </span>
+              )}
               {missing && (
                 <span
                   className="flow-port-required"

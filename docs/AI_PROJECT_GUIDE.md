@@ -202,8 +202,11 @@ ID 规则：
   ```
 
 - 必需输入在“已连接 **或** `inputValues` 提供了有限数值”时视为满足；两者都没有会报错并提示连接输入或填写设定值。
+- `inputValues` 可以随时清空对应键；清空后该输入就是未设置状态，不会遗留隐藏默认值。未设置的可选输入按 0 处理（函数发生器 / 饱和等由内置参数兜底默认行为）。
+- **`bool` / `trigger` 类型输入端口的设定值只能是 `0` 或 `1`**，其他数值会被校验拒绝。
 - 组件内部块同样支持 `inputValues`；组件实例的输入端口设置 `inputValues` 后，若外部未接线，该常数会传入组件内部对应的输入接口。
-- 所有输入端口统一：函数发生器的幅值 / 频率 / 相位 / 偏置、饱和 / 限幅的上下限等旧参数键（`params.amplitude` 等）在端口未连接时作为默认直接值，`inputValues` 中同名端口可覆盖它；端口接线后这些参数与设定值全部停用，改用输入信号。变量的 `set` 不再映射 `initial`，`initial` 只是变量状态初值。
+- 组件定义端口可声明 `kind: "number" | "bool" | "trigger"`（缺省为 `number`）；bool / trigger 输入和输出会按对应语义在组件内部传播并着色，输入设定值同样只能为 `0` / `1`。
+- 所有输入端口统一：函数发生器的幅值 / 频率 / 相位 / 偏置、饱和 / 限幅的上下限等旧参数键（`params.amplitude` 等）在导入旧工程时会自动迁移到 `inputValues`；新生成工程推荐直接写 `inputValues`。端口接线后设定值与旧参数全部停用，改用输入信号。变量的 `set` 不再映射 `initial`，`initial` 只是变量状态初值。
 
 ---
 
@@ -238,37 +241,37 @@ ID 规则：
 
 ### 5.1 信号源
 
-| type       | 输入（可选）                                    | 输出      | 参数                                                                                                                             | 说明                                                                                                                                      |
-| ---------- | ----------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `variable` | `set`（写入）                                   | `v`       | `initial=0`、`noiseVariance=0`、`noiseSeed=1`、`writable=true`                                                                   | 第一拍输出 `initial`；`set` 连接且 `writable` 时之后跟随写入。噪声可用种子复现。名称必须唯一。                                            |
-| `constant` | —                                               | `v`       | `value=1`                                                                                                                        | 常量源，强制 constexpr。                                                                                                                  |
-| `clock`    | —                                               | `t`、`dt` | —                                                                                                                                | 当前仿真时间与步长；`dt=1/tickRate`。                                                                                                     |
-| `function` | `amplitude?`、`frequency?`、`phase?`、`offset?` | `y`       | `waveform="sine"`、`amplitude=1`、`frequency=50`、`phase=0`、`offset=0`、`duty=0.5`、`startTime=0`、`softStart=0`、`noiseSeed=1` | 信号发生器。波形：`sine/cosine/square/triangle/sawtooth/pulse/step/ramp/dc/noise`。参数端口未连接用参数；连接后首拍用参数，之后跟随输入。 |
+| type       | 输入（可选）                                    | 输出      | 参数                                                                                                                             | 说明                                                                                                                                                                           |
+| ---------- | ----------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `variable` | `set`（写入）                                   | `v`       | `initial=0`、`noiseVariance=0`、`noiseSeed=1`、`writable=true`                                                                   | 第一拍输出 `initial`；`set` 连接且 `writable` 时之后跟随写入。噪声可用种子复现。名称必须唯一。                                                                                 |
+| `constant` | —                                               | `v`       | `value=1`                                                                                                                        | 常量源，强制 constexpr。                                                                                                                                                       |
+| `clock`    | —                                               | `t`、`dt` | —                                                                                                                                | 当前仿真时间与步长；`dt=1/tickRate`。                                                                                                                                          |
+| `function` | `amplitude?`、`frequency?`、`phase?`、`offset?` | `y`       | `waveform="sine"`、`amplitude=1`、`frequency=50`、`phase=0`、`offset=0`、`duty=0.5`、`startTime=0`、`softStart=0`、`noiseSeed=1` | 信号发生器。波形：`sine/cosine/square/triangle/sawtooth/pulse/step/ramp/dc/noise`。端口未连接时使用 `inputValues` 或默认参数；端口接线后设定值与参数停用，从第一拍起跟随输入。 |
 
 ### 5.2 数学 / 对象
 
-| type          | 输入                     | 输出                  | 参数 / 说明                                                                   |
-| ------------- | ------------------------ | --------------------- | ----------------------------------------------------------------------------- |
-| `sum`         | `a?`、`b?`、`c?`、`d?`   | `y`                   | `signs` 必须是长度 4 的数值数组，默认 `[1,1,1,1]`；只累加已连接项。           |
-| `gain`        | `u`                      | `y`                   | `k=1`；`y=k·u`。                                                              |
-| `multiply`    | `a`、`b`                 | `y`                   | `y=a·b`。                                                                     |
-| `divide`      | `a`（分子）、`b`（分母） | `y`                   | `y=a/b`；`b=0` 时输出 0。                                                     |
-| `integrator`  | `u`                      | `y`                   | `initial=0`；Euler 积分 `y += u·dt`。                                         |
-| `saturation`  | `u`、`min?`、`max?`      | `y`                   | `min=-1`、`max=1`；上下限未连接用参数，连接后立即跟随输入。                   |
-| `unitDelay`   | `u`                      | `y`                   | `initial=0`；输出上一 tick 的输入，末拍采样。反馈环的关键元件。               |
-| `sinCos`      | `theta`                  | `sin`、`cos`、`angle` | `method="exact"` 或 `"lut"`；`angle` 为归一化后的角度。                       |
-| `sqrt`        | `u`                      | `y`                   | `u<=0` 时输出 0。                                                             |
-| `atan2`       | `y`、`x`                 | `theta`               | `atan2(y,x)`，弧度。                                                          |
-| `abs`         | `u`                      | `y`                   | 绝对值。                                                                      |
-| `min` / `max` | `a`、`b`                 | `y`                   | 二元最小 / 最大值。                                                           |
-| `pow`         | `a`、`b`                 | `y`                   | `a^b`；非有限结果输出 0。                                                     |
-| `exp`         | `u`                      | `y`                   | 指数；内部限制到 `exp(709)`。                                                 |
-| `ln`          | `u`                      | `y`                   | 自然对数；`u<=0` 时输出 0。                                                   |
-| `round`       | `u`                      | `y`                   | `mode="floor"`，可选 `floor/ceil/round/trunc`。                               |
-| `mod`         | `a`、`b`                 | `y`                   | 取余；`b=0` 时输出 0。                                                        |
-| `sign`        | `u`                      | `y`                   | -1 / 0 / 1。                                                                  |
-| `accumulator` | `x`、`reset?`            | `y`、`prev`           | `initial=0`；每 tick `y += x`；`reset>=0.5` 时本拍先清零。`prev` 是更新前值。 |
-| `sampleHold`  | `u`、`enable`            | `y`                   | `initial=0`；`enable>=0.5` 时采样 `u`，否则保持。                             |
+| type          | 输入                     | 输出                  | 参数 / 说明                                                                                                                                                            |
+| ------------- | ------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sum`         | `a?`、`b?`、`c?`、`d?`   | `y`                   | `signs` 是 `a/b/c/d` 各自的比例系数，长度 4 的数值数组，默认 `[1,1,1,1]`；未连接输入可用 `inputValues` 直接给常数（如 `b:1`）；只累加已连接或已设 `inputValues` 的项。 |
+| `gain`        | `u`                      | `y`                   | `k=1`；`y=k·u`。                                                                                                                                                       |
+| `multiply`    | `a`、`b`                 | `y`                   | `y=a·b`。                                                                                                                                                              |
+| `divide`      | `a`（分子）、`b`（分母） | `y`                   | `y=a/b`；`b=0` 时输出 0。                                                                                                                                              |
+| `integrator`  | `u`                      | `y`                   | `initial=0`；Euler 积分 `y += u·dt`。                                                                                                                                  |
+| `saturation`  | `u`、`min?`、`max?`      | `y`                   | `min=-1`、`max=1`；上下限未连接用参数，连接后立即跟随输入。                                                                                                            |
+| `unitDelay`   | `u`                      | `y`                   | `initial=0`；输出上一 tick 的输入，末拍采样。反馈环的关键元件。                                                                                                        |
+| `sinCos`      | `theta`                  | `sin`、`cos`、`angle` | `method="exact"` 或 `"lut"`；`angle` 为归一化后的角度。                                                                                                                |
+| `sqrt`        | `u`                      | `y`                   | `u<=0` 时输出 0。                                                                                                                                                      |
+| `atan2`       | `y`、`x`                 | `theta`               | `atan2(y,x)`，弧度。                                                                                                                                                   |
+| `abs`         | `u`                      | `y`                   | 绝对值。                                                                                                                                                               |
+| `min` / `max` | `a`、`b`                 | `y`                   | 二元最小 / 最大值。                                                                                                                                                    |
+| `pow`         | `a`、`b`                 | `y`                   | `a^b`；非有限结果输出 0。                                                                                                                                              |
+| `exp`         | `u`                      | `y`                   | 指数；内部限制到 `exp(709)`。                                                                                                                                          |
+| `ln`          | `u`                      | `y`                   | 自然对数；`u<=0` 时输出 0。                                                                                                                                            |
+| `round`       | `u`                      | `y`                   | `mode="floor"`，可选 `floor/ceil/round/trunc`。                                                                                                                        |
+| `mod`         | `a`、`b`                 | `y`                   | 取余；`b=0` 时输出 0。                                                                                                                                                 |
+| `sign`        | `u`                      | `y`                   | -1 / 0 / 1。                                                                                                                                                           |
+| `accumulator` | `x`、`reset?`            | `y`、`prev`           | `initial=0`；每 tick `y += x`；`reset>=0.5` 时本拍先清零。`prev` 是更新前值。                                                                                          |
+| `sampleHold`  | `u`、`enable`            | `y`                   | `initial=0`；`enable>=0.5` 时采样 `u`，否则保持。                                                                                                                      |
 
 ### 5.3 逻辑
 
@@ -467,6 +470,7 @@ ID 规则：
 组件定义规则：
 
 - `inputs` / `outputs` 中每个接口都必须在内部图里有一个对应的 `componentInput` / `componentOutput` 接口块，且只能有一个。
+- `inputs` / `outputs` 端口可声明 `kind: "number" | "bool" | "trigger"`（缺省 `"number"`）；`bool` / `trigger` 端口按对应信号语义传播和着色，其输入 `inputValues` 只能是 `0` 或 `1`。
 - 每个 `params` 项都必须在内部图里有一个 `componentParam` 源块，且 `paramId` 匹配。
 - 接口块的 `portId` 必须匹配组件接口 id。
 - 内部元件参数绑定组件参数用 `{ "$param": "参数id" }`；该写法只能出现在组件定义内部。
@@ -555,15 +559,15 @@ ID 规则：
 
 函数定义字段：
 
-| 字段             | 规则                                                                          |
-| ---------------- | ----------------------------------------------------------------------------- |
-| `id`             | 函数定义 id，自定义建议不要以 `builtin.` 开头。                               |
-| `name`           | 显示名。                                                                      |
-| `inputs`         | `{id,label,unit?,kind?}`；`kind` 可选 `number/bool/trigger`，只影响端口颜色。 |
-| `outputs`        | 同上。                                                                        |
-| `params`         | `{id,label,kind,defaultValue,unit?,min?,max?,step?,options?,help?}`。         |
-| `implementation` | JS 源码字符串，必须非空；不能使用 `import` / `require` / DOM。                |
-| `bindings`       | `{init?,update,reset?,trigger?}`；`update` 必需，其余可选。                   |
+| 字段             | 规则                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`             | 函数定义 id，自定义建议不要以 `builtin.` 开头。                                                                                      |
+| `name`           | 显示名。                                                                                                                             |
+| `inputs`         | `{id,label,unit?,kind?}`；`kind` 可选 `number/bool/trigger`，决定端口语义与颜色；bool / trigger 输入的 `inputValues` 只能是 0 或 1。 |
+| `outputs`        | 同上。                                                                                                                               |
+| `params`         | `{id,label,kind,defaultValue,unit?,min?,max?,step?,options?,help?}`。                                                                |
+| `implementation` | JS 源码字符串，必须非空；不能使用 `import` / `require` / DOM。                                                                       |
+| `bindings`       | `{init?,update,reset?,trigger?}`；`update` 必需，其余可选。                                                                          |
 
 生命周期：
 

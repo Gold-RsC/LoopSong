@@ -328,8 +328,10 @@ test('未连接必需输入用红点提示，不弹提示条', async ({ page }) 
   await expect(page.locator('.notice-bar')).toHaveCount(0)
   await expect(page.locator('.status-chip.status-issues')).toBeVisible()
   await page.locator('.flow-node').click()
-  await expect(page.locator('.inspector-content')).toContainText('需输入或设定值')
-  await expect(page.locator('.inspector-content')).toContainText('该输入必须连接，或在此填写设定值')
+  await expect(page.locator('.inspector-content')).not.toContainText('需输入或设定值')
+  await expect(page.locator('.inspector-content')).not.toContainText(
+    '该输入必须连接，或在此填写设定值',
+  )
 })
 
 test('未连接输入可直接设定常数，端口接线后设定值停用', async ({ page }) => {
@@ -368,11 +370,22 @@ test('未连接输入可直接设定常数，端口接线后设定值停用', as
   await page.locator('.flow-node[data-block-id="sum"]').click()
   await expect(page.getByLabel('a 输入设定值')).toBeDisabled()
   await expect(page.getByLabel('b 输入设定值')).toBeEnabled()
+  await expect(page.getByLabel('a 比例系数')).toHaveValue('1')
+  await expect(page.getByLabel('b 比例系数')).toHaveValue('1')
+  await page.getByLabel('b 比例系数').fill('-1')
+  await expect(page.locator('.flow-node[data-block-id="sum"] .flow-port-coef').nth(1)).toHaveText(
+    '×-1',
+  )
   await page.getByLabel('b 输入设定值').fill('1')
   await expect(
     page.locator('.flow-node[data-block-id="sum"] .flow-port-param-constant'),
   ).toHaveText('1')
   await expect(page.locator('.flow-node[data-block-id="sum"] .flow-port-constant-x')).toHaveCount(1)
+  await page.getByLabel('b 输入设定值').fill('')
+  await expect(
+    page.locator('.flow-node[data-block-id="sum"] .flow-port-param-constant'),
+  ).toHaveCount(0)
+  await expect(page.locator('.flow-node[data-block-id="sum"] .flow-port-constant-x')).toHaveCount(0)
 })
 
 test('节点直接显示参数，触发字段带 tick / ms 单位', async ({ page }) => {

@@ -1,7 +1,11 @@
 import { current, type Draft } from 'immer'
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
-import { getBlockDefinition, isForcedConstexprType } from '../blocks/catalog'
+import {
+  getBlockDefinition,
+  isForcedConstexprType,
+  migrateLegacyInputParams,
+} from '../blocks/catalog'
 import { builtinComponents } from '../components/presets'
 import { computeAutoLayout } from '../layout/autoLayout'
 import { createId } from '../lib/id'
@@ -123,6 +127,14 @@ function pushHistory(state: Draft<ProjectState>): void {
   state.future = []
 }
 
+function cloneComponentWithMigration(component: ComponentDefinition): ComponentDefinition {
+  const copy = structuredClone(component)
+  for (const block of copy.blocks) {
+    migrateLegacyInputParams(block)
+  }
+  return copy
+}
+
 /** 组件实例可能嵌套其他组件；把缺失的依赖定义一并放入工程。 */
 function ensureComponentDependencies(
   state: Draft<ProjectState>,
@@ -136,7 +148,7 @@ function ensureComponentDependencies(
   ]
   for (const dependency of collectComponentDependencies(component, known)) {
     if (!state.project.components.some((entry) => entry.id === dependency.id)) {
-      state.project.components.push(structuredClone(dependency))
+      state.project.components.push(cloneComponentWithMigration(dependency))
     }
   }
 }
@@ -209,7 +221,7 @@ export const useProjectStore = create<ProjectState>()(
         pushHistory(state)
         const graph = currentGraph(state)
         const count = graph.blocks.filter((block) => block.type === type).length + 1
-        graph.blocks.push({
+        const block: BlockInstance = {
           id,
           type,
           name: `${definition.label} ${count}`,
@@ -217,7 +229,9 @@ export const useProjectStore = create<ProjectState>()(
           params: structuredClone(definition.defaultParams),
           trigger: { ...definition.defaultTrigger },
           ...(isForcedConstexprType(type) ? { constexpr: true } : {}),
-        })
+        }
+        migrateLegacyInputParams(block)
+        graph.blocks.push(block)
         state.selectedBlockIds = [id]
         state.selectedConnectionId = null
       })
@@ -610,7 +624,7 @@ export const useProjectStore = create<ProjectState>()(
           const builtin = builtinComponents.find((entry) => entry.id === componentId)
           if (builtin) {
             pushHistory(state)
-            component = structuredClone(builtin)
+            component = cloneComponentWithMigration(builtin)
             const index = state.project.components.findIndex((entry) => entry.id === componentId)
             if (index >= 0) {
               state.project.components[index] = component
@@ -654,9 +668,9 @@ export const useProjectStore = create<ProjectState>()(
         pushHistory(state)
         const index = state.project.components.findIndex((entry) => entry.id === component.id)
         if (index >= 0) {
-          state.project.components[index] = structuredClone(component)
+          state.project.components[index] = cloneComponentWithMigration(component)
         } else {
-          state.project.components.push(structuredClone(component))
+          state.project.components.push(cloneComponentWithMigration(component))
         }
       })
     },
@@ -692,11 +706,11 @@ export const useProjectStore = create<ProjectState>()(
           (!component || (component.blocks.length === 0 && definition.blocks.length > 0))
         ) {
           if (!component) {
-            state.project.components.push(structuredClone(definition))
+            state.project.components.push(cloneComponentWithMigration(definition))
             component = state.project.components[state.project.components.length - 1]
           } else {
             const index = state.project.components.findIndex((entry) => entry.id === componentId)
-            state.project.components[index] = structuredClone(definition)
+            state.project.components[index] = cloneComponentWithMigration(definition)
             component = state.project.components[index]
           }
         }
@@ -1143,6 +1157,12 @@ export const useProjectStore = create<ProjectState>()(
         if (port) {
           port.label = patch.label ?? port.label
           port.unit = patch.unit ?? port.unit
+          if ('kind' in patch) {
+            port.kind = patch.kind
+          }
+          if ('optional' in patch) {
+            port.optional = patch.optional
+          }
           const type = direction === 'input' ? COMPONENT_INPUT_TYPE : COMPONENT_OUTPUT_TYPE
           for (const block of component.blocks) {
             if (block.type === type && block.params.portId === portId) {
