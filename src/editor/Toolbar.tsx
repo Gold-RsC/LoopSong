@@ -15,6 +15,8 @@ import ToolbarMenu from './ToolbarMenu'
 interface ToolbarProps {
   onSave: () => void
   onLoad: () => void
+  onNew: () => void
+  onExportReport: () => void
   onOpenSettings: () => void
   onOpenSystemSettings: () => void
   onOpenDiagnostics: () => void
@@ -24,6 +26,8 @@ interface ToolbarProps {
 export default function Toolbar({
   onSave,
   onLoad,
+  onNew,
+  onExportReport,
   onOpenSettings,
   onOpenSystemSettings,
   onOpenDiagnostics,
@@ -175,8 +179,15 @@ export default function Toolbar({
         <ToolbarMenu
           label="文件"
           items={[
+            { key: 'new', label: '新建工程', onSelect: onNew },
             { key: 'save', label: '保存工程 JSON', shortcut: 'Ctrl+S', onSelect: onSave },
             { key: 'load', label: '加载工程 JSON', shortcut: 'Ctrl+O', onSelect: onLoad },
+            {
+              key: 'report',
+              label: '导出工程报告 (Markdown)',
+              separatorBefore: true,
+              onSelect: onExportReport,
+            },
             {
               key: 'examples',
               label: '打开示例库',

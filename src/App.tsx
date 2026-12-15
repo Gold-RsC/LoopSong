@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AboutDialog from './editor/AboutDialog'
+import ConfirmDialog from './editor/ConfirmDialog'
 import AppFooter from './editor/AppFooter'
 import ComponentEditor from './editor/ComponentEditor'
 import DiagnosticsDialog from './editor/DiagnosticsDialog'
@@ -21,7 +22,7 @@ import { hydrateBuiltinProject } from './components/hydrate'
 import { decodeProject, ProjectFormatError, type Project } from './schema/project'
 import { validateProject } from './schema/validate'
 import { useEngineStore } from './store/engineStore'
-import { downloadProject, readFileAsText } from './store/persistence'
+import { downloadProject, downloadProjectReport, readFileAsText } from './store/persistence'
 import { useProjectStore } from './store/projectStore'
 import { useUiStore } from './store/uiStore'
 import ScopePanel from './scope/ScopePanel'
@@ -32,6 +33,7 @@ export default function App() {
   const [systemSettingsOpen, setSystemSettingsOpen] = useState(false)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [examplesOpen, setExamplesOpen] = useState(false)
+  const [confirmNewOpen, setConfirmNewOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const pushNoticeLines = useUiStore((state) => state.pushNoticeLines)
@@ -47,6 +49,30 @@ export default function App() {
   const handleOpenFileDialog = useCallback(() => {
     fileInputRef.current?.click()
   }, [])
+
+  const handleExportReport = useCallback(() => {
+    downloadProjectReport(useProjectStore.getState().project)
+    pushNotice('工程报告已导出为 Markdown', 'info')
+  }, [pushNotice])
+
+  const performNewProject = useCallback(() => {
+    void pauseEngine()
+    useProjectStore.getState().newProject()
+    const next = useProjectStore.getState().project
+    void loadEngineProject(next)
+    pushNotice('已新建空白工程', 'info')
+  }, [pushNotice])
+
+  const handleNewProject = useCallback(() => {
+    const current = useProjectStore.getState().project
+    const hasContent =
+      current.blocks.length > 0 || current.connections.length > 0 || current.components.length > 0
+    if (hasContent) {
+      setConfirmNewOpen(true)
+    } else {
+      performNewProject()
+    }
+  }, [performNewProject])
 
   const handleFile = useCallback(
     async (file: File) => {
@@ -255,6 +281,8 @@ export default function App() {
       <Toolbar
         onSave={handleSave}
         onLoad={handleOpenFileDialog}
+        onNew={handleNewProject}
+        onExportReport={handleExportReport}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenSystemSettings={() => setSystemSettingsOpen(true)}
         onOpenDiagnostics={() => setDiagnosticsOpen(true)}
@@ -298,6 +326,19 @@ export default function App() {
         }}
       />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      {confirmNewOpen && (
+        <ConfirmDialog
+          title="新建工程"
+          message="当前工程内容将被清空，且未保存的修改会丢失。确定要新建空白工程吗？"
+          confirmLabel="新建空白工程"
+          danger
+          onCancel={() => setConfirmNewOpen(false)}
+          onConfirm={() => {
+            setConfirmNewOpen(false)
+            performNewProject()
+          }}
+        />
+      )}
       <ComponentEditor />
     </div>
   )

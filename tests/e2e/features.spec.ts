@@ -277,6 +277,45 @@ test.describe('M6 界面与质量控制', () => {
     await expect(editPreset).toHaveAttribute('aria-pressed', 'true')
   })
 
+  test('文件菜单支持新建工程确认与导出 Markdown 工程报告', async ({ page }, testInfo) => {
+    await loadJson(page, 'file-actions.json', runnableProject, 2)
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    await expect(page.getByRole('menuitem', { name: '新建工程', exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: /导出工程报告 \(Markdown\)/ })).toBeVisible()
+
+    const reportPromise = page.waitForEvent('download')
+    await page.getByRole('menuitem', { name: /导出工程报告 \(Markdown\)/ }).click()
+    const reportDownload = await reportPromise
+    expect(reportDownload.suggestedFilename()).toContain('工程报告.md')
+    const reportPath = testInfo.outputPath('project-report.md')
+    await reportDownload.saveAs(reportPath)
+    const report = await readFile(reportPath, 'utf8')
+    expect(report).toContain('工程报告')
+    expect(report).toContain('## 顶层元件')
+    expect(report).toContain('## 顶层连线')
+
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    await page.getByRole('menuitem', { name: '新建工程', exact: true }).click()
+    const confirmDialog = page.getByRole('dialog', { name: '新建工程' })
+    await expect(confirmDialog).toContainText('未保存的修改会丢失')
+    await confirmDialog.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    await page.getByRole('menuitem', { name: '新建工程', exact: true }).click()
+    await page
+      .getByRole('dialog', { name: '新建工程' })
+      .getByRole('button', {
+        name: '新建空白工程',
+        exact: true,
+      })
+      .click()
+    await expect(page.locator('.react-flow__node')).toHaveCount(0)
+    await expect(page.locator('.toolbar-project')).toContainText('未命名工程')
+  })
+
   test('自动布局按钮与 Ctrl+Shift+L 会按数据流重排节点', async ({ page }) => {
     const layoutProject = {
       version: 1,
