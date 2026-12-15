@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import { exampleProjects } from '../examples/library'
 import type { Project } from '../schema/project'
 
@@ -9,6 +10,7 @@ interface ExampleLibraryDialogProps {
 }
 
 export default function ExampleLibraryDialog({ open, onClose, onLoad }: ExampleLibraryDialogProps) {
+  const dialogRef = useDialogFocus<HTMLDivElement>(open)
   useEffect(() => {
     if (!open) {
       return
@@ -37,6 +39,7 @@ export default function ExampleLibraryDialog({ open, onClose, onLoad }: ExampleL
       }}
     >
       <div
+        ref={dialogRef}
         className="modal example-library"
         role="dialog"
         aria-modal="true"

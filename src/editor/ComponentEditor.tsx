@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import {
   buildComponentLibraryPackage,
   loadLocalComponents,
@@ -35,6 +36,9 @@ const PORT_KIND_OPTIONS = [
 ] as const
 
 export default function ComponentEditor() {
+  const dialogRef = useDialogFocus<HTMLDivElement>(
+    useProjectStore((state) => state.editStack.length > 0),
+  )
   const project = useProjectStore((state) => state.project)
   const editStack = useProjectStore((state) => state.editStack)
   const exitComponent = useProjectStore((state) => state.exitComponent)
@@ -153,6 +157,7 @@ export default function ComponentEditor() {
       }}
     >
       <div
+        ref={dialogRef}
         className="component-editor-card"
         role="dialog"
         aria-modal="true"

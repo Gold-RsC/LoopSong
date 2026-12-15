@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import { analyzeHarmonics, measureChannels, type ChannelMeasurement } from './scopeAnalysis'
 import HarmonicSpectrumChart from './HarmonicSpectrumChart'
 import type { ReadoutSeries } from './scopeExport'
@@ -33,6 +34,7 @@ function thdCell(thdPercent: number | null): string {
 }
 
 export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps) {
+  const dialogRef = useDialogFocus<HTMLDivElement>()
   const measurements = useMemo(() => measureChannels(snapshot.time, snapshot.channels), [snapshot])
 
   const [spectrumMode, setSpectrumMode] = useState<'magnitude' | 'phase'>('magnitude')
@@ -86,6 +88,7 @@ export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps)
       }}
     >
       <div
+        ref={dialogRef}
         className="modal modal-measure"
         role="dialog"
         aria-modal="true"

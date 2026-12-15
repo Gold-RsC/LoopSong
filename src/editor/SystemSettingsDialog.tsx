@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import {
   detectLayoutPreset,
   LAYOUT_PRESETS,
@@ -258,6 +259,7 @@ function LayoutPresetPreview({ preset }: { preset: LayoutPreset }) {
 }
 
 function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
+  const dialogRef = useDialogFocus<HTMLDivElement>()
   const theme = useThemeStore((state) => state.theme)
   const setTheme = useThemeStore((state) => state.setTheme)
   const edgeStyle = useViewStore((state) => state.edgeStyle)
@@ -397,6 +399,7 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
       }}
     >
       <div
+        ref={dialogRef}
         className="modal modal-system"
         role="dialog"
         aria-modal="true"

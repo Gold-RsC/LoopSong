@@ -254,7 +254,21 @@ export default function ScopePanel() {
   const [measureSnapshot, setMeasureSnapshot] = useState<ScopeMeasureSnapshot | null>(null)
   const chartRef = useRef<UPlotChartHandle>(null)
   const plotRef = useRef<HTMLDivElement>(null)
+  const collapsedButtonRef = useRef<HTMLButtonElement>(null)
+  const collapseButtonRef = useRef<HTMLButtonElement>(null)
+  const pendingScopeFocusRef = useRef<'collapsed' | 'expanded' | null>(null)
   const isScopeFullscreen = scopeFullscreen && !scopeCollapsed
+
+  useEffect(() => {
+    const pending = pendingScopeFocusRef.current
+    if (!pending) return
+    pendingScopeFocusRef.current = null
+    if (pending === 'collapsed') {
+      collapsedButtonRef.current?.focus()
+    } else {
+      collapseButtonRef.current?.focus()
+    }
+  }, [scopeCollapsed])
 
   useEffect(() => {
     if (!isScopeFullscreen) {
@@ -501,11 +515,13 @@ export default function ScopePanel() {
     return (
       <section className="scope-panel scope-panel-collapsed" aria-label="示波器">
         <button
+          ref={collapsedButtonRef}
           type="button"
           className="scope-collapsed-button"
           aria-label="展开示波器面板"
           title="展开示波器面板"
           onClick={() => {
+            pendingScopeFocusRef.current = 'expanded'
             setScopeFullscreen(false)
             setScopeCollapsed(false)
           }}
@@ -546,7 +562,10 @@ export default function ScopePanel() {
           onResize={setScopeHeight}
           onReset={resetScopeHeight}
           collapseThreshold={SCOPE_MIN_HEIGHT - LAYOUT_DRAG_OVERSCROLL}
-          onCollapse={() => setScopeCollapsed(true)}
+          onCollapse={() => {
+            pendingScopeFocusRef.current = 'collapsed'
+            setScopeCollapsed(true)
+          }}
           expandThreshold={SCOPE_MAX_HEIGHT + LAYOUT_DRAG_OVERSCROLL}
           onExpand={() => setScopeFullscreen(true)}
         />
@@ -610,11 +629,13 @@ export default function ScopePanel() {
           <span aria-hidden="true">{isScopeFullscreen ? '⤡' : '⤢'}</span>
         </button>
         <button
+          ref={collapseButtonRef}
           type="button"
           className="panel-collapse-btn scope-collapse-btn"
           aria-label="折叠示波器面板"
           title="折叠示波器面板"
           onClick={() => {
+            pendingScopeFocusRef.current = 'collapsed'
             setScopeFullscreen(false)
             setScopeCollapsed(true)
           }}

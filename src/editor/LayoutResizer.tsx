@@ -91,19 +91,11 @@ export default function LayoutResizer({
       callback?.()
     }
 
-    if (
-      onCollapse &&
-      collapseThreshold !== undefined &&
-      rawValue <= collapseThreshold
-    ) {
+    if (onCollapse && collapseThreshold !== undefined && rawValue <= collapseThreshold) {
       trigger(onCollapse)
       return
     }
-    if (
-      onExpand &&
-      expandThreshold !== undefined &&
-      rawValue >= expandThreshold
-    ) {
+    if (onExpand && expandThreshold !== undefined && rawValue >= expandThreshold) {
       trigger(onExpand)
       return
     }
@@ -135,6 +127,9 @@ export default function LayoutResizer({
     } else if (event.key === 'End') {
       event.preventDefault()
       onResize(max)
+    } else if (event.key === 'Enter' && onReset) {
+      event.preventDefault()
+      onReset()
     }
   }
 
@@ -148,7 +143,7 @@ export default function LayoutResizer({
       aria-valuemax={max}
       aria-valuenow={Math.round(value)}
       tabIndex={0}
-      title="拖动调整大小，双击恢复默认"
+      title="拖动调整大小；方向键微调；Enter 或双击恢复默认"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishDrag}

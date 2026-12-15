@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   INSPECTOR_MAX_WIDTH,
   INSPECTOR_MIN_WIDTH,
@@ -21,13 +21,15 @@ interface CollapsedRailProps {
   side: 'left' | 'right'
   label: string
   ariaLabel: string
+  buttonRef?: React.RefObject<HTMLButtonElement>
   onExpand: () => void
 }
 
-function CollapsedRail({ side, label, ariaLabel, onExpand }: CollapsedRailProps) {
+function CollapsedRail({ side, label, ariaLabel, buttonRef, onExpand }: CollapsedRailProps) {
   return (
     <div className={`workspace-rail workspace-rail-${side}`}>
       <button
+        ref={buttonRef}
         type="button"
         className="workspace-rail-button"
         aria-label={ariaLabel}
@@ -45,6 +47,11 @@ function CollapsedRail({ side, label, ariaLabel, onExpand }: CollapsedRailProps)
 
 export default function Workspace({ className = '' }: WorkspaceProps) {
   const placementRef = useRef<PlacementCenter | null>(null)
+  const workspaceRef = useRef<HTMLDivElement>(null)
+  const libraryRailRef = useRef<HTMLButtonElement>(null)
+  const inspectorRailRef = useRef<HTMLButtonElement>(null)
+  const pendingLibraryFocusRef = useRef<'collapsed' | 'expanded' | null>(null)
+  const pendingInspectorFocusRef = useRef<'collapsed' | 'expanded' | null>(null)
   const libraryWidth = useLayoutStore((state) => state.libraryWidth)
   const inspectorWidth = useLayoutStore((state) => state.inspectorWidth)
   const libraryCollapsed = useLayoutStore((state) => state.libraryCollapsed)
@@ -55,6 +62,50 @@ export default function Workspace({ className = '' }: WorkspaceProps) {
   const setInspectorCollapsed = useLayoutStore((state) => state.setInspectorCollapsed)
   const resetLibraryWidth = useLayoutStore((state) => state.resetLibraryWidth)
   const resetInspectorWidth = useLayoutStore((state) => state.resetInspectorWidth)
+
+  useEffect(() => {
+    const pending = pendingLibraryFocusRef.current
+    if (!pending) return
+    pendingLibraryFocusRef.current = null
+    if (pending === 'collapsed') {
+      libraryRailRef.current?.focus()
+    } else {
+      workspaceRef.current
+        ?.querySelector<HTMLElement>('.library-panel [role="tab"][aria-selected="true"]')
+        ?.focus()
+    }
+  }, [libraryCollapsed])
+
+  useEffect(() => {
+    const pending = pendingInspectorFocusRef.current
+    if (!pending) return
+    pendingInspectorFocusRef.current = null
+    if (pending === 'collapsed') {
+      inspectorRailRef.current?.focus()
+    } else {
+      workspaceRef.current?.querySelector<HTMLElement>('.inspector .panel-collapse-btn')?.focus()
+    }
+  }, [inspectorCollapsed])
+
+  const collapseLibrary = () => {
+    pendingLibraryFocusRef.current = 'collapsed'
+    setLibraryCollapsed(true)
+  }
+
+  const expandLibrary = () => {
+    pendingLibraryFocusRef.current = 'expanded'
+    setLibraryCollapsed(false)
+  }
+
+  const collapseInspector = () => {
+    pendingInspectorFocusRef.current = 'collapsed'
+    setInspectorCollapsed(true)
+  }
+
+  const expandInspector = () => {
+    pendingInspectorFocusRef.current = 'expanded'
+    setInspectorCollapsed(false)
+  }
 
   const gridTemplateColumns = [
     libraryCollapsed ? '34px' : `${libraryWidth}px`,
@@ -67,6 +118,7 @@ export default function Workspace({ className = '' }: WorkspaceProps) {
   return (
     <PlacementContext.Provider value={placementRef}>
       <div
+        ref={workspaceRef}
         className={`workspace${className ? ` ${className}` : ''}`}
         style={{ gridTemplateColumns }}
       >
@@ -75,10 +127,11 @@ export default function Workspace({ className = '' }: WorkspaceProps) {
             side="left"
             label="元件库"
             ariaLabel="展开库面板"
-            onExpand={() => setLibraryCollapsed(false)}
+            buttonRef={libraryRailRef}
+            onExpand={expandLibrary}
           />
         ) : (
-          <LibraryPanel onCollapse={() => setLibraryCollapsed(true)} />
+          <LibraryPanel onCollapse={collapseLibrary} />
         )}
         {libraryCollapsed ? (
           <div className="layout-resizer-placeholder" aria-hidden="true" />
@@ -122,10 +175,11 @@ export default function Workspace({ className = '' }: WorkspaceProps) {
             side="right"
             label="属性"
             ariaLabel="展开属性面板"
-            onExpand={() => setInspectorCollapsed(false)}
+            buttonRef={inspectorRailRef}
+            onExpand={expandInspector}
           />
         ) : (
-          <Inspector onCollapse={() => setInspectorCollapsed(true)} />
+          <Inspector onCollapse={collapseInspector} />
         )}
       </div>
     </PlacementContext.Provider>

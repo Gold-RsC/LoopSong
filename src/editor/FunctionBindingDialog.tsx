@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useState } from 'react'
 import { detectJsFunctionNames, suggestBindings } from '../functions/import'
 import { functionDefinitionSchema, type FunctionDefinition } from '../functions/types'
 import FunctionInterfaceEditor from './FunctionInterfaceEditor'
+import { useDialogFocus } from '../lib/useDialogFocus'
 
 const FunctionCodeEditor = lazy(() => import('./FunctionCodeEditor'))
 
@@ -18,6 +19,7 @@ export default function FunctionBindingDialog({
   onSave,
   onClose,
 }: FunctionBindingDialogProps) {
+  const dialogRef = useDialogFocus<HTMLDivElement>()
   const namesId = useId()
   const [name, setName] = useState(initial.name)
   const [libraryName, setLibraryName] = useState(
@@ -125,6 +127,7 @@ export default function FunctionBindingDialog({
       }}
     >
       <div
+        ref={dialogRef}
         className="modal function-binding-modal"
         role="dialog"
         aria-modal="true"

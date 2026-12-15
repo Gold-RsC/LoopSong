@@ -463,16 +463,29 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
       onSelectionChange(null)
       return
     }
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+    if (
+      event.key !== 'ArrowLeft' &&
+      event.key !== 'ArrowRight' &&
+      event.key !== 'Home' &&
+      event.key !== 'End'
+    ) {
       return
     }
-    if (!timeRange || time.length === 0 || !hoverPoint) {
+    if (!timeRange || time.length === 0) {
       return
     }
     event.preventDefault()
+    const vertical = hoverPoint?.v ?? 0.5
+    if (event.key === 'Home' || event.key === 'End') {
+      setHoverPoint({
+        u: event.key === 'Home' ? 0 : 1,
+        v: vertical,
+      })
+      return
+    }
     const direction = event.key === 'ArrowRight' ? 1 : -1
     const coarse = event.shiftKey
-    const baseTime = hover?.time ?? selection?.endTime ?? timeRange[0]
+    const baseTime = hover?.time ?? selection?.endTime ?? (timeRange[0] + timeRange[1]) / 2
 
     if (snapMode === 'zero' || snapMode === 'extrema') {
       const candidates = snapCandidates ?? []
@@ -493,8 +506,8 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
         const nextTime = candidates[nextIndex]
         const span = timeRange[1] - timeRange[0]
         setHoverPoint({
-          u: span > 0 ? clamp01((nextTime - timeRange[0]) / span) : hoverPoint.u,
-          v: hoverPoint.v,
+          u: span > 0 ? clamp01((nextTime - timeRange[0]) / span) : 0.5,
+          v: vertical,
         })
         return
       }
@@ -509,8 +522,8 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
     if (!Number.isFinite(nextTime)) return
     const span = timeRange[1] - timeRange[0]
     setHoverPoint({
-      u: span > 0 ? clamp01((nextTime - timeRange[0]) / span) : hoverPoint.u,
-      v: hoverPoint.v,
+      u: span > 0 ? clamp01((nextTime - timeRange[0]) / span) : 0.5,
+      v: vertical,
     })
   }
 

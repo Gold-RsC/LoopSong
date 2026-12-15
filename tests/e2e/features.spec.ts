@@ -373,6 +373,79 @@ test.describe('M6 界面与质量控制', () => {
     await expect(page.locator('.react-flow__node')).toHaveCount(4)
   })
 
+  test('分隔条、折叠、弹窗与游标支持键盘操作和焦点管理', async ({ page }) => {
+    await page.goto('/')
+
+    // 分隔条：方向键调整、Enter 恢复默认
+    const libraryResizer = page.getByRole('separator', { name: '调整库面板宽度' })
+    await libraryResizer.focus()
+    await page.keyboard.press('ArrowRight')
+    const libraryWidth = async () => {
+      const box = await page.locator('.library-panel').boundingBox()
+      return box ? Math.round(box.width) : 0
+    }
+    await expect.poll(libraryWidth).toBe(256)
+    await page.keyboard.press('Enter')
+    await expect.poll(libraryWidth).toBe(240)
+
+    // 折叠后焦点转移到展开按钮，展开后回到面板内
+    const collapseLibrary = page.getByRole('button', { name: '折叠库面板' })
+    await collapseLibrary.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.library-panel')).toHaveCount(0)
+    const expandLibrary = page.getByRole('button', { name: '展开库面板' })
+    await expect(expandLibrary).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.library-panel')).toBeVisible()
+    await expect(page.locator('.library-panel [role="tab"][aria-selected="true"]')).toBeFocused()
+
+    // 受控折叠：面板按钮 + Enter
+    await page.getByRole('button', { name: '折叠属性面板' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.inspector')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '展开属性面板' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.inspector')).toBeVisible()
+
+    // 弹窗：打开后焦点进入弹窗，Tab / Shift+Tab 不逃逸，Esc 关闭
+    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByRole('menuitem', { name: '系统设置', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '系统设置' })
+    await expect(dialog).toBeVisible()
+    await expect
+      .poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))))
+      .toBe(true)
+    for (let index = 0; index < 20; index += 1) {
+      await page.keyboard.press(index % 3 === 0 ? 'Shift+Tab' : 'Tab')
+      expect(
+        await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))),
+      ).toBe(true)
+    }
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+
+    // 游标：聚焦绘图区后方向键 / Home / End 可用，并显示键盘焦点提示
+    await loadExample(page)
+    await page.getByRole('button', { name: '开始', exact: true }).click()
+    await expect(page.locator('.scope-trigger-status')).toContainText('已触发')
+    await page.getByRole('button', { name: '暂停', exact: true }).click()
+    const layer = page.locator('.scope-cursor-layer')
+    await layer.focus()
+    await expect(layer).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    const tooltip = page.locator('.scope-cursor-tooltip')
+    await expect(tooltip).toBeVisible()
+    const timeBefore = await tooltip.locator('.scope-readout-row').first().locator('b').innerText()
+    await page.keyboard.press('ArrowRight')
+    await expect
+      .poll(async () => tooltip.locator('.scope-readout-row').first().locator('b').innerText())
+      .not.toBe(timeBefore)
+    await page.keyboard.press('End')
+    await expect(tooltip).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.scope-selection-readout')).toHaveCount(0)
+  })
+
   test('自动布局按钮与 Ctrl+Shift+L 会按数据流重排节点', async ({ page }) => {
     const layoutProject = {
       version: 1,

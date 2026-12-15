@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 
@@ -12,6 +13,7 @@ interface ProjectSettingsContentProps {
 }
 
 function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
+  const dialogRef = useDialogFocus<HTMLDivElement>()
   const project = useProjectStore((state) => state.project)
   const setGlobal = useProjectStore((state) => state.setGlobal)
   const setMetaName = useProjectStore((state) => state.setMetaName)
@@ -61,6 +63,7 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
       }}
     >
       <div
+        ref={dialogRef}
         className="modal modal-small"
         role="dialog"
         aria-modal="true"

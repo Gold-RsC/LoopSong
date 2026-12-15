@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import { thirdPartyComponents } from '../about/thirdParty'
 
 interface AboutDialogProps {
@@ -7,6 +8,7 @@ interface AboutDialogProps {
 }
 
 export default function AboutDialog({ open, onClose }: AboutDialogProps) {
+  const dialogRef = useDialogFocus<HTMLDivElement>(open)
   useEffect(() => {
     if (!open) {
       return
@@ -36,7 +38,13 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
         }
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="about-title">
+      <div
+        ref={dialogRef}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="about-title"
+      >
         <header className="modal-header">
           <h2 id="about-title">关于 / 开源致谢</h2>
           <button className="icon-btn" type="button" onClick={onClose} aria-label="关闭">

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 
@@ -8,6 +9,7 @@ interface DiagnosticsDialogProps {
 }
 
 export default function DiagnosticsDialog({ open, onClose }: DiagnosticsDialogProps) {
+  const dialogRef = useDialogFocus<HTMLDivElement>(open)
   const issues = useEngineStore((state) => state.issues)
   const runtimeIssue = useEngineStore((state) => state.status.errorIssue)
   const blocks = useProjectStore((state) => state.project.blocks)
@@ -43,6 +45,7 @@ export default function DiagnosticsDialog({ open, onClose }: DiagnosticsDialogPr
       }}
     >
       <div
+        ref={dialogRef}
         className="modal modal-small"
         role="dialog"
         aria-modal="true"
