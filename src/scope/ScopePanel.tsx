@@ -4,9 +4,12 @@ import { getEngineScopeCsv, updateEngineParams } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { downloadText } from '../store/persistence'
 import { useProjectStore } from '../store/projectStore'
+import type { ScopeFrame } from '../engine/types'
 import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
 import UPlotChart, { type ScopeSeries } from './UPlotChart'
+import { measureChannels } from './scopeAnalysis'
+import { formatFrequency, formatTime, formatValue } from './scopeFormat'
 
 const DARK_CHANNEL_COLORS = [
   '#f2b94b',
@@ -108,6 +111,8 @@ export default function ScopePanel() {
   const [selectedScopeId, setSelectedScopeId] = useState<string | null>(null)
   const [hiddenChannels, setHiddenChannels] = useState<Set<string>>(new Set())
   const [yScale, setYScale] = useState(1)
+  const [showMeasure, setShowMeasure] = useState(true)
+  const [frozenFrames, setFrozenFrames] = useState<Record<string, ScopeFrame>>({})
 
   const scopes = useMemo(
     () => project.blocks.filter((block) => block.type === 'scope'),
@@ -161,25 +166,38 @@ export default function ScopePanel() {
   const frame = activeScope
     ? frames.find((candidate) => candidate.scopeId === activeScope.id)
     : undefined
+  const displayedFrame =
+    scopePaused && activeScope ? (frozenFrames[activeScope.id] ?? frame) : frame
 
   const chartData = useMemo(() => {
-    if (!frame) {
+    if (!displayedFrame) {
       return {
         time: [] as number[],
-        channels: [] as number[][],
+        channels: visibleSeries.map(() => [] as number[]),
         waitingTrigger: false,
       }
     }
-    const byPort = new Map(frame.channels.map((channel) => [channel.portId, channel.data]))
+    const byPort = new Map(displayedFrame.channels.map((channel) => [channel.portId, channel.data]))
     return {
-      time: Array.from(frame.time),
+      time: Array.from(displayedFrame.time),
       channels: visibleSeries.map((entry) => {
         const data = byPort.get(entry.key)
         return data ? Array.from(data) : []
       }),
-      waitingTrigger: triggerMode === 'normal' && !frame.triggered,
+      waitingTrigger: triggerMode === 'normal' && !displayedFrame.triggered,
     }
-  }, [frame, triggerMode, visibleSeries])
+  }, [displayedFrame, triggerMode, visibleSeries])
+
+  const showMeasurePanel = showMeasure && Boolean(activeScope) && visibleSeries.length > 0
+
+  const measurements = useMemo(() => {
+    if (!showMeasurePanel) return []
+    const stats = measureChannels(chartData.time, chartData.channels)
+    return visibleSeries.map((entry, index) => ({
+      entry,
+      data: stats[index],
+    }))
+  }, [chartData, showMeasurePanel, visibleSeries])
 
   const hasData = chartData.time.length > 0
   const timeWindow = Number(activeScope?.params.timeWindow ?? 0.02)
@@ -236,7 +254,10 @@ export default function ScopePanel() {
             : '待采集'
 
   return (
-    <section className="scope-panel" aria-label="示波器">
+    <section
+      className={`scope-panel${showMeasurePanel ? ' scope-panel-measuring' : ''}`}
+      aria-label="示波器"
+    >
       <header className="scope-header">
         <div className="scope-heading">
           <h2>示波器</h2>
@@ -286,10 +307,23 @@ export default function ScopePanel() {
 
         <div className="scope-actions">
           <button
+            className={`btn btn-small${showMeasure ? ' scope-measure-toggle-active' : ''}`}
+            type="button"
+            aria-pressed={showMeasure}
+            onClick={() => setShowMeasure((value) => !value)}
+          >
+            测量
+          </button>
+          <button
             className="btn btn-small"
             type="button"
             disabled={!activeScope}
-            onClick={() => setScopePaused(!scopePaused)}
+            onClick={() => {
+              if (!scopePaused && activeScope && frame) {
+                setFrozenFrames((previous) => ({ ...previous, [activeScope.id]: frame }))
+              }
+              setScopePaused(!scopePaused)
+            }}
           >
             {scopePaused ? '继续显示' : '暂停显示'}
           </button>
@@ -401,6 +435,56 @@ export default function ScopePanel() {
 
         <span className="scope-trigger-status">{triggerStatus}</span>
       </div>
+
+      {showMeasurePanel && (
+        <div className="scope-measure" aria-label="窗口测量">
+          <div className="scope-measure-scroll">
+            <table className="scope-measure-table">
+              <thead>
+                <tr>
+                  <th scope="col">通道</th>
+                  <th scope="col">频率</th>
+                  <th scope="col">周期</th>
+                  <th scope="col">最大</th>
+                  <th scope="col">最小</th>
+                  <th scope="col">峰峰值</th>
+                  <th scope="col">均值</th>
+                  <th scope="col">RMS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {measurements.map(({ entry, data }) => (
+                  <tr key={entry.key}>
+                    <th scope="row" title={entry.label}>
+                      <i
+                        className="channel-dot"
+                        style={{ background: entry.color }}
+                        aria-hidden="true"
+                      />
+                      <span className="scope-measure-channel">{entry.label}</span>
+                    </th>
+                    <td
+                      title={
+                        data.frequencyHz == null
+                          ? '当前窗口内不足一个完整周期，无法估计频率'
+                          : undefined
+                      }
+                    >
+                      {formatFrequency(data.frequencyHz)}
+                    </td>
+                    <td>{formatTime(data.periodSeconds)}</td>
+                    <td>{formatValue(data.max)}</td>
+                    <td>{formatValue(data.min)}</td>
+                    <td>{formatValue(data.peakToPeak)}</td>
+                    <td>{formatValue(data.mean)}</td>
+                    <td>{formatValue(data.rms)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className="scope-plot">
         {activeScope && visibleSeries.length > 0 ? (

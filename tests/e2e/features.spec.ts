@@ -444,6 +444,57 @@ test('示波器支持通道开关、时基、Y 倍率与触发', async ({ page }
   await page.getByRole('button', { name: '暂停', exact: true }).click()
 })
 
+test('示波器支持游标读数、区间测量与窗口统计', async ({ page }, testInfo) => {
+  await page.goto('/')
+  await loadExample(page)
+  await page.getByRole('button', { name: '开始', exact: true }).click()
+  await expect(page.locator('.status-chip.status-running')).toContainText('运行中')
+
+  const measureTable = page.locator('.scope-measure-table')
+  await expect(measureTable).toBeVisible()
+  await expect(measureTable.locator('thead')).toContainText('频率')
+  await expect(measureTable.locator('thead')).toContainText('RMS')
+  await expect(measureTable.locator('tbody tr')).toHaveCount(4)
+  await expect(measureTable.locator('tbody')).toContainText(/Hz/)
+
+  await page.getByRole('button', { name: '暂停显示', exact: true }).click()
+  const layer = page.locator('.scope-cursor-layer')
+  await expect(layer).toBeVisible()
+  const box = await layer.boundingBox()
+  expect(box).not.toBeNull()
+  const plot = box!
+  const midY = plot.y + plot.height * 0.45
+
+  await page.mouse.move(plot.x + plot.width * 0.32, midY)
+  const tooltip = page.locator('.scope-cursor-tooltip')
+  await expect(tooltip).toBeVisible()
+  await expect(tooltip).toContainText('t')
+  await expect(tooltip).toContainText('y')
+  await expect(tooltip).toContainText(/ms|µs|ns|s/)
+
+  await page.mouse.move(plot.x + plot.width * 0.25, midY)
+  await page.mouse.down()
+  await page.mouse.move(plot.x + plot.width * 0.5, midY, { steps: 5 })
+  await page.mouse.move(plot.x + plot.width * 0.7, midY, { steps: 5 })
+  await page.mouse.up()
+
+  const readout = page.locator('.scope-selection-readout')
+  await expect(readout).toBeVisible()
+  await expect(readout).toContainText('Δt')
+  await expect(readout).toContainText('1/Δt')
+  await expect(readout).toContainText(/Hz/)
+  await expect(page.locator('.scope-selection-box')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('scope-cursor-measure.png'), fullPage: true })
+
+  await page.getByRole('button', { name: '清除游标区间' }).click()
+  await expect(readout).toHaveCount(0)
+
+  await page.locator('.scope-actions').getByRole('button', { name: '测量', exact: true }).click()
+  await expect(measureTable).toHaveCount(0)
+  await page.getByRole('button', { name: '继续显示', exact: true }).click()
+  await page.getByRole('button', { name: '暂停', exact: true }).click()
+})
+
 test('顶栏左侧为文件设置与历史，右侧为运行控制', async ({ page }) => {
   await page.goto('/')
   const fileBox = await page.getByRole('button', { name: '文件', exact: true }).boundingBox()

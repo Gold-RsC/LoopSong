@@ -1788,6 +1788,13 @@ button.status-chip.status-error:hover {
   padding: 0;
 }
 
+.scope-chart-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
 .scope-chart {
   width: 100%;
   height: 100%;
@@ -2167,6 +2174,10 @@ button.status-chip.status-error:hover {
   height: 258px;
 }
 
+.scope-panel.scope-panel-measuring {
+  height: 372px;
+}
+
 .scope-controlbar {
   display: flex;
   flex-wrap: wrap;
@@ -2258,6 +2269,306 @@ button.status-chip.status-error:hover {
   border-left: 1px dashed var(--accent);
   opacity: 0.55;
   pointer-events: none;
+}
+
+.scope-measure-toggle-active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--bg-elevated);
+}
+
+/* ── 示波器游标与区间测量 ─────────────────── */
+
+.scope-cursor-layer {
+  position: absolute;
+  z-index: 1;
+  display: none;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.scope-cursor-layer * {
+  pointer-events: none;
+}
+
+.scope-crosshair {
+  position: absolute;
+  pointer-events: none;
+}
+
+.scope-crosshair-x {
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--accent);
+  opacity: 0.75;
+}
+
+.scope-crosshair-y {
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed var(--accent);
+  opacity: 0.75;
+}
+
+.scope-cursor-tooltip {
+  position: absolute;
+  z-index: 6;
+  min-width: 112px;
+  max-width: 260px;
+  padding: 4px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  box-shadow: var(--node-shadow);
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+  white-space: nowrap;
+  transform: translate(10px, 10px);
+}
+
+.scope-cursor-tooltip.scope-flip-x {
+  transform: translate(calc(-100% - 10px), 10px);
+}
+
+.scope-cursor-tooltip.scope-flip-y {
+  transform: translate(10px, calc(-100% - 10px));
+}
+
+.scope-cursor-tooltip.scope-flip-x.scope-flip-y {
+  transform: translate(calc(-100% - 10px), calc(-100% - 10px));
+}
+
+.scope-readout-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scope-readout-row span:first-child {
+  color: var(--text-faint);
+}
+
+.scope-readout-row b {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.scope-readout-channel span {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+}
+
+.scope-readout-channel span:first-child {
+  color: var(--text-dim);
+}
+
+.scope-readout-channel .channel-dot {
+  flex: none;
+}
+
+.scope-selection-box {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(78, 168, 255, 0.13);
+  border-top: 1px solid rgba(78, 168, 255, 0.35);
+  border-bottom: 1px solid rgba(78, 168, 255, 0.35);
+}
+
+.scope-selection-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid var(--accent);
+  opacity: 0.9;
+}
+
+.scope-selection-tag {
+  position: absolute;
+  top: 3px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  color: #ffffff;
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 1.35;
+  transform: translateX(-50%);
+}
+
+.scope-selection-tag-b {
+  background: var(--accent-strong);
+}
+
+.scope-selection-readout {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: calc(100% - 12px);
+  padding: 4px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  box-shadow: var(--node-shadow);
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.scope-selection-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-faint);
+}
+
+.scope-selection-header > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scope-cursor-layer .scope-selection-clear {
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-panel-2);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.scope-selection-clear:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.scope-selection-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+.scope-selection-metrics b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.scope-selection-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.scope-selection-channel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 280px;
+}
+
+.scope-selection-channel-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+.scope-selection-channel b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.scope-selection-channel .channel-dot {
+  flex: none;
+}
+
+/* ── 示波器窗口测量 ───────────────────────── */
+
+.scope-measure {
+  flex: none;
+  padding: 3px 14px 4px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.scope-measure-scroll {
+  max-height: 104px;
+  overflow: auto;
+}
+
+.scope-measure-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.scope-measure-table th,
+.scope-measure-table td {
+  padding: 2px 8px;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.scope-measure-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-panel);
+  color: var(--text-faint);
+  font-weight: 500;
+}
+
+.scope-measure-table th:first-child,
+.scope-measure-table td:first-child {
+  width: 26%;
+  text-align: left;
+}
+
+.scope-measure-table tbody tr {
+  border-top: 1px solid var(--border);
+}
+
+.scope-measure-table tbody th {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.scope-measure-table tbody td {
+  color: var(--text);
+}
+
+.scope-measure-channel {
+  display: inline-block;
+  max-width: 220px;
+  margin-left: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.scope-measure-table tbody .channel-dot {
+  display: inline-block;
+  vertical-align: middle;
 }
 
 /* ── 示例库 ───────────────────────────────── */
