@@ -49,19 +49,30 @@ export function compileProject(project: Project): Compilation {
   const runtimeBlocks: RuntimeBlock[] = []
   for (const block of expanded.blocks) {
     const definition = block.definition
+    const resolvedParams = resolveParams(definition, block.params)
     const wired = definition.inputs.map((port) => incoming.has(`${block.id}:${port.id}`))
     const inputValues = block.inputValues ?? {}
-    const fallbackActive = definition.inputs.map((port, index) => {
-      if (
-        wired[index] ||
-        definition.inputParamMap?.[port.id] ||
-        port.id === COMPONENT_TRIGGER_PORT_ID
-      ) {
-        return false
+    const legacyDefaults = definition.inputs.map((port) => {
+      const paramKey = definition.inputParamMap?.[port.id]
+      if (!paramKey) {
+        return undefined
       }
-      const value = inputValues[port.id]
-      return typeof value === 'number' && Number.isFinite(value)
+      const value = resolvedParams[paramKey]
+      return typeof value === 'number' && Number.isFinite(value) ? value : undefined
     })
+    const fallbackValues = definition.inputs.map((port, index) => {
+      if (port.id === COMPONENT_TRIGGER_PORT_ID) {
+        return undefined
+      }
+      if (Object.prototype.hasOwnProperty.call(inputValues, port.id)) {
+        const value = inputValues[port.id]
+        return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+      }
+      return legacyDefaults[index]
+    })
+    const fallbackActive = definition.inputs.map(
+      (_port, index) => !wired[index] && fallbackValues[index] !== undefined,
+    )
     const connected = definition.inputs.map((_, index) => wired[index] || fallbackActive[index])
 
     let runtime: RuntimeBlock
@@ -70,7 +81,7 @@ export function compileProject(project: Project): Compilation {
         id: block.id,
         type: block.type,
         name: block.name,
-        params: resolveParams(definition, block.params),
+        params: resolvedParams,
         trigger: block.trigger,
         tickRate: project.global.tickRate,
         inputs: definition.inputs,
@@ -98,11 +109,12 @@ export function compileProject(project: Project): Compilation {
       const source = incoming.get(key)
       const sourceIndex = source ? outputIndex.get(`${source.blockId}:${source.port}`) : undefined
       runtime.inputSources[index] = sourceIndex ?? -1
-      runtime.inputFallbackAllowed[index] =
-        !definition.inputParamMap?.[port.id] && port.id !== COMPONENT_TRIGGER_PORT_ID
+      runtime.inputFallbackAllowed[index] = port.id !== COMPONENT_TRIGGER_PORT_ID
+      runtime.inputFallbackDefaults[index] = legacyDefaults[index] ?? 0
+      runtime.inputFallbackHasDefault[index] = legacyDefaults[index] !== undefined
       runtime.inputFallbackActive[index] = fallbackActive[index]
       if (fallbackActive[index]) {
-        runtime.inputFallbacks[index] = inputValues[port.id]
+        runtime.inputFallbacks[index] = fallbackValues[index] ?? 0
       }
     }
 

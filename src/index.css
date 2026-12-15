@@ -2054,6 +2054,43 @@ button.status-chip.status-error:hover {
   color: var(--accent);
 }
 
+.flow-port-param-constant {
+  color: var(--text);
+}
+
+/* 未接线但已设定直接常数：像 PCB 的 no-connect 标记一样用 X 盖住端口焊盘。 */
+.flow-port-constant-x {
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  z-index: 25;
+  width: 15px;
+  height: 15px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.flow-port-constant-x::before,
+.flow-port-constant-x::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 15px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--danger);
+  box-shadow: 0 0 0 1px var(--handle-ring);
+}
+
+.flow-port-constant-x::before {
+  transform: rotate(45deg);
+}
+
+.flow-port-constant-x::after {
+  transform: rotate(-45deg);
+}
+
 /* ── 示波器控制栏 ─────────────────────────── */
 
 .scope-panel {

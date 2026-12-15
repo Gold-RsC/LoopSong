@@ -504,17 +504,32 @@ export default function Inspector() {
   const accentColor = isComponentInterfaceType(definition.type)
     ? getBlockCategory('source').color
     : category.color
+  const resolvedParams = resolveParams(definition, block.params)
+  const mappedParamKeys = new Set(Object.values(definition.inputParamMap ?? {}))
+  const configurableFields = definition.fields.filter((field) => !mappedParamKeys.has(field.key))
   const connectedInputIds = new Set(
     connections
       .filter((candidate) => candidate.to.blockId === block.id)
       .map((candidate) => candidate.to.port),
   )
   const inputValuePorts = definition.inputs.filter((port) => {
-    if (definition.inputParamMap?.[port.id] || port.id === COMPONENT_TRIGGER_PORT_ID) {
+    if (port.id === COMPONENT_TRIGGER_PORT_ID) {
       return false
     }
     return !(block.type === COMPONENT_INPUT_TYPE && port.id === 'in')
   })
+  const inputValueOf = (portId: string): number | undefined => {
+    if (block.inputValues && Object.prototype.hasOwnProperty.call(block.inputValues, portId)) {
+      const value = block.inputValues[portId]
+      return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+    }
+    const paramKey = definition.inputParamMap?.[portId]
+    if (!paramKey) {
+      return undefined
+    }
+    const legacy = resolvedParams[paramKey]
+    return typeof legacy === 'number' && Number.isFinite(legacy) ? legacy : undefined
+  }
   const triggerLocked = running || definition.continuous === true
   const triggerHidden = definition.hideTrigger === true
   const constexprEditable =
@@ -708,27 +723,16 @@ export default function Inspector() {
 
         <section className="inspector-section-block">
           <h3>参数</h3>
-          {definition.type === 'function' && (
-            <p className="field-help">
-              幅值 / 频率 / 相位 / 偏置端口连接后：首次触发使用设定值作为初值，随后跟随输入更新。
-            </p>
-          )}
           {definition.type === 'variable' && (
             <p className="field-help">set 端口连接后：首次触发使用初始值，随后跟随写入值更新。</p>
           )}
-          {definition.inputParamMode === 'follow' && (
-            <p className="field-help">
-              下限 / 上限端口连接后以输入为准；未连接时使用这里的参数设定值。
-            </p>
-          )}
-          {definition.fields.length === 0 ? (
+          {configurableFields.length === 0 ? (
             <p className="field-help">该元件没有可编辑参数。</p>
           ) : (
-            definition.fields.map((field) => {
-              const resolvedFields = resolveParams(definition, block.params)
+            configurableFields.map((field) => {
               const rawValue = Object.prototype.hasOwnProperty.call(block.params, field.key)
                 ? block.params[field.key]
-                : resolvedFields[field.key]
+                : resolvedParams[field.key]
               const binding = isParamBinding(rawValue) ? rawValue : null
               const componentParams =
                 graph.component && !definition.isComponent ? graph.component.params : undefined
@@ -773,7 +777,7 @@ export default function Inspector() {
             <div className="input-value-grid">
               {inputValuePorts.map((port) => {
                 const connected = connectedInputIds.has(port.id)
-                const value = block.inputValues?.[port.id]
+                const value = inputValueOf(port.id)
                 const missingRequired = !port.optional && !connected && value === undefined
                 return (
                   <label className="field-row" key={port.id}>

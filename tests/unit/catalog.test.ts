@@ -71,6 +71,12 @@ describe('元件目录', () => {
     }
   })
 
+  it('变量块不再提供单位参数', () => {
+    const definition = getBlockDefinition('variable')
+    expect(definition?.fields.some((field) => field.key === 'unit')).toBe(false)
+    expect(definition?.defaultParams).not.toHaveProperty('unit')
+  })
+
   it('resolveParams 合并默认值且不共享引用', () => {
     const definition = getBlockDefinition('sum')
     expect(definition).toBeDefined()

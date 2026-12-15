@@ -96,10 +96,11 @@ describe('函数发生器波形', () => {
         ],
       ),
     )
-    // 首次触发使用设定值（amplitude=1, offset=0），随后跟随输入
+    // 输入统一规则：接线后设定值停用，从第一拍起直接使用输入信号
     simulation.advance(1)
-    expect(simulation.blocks[2].outputValues[0]).toBeCloseTo(1)
-    expect(simulation.getLiveParams().fn.amplitude).toBeCloseTo(1)
+    expect(simulation.blocks[2].outputValues[0]).toBeCloseTo(6)
+    expect(simulation.getLiveParams().fn.amplitude).toBeCloseTo(5)
+    expect(simulation.getLiveParams().fn.offset).toBeCloseTo(1)
     simulation.advance(1)
     expect(simulation.blocks[2].outputValues[0]).toBeCloseTo(6)
     expect(simulation.getLiveParams().fn.amplitude).toBeCloseTo(5)

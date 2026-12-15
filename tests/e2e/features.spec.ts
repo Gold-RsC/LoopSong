@@ -372,6 +372,7 @@ test('未连接输入可直接设定常数，端口接线后设定值停用', as
   await expect(
     page.locator('.flow-node[data-block-id="sum"] .flow-port-param-constant'),
   ).toHaveText('1')
+  await expect(page.locator('.flow-node[data-block-id="sum"] .flow-port-constant-x')).toHaveCount(1)
 })
 
 test('节点直接显示参数，触发字段带 tick / ms 单位', async ({ page }) => {

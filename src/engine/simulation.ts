@@ -237,14 +237,20 @@ export class Simulation {
     for (let index = 0; index < block.inputPortIds.length; index += 1) {
       const portId = block.inputPortIds[index]
       const wired = (block.inputSources[index] ?? -1) >= 0
-      const raw = inputValues?.[portId]
+      const hasExplicit =
+        inputValues != null && Object.prototype.hasOwnProperty.call(inputValues, portId)
+      const raw = hasExplicit
+        ? inputValues[portId]
+        : block.inputFallbackHasDefault[index]
+          ? block.inputFallbackDefaults[index]
+          : undefined
       const active =
         (block.inputFallbackAllowed[index] ?? true) &&
         !wired &&
         typeof raw === 'number' &&
         Number.isFinite(raw)
       block.inputFallbackActive[index] = active
-      block.inputFallbacks[index] = active ? raw : 0
+      block.inputFallbacks[index] = active ? (raw as number) : 0
       block.inputConnected[index] = wired || active
     }
   }

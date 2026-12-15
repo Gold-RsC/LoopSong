@@ -145,7 +145,6 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     : category.color
   const style = { '--node-color': nodeColor } as CSSProperties
   const constexpr = isForcedConstexprType(block.type) || block.constexpr === true
-  const followInputParams = definition.inputParamMode === 'follow'
   const connectedPorts = new Set(connectedPortKey ? connectedPortKey.split('|') : [])
   const nodeFields = (definition.nodeFields ?? [])
     .map((key) => ({ key, field: definition.fields.find((candidate) => candidate.key === key) }))
@@ -198,27 +197,23 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
           }
           const connected = connectedPorts.has(port.id)
           const paramKey = definition.inputParamMap?.[port.id]
-          const paramField = paramKey
-            ? definition.fields.find((field) => field.key === paramKey)
-            : undefined
-          const rawFallback = block.inputValues?.[port.id]
+          const explicitMap = block.inputValues
+          const hasExplicit = Boolean(
+            explicitMap && Object.prototype.hasOwnProperty.call(explicitMap, port.id),
+          )
+          const rawValue = hasExplicit
+            ? explicitMap?.[port.id]
+            : paramKey
+              ? (block.params[paramKey] ?? definition.defaultParams[paramKey])
+              : undefined
           const fallbackValue =
-            !paramKey &&
             port.id !== COMPONENT_TRIGGER_PORT_ID &&
             !connected &&
-            typeof rawFallback === 'number' &&
-            Number.isFinite(rawFallback)
-              ? rawFallback
+            typeof rawValue === 'number' &&
+            Number.isFinite(rawValue)
+              ? rawValue
               : undefined
           const missing = !port.optional && !connected && fallbackValue === undefined
-          const connectedParam = Boolean(paramKey && connected)
-          const liveValue =
-            connectedParam && paramKey && liveParams && paramKey in liveParams
-              ? liveParams[paramKey]
-              : undefined
-          const displayValue = paramKey
-            ? (liveValue ?? block.params[paramKey] ?? definition.defaultParams[paramKey])
-            : undefined
           const source = incomingSources.get(port.id)
           const sourceKind = source
             ? signalTypes.get(`${source.blockId}:${source.port}`)
@@ -230,8 +225,10 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
           return (
             <div
               className={`flow-port flow-port-input${
-                paramField || fallbackValue !== undefined ? ' flow-port-has-param' : ''
-              }${inputKind ? ` flow-port-${inputKind}` : ''}`}
+                fallbackValue !== undefined ? ' flow-port-has-param' : ''
+              }${inputKind ? ` flow-port-${inputKind}` : ''}${
+                fallbackValue !== undefined ? ' flow-port-constant-active' : ''
+              }`}
               key={`in-${port.id}`}
               title={
                 inputKind === 'trigger'
@@ -248,6 +245,9 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                 id={port.id}
                 isConnectable
               />
+              {fallbackValue !== undefined && (
+                <span className="flow-port-constant-x" aria-hidden="true" />
+              )}
               <span className="flow-port-label">{port.label}</span>
               {missing && (
                 <span
@@ -255,30 +255,10 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                   title="必需输入未连接，也没有设定值：请连接输入或填写设定值"
                 />
               )}
-              {paramField ? (
-                <span
-                  className={`flow-port-param${connectedParam ? ' flow-port-param-connected' : ''}${
-                    liveValue !== undefined ? ' flow-port-param-live' : ''
-                  }`}
-                  title={
-                    connectedParam
-                      ? followInputParams
-                        ? '连接后以输入为准，当前跟随输入更新'
-                        : liveValue !== undefined
-                          ? '当前跟随连接输入更新'
-                          : '参数端口已连接：首次触发使用设定值作为初值'
-                      : followInputParams
-                        ? '可直接设定；连接后以输入为准'
-                        : '可直接设定；连接后以设定值为初值'
-                  }
-                >
-                  {formatParamValue(paramField, displayValue)}
-                  {paramField.kind === 'number' && paramField.unit && <em>{paramField.unit}</em>}
-                </span>
-              ) : fallbackValue !== undefined ? (
+              {fallbackValue !== undefined ? (
                 <span
                   className="flow-port-param flow-port-param-constant"
-                  title="端口未连接：使用直接设定的常数；接线后该值自动停用"
+                  title="端口未接线：使用直接设定的常数；接线后该值自动停用"
                 >
                   {formatNumber(fallbackValue)}
                   {port.unit && <em>{port.unit}</em>}
@@ -346,7 +326,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                   connectedInput
                     ? liveValue !== undefined
                       ? '当前跟随连接输入更新'
-                      : '参数端口已连接：首次触发使用设定值作为初值，随后跟随输入'
+                      : '参数端口已连接，当前使用输入信号'
                     : undefined
                 }
               >

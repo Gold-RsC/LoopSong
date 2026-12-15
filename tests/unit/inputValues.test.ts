@@ -105,6 +105,41 @@ describe('输入端口直接设定常数', () => {
     expect(simulation.blocks[0].outputValues[0]).toBeCloseTo(10)
   })
 
+  it('函数发生器与饱和限幅的端口也统一使用输入设定值', () => {
+    const fn = compileOrThrow(
+      projectWith([block('fn', 'function', { waveform: 'dc', amplitude: 2, offset: 0 })], []),
+    )
+    fn.advance(1)
+    expect(fn.blocks[0].outputValues[0]).toBeCloseTo(2)
+
+    const fnOverride = compileOrThrow(
+      projectWith(
+        [block('fn', 'function', { waveform: 'dc', amplitude: 2, offset: 0 }, { amplitude: 4 })],
+        [],
+      ),
+    )
+    fnOverride.advance(1)
+    expect(fnOverride.blocks[0].outputValues[0]).toBeCloseTo(4)
+
+    const fnWired = compileOrThrow(
+      projectWith(
+        [
+          block('src', 'variable', { initial: 5, writable: false }),
+          block('fn', 'function', { waveform: 'dc', amplitude: 2, offset: 0 }, { amplitude: 7 }),
+        ],
+        [connection('c1', ['src', 'v'], ['fn', 'amplitude'])],
+      ),
+    )
+    fnWired.advance(1)
+    expect(fnWired.blocks[1].outputValues[0]).toBeCloseTo(5)
+
+    const sat = compileOrThrow(
+      projectWith([block('sat', 'saturation', { min: -1, max: 1 }, { u: 5, min: 0, max: 3 })], []),
+    )
+    sat.advance(1)
+    expect(sat.blocks[0].outputValues[0]).toBeCloseTo(3)
+  })
+
   it('组件实例输入和组件内部块都支持直接设定值', () => {
     const component: ComponentDefinition = {
       id: 'add-one',

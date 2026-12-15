@@ -58,14 +58,11 @@ export interface BlockDefinition {
   continuous?: boolean
   /** 直接显示在节点上的参数键。 */
   nodeFields?: string[]
-  /** 输入端口 → 对应可编辑参数键；参数值显示在端口旁。 */
-  inputParamMap?: Record<string, string>
   /**
-   * 参数端口连接后的行为：
-   * - initial：首拍使用设定值，随后跟随输入（函数发生器）；
-   * - follow：连接后立即以输入为准（饱和 / 限幅）。
+   * 历史遗留的参数映射：某些输入端口在旧工程里把直接设定值存在 params 对应键中。
+   * 统一输入设定值后，它们作为未连接时的默认直接值；端口实际接线时自动停用。
    */
-  inputParamMode?: 'initial' | 'follow'
+  inputParamMap?: Record<string, string>
   /** 内部/组件专用块，不在主元件库显示。 */
   hidden?: boolean
   /** 组件实例的动态定义。 */
@@ -128,10 +125,9 @@ export const blockDefinitions: BlockDefinition[] = [
     inputs: [{ id: 'set', label: 'set', unit: '写入', optional: true }],
     outputs: [{ id: 'v', label: 'v', unit: '数值' }],
     defaultTrigger: trigger(),
-    defaultParams: { initial: 0, unit: '', noiseVariance: 0, noiseSeed: 1, writable: true },
+    defaultParams: { initial: 0, noiseVariance: 0, noiseSeed: 1, writable: true },
     fields: [
       { kind: 'number', key: 'initial', label: '初始值' },
-      { kind: 'text', key: 'unit', label: '单位' },
       { kind: 'number', key: 'noiseVariance', label: '噪声方差', min: 0, step: 0.01 },
       { kind: 'number', key: 'noiseSeed', label: '噪声种子', step: 1 },
       { kind: 'boolean', key: 'writable', label: '允许写入' },
@@ -483,7 +479,6 @@ export const blockDefinitions: BlockDefinition[] = [
       { kind: 'number', key: 'min', label: '下限', step: 0.1 },
       { kind: 'number', key: 'max', label: '上限', step: 0.1 },
     ],
-    inputParamMode: 'follow',
     continuous: true,
   },
   {
@@ -944,8 +939,8 @@ const nodeFieldMap: Record<string, string[]> = {
   scope: ['timeWindow'],
 }
 
+/** 旧工程中部分输入的直接设定值存在 params 里；统一到 inputValues 后仍兼容读取。 */
 const inputParamMapMap: Record<string, Record<string, string>> = {
-  variable: { set: 'initial' },
   function: {
     amplitude: 'amplitude',
     frequency: 'frequency',

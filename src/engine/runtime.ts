@@ -36,7 +36,10 @@ export interface RuntimeBlock {
   /** 端口未真正接线时使用的直接设定常数及启用标记。 */
   inputFallbacks: Float64Array
   inputFallbackActive: boolean[]
-  /** 该输入端口是否允许直接设定常数（有专用参数映射或触发端口时不允许）。 */
+  /** 兼容旧工程：某些输入在 params 中保存默认直接值（如函数幅值 / 饱和上下限）。 */
+  inputFallbackDefaults: Float64Array
+  inputFallbackHasDefault: boolean[]
+  /** 该输入端口是否允许直接设定常数（仅触发端口不允许）。 */
   inputFallbackAllowed: boolean[]
   outputValues: Float64Array
   /** 输出端口 id，用于运行时错误定位。 */
@@ -87,6 +90,8 @@ export function blockShell(ctx: BlockContext): Omit<RuntimeBlock, 'reset' | 'ste
     inputConnected: ctx.connected,
     inputFallbacks: new Float64Array(ctx.inputs.length),
     inputFallbackActive: ctx.inputs.map(() => false),
+    inputFallbackDefaults: new Float64Array(ctx.inputs.length),
+    inputFallbackHasDefault: ctx.inputs.map(() => false),
     inputFallbackAllowed: ctx.inputs.map(() => true),
     outputValues: new Float64Array(ctx.outputs.length),
     outputPortIds: ctx.outputs.map((port) => port.id),
