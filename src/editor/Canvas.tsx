@@ -16,10 +16,12 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react'
-import { getDefinitionForBlock } from '../components/definitions'
+import { COMPONENT_TRIGGER_PORT_ID, getDefinitionForBlock } from '../components/definitions'
 import { loadLocalComponents } from '../components/library'
 import { builtinComponents } from '../components/presets'
 import { loadLocalFunctions } from '../functions/library'
+import { findBuiltinFunctionModule } from '../functions/builtinModules'
+import { loadLocalFunctionModules } from '../functions/moduleLibrary'
 import { builtinFunctions } from '../functions/presets'
 import { createId } from '../lib/id'
 import type { BlockInstance, Connection as ProjectConnection } from '../schema/project'
@@ -54,15 +56,21 @@ function buildNodes(
 function buildDefaultEdges(
   connections: ProjectConnection[],
   selectedConnectionId: string | null,
+  triggerConnectionIds: ReadonlySet<string> = new Set(),
 ): Edge[] {
-  return connections.map((connection) => ({
-    id: connection.id,
-    source: connection.from.blockId,
-    sourceHandle: connection.from.port,
-    target: connection.to.blockId,
-    targetHandle: connection.to.port,
-    selected: connection.id === selectedConnectionId,
-  }))
+  return connections.map((connection) => {
+    const trigger = triggerConnectionIds.has(connection.id)
+    return {
+      id: connection.id,
+      source: connection.from.blockId,
+      sourceHandle: connection.from.port,
+      target: connection.to.blockId,
+      targetHandle: connection.to.port,
+      selected: connection.id === selectedConnectionId,
+      className: `flow-edge ${trigger ? 'flow-edge-trigger' : 'flow-edge-data'}`,
+      data: { flowLayer: trigger ? 'trigger' : 'data' },
+    }
+  })
 }
 
 function CanvasInner() {
@@ -75,6 +83,7 @@ function CanvasInner() {
   const addBlock = useProjectStore((state) => state.addBlock)
   const addComponentInstance = useProjectStore((state) => state.addComponentInstance)
   const addFunctionInstance = useProjectStore((state) => state.addFunctionInstance)
+  const addFunctionCallInstance = useProjectStore((state) => state.addFunctionCallInstance)
   const enterComponent = useProjectStore((state) => state.enterComponent)
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
   const updateBlockPosition = useProjectStore((state) => state.updateBlockPosition)
@@ -94,6 +103,10 @@ function CanvasInner() {
   const snapToGrid = useViewStore((state) => state.snapToGrid)
   const showMiniMap = useViewStore((state) => state.showMiniMap)
   const zoomOnScroll = useViewStore((state) => state.zoomOnScroll)
+  const showDataLayer = useViewStore((state) => state.showDataLayer)
+  const showTriggerLayer = useViewStore((state) => state.showTriggerLayer)
+  const toggleDataLayer = useViewStore((state) => state.toggleDataLayer)
+  const toggleTriggerLayer = useViewStore((state) => state.toggleTriggerLayer)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const lightTheme = theme === 'light'
   const placementRef = usePlacementContext()
@@ -150,16 +163,51 @@ function CanvasInner() {
     () => new Map(internalNodes.map((node) => [node.id, node])),
     [internalNodes],
   )
-  const edges = useMemo(() => {
-    if (edgeStyle === 'default') {
-      return buildDefaultEdges(graph.connections, selectedConnectionId)
-    }
-    return buildRoutedEdges(
-      graph.connections,
-      selectedConnectionId,
-      nodeLookup as unknown as ReadonlyMap<string, RoutingNode>,
+  const triggerConnectionIds = useMemo(() => {
+    const definitions = new Map(
+      graph.blocks.map((block) => [
+        block.id,
+        getDefinitionForBlock(block, project.components, project.functionModules ?? []),
+      ]),
     )
-  }, [edgeStyle, graph.connections, nodeLookup, selectedConnectionId])
+    const result = new Set<string>()
+    for (const connection of graph.connections) {
+      const source = definitions.get(connection.from.blockId)
+      const target = definitions.get(connection.to.blockId)
+      const sourceTrigger =
+        source?.outputs.find((port) => port.id === connection.from.port)?.kind === 'trigger'
+      const targetTrigger =
+        connection.to.port === COMPONENT_TRIGGER_PORT_ID ||
+        target?.inputs.find((port) => port.id === connection.to.port)?.kind === 'trigger'
+      if (sourceTrigger || targetTrigger) {
+        result.add(connection.id)
+      }
+    }
+    return result
+  }, [graph.blocks, graph.connections, project.components, project.functionModules])
+
+  const visibleConnections = useMemo(
+    () =>
+      graph.connections.filter((connection) =>
+        triggerConnectionIds.has(connection.id) ? showTriggerLayer : showDataLayer,
+      ),
+    [graph.connections, showDataLayer, showTriggerLayer, triggerConnectionIds],
+  )
+
+  const edges = useMemo(() => {
+    const built =
+      edgeStyle === 'default'
+        ? buildDefaultEdges(visibleConnections, selectedConnectionId, triggerConnectionIds)
+        : buildRoutedEdges(
+            visibleConnections,
+            selectedConnectionId,
+            nodeLookup as unknown as ReadonlyMap<string, RoutingNode>,
+            triggerConnectionIds,
+          )
+    return built.map((edge) =>
+      triggerConnectionIds.has(edge.id) ? { ...edge, markerEnd: 'url(#flow-trigger-arrow)' } : edge,
+    )
+  }, [edgeStyle, visibleConnections, nodeLookup, selectedConnectionId, triggerConnectionIds])
 
   const onNodesChange: OnNodesChange<BlockFlowNode> = useCallback(
     (changeset) => {
@@ -217,15 +265,28 @@ function CanvasInner() {
     if (!source || !target) {
       return false
     }
-    const sourceDefinition = getDefinitionForBlock(source, state.project.components)
-    const targetDefinition = getDefinitionForBlock(target, state.project.components)
+    const sourceDefinition = getDefinitionForBlock(
+      source,
+      state.project.components,
+      state.project.functionModules ?? [],
+    )
+    const targetDefinition = getDefinitionForBlock(
+      target,
+      state.project.components,
+      state.project.functionModules ?? [],
+    )
     if (!sourceDefinition || !targetDefinition) {
       return false
     }
-    if (!sourceDefinition.outputs.some((port) => port.id === connection.sourceHandle)) {
+    const sourcePort = sourceDefinition.outputs.find((port) => port.id === connection.sourceHandle)
+    const targetPort = targetDefinition.inputs.find((port) => port.id === connection.targetHandle)
+    if (!sourcePort || !targetPort) {
       return false
     }
-    if (!targetDefinition.inputs.some((port) => port.id === connection.targetHandle)) {
+    const sourceTrigger = sourcePort.kind === 'trigger'
+    const targetTrigger = targetPort.kind === 'trigger'
+    const targetBool = targetPort.kind === 'bool'
+    if ((!sourceTrigger && targetTrigger) || (sourceTrigger && !targetTrigger && !targetBool)) {
       return false
     }
     return !current.connections.some(
@@ -259,23 +320,42 @@ function CanvasInner() {
       if (!source || !target || source.id === target.id) {
         return false
       }
-      const sourceDefinition = getDefinitionForBlock(source, state.project.components)
-      const targetDefinition = getDefinitionForBlock(target, state.project.components)
+      const sourceDefinition = getDefinitionForBlock(
+        source,
+        state.project.components,
+        state.project.functionModules ?? [],
+      )
+      const targetDefinition = getDefinitionForBlock(
+        target,
+        state.project.components,
+        state.project.functionModules ?? [],
+      )
       if (!sourceDefinition || !targetDefinition) {
         return false
       }
-      if (!sourceDefinition.outputs.some((port) => port.id === sourcePort)) {
+      const sourcePortDef = sourceDefinition.outputs.find((port) => port.id === sourcePort)
+      if (!sourcePortDef) {
         return false
       }
+      const sourceTrigger = sourcePortDef.kind === 'trigger'
 
       const usedPorts = new Set(
         current.connections
           .filter((connection) => connection.to.blockId === target.id)
           .map((connection) => connection.to.port),
       )
-      const freeInput = targetDefinition.inputs.find((port) => !usedPorts.has(port.id))
+      const freeInput = sourceTrigger
+        ? (targetDefinition.inputs.find(
+            (port) => !usedPorts.has(port.id) && port.kind === 'trigger',
+          ) ??
+          targetDefinition.inputs.find((port) => !usedPorts.has(port.id) && port.kind === 'bool'))
+        : targetDefinition.inputs.find((port) => !usedPorts.has(port.id) && port.kind !== 'trigger')
       if (!freeInput) {
-        pushNotice(`「${target.name}」没有空闲输入端口`, 'warning')
+        if (sourceTrigger) {
+          pushNotice(`「${target.name}」没有空闲的触发输入端口`, 'warning')
+        } else {
+          pushNotice(`「${target.name}」没有空闲的数据输入端口`, 'warning')
+        }
         return false
       }
 
@@ -353,6 +433,29 @@ function CanvasInner() {
         }
         return
       }
+      const functionCallData = event.dataTransfer.getData('application/x-sim-function-call')
+      if (functionCallData) {
+        try {
+          const parsed = JSON.parse(functionCallData) as { moduleId?: string; method?: string }
+          const state = useProjectStore.getState()
+          const module =
+            (parsed.moduleId
+              ? state.project.functionModules?.find((entry) => entry.id === parsed.moduleId)
+              : undefined) ??
+            (parsed.moduleId ? findBuiltinFunctionModule(parsed.moduleId) : undefined) ??
+            (parsed.moduleId
+              ? loadLocalFunctionModules().find((entry) => entry.id === parsed.moduleId)
+              : undefined)
+          if (module && parsed.method) {
+            addFunctionCallInstance(module, parsed.method, position)
+          } else {
+            pushNotice('找不到这个函数对象或方法，请先重新导入函数库', 'warning')
+          }
+        } catch {
+          pushNotice('函数库拖拽数据无效', 'warning')
+        }
+        return
+      }
       const functionId = event.dataTransfer.getData('application/x-sim-function')
       if (!functionId) {
         return
@@ -370,6 +473,7 @@ function CanvasInner() {
       addBlock,
       addComponentInstance,
       addFunctionInstance,
+      addFunctionCallInstance,
       pushNotice,
       running,
       screenToFlowPosition,
@@ -382,7 +486,28 @@ function CanvasInner() {
   }, [])
 
   return (
-    <section className="canvas" aria-label="画布" ref={containerRef}>
+    <section
+      className={`canvas${showDataLayer ? '' : ' canvas-hide-data-layer'}${
+        showTriggerLayer ? '' : ' canvas-hide-trigger-layer'
+      }`}
+      aria-label="画布"
+      ref={containerRef}
+    >
+      <svg className="flow-marker-defs" aria-hidden="true">
+        <defs>
+          <marker
+            id="flow-trigger-arrow"
+            viewBox="0 0 10 10"
+            refX="8"
+            refY="5"
+            markerWidth="6"
+            markerHeight="6"
+            orient="auto-start-reverse"
+          >
+            <path d="M9 5 L2 1 L0 5 L2 9 Z" fill="#e879f9" />
+          </marker>
+        </defs>
+      </svg>
       <ReactFlow<BlockFlowNode, Edge>
         nodes={nodes}
         edges={edges}
@@ -488,6 +613,28 @@ function CanvasInner() {
       )}
 
       <div className="canvas-statusbar">
+        <div className="flow-layer-controls" role="group" aria-label="流图层">
+          <button
+            type="button"
+            className={`flow-layer-btn${showDataLayer ? ' is-on' : ''}`}
+            aria-pressed={showDataLayer}
+            title="数据流层：显示或隐藏数据连线与数据端口"
+            onClick={toggleDataLayer}
+          >
+            <span className="flow-layer-swatch flow-layer-swatch-data" aria-hidden="true" />
+            数据流层
+          </button>
+          <button
+            type="button"
+            className={`flow-layer-btn${showTriggerLayer ? ' is-on' : ''}`}
+            aria-pressed={showTriggerLayer}
+            title="触发流层：显示或隐藏触发连线与触发端口"
+            onClick={toggleTriggerLayer}
+          >
+            <span className="flow-layer-swatch flow-layer-swatch-trigger" aria-hidden="true" />
+            触发流层
+          </button>
+        </div>
         <span>
           {pendingConnection
             ? '已选择起点：点击目标节点完成连线（Esc 取消）'

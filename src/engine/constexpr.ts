@@ -7,6 +7,7 @@ import {
   COMPONENT_TRIGGER_PORT_ID,
   getDefinitionForBlock,
 } from '../components/definitions'
+import { FUNCTION_CALL_BLOCK_TYPE } from '../functions/functionCall'
 import type { BlockInstance, ComponentDefinition, Connection } from '../schema/project'
 
 /** 由组件结构自动维护的块，不允许手动标记 constexpr。 */
@@ -206,6 +207,9 @@ export function checkConstexprMark(
   }
   if (isForcedConstexprType(block.type)) {
     return { ok: true, forced: true }
+  }
+  if (block.type === FUNCTION_CALL_BLOCK_TYPE) {
+    return { ok: false, reason: '函数对象方法由触发驱动并可能修改实例状态，不能折叠为常量表达式' }
   }
   const definition = definitionOf(block, components)
   if (!definition) {

@@ -1,131 +1,140 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { FUNCTION_COLOR } from '../functions/definitions'
+import { builtinFunctionModules } from '../functions/builtinModules'
 import {
-  createEmptyFunctionDefinition,
-  createFunctionFromJsSources,
-  isJsFunctionSource,
-} from '../functions/import'
-import {
-  buildFunctionLibraryPackage,
-  FUNCTIONS_CHANGED_EVENT,
-  loadLocalFunctions,
-  parseFunctionLibraryPackage,
-  removeLocalFunction,
-  removeLocalFunctionLibrary,
-  saveLocalFunctions,
-  upsertLocalFunction,
-} from '../functions/library'
-import { builtinFunctions, isBuiltinFunctionId } from '../functions/presets'
-import type { FunctionDefinition } from '../functions/types'
+  createEmptyFunctionModule,
+  createFunctionModuleFromSource,
+  FUNCTION_MODULES_CHANGED_EVENT,
+  loadLocalFunctionModules,
+  parseFunctionModulePackage,
+  removeLocalFunctionModule,
+  removeLocalFunctionModuleLibrary,
+  upsertLocalFunctionModule,
+} from '../functions/moduleLibrary'
+import type { FunctionModuleDefinition } from '../schema/project'
 import { createId } from '../lib/id'
 import { downloadText, readFileAsText, sanitizeFileName } from '../store/persistence'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { usePlacementContext } from './placement'
-import FunctionBindingDialog from './FunctionBindingDialog'
+import FunctionModuleDialog from './FunctionModuleDialog'
 
-interface FunctionGroup {
+interface FunctionLibraryGroup {
   id: string
   name: string
-  functions: FunctionDefinition[]
+  modules: FunctionModuleDefinition[]
 }
 
-function groupKey(entry: FunctionDefinition): string {
-  return entry.libraryId ?? 'local'
+function isJsSourceFile(name: string): boolean {
+  return /\.(?:js|mjs|cjs)$/i.test(name)
 }
 
-function groupName(entry: FunctionDefinition): string {
-  return entry.libraryName ?? (groupKey(entry) === 'local' ? '本地函数' : '导入函数')
+function isBuiltinModule(module: FunctionModuleDefinition): boolean {
+  return module.id.startsWith('builtin.')
 }
 
 export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: boolean }) {
   const [query, setQuery] = useState('')
-  const [localFunctions, setLocalFunctions] = useState<FunctionDefinition[]>(() =>
-    loadLocalFunctions(),
+  const [localModules, setLocalModules] = useState<FunctionModuleDefinition[]>(() =>
+    loadLocalFunctionModules(),
   )
-  const [dialogInitial, setDialogInitial] = useState<FunctionDefinition | null>(null)
+  const [dialogInitial, setDialogInitial] = useState<FunctionModuleDefinition | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const placementRef = usePlacementContext()
-  const addFunctionInstance = useProjectStore((state) => state.addFunctionInstance)
+  const addFunctionCallInstance = useProjectStore((state) => state.addFunctionCallInstance)
   const running = useEngineStore((state) => state.status.running)
   const pushNotice = useUiStore((state) => state.pushNotice)
 
   useEffect(() => {
-    const refresh = () => setLocalFunctions(loadLocalFunctions())
-    window.addEventListener(FUNCTIONS_CHANGED_EVENT, refresh)
-    return () => window.removeEventListener(FUNCTIONS_CHANGED_EVENT, refresh)
+    const refresh = () => setLocalModules(loadLocalFunctionModules())
+    window.addEventListener(FUNCTION_MODULES_CHANGED_EVENT, refresh)
+    return () => window.removeEventListener(FUNCTION_MODULES_CHANGED_EVENT, refresh)
   }, [])
 
-  const allFunctions = useMemo<FunctionDefinition[]>(
-    () => [
-      ...builtinFunctions,
-      ...localFunctions.filter((entry) => !isBuiltinFunctionId(entry.id)),
-    ],
-    [localFunctions],
+  const allModules = useMemo<FunctionModuleDefinition[]>(
+    () => [...builtinFunctionModules, ...localModules.filter((entry) => !isBuiltinModule(entry))],
+    [localModules],
   )
 
-  const groups = useMemo<FunctionGroup[]>(() => {
+  const groups = useMemo<FunctionLibraryGroup[]>(() => {
     const needle = query.trim().toLowerCase()
-    const byLibrary = new Map<string, FunctionGroup>()
-    for (const entry of allFunctions) {
-      const key = groupKey(entry)
-      const group = byLibrary.get(key) ?? {
-        id: key,
-        name: groupName(entry),
-        functions: [],
-      }
-      if (
+    const byLibrary = new Map<string, FunctionLibraryGroup>()
+    for (const module of allModules) {
+      const key = module.libraryId ?? 'local'
+      const name = module.libraryName ?? (key === 'local' ? '本地函数' : '导入函数')
+      const group = byLibrary.get(key) ?? { id: key, name, modules: [] }
+      const matchesModule =
         !needle ||
-        entry.name.toLowerCase().includes(needle) ||
-        entry.description.toLowerCase().includes(needle)
-      ) {
-        group.functions.push(entry)
+        module.name.toLowerCase().includes(needle) ||
+        module.description.toLowerCase().includes(needle)
+      const matchingMethods = module.methods.filter(
+        (method) =>
+          !needle ||
+          matchesModule ||
+          (method.label ?? method.name).toLowerCase().includes(needle) ||
+          method.name.toLowerCase().includes(needle),
+      )
+      if (matchesModule || matchingMethods.length > 0) {
+        group.modules.push({ ...module, methods: matchingMethods })
       }
       byLibrary.set(key, group)
     }
     return [...byLibrary.values()]
-      .map((group) => ({
-        ...group,
-        functions: [...group.functions].sort((left, right) =>
-          left.name.localeCompare(right.name, 'zh-CN'),
-        ),
-      }))
-      .filter((group) => group.functions.length > 0)
+      .filter((group) => group.modules.length > 0)
       .sort((left, right) => {
-        if (left.id === 'local') {
-          return right.id === 'local' ? 0 : -1
-        }
-        if (right.id === 'local') {
-          return 1
+        const order = [
+          'builtin-base',
+          'builtin-filter',
+          'builtin-measure',
+          'builtin-power',
+          'builtin-control',
+        ]
+        const leftIndex = order.indexOf(left.id)
+        const rightIndex = order.indexOf(right.id)
+        const leftRank = leftIndex >= 0 ? leftIndex : order.length
+        const rightRank = rightIndex >= 0 ? rightIndex : order.length
+        if (leftRank !== rightRank) {
+          return leftRank - rightRank
         }
         return left.name.localeCompare(right.name, 'zh-CN')
       })
-  }, [allFunctions, query])
+  }, [allModules, query])
 
-  const count = groups.reduce((sum, group) => sum + group.functions.length, 0)
+  const count = groups.reduce(
+    (sum, group) =>
+      sum + group.modules.reduce((moduleSum, module) => moduleSum + module.methods.length, 0),
+    0,
+  )
 
-  const handleAdd = (entry: FunctionDefinition) => {
+  const handleAdd = (module: FunctionModuleDefinition, methodName: string) => {
     if (running) {
       return
     }
     const center = placementRef?.current?.() ?? { x: 0, y: 0 }
-    addFunctionInstance(entry.id, { x: center.x - 110, y: center.y - 70 }, entry)
+    addFunctionCallInstance(module, methodName, { x: center.x - 120, y: center.y - 70 })
   }
 
-  const handleDragStart = (event: DragEvent<HTMLButtonElement>, entry: FunctionDefinition) => {
-    event.dataTransfer.setData('application/x-sim-function', entry.id)
+  const handleDragStart = (
+    event: DragEvent<HTMLButtonElement>,
+    module: FunctionModuleDefinition,
+    methodName: string,
+  ) => {
+    event.dataTransfer.setData(
+      'application/x-sim-function-call',
+      JSON.stringify({ moduleId: module.id, method: methodName }),
+    )
     event.dataTransfer.effectAllowed = 'move'
   }
 
-  const handleSave = (definition: FunctionDefinition) => {
-    const builtin = builtinFunctions.find((entry) => entry.id === definition.id)
+  const handleSave = (module: FunctionModuleDefinition) => {
+    const builtin = builtinFunctionModules.find((entry) => entry.id === module.id)
     const existing = builtin
       ? undefined
-      : loadLocalFunctions().find((entry) => entry.id === definition.id)
-    const saved = structuredClone(definition)
+      : loadLocalFunctionModules().find((entry) => entry.id === module.id)
+    const saved = structuredClone(module)
     if (builtin) {
-      saved.id = createId('fn')
+      saved.id = createId('module')
       if (saved.name === builtin.name) {
         saved.name = `${builtin.name}（副本）`
       }
@@ -134,136 +143,121 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
       }
       saved.libraryId = 'local'
     }
-    if (
-      !existing &&
-      (saved.libraryId ?? 'local') === 'local' &&
-      (saved.libraryName ?? '本地函数') !== '本地函数'
-    ) {
-      saved.libraryId = createId('lib')
-    }
-    upsertLocalFunction(saved)
-    if (existing) {
-      const key = saved.libraryId ?? 'local'
-      const renamed = loadLocalFunctions().map((entry) =>
-        (entry.libraryId ?? 'local') === key
-          ? { ...entry, libraryName: saved.libraryName ?? '本地函数' }
-          : entry,
-      )
-      saveLocalFunctions(renamed)
-    }
-    const persisted = loadLocalFunctions().find((entry) => entry.id === saved.id)
-    if (
-      !persisted ||
-      persisted.name !== saved.name ||
-      persisted.implementation !== saved.implementation
-    ) {
-      setLocalFunctions(loadLocalFunctions())
-      pushNotice(
-        '函数未能写入 localStorage：可能空间不足或浏览器禁用了本地存储，请清理空间后重试',
-        'error',
-      )
-      return
-    }
-    const synced = useProjectStore.getState().syncFunctionDefinition(saved)
-    setLocalFunctions(loadLocalFunctions())
+    upsertLocalFunctionModule(saved)
+    const synced = useProjectStore.getState().syncFunctionModule(saved)
+    setLocalModules(loadLocalFunctionModules())
     setDialogInitial(null)
     pushNotice(
       builtin
-        ? `已从样例创建本地函数「${saved.name}」`
+        ? `已从内置函数对象创建本地副本「${saved.name}」`
         : existing
-          ? `已更新函数「${saved.name}」${synced > 0 ? `，同步 ${synced} 个工程实例` : ''}`
-          : `已添加函数「${saved.name}」到${saved.libraryName ?? '本地函数'}`,
+          ? `已更新函数对象「${saved.name}」${synced > 0 ? `，同步 ${synced} 个调用节点` : ''}`
+          : `已添加函数对象「${saved.name}」到${saved.libraryName ?? '本地函数'}`,
       'info',
     )
   }
 
-  const handleDelete = (entry: FunctionDefinition) => {
+  const handleDeleteModule = (module: FunctionModuleDefinition) => {
     if (running) {
-      pushNotice('运行中不可删除函数，请先暂停', 'warning')
+      pushNotice('运行中不可删除函数对象，请先暂停', 'warning')
       return
     }
-    if (isBuiltinFunctionId(entry.id)) {
-      pushNotice('内置算法示例不可删除；编辑保存会创建本地副本', 'warning')
+    if (isBuiltinModule(module)) {
+      pushNotice('内置函数对象不可删除；编辑保存会创建本地副本', 'warning')
       return
     }
     if (
       !window.confirm(
-        `从本地函数库删除「${entry.name}」？
-工程中已放置的实例会保留函数副本，仍可继续使用。`,
+        `从本地函数库删除函数对象「${module.name}」？
+工程中已放置的调用节点会保留工程内模块副本，仍可继续使用。`,
       )
     ) {
       return
     }
-    removeLocalFunction(entry.id)
-    setLocalFunctions(loadLocalFunctions())
-    pushNotice(`已从本地函数库移除「${entry.name}」，工程内已放置实例保留副本`, 'info')
+    removeLocalFunctionModule(module.id)
+    setLocalModules(loadLocalFunctionModules())
+    pushNotice(`已从本地函数库移除函数对象「${module.name}」`, 'info')
   }
 
-  const handleDeleteGroup = (group: FunctionGroup) => {
+  const handleDeleteGroup = (group: FunctionLibraryGroup) => {
     if (running) {
       pushNotice('运行中不可删除函数库，请先暂停', 'warning')
       return
     }
-    if (group.id === 'builtin') {
-      pushNotice('算法示例不可删除', 'warning')
+    if (group.id.startsWith('builtin')) {
+      pushNotice('内置函数库不可删除', 'warning')
       return
     }
-    const libraryFunctions = localFunctions.filter((entry) => groupKey(entry) === group.id)
+    const libraryModules = localModules.filter((entry) => (entry.libraryId ?? 'local') === group.id)
     if (
       !window.confirm(
-        `删除函数库「${group.name}」及其 ${libraryFunctions.length} 个本地函数？
-工程中已放置的实例会保留函数副本。`,
+        `删除函数库「${group.name}」及其 ${libraryModules.length} 个本地函数对象？
+工程中已放置的调用节点会保留工程内模块副本。`,
       )
     ) {
       return
     }
-    removeLocalFunctionLibrary(group.id)
-    setLocalFunctions(loadLocalFunctions())
+    removeLocalFunctionModuleLibrary(group.id)
+    setLocalModules(loadLocalFunctionModules())
     pushNotice(`已删除函数库「${group.name}」`, 'info')
   }
 
-  const handleExport = (group: FunctionGroup) => {
-    const libraryFunctions = allFunctions.filter((entry) => groupKey(entry) === group.id)
-    const pkg = buildFunctionLibraryPackage(group.id, group.name, libraryFunctions)
+  const handleExport = (group: FunctionLibraryGroup) => {
+    const libraryModules = allModules.filter((entry) => (entry.libraryId ?? 'local') === group.id)
+    const pkg = {
+      format: 'loopsong-function-module-library' as const,
+      version: 1 as const,
+      id: group.id,
+      name: group.name,
+      modules: libraryModules.map((entry) => ({
+        ...structuredClone(entry),
+        libraryId: group.id,
+        libraryName: group.name,
+      })),
+    }
     downloadText(
       `${sanitizeFileName(group.name)}.functions.json`,
       JSON.stringify(pkg, null, 2),
       'application/json',
     )
-    pushNotice(`已导出函数库「${group.name}」（${libraryFunctions.length} 个函数）`, 'info')
+    pushNotice(`已导出函数库「${group.name}」（${libraryModules.length} 个函数对象）`, 'info')
   }
 
   const importJsonPackage = async (file: File): Promise<number> => {
-    const parsed = parseFunctionLibraryPackage(await readFileAsText(file))
-    const existing = loadLocalFunctions()
+    const parsed = parseFunctionModulePackage(await readFileAsText(file))
+    const existing = loadLocalFunctionModules()
     const existingIds = new Set([
-      ...builtinFunctions.map((entry) => entry.id),
+      ...builtinFunctionModules.map((entry) => entry.id),
       ...existing.map((entry) => entry.id),
     ])
     const existingLibraryIds = new Set([
-      'builtin',
+      'builtin-base',
+      'builtin-filter',
+      'builtin-measure',
+      'builtin-power',
+      'builtin-control',
       ...existing.map((entry) => entry.libraryId).filter((id): id is string => Boolean(id)),
     ])
     const libraryId = parsed.id && !existingLibraryIds.has(parsed.id) ? parsed.id : createId('lib')
-    const functions = parsed.functions.map((entry) => {
+    const modules = parsed.modules.map((entry) => {
       const next = structuredClone(entry)
-      if (isBuiltinFunctionId(next.id) || existingIds.has(next.id)) {
-        next.id = createId('fn')
+      if (existingIds.has(next.id) || next.id.startsWith('builtin.')) {
+        next.id = createId('module')
       }
       existingIds.add(next.id)
       next.libraryId = libraryId
       next.libraryName = parsed.name
       return next
     })
-    for (const entry of functions) {
-      upsertLocalFunction(entry)
+    for (const entry of modules) {
+      upsertLocalFunctionModule(entry)
     }
-    return functions.length
+    return modules.length
   }
 
   const handleImport = async (files: File[]) => {
     const jsonFiles = files.filter((file) => file.name.toLowerCase().endsWith('.json'))
-    const sourceFiles = files.filter((file) => isJsFunctionSource(file.name))
+    const sourceFiles = files.filter((file) => isJsSourceFile(file.name))
     if (jsonFiles.length === 0 && sourceFiles.length === 0) {
       pushNotice('请选择 .js 源码，或导出的函数库 JSON', 'warning')
       return
@@ -274,8 +268,8 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
         imported += await importJsonPackage(file)
       }
       if (imported > 0) {
-        setLocalFunctions(loadLocalFunctions())
-        pushNotice(`已导入 ${imported} 个函数`, 'info')
+        setLocalModules(loadLocalFunctionModules())
+        pushNotice(`已导入 ${imported} 个函数对象`, 'info')
       }
       if (sourceFiles.length > 0) {
         const sources = await Promise.all(
@@ -284,7 +278,11 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
             content: await readFileAsText(file),
           })),
         )
-        setDialogInitial(createFunctionFromJsSources(sources))
+        const combined = sources
+          .map((entry) => `// ── ${entry.name} ──\n${entry.content}`)
+          .join('\n\n')
+        const baseName = sources[0]?.name.replace(/\.[^.]+$/, '') || '导入函数对象'
+        setDialogInitial(createFunctionModuleFromSource(baseName, combined))
       }
     } catch (error) {
       pushNotice(error instanceof Error ? error.message : '导入函数库失败', 'error')
@@ -301,34 +299,32 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
       )}
 
       <label className="palette-search">
-        <span className="sr-only">搜索函数</span>
+        <span className="sr-only">搜索函数对象</span>
         <input
           type="search"
-          placeholder="搜索函数"
+          placeholder="搜索函数对象或方法"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
 
       <div className="component-library-import">
-        <div className="function-library-actions">
-          <button
-            className="btn btn-small btn-primary component-import-btn"
-            type="button"
-            disabled={running}
-            onClick={() => setDialogInitial(createEmptyFunctionDefinition())}
-          >
-            + 新建函数
-          </button>
-          <button
-            className="btn btn-small component-import-btn"
-            type="button"
-            disabled={running}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            导入 / 绑定
-          </button>
-        </div>
+        <button
+          className="btn btn-small btn-primary component-import-btn"
+          type="button"
+          disabled={running}
+          onClick={() => setDialogInitial(createEmptyFunctionModule())}
+        >
+          + 新建函数对象
+        </button>
+        <button
+          className="btn btn-small component-import-btn"
+          type="button"
+          disabled={running}
+          onClick={() => fileInputRef.current?.click()}
+        >
+          导入 .js / .json
+        </button>
         <input
           ref={fileInputRef}
           data-testid="function-library-file-input"
@@ -356,7 +352,9 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
             <header className="palette-category-header">
               <span className="cat-dot" aria-hidden="true" />
               <h3>{group.name}</h3>
-              <span className="cat-count">{group.functions.length}</span>
+              <span className="cat-count">
+                {group.modules.reduce((sum, module) => sum + module.methods.length, 0)}
+              </span>
               <button
                 className="function-export-btn"
                 type="button"
@@ -366,7 +364,7 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
               >
                 ⤓
               </button>
-              {group.id !== 'builtin' && (
+              {!group.id.startsWith('builtin') && (
                 <button
                   className="component-delete-btn"
                   type="button"
@@ -379,70 +377,79 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
                 </button>
               )}
             </header>
-            <ul className="palette-items">
-              {group.functions.map((entry) => (
-                <li className="component-item-row function-item-row" key={entry.id}>
-                  <button
-                    className="palette-item"
-                    type="button"
-                    draggable={!running}
-                    disabled={running}
-                    title={
-                      running
-                        ? '运行中不可修改拓扑'
-                        : `${entry.description || entry.name}（拖拽或单击添加）`
-                    }
-                    onClick={() => handleAdd(entry)}
-                    onDragStart={(event) => handleDragStart(event, entry)}
-                  >
-                    <span className="item-grip" aria-hidden="true" />
-                    <span className="item-label">{entry.name}</span>
-                    <span className="item-type">
-                      {entry.inputs.length}→{entry.outputs.length}
-                    </span>
-                  </button>
+            {group.modules.map((module) => (
+              <div className="function-module-card" key={module.id}>
+                <div className="function-module-header">
+                  <span className="function-module-name" title={module.description}>
+                    {module.name}
+                  </span>
                   <button
                     className="function-edit-btn"
                     type="button"
                     disabled={running}
-                    aria-label={`编辑函数 ${entry.name}`}
+                    aria-label={`编辑函数对象 ${module.name}`}
                     title={
-                      isBuiltinFunctionId(entry.id)
-                        ? '查看示例；保存时创建本地副本'
-                        : '编辑函数绑定'
+                      isBuiltinModule(module)
+                        ? '查看内置函数对象；保存时创建本地副本'
+                        : '编辑函数对象'
                     }
-                    onClick={() => setDialogInitial(structuredClone(entry))}
+                    onClick={() => setDialogInitial(structuredClone(module))}
                   >
                     ✎
                   </button>
-                  {!isBuiltinFunctionId(entry.id) && (
+                  {!isBuiltinModule(module) && (
                     <button
                       className="component-delete-btn"
                       type="button"
                       disabled={running}
-                      aria-label={`删除函数 ${entry.name}`}
-                      title="删除函数"
-                      onClick={() => handleDelete(entry)}
+                      aria-label={`删除函数对象 ${module.name}`}
+                      title="删除函数对象"
+                      onClick={() => handleDeleteModule(module)}
                     >
                       ×
                     </button>
                   )}
-                </li>
-              ))}
-            </ul>
+                </div>
+                <ul className="palette-items">
+                  {module.methods.map((method) => (
+                    <li className="component-item-row function-item-row" key={method.name}>
+                      <button
+                        className="palette-item"
+                        type="button"
+                        draggable={!running}
+                        disabled={running}
+                        title={
+                          running
+                            ? '运行中不可修改拓扑'
+                            : `${module.name} · ${method.description || method.label || method.name}（拖拽或单击添加）`
+                        }
+                        onClick={() => handleAdd(module, method.name)}
+                        onDragStart={(event) => handleDragStart(event, module, method.name)}
+                      >
+                        <span className="item-grip" aria-hidden="true" />
+                        <span className="item-label">{method.label ?? method.name}</span>
+                        <span className="item-type">
+                          {method.inputs.length}→{method.outputs.length}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </section>
         ))}
         {groups.length === 0 && (
           <p className="palette-no-result">
-            {query.trim() ? '没有匹配的函数' : '还没有函数。导入 .js，或新建并绑定实现。'}
+            {query.trim() ? '没有匹配的函数对象' : '还没有函数对象。导入 .js，或新建对象。'}
           </p>
         )}
       </div>
 
       {dialogInitial && (
-        <FunctionBindingDialog
+        <FunctionModuleDialog
           initial={dialogInitial}
-          isBuiltin={isBuiltinFunctionId(dialogInitial.id)}
+          isBuiltin={isBuiltinModule(dialogInitial)}
           onSave={handleSave}
           onClose={() => setDialogInitial(null)}
         />

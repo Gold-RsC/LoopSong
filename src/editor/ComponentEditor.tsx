@@ -86,7 +86,10 @@ export default function ComponentEditor() {
 
   const saveToLibrary = () => {
     const dependencies = collectComponentDependencies(component, project.components)
-    const saved = dependencies.filter((dependency) => !dependency.id.startsWith('builtin.'))
+    const saved = dependencies.filter(
+      (dependency) =>
+        !dependency.id.startsWith('builtin.') && !dependency.id.startsWith('__inline.'),
+    )
     for (const dependency of saved) {
       upsertLocalComponent(dependency)
     }

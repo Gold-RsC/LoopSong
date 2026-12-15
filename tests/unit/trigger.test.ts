@@ -23,7 +23,6 @@ function block(id: string, type: string, params: Record<string, unknown> = {}): 
     name: id,
     position: { x: 0, y: 0 },
     params,
-    trigger: { period: 1, offset: 0, priority: 0 },
   }
 }
 
@@ -148,11 +147,13 @@ describe('组件触发输入', () => {
       [
         block('u', 'constant', { value: 1 }),
         block('gate', 'constant', { value: 0 }),
+        block('gate-trig', 'triggerOut', { mode: 'level' }),
         block('inst', 'component', { componentId: component.id }),
       ],
       [
         connection('c1', ['u', 'v'], ['inst', 'in1']),
-        connection('c2', ['gate', 'v'], ['inst', '__trigger']),
+        connection('c0', ['gate', 'v'], ['gate-trig', 'u']),
+        connection('c2', ['gate-trig', 'trig'], ['inst', '__trigger']),
       ],
       [component],
     )
@@ -292,11 +293,13 @@ describe('组件触发输入', () => {
       [
         block('u', 'constant', { value: 1 }),
         block('gate', 'constant', { value: 0 }),
+        block('gate-trig', 'triggerOut', { mode: 'level' }),
         block('inst', 'component', { componentId: outer.id }),
       ],
       [
         connection('c1', ['u', 'v'], ['inst', 'in1']),
-        connection('c2', ['gate', 'v'], ['inst', '__trigger']),
+        connection('c0', ['gate', 'v'], ['gate-trig', 'u']),
+        connection('c2', ['gate-trig', 'trig'], ['inst', '__trigger']),
       ],
       [outer, inner],
     )
@@ -337,5 +340,139 @@ describe('触发源类型', () => {
     const triggerPort = definition?.inputs.find((port) => port.id === '__trigger')
     expect(triggerPort).toMatchObject({ optional: true })
     expect(definition?.outputs.find((port) => port.id === 'out7')).toBeDefined()
+  })
+})
+
+describe('触发源元件与电平触发语义', () => {
+  it('周期触发按 period / offset 输出单 tick 脉冲并受使能门控', () => {
+    const simulation = compile(
+      [
+        block('clk', 'triggerClock', { period: 4, offset: 1 }),
+        block('enable', 'constant', { value: 1 }),
+      ],
+      [connection('c1', ['enable', 'v'], ['clk', 'enable'])],
+    )
+    const outputs: number[] = []
+    for (let tick = 0; tick < 10; tick += 1) {
+      simulation.advance(1)
+      outputs.push(outputOf(simulation, 'clk'))
+    }
+    expect(outputs).toEqual([0, 1, 0, 0, 0, 1, 0, 0, 0, 1])
+
+    simulation.updateParams('enable', { value: 0 })
+    simulation.advance(4)
+    expect(outputOf(simulation, 'clk')).toBe(0)
+  })
+
+  it('周期触发未接使能时默认开启', () => {
+    const simulation = compile([block('clk', 'triggerClock', { period: 2, offset: 0 })], [])
+    const outputs: number[] = []
+    for (let tick = 0; tick < 5; tick += 1) {
+      simulation.advance(1)
+      outputs.push(outputOf(simulation, 'clk'))
+    }
+    expect(outputs).toEqual([1, 0, 1, 0, 1])
+  })
+
+  it('启动触发只在复位后的首个 tick 输出一次', () => {
+    const simulation = compile([block('start', 'triggerStart')], [])
+    simulation.advance(1)
+    expect(outputOf(simulation, 'start')).toBe(1)
+    simulation.advance(3)
+    expect(outputOf(simulation, 'start')).toBe(0)
+    simulation.reset()
+    simulation.advance(1)
+    expect(outputOf(simulation, 'start')).toBe(1)
+    simulation.advance(1)
+    expect(outputOf(simulation, 'start')).toBe(0)
+  })
+
+  it('边沿 / 电平触发支持变化沿模式', () => {
+    const simulation = compile(
+      [block('src', 'constant', { value: 0 }), block('trig', 'triggerOut', { mode: 'change' })],
+      [connection('c1', ['src', 'v'], ['trig', 'u'])],
+    )
+    simulation.advance(1)
+    expect(outputOf(simulation, 'trig')).toBe(0)
+    simulation.updateParams('src', { value: 0.8 })
+    simulation.advance(1)
+    expect(outputOf(simulation, 'trig')).toBe(1)
+    simulation.advance(1)
+    expect(outputOf(simulation, 'trig')).toBe(0)
+    simulation.updateParams('src', { value: 0 })
+    simulation.advance(1)
+    expect(outputOf(simulation, 'trig')).toBe(1)
+  })
+
+  it('周期触发通过高电平持续执行触发体，低电平时冻结状态', () => {
+    const component = integratorComponent()
+    const simulation = compile(
+      [
+        block('u', 'constant', { value: 1 }),
+        block('clk', 'triggerClock', { period: 1, offset: 0 }),
+        block('enable', 'constant', { value: 1 }),
+        block('inst', 'component', { componentId: component.id }),
+      ],
+      [
+        connection('c1', ['u', 'v'], ['inst', 'in1']),
+        connection('c2', ['clk', 'trig'], ['inst', '__trigger']),
+        connection('c3', ['enable', 'v'], ['clk', 'enable']),
+      ],
+      [component],
+    )
+    simulation.advance(3)
+    expect(outputOf(simulation, 'inst::out')).toBeCloseTo(3 * DT)
+    simulation.updateParams('enable', { value: 0 })
+    simulation.advance(3)
+    expect(outputOf(simulation, 'inst::out')).toBeCloseTo(3 * DT)
+    simulation.updateParams('enable', { value: 1 })
+    simulation.advance(2)
+    expect(outputOf(simulation, 'inst::out')).toBeCloseTo(5 * DT)
+  })
+
+  it('元件遗留的 trigger 字段被忽略，块按每 tick 执行', () => {
+    const legacy = Object.assign(block('int', 'integrator', { initial: 0 }), {
+      trigger: { period: 5, offset: 2, priority: 0 },
+    })
+    const simulation = compile(
+      [block('u', 'constant', { value: 1 }), legacy],
+      [connection('c1', ['u', 'v'], ['int', 'u'])],
+    )
+    simulation.advance(1)
+    expect(outputOf(simulation, 'int')).toBeCloseTo(DT, 9)
+    simulation.advance(1)
+    expect(outputOf(simulation, 'int')).toBeCloseTo(2 * DT, 9)
+  })
+})
+
+describe('所有基础元件均可原位触发', () => {
+  it('普通数学元件也提供可选触发输入并按电平冻结输出', () => {
+    const definition = getDefinitionForBlock(block('gain', 'gain', { k: 2 }), [], [])
+    expect(definition?.inputs.find((port) => port.id === '__trigger')).toMatchObject({
+      optional: true,
+      kind: 'trigger',
+    })
+    const simulation = compile(
+      [
+        block('src', 'constant', { value: 3 }),
+        block('gate', 'constant', { value: 0 }),
+        block('gate-trig', 'triggerOut', { mode: 'level' }),
+        block('gain', 'gain', { k: 2 }),
+      ],
+      [
+        connection('c1', ['src', 'v'], ['gain', 'u']),
+        connection('c0', ['gate', 'v'], ['gate-trig', 'u']),
+        connection('c2', ['gate-trig', 'trig'], ['gain', '__trigger']),
+      ],
+    )
+    simulation.advance(2)
+    expect(outputOf(simulation, 'gain')).toBe(0)
+    simulation.updateParams('gate', { value: 1 })
+    simulation.advance(1)
+    expect(outputOf(simulation, 'gain')).toBe(6)
+    simulation.updateParams('gate', { value: 0 })
+    simulation.updateParams('src', { value: 5 })
+    simulation.advance(2)
+    expect(outputOf(simulation, 'gain')).toBe(6)
   })
 })

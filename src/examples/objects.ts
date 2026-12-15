@@ -13,8 +13,6 @@ import type {
  * 出现在组件库中。它们只服务于内置示例，避免旧对象预设长期占用内置库。
  */
 
-const trigger = () => ({ period: 1, offset: 0, priority: 0 })
-
 function block(
   id: string,
   type: string,
@@ -23,7 +21,7 @@ function block(
   y: number,
   params: Record<string, unknown> = {},
 ): BlockInstance {
-  return { id, type, name, position: { x, y }, params, trigger: trigger() }
+  return { id, type, name, position: { x, y }, params }
 }
 
 function input(id: string, portId: string, x = 0, y = 100): BlockInstance {

@@ -1,5 +1,10 @@
 import type { BlockDefinition } from '../blocks/catalog'
-import type { BlockInstance, ComponentDefinition, Connection } from '../schema/project'
+import type {
+  BlockInstance,
+  ComponentDefinition,
+  Connection,
+  FunctionModuleDefinition,
+} from '../schema/project'
 import {
   COMPONENT_BLOCK_TYPE,
   COMPONENT_INPUT_TYPE,
@@ -76,6 +81,7 @@ function inferBlockOutputs(
   inputTypes: Map<string, InferredType>,
   graphInputTypes: Map<string, InferredType> | undefined,
   components: ComponentDefinition[],
+  functionModules: FunctionModuleDefinition[],
   stack: Set<string>,
 ): Map<string, InferredType> {
   if (block.type === COMPONENT_BLOCK_TYPE) {
@@ -88,7 +94,13 @@ function inferBlockOutputs(
     for (const input of component.inputs) {
       componentInputTypes.set(input.id, input.kind ?? inputTypes.get(input.id) ?? 'unknown')
     }
-    const inferred = inferComponentOutputs(component, components, componentInputTypes, stack)
+    const inferred = inferComponentOutputs(
+      component,
+      components,
+      functionModules,
+      componentInputTypes,
+      stack,
+    )
     const result = new Map<string, InferredType>()
     for (const port of definition.outputs) {
       result.set(port.id, port.kind ?? inferred.get(port.id) ?? 'unknown')
@@ -122,6 +134,8 @@ function inferBlockOutputs(
       return outputMap(definition, 'bool')
 
     case 'triggerOut':
+    case 'triggerClock':
+    case 'triggerStart':
       return outputMap(definition, 'trigger')
 
     case 'select': {
@@ -162,6 +176,7 @@ function inferBlockOutputs(
 function inferComponentOutputs(
   component: ComponentDefinition,
   components: ComponentDefinition[],
+  functionModules: FunctionModuleDefinition[],
   inputTypes: Map<string, InferredType>,
   stack: Set<string>,
 ): Map<string, InferredType> {
@@ -184,6 +199,7 @@ function inferComponentOutputs(
     component.blocks,
     component.connections,
     components,
+    functionModules,
     inputTypes,
     nextStack,
   )
@@ -203,6 +219,7 @@ function inferGraph(
   blocks: BlockInstance[],
   connections: Connection[],
   components: ComponentDefinition[],
+  functionModules: FunctionModuleDefinition[],
   graphInputTypes: Map<string, InferredType> | undefined,
   stack: Set<string>,
 ): Map<string, InferredType> {
@@ -215,7 +232,7 @@ function inferGraph(
   }
 
   for (const block of blocks) {
-    const definition = getDefinitionForBlock(block, components)
+    const definition = getDefinitionForBlock(block, components, functionModules)
     definitions.set(block.id, definition)
     for (const port of definition?.outputs ?? []) {
       types.set(`${block.id}:${port.id}`, 'unknown')
@@ -245,6 +262,7 @@ function inferGraph(
         inputTypes,
         graphInputTypes,
         components,
+        functionModules,
         stack,
       )
       for (const [portId, type] of outputs) {
@@ -281,6 +299,7 @@ export function inferSignalTypes(
   connections: Connection[],
   components: ComponentDefinition[],
   graphInputKinds?: Map<string, SignalType>,
+  functionModules: FunctionModuleDefinition[] = [],
 ): Map<string, SignalType> {
   let byComponents: WeakMap<object, Map<string, SignalType>> | undefined
   let byConnections: WeakMap<object, WeakMap<object, Map<string, SignalType>>> | undefined
@@ -302,7 +321,14 @@ export function inferSignalTypes(
   }
 
   const graphTypes = graphInputKinds ? new Map<string, InferredType>(graphInputKinds) : undefined
-  const inferred = inferGraph(blocks, connections, components, graphTypes, new Set())
+  const inferred = inferGraph(
+    blocks,
+    connections,
+    components,
+    functionModules,
+    graphTypes,
+    new Set(),
+  )
   const result = new Map<string, SignalType>()
   for (const [key, type] of inferred) {
     result.set(key, type === 'unknown' ? 'number' : type)

@@ -3,8 +3,15 @@ import { builtinComponents } from './presets'
 import { COMPONENT_BLOCK_TYPE } from './definitions'
 import { FUNCTION_BLOCK_TYPE, functionDefaultParams } from '../functions/definitions'
 import { builtinFunctions } from '../functions/presets'
+import { FUNCTION_CALL_BLOCK_TYPE } from '../functions/functionCall'
+import { findBuiltinFunctionModule } from '../functions/builtinModules'
 import { functionDefinitionSchema } from '../functions/types'
-import type { BlockInstance, ComponentDefinition, Project } from '../schema/project'
+import type {
+  BlockInstance,
+  ComponentDefinition,
+  FunctionModuleDefinition,
+  Project,
+} from '../schema/project'
 
 const builtinById = new Map(builtinComponents.map((component) => [component.id, component]))
 
@@ -52,6 +59,27 @@ export function hydrateBuiltinProject(project: Project): Project {
   const output = structuredClone(project)
   const components = output.components
   const hydratedComponents = new Set<string>()
+  const functionModules: FunctionModuleDefinition[] = output.functionModules ?? []
+  output.functionModules = functionModules
+  const hydratedModules = new Set<string>()
+
+  const ensureBuiltinFunctionModule = (moduleId: string): void => {
+    if (hydratedModules.has(moduleId) || !moduleId.startsWith('builtin.')) {
+      return
+    }
+    const builtin = findBuiltinFunctionModule(moduleId)
+    if (!builtin) {
+      return
+    }
+    hydratedModules.add(moduleId)
+    const canonical = structuredClone(builtin)
+    const index = functionModules.findIndex((module) => module.id === moduleId)
+    if (index >= 0) {
+      functionModules[index] = canonical
+    } else {
+      functionModules.push(canonical)
+    }
+  }
 
   const ensureBuiltinComponent = (id: string): void => {
     if (hydratedComponents.has(id)) {
@@ -84,6 +112,9 @@ export function hydrateBuiltinProject(project: Project): Project {
         ensureBuiltinComponent(componentId)
       }
       hydrateFunctionBlock(block)
+      if (block.type === FUNCTION_CALL_BLOCK_TYPE && typeof block.params.moduleId === 'string') {
+        ensureBuiltinFunctionModule(block.params.moduleId)
+      }
       migrateLegacyInputParams(block)
     }
   }

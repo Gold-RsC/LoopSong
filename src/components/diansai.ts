@@ -39,8 +39,6 @@ interface Sig {
   port: string
 }
 
-const trigger = () => ({ period: 1, offset: 0, priority: 0 })
-
 class Graph {
   readonly blocks: BlockInstance[] = []
   readonly connections: Connection[] = []
@@ -61,7 +59,6 @@ class Graph {
         y: 80 + Math.floor(index / 10) * 150,
       },
       params,
-      trigger: trigger(),
     })
     return id
   }

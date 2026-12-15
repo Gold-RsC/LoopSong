@@ -150,7 +150,6 @@ describe('控制器与引擎集成', () => {
         name: '参考',
         position: { x: 0, y: 0 },
         params: { initial: 2 },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'y',
@@ -158,7 +157,6 @@ describe('控制器与引擎集成', () => {
         name: '反馈',
         position: { x: 0, y: 0 },
         params: { initial: 1 },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'ctrl',
@@ -166,7 +164,6 @@ describe('控制器与引擎集成', () => {
         name: 'P',
         position: { x: 0, y: 0 },
         params: { kp: 3 },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
     ]
     const connections: Connection[] = [

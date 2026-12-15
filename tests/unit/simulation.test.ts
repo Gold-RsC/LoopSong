@@ -10,7 +10,6 @@ function block(
     name: partial.id,
     position: { x: 0, y: 0 },
     params: {},
-    trigger: { period: 1, offset: 0, priority: 0 },
     ...partial,
   }
 }
@@ -80,7 +79,6 @@ describe('仿真引擎', () => {
           id: 'f1',
           type: 'function',
           params: { waveform: 'step', amplitude: 1, startTime: 0 },
-          trigger: { period: 10, offset: 0, priority: 0 },
         }),
         block({ id: 'g1', type: 'gain', params: { k: 3 } }),
       ],

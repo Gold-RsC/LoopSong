@@ -1,4 +1,5 @@
-import type { PortDef, TriggerDef } from '../blocks/catalog'
+import type { PortDef } from '../blocks/catalog'
+import type { FunctionModuleHost } from './functionRuntime'
 import type { ScopeFrame } from './types'
 
 export interface StepArgs {
@@ -8,6 +9,8 @@ export interface StepArgs {
   tickRate: number
   inputs: Float64Array
   connected: boolean[]
+  /** 面向对象函数模块运行时宿主，仅函数调用块使用。 */
+  functionHost?: FunctionModuleHost
 }
 
 export interface TriggerGroupRuntime {
@@ -23,9 +26,6 @@ export interface RuntimeBlock {
   type: string
   name: string
   params: Record<string, unknown>
-  trigger: TriggerDef
-  continuous: boolean
-  nextTick: number
   inputValues: Float64Array
   inputSources: Int32Array
   /** 输入端口 id，用于运行时错误定位。 */
@@ -67,11 +67,12 @@ export interface BlockContext {
   type: string
   name: string
   params: Record<string, unknown>
-  trigger: TriggerDef
   tickRate: number
   inputs: PortDef[]
   outputs: PortDef[]
   connected: boolean[]
+  /** 面向对象函数模块运行时宿主，仅函数调用块使用。 */
+  functionHost?: FunctionModuleHost
 }
 
 export function blockShell(ctx: BlockContext): Omit<RuntimeBlock, 'reset' | 'step'> {
@@ -80,9 +81,6 @@ export function blockShell(ctx: BlockContext): Omit<RuntimeBlock, 'reset' | 'ste
     type: ctx.type,
     name: ctx.name,
     params: ctx.params,
-    trigger: { ...ctx.trigger },
-    continuous: false,
-    nextTick: ctx.trigger.offset,
     inputValues: new Float64Array(ctx.inputs.length),
     inputSources: new Int32Array(ctx.inputs.length).fill(-1),
     inputPortIds: ctx.inputs.map((port) => port.id),

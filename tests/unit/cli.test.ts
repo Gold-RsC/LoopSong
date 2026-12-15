@@ -24,7 +24,6 @@ function createProject(): string {
         name: '输入',
         position: { x: 0, y: 0 },
         params: { value: 2 },
-        trigger: { period: 1, offset: 0, priority: 0 },
         constexpr: true,
       },
       {
@@ -33,7 +32,6 @@ function createProject(): string {
         name: '增益',
         position: { x: 260, y: 0 },
         params: { k: 3 },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'scope',
@@ -48,7 +46,6 @@ function createProject(): string {
           triggerLevel: 0,
           triggerSource: '',
         },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
     ],
     connections: [

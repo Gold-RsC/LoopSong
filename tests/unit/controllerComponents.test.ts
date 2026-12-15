@@ -113,7 +113,6 @@ function block(id: string, type: string, params: Record<string, unknown> = {}): 
     name: id,
     position: { x: 0, y: 0 },
     params,
-    trigger: { period: 1, offset: 0, priority: 0 },
   }
 }
 

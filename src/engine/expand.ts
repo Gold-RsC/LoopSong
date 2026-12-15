@@ -10,12 +10,13 @@ import {
   isParamBinding,
   resolveBindings,
 } from '../components/definitions'
+import { FUNCTION_CALL_BLOCK_TYPE } from '../functions/functionCall'
 import type {
   BlockInstance,
   ComponentDefinition,
   Connection,
+  FunctionModuleDefinition,
   Project,
-  TriggerConfig,
 } from '../schema/project'
 
 export interface ExpandedBlock {
@@ -23,7 +24,6 @@ export interface ExpandedBlock {
   type: string
   name: string
   params: Record<string, unknown>
-  trigger: TriggerConfig
   definition: BlockDefinition
   /** 已通过自身标记与所属组件链的 constexpr 折叠候选。 */
   constexpr: boolean
@@ -68,6 +68,7 @@ interface ExpansionResult {
 
 interface ExpandContext {
   components: Map<string, ComponentDefinition>
+  functionModules: FunctionModuleDefinition[]
   prefix: string
   graphParams?: Record<string, unknown>
   binding?: ComponentBinding
@@ -87,6 +88,7 @@ export function expandProject(project: Project): ExpandedProject {
   const bindings: ComponentBinding[] = []
   const context: ExpandContext = {
     components,
+    functionModules: project.functionModules ?? [],
     prefix: '',
     stack: [],
     bindings,
@@ -166,7 +168,7 @@ function expandGraph(
       continue
     }
 
-    const definition = getDefinitionForBlock(block, componentList)
+    const definition = getDefinitionForBlock(block, componentList, context.functionModules)
     if (!definition) {
       throw new Error(`元件类型「${block.type}」不存在`)
     }
@@ -176,23 +178,34 @@ function expandGraph(
       params.value = context.graphParams?.[paramId] ?? 0
     }
     const expandedId = `${context.prefix}${block.id}`
+    const triggered = connections.some(
+      (connection) =>
+        connection.to.blockId === block.id && connection.to.port === COMPONENT_TRIGGER_PORT_ID,
+    )
     expandedBlocks.push({
       id: expandedId,
       type: block.type,
       name: block.name,
       params,
-      trigger: block.trigger,
       definition,
       inputValues: block.inputValues ? { ...block.inputValues } : undefined,
       // 常量源固定折叠；组件接口随已标记的组件链折叠；
-      // 普通块需要自身标记，且所在组件链均已标记。
+      // 普通块需要自身标记，且所在组件链均已标记；被触发的块不能折叠。
       constexpr:
         isForcedConstexprType(block.type) ||
-        (context.constexprParent &&
+        (!triggered &&
+          block.type !== FUNCTION_CALL_BLOCK_TYPE &&
+          context.constexprParent &&
           (block.type === COMPONENT_INPUT_TYPE ||
             block.type === COMPONENT_OUTPUT_TYPE ||
             block.constexpr === true)),
     })
+    if (triggered) {
+      pendingTriggerGroups.set(block.id, {
+        id: `${expandedId}::trigger`,
+        members: [expandedId],
+      })
+    }
 
     if (context.binding) {
       if (block.type === COMPONENT_PARAM_TYPE) {
@@ -244,10 +257,7 @@ function expandGraph(
       }
     }
 
-    if (
-      targetBlock.type === COMPONENT_BLOCK_TYPE &&
-      connection.to.port === COMPONENT_TRIGGER_PORT_ID
-    ) {
+    if (connection.to.port === COMPONENT_TRIGGER_PORT_ID) {
       const pending = pendingTriggerGroups.get(targetBlock.id)
       if (source && pending) {
         pending.source = source

@@ -1,44 +1,44 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
-const JS_SOURCE = `function MyGain_Init(ctx) { ctx.state = {} }
-function MyGain_Reset(ctx) { ctx.state = {} }
-function MyGain_Trigger(ctx) { return true }
-function MyGain_Update(ctx) { return { y: 42 } }`
+const JS_SOURCE = `function init() {
+  this.count = 0
+}
 
-test('导入 JS 源码、绑定、放置运行并导出函数库', async ({ page }, testInfo) => {
+function bump() {
+  this.count += 1
+  return { y: this.count }
+}
+
+module.exports = { init, bump }`
+
+test('导入 JS 对象、放置运行并导出函数库', async ({ page }, testInfo) => {
   await page.goto('/')
   await page.getByRole('tab', { name: '函数库' }).click()
-  await expect(page.locator('.function-library')).toContainText('算法示例')
+  await expect(page.locator('.function-library')).toContainText('PID 控制器')
   await expect(page.locator('.function-library')).toContainText('正弦分析器')
 
   await page
     .locator('[data-testid="function-library-file-input"]')
     .setInputFiles([
-      { name: 'gain.js', mimeType: 'text/javascript', buffer: Buffer.from(JS_SOURCE, 'utf8') },
+      { name: 'bump.js', mimeType: 'text/javascript', buffer: Buffer.from(JS_SOURCE, 'utf8') },
     ])
 
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('gain.js')
-  const bindingInputs = dialog.locator('.function-binding-bindings input')
-  await expect(bindingInputs.nth(0)).toHaveValue('MyGain_Init')
-  await expect(bindingInputs.nth(1)).toHaveValue('MyGain_Update')
-  await expect(bindingInputs.nth(2)).toHaveValue('MyGain_Reset')
-  await expect(bindingInputs.nth(3)).toHaveValue('MyGain_Trigger')
-
-  await dialog.getByLabel('名称', { exact: true }).fill('双倍增益')
-  await dialog.getByRole('button', { name: '删除输入 u', exact: true }).click()
+  await expect(dialog).toContainText('函数对象')
   await expect(dialog.locator('.cm-editor')).toBeVisible()
-  await expect(dialog.locator('.function-interface-editor')).toContainText('输出')
-  await dialog.getByRole('button', { name: '保存函数' }).click()
+  await dialog.getByLabel('名称', { exact: true }).fill('计数器')
+  await dialog.getByRole('button', { name: '保存函数对象' }).click()
   await expect(dialog).toBeHidden()
 
-  const item = page.locator('.function-item-row .palette-item').filter({ hasText: '双倍增益' })
-  await expect(item).toBeVisible()
-  await item.dragTo(page.locator('.canvas'), { targetPosition: { x: 400, y: 380 } })
+  const moduleCard = page.locator('.function-module-card').filter({ hasText: '计数器' })
+  await expect(moduleCard).toBeVisible()
+  const method = moduleCard.locator('.palette-item').filter({ hasText: 'bump' })
+  await expect(method).toBeVisible()
+  await method.dragTo(page.locator('.canvas'), { targetPosition: { x: 400, y: 380 } })
   await expect(page.locator('.react-flow__node')).toHaveCount(1)
-  await item.click()
+  await method.click()
   await expect(page.locator('.react-flow__node')).toHaveCount(2)
   await expect(page.locator('.status-chip.status-issues')).toHaveCount(0)
 
@@ -61,58 +61,62 @@ test('导入 JS 源码、绑定、放置运行并导出函数库', async ({ page
   const exported = JSON.parse(await readFile(path, 'utf8')) as {
     format: string
     name: string
-    functions: Array<{
-      name: string
-      implementation: string
-    }>
+    modules: Array<{ name: string; source: string; methods: Array<{ name: string }> }>
   }
-  expect(exported.format).toBe('loopsong-function-library')
+  expect(exported.format).toBe('loopsong-function-module-library')
   expect(exported.name).toBe('本地函数')
-  expect(exported.functions[0]?.name).toBe('双倍增益')
-  expect(exported.functions[0]?.implementation).toContain('MyGain_Update')
-  expect(exported.functions[0]?.implementation).toContain('module.exports.MyGain_Update')
+  expect(exported.modules[0]?.name).toBe('计数器')
+  expect(exported.modules[0]?.source).toContain('this.count += 1')
+  expect(exported.modules[0]?.methods.map((entry) => entry.name)).toContain('bump')
 
   await page.reload()
   await page.getByRole('tab', { name: '函数库' }).click()
-  await expect(
-    page.locator('.function-item-row .palette-item').filter({ hasText: '双倍增益' }),
-  ).toBeVisible()
+  await expect(page.locator('.function-module-card').filter({ hasText: '计数器' })).toBeVisible()
 })
 
-test('内置算法示例可拖入并另存为本地副本', async ({ page }) => {
+test('内置函数对象可放置并另存为本地副本', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: '函数库' }).click()
+  for (const heading of ['基础', '滤波', '测量', '控制器', '功率级']) {
+    await expect(
+      page.locator('.function-library').getByRole('heading', { name: heading, exact: true }),
+    ).toBeVisible()
+  }
+  await expect(page.locator('.function-library')).toContainText('Kalman 滤波')
 
-  const sampleItem = page
-    .locator('.function-item-row .palette-item')
-    .filter({ hasText: '正弦分析器' })
-  await sampleItem.dragTo(page.locator('.canvas'), { targetPosition: { x: 400, y: 380 } })
-  const node = page.locator('.react-flow__node').first()
+  const pidCard = page.locator('.function-module-card').filter({ hasText: 'PID 控制器' })
+  await pidCard
+    .locator('.palette-item')
+    .filter({ hasText: '更新' })
+    .first()
+    .dragTo(page.locator('.canvas'), {
+      targetPosition: { x: 400, y: 380 },
+    })
+  const node = page.locator('.flow-node[data-block-type="functionCall"]').first()
   await expect(node).toBeVisible()
-  await expect(node.locator('.flow-port-trigger')).toHaveCount(1)
-  await expect(node.locator('.flow-port-bool')).toHaveCount(1)
+  await expect(node.locator('.flow-port-input.flow-port-trigger')).toHaveCount(1)
+  await expect(node.locator('.react-flow__handle.target[data-handleid="__trigger"]')).toBeVisible()
+  await expect(node.locator('.flow-port-output')).toHaveCount(1)
+  await expect(node.locator('.flow-node-instance')).toHaveText('#default')
+  await pidCard.locator('.palette-item').filter({ hasText: '读取输出' }).click()
+  await expect(page.locator('.flow-node[data-block-type="functionCall"]')).toHaveCount(2)
+  await node.click()
+  const inspector = page.locator('.inspector-content')
+  await expect(inspector).toContainText('同实例函数（2）')
+  await expect(inspector.locator('.function-instance-member')).toHaveCount(2)
 
-  await page.getByRole('button', { name: '编辑函数 正弦分析器', exact: true }).click()
-  const sineDialog = page.getByRole('dialog')
-  await expect(sineDialog.locator('.function-binding-bindings input').nth(3)).toHaveValue(
-    'dataReady',
-  )
-  await expect(sineDialog).toContainText('Trigger 在 Update 后执行')
-  await sineDialog.getByRole('button', { name: '取消' }).click()
-  await expect(sineDialog).toBeHidden()
-
-  await page.getByRole('button', { name: '编辑函数 PI 控制器', exact: true }).click()
+  await page.getByRole('button', { name: '编辑函数对象 PID 控制器', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('内置算法示例')
+  await expect(dialog).toContainText('内置函数对象')
   await expect(dialog.locator('.cm-editor')).toBeVisible()
-  await expect(dialog.locator('.function-binding-bindings input').nth(3)).toHaveValue('')
-  await expect(dialog).toContainText('Trigger 未绑定')
-  await dialog.getByRole('button', { name: '保存函数' }).click()
+  await dialog.getByRole('button', { name: '保存函数对象' }).click()
   await expect(dialog).toBeHidden()
 
   await expect(
-    page.getByRole('button', { name: '编辑函数 PI 控制器（副本）', exact: true }),
+    page.getByRole('button', { name: '编辑函数对象 PID 控制器（副本）', exact: true }),
   ).toBeVisible()
-  await expect(page.getByRole('button', { name: '编辑函数 PI 控制器', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: '编辑函数对象 PID 控制器', exact: true }),
+  ).toBeVisible()
 })

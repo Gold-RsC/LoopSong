@@ -60,11 +60,8 @@ export function functionToBlockDefinition(definition: FunctionDefinition): Block
       unit: port.unit,
       kind: port.kind,
     })),
-    defaultTrigger: { period: 1, offset: 0, priority: 0 },
     defaultParams: functionDefaultParams(definition),
     fields: definition.params.map(paramToField),
-    continuous: true,
-    hideTrigger: true,
     isFunction: true,
     nodeFields: definition.params.slice(0, 4).map((param) => param.id),
   }

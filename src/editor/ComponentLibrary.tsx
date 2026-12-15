@@ -86,7 +86,7 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
 
     const byLibrary = new Map<string, ComponentGroup>()
     for (const component of all.values()) {
-      if (component.id === currentComponentId) {
+      if (component.id === currentComponentId || component.id.startsWith('__inline.')) {
         continue
       }
       const key = libraryKey(component)

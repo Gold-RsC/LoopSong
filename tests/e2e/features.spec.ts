@@ -17,7 +17,6 @@ const invalidProject = {
       name: '孤立增益',
       position: { x: 120, y: 160 },
       params: { k: 1 },
-      trigger: { period: 1, offset: 0, priority: 0 },
     },
   ],
   connections: [],
@@ -38,7 +37,6 @@ const runnableProject = {
       name: '正弦源',
       position: { x: 80, y: 160 },
       params: { waveform: 'sine', amplitude: 1, frequency: 50 },
-      trigger: { period: 1, offset: 0, priority: 0 },
     },
     {
       id: 'scope',
@@ -46,7 +44,6 @@ const runnableProject = {
       name: '示波器',
       position: { x: 420, y: 80 },
       params: { bufferSize: 10000, timeWindow: 0.02 },
-      trigger: { period: 1, offset: 0, priority: 0 },
     },
   ],
   connections: [
@@ -462,7 +459,6 @@ test.describe('M6 界面与质量控制', () => {
           name: 'A',
           position: { x: 40, y: 40 },
           params: { value: 1 },
-          trigger: { period: 1, offset: 0, priority: 0 },
           constexpr: true,
         },
         {
@@ -471,7 +467,6 @@ test.describe('M6 界面与质量控制', () => {
           name: 'B',
           position: { x: 60, y: 50 },
           params: { k: 2 },
-          trigger: { period: 1, offset: 0, priority: 0 },
         },
         {
           id: 'c',
@@ -479,7 +474,6 @@ test.describe('M6 界面与质量控制', () => {
           name: 'C',
           position: { x: 80, y: 60 },
           params: { bufferSize: 1000, timeWindow: 0.02 },
-          trigger: { period: 1, offset: 0, priority: 0 },
         },
       ],
       connections: [
@@ -661,7 +655,6 @@ test('未连接输入可直接设定常数，端口接线后设定值停用', as
         name: 'a',
         position: { x: 100, y: 160 },
         params: { initial: 2 },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'sum',
@@ -669,7 +662,6 @@ test('未连接输入可直接设定常数，端口接线后设定值停用', as
         name: 'a+1',
         position: { x: 420, y: 160 },
         params: { signs: [1, 1, 0, 0] },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
     ],
     connections: [
@@ -699,7 +691,31 @@ test('未连接输入可直接设定常数，端口接线后设定值停用', as
   await expect(page.locator('.flow-node[data-block-id="sum"] .flow-port-constant-x')).toHaveCount(0)
 })
 
-test('节点直接显示参数，触发字段带 tick / ms 单位', async ({ page }) => {
+test('画布流图层可在数据流层与触发流层之间切换', async ({ page }) => {
+  await page.goto('/')
+  await loadExample(page)
+  const controls = page.locator('.flow-layer-controls')
+  await expect(controls).toBeVisible()
+  const dataBtn = controls.getByRole('button', { name: '数据流层' })
+  const triggerBtn = controls.getByRole('button', { name: '触发流层' })
+  await expect(dataBtn).toHaveAttribute('aria-pressed', 'true')
+  await expect(triggerBtn).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.canvas-hide-data-layer')).toHaveCount(0)
+  await expect(page.locator('.canvas-hide-trigger-layer')).toHaveCount(0)
+
+  await triggerBtn.click()
+  await expect(triggerBtn).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.canvas.canvas-hide-trigger-layer')).toHaveCount(1)
+  await dataBtn.click()
+  await expect(dataBtn).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.canvas.canvas-hide-data-layer')).toHaveCount(1)
+  await triggerBtn.click()
+  await expect(triggerBtn).toHaveAttribute('aria-pressed', 'true')
+  await dataBtn.click()
+  await expect(dataBtn).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('节点直接显示参数，触发源参数带 tick 单位', async ({ page }) => {
   await page.goto('/')
   await loadExample(page)
 
@@ -710,10 +726,15 @@ test('节点直接显示参数，触发字段带 tick / ms 单位', async ({ pag
   await expect(qprParams).toContainText('Kr')
   await expect(qprParams).toContainText('f0')
 
-  await page.locator('.flow-node[data-block-id="fn-reference"]').click()
+  await page
+    .locator('.palette')
+    .getByRole('button', { name: /周期触发/ })
+    .click()
+  const triggerNode = page.locator('.flow-node[data-block-type="triggerClock"]').last()
+  await triggerNode.click()
   const inspector = page.locator('.inspector-content')
+  await expect(inspector).toContainText('周期')
   await expect(inspector).toContainText('tick')
-  await expect(inspector).toContainText('ms')
 })
 
 test('示波器支持通道开关、时基、Y 倍率与触发', async ({ page }, testInfo) => {

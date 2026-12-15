@@ -1,5 +1,5 @@
 export type BlockCategoryId =
-  'source' | 'math' | 'logic' | 'controller' | 'scope' | 'component' | 'function'
+  'source' | 'trigger' | 'math' | 'logic' | 'controller' | 'scope' | 'component' | 'function'
 
 export interface BlockCategory {
   id: BlockCategoryId
@@ -14,12 +14,6 @@ export interface PortDef {
   optional?: boolean
   /** 函数接口显式声明的信号语义；其他元件仍由结构推导。 */
   kind?: 'number' | 'bool' | 'trigger'
-}
-
-export interface TriggerDef {
-  period: number
-  offset: number
-  priority: number
 }
 
 export type ParamField =
@@ -51,11 +45,8 @@ export interface BlockDefinition {
   description: string
   inputs: PortDef[]
   outputs: PortDef[]
-  defaultTrigger: TriggerDef
   defaultParams: Record<string, unknown>
   fields: ParamField[]
-  /** 连续块每个 tick 更新，period / offset 固定为 1 / 0。 */
-  continuous?: boolean
   /** 直接显示在节点上的参数键。 */
   nodeFields?: string[]
   /**
@@ -69,8 +60,6 @@ export interface BlockDefinition {
   isComponent?: boolean
   /** 用户函数实例的动态定义。 */
   isFunction?: boolean
-  /** 组件实例内部块各自触发，隐藏实例触发设置。 */
-  hideTrigger?: boolean
 }
 
 /** 常量源天然是常量表达式，必须固定启用 constexpr，不能关闭。 */
@@ -80,6 +69,7 @@ export function isForcedConstexprType(type: string): boolean {
 
 export const blockCategories: BlockCategory[] = [
   { id: 'source', label: '信号源', color: '#f2b94b' },
+  { id: 'trigger', label: '触发', color: '#e879f9' },
   { id: 'math', label: '数学 / 对象', color: '#9b8cff' },
   { id: 'logic', label: '逻辑', color: '#f0719b' },
   { id: 'controller', label: '控制器', color: '#4ea8ff' },
@@ -87,8 +77,6 @@ export const blockCategories: BlockCategory[] = [
   { id: 'component', label: '组件', color: '#ff9f6b' },
   { id: 'function', label: '函数', color: '#8f7cff' },
 ]
-
-const trigger = (): TriggerDef => ({ period: 1, offset: 0, priority: 0 })
 
 const controllerInputs: PortDef[] = [
   { id: 'r', label: 'r', unit: '参考' },
@@ -125,7 +113,6 @@ export const blockDefinitions: BlockDefinition[] = [
       '可被写入的数值变量：set 端口接线或设定常数时从第一拍起直接输出该值，否则输出初始值。',
     inputs: [{ id: 'set', label: 'set', unit: '写入', optional: true }],
     outputs: [{ id: 'v', label: 'v', unit: '数值' }],
-    defaultTrigger: trigger(),
     defaultParams: { initial: 0 },
     fields: [{ kind: 'number', key: 'initial', label: '初始值' }],
   },
@@ -136,10 +123,8 @@ export const blockDefinitions: BlockDefinition[] = [
     description: '输出固定数值，用作公式系数与门限。',
     inputs: [],
     outputs: [{ id: 'v', label: 'v', unit: '数值' }],
-    defaultTrigger: trigger(),
     defaultParams: { value: 1 },
     fields: [{ kind: 'number', key: 'value', label: '数值' }],
-    continuous: true,
     nodeFields: ['value'],
   },
   {
@@ -152,10 +137,8 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 't', label: 't', unit: 's' },
       { id: 'dt', label: 'dt', unit: 's' },
     ],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'function',
@@ -169,7 +152,6 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'offset', label: '偏置', optional: true },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '输出' }],
-    defaultTrigger: trigger(),
     defaultParams: {
       waveform: 'sine',
       amplitude: 1,
@@ -217,7 +199,6 @@ export const blockDefinitions: BlockDefinition[] = [
     description: '纯比例控制器，输出 Kp·e。',
     inputs: controllerInputs,
     outputs: controllerOutputs,
-    defaultTrigger: trigger(),
     defaultParams: { kp: 1, outMin: -10, outMax: 10, initialOutput: 0, ffEnabled: false },
     fields: [{ kind: 'number', key: 'kp', label: 'Kp', step: 0.01 }, ...controllerCommonFields],
   },
@@ -229,7 +210,6 @@ export const blockDefinitions: BlockDefinition[] = [
     description: '增量式 PI（与 STM32 模板同步）：Δu = Kp·Δe + Ki·e。',
     inputs: controllerInputs,
     outputs: controllerOutputs,
-    defaultTrigger: trigger(),
     defaultParams: {
       kp: 1,
       ki: 50,
@@ -258,7 +238,6 @@ export const blockDefinitions: BlockDefinition[] = [
     description: '增量式 PD：Kp·Δe + Kd·de/dt，微分项带一阶低通。',
     inputs: controllerInputs,
     outputs: controllerOutputs,
-    defaultTrigger: trigger(),
     defaultParams: {
       kp: 1,
       kd: 0.001,
@@ -290,7 +269,6 @@ export const blockDefinitions: BlockDefinition[] = [
     description: '增量式 PID：Kp·Δe + Ki·e + Kd·de/dt；输出限幅即抗饱和。',
     inputs: controllerInputs,
     outputs: controllerOutputs,
-    defaultTrigger: trigger(),
     defaultParams: {
       kp: 1,
       ki: 50,
@@ -340,7 +318,6 @@ export const blockDefinitions: BlockDefinition[] = [
     description: '理想比例谐振控制器，适合交流量跟踪。',
     inputs: controllerInputs,
     outputs: controllerOutputs,
-    defaultTrigger: trigger(),
     defaultParams: {
       kp: 1,
       kr: 100,
@@ -365,7 +342,6 @@ export const blockDefinitions: BlockDefinition[] = [
     description: '准比例谐振控制器，带带宽 wc，适合电网频率波动。',
     inputs: controllerInputs,
     outputs: controllerOutputs,
-    defaultTrigger: trigger(),
     defaultParams: {
       kp: 1,
       kr: 100,
@@ -396,7 +372,6 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'd', label: 'd', optional: true },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '和' }],
-    defaultTrigger: trigger(),
     defaultParams: { signs: [1, 1, 1, 1] },
     fields: [
       {
@@ -414,7 +389,6 @@ export const blockDefinitions: BlockDefinition[] = [
     description: 'y = K·u。',
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '输出' }],
-    defaultTrigger: trigger(),
     defaultParams: { k: 1 },
     fields: [{ kind: 'number', key: 'k', label: '增益 K', step: 0.1 }],
   },
@@ -428,7 +402,6 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'b', label: 'b' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '乘积' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
   },
@@ -442,7 +415,6 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'b', label: 'b', unit: '分母' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '商' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
   },
@@ -451,10 +423,8 @@ export const blockDefinitions: BlockDefinition[] = [
     label: '积分器',
     category: 'math',
     description: 'y += u·dt（Euler）。',
-    continuous: true,
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '积分' }],
-    defaultTrigger: trigger(),
     defaultParams: { initial: 0 },
     fields: [{ kind: 'number', key: 'initial', label: '初值' }],
   },
@@ -469,13 +439,11 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'max', label: '上限', optional: true },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '输出' }],
-    defaultTrigger: trigger(),
     defaultParams: { min: -1, max: 1 },
     fields: [
       { kind: 'number', key: 'min', label: '下限', step: 0.1 },
       { kind: 'number', key: 'max', label: '上限', step: 0.1 },
     ],
-    continuous: true,
   },
   {
     type: 'unitDelay',
@@ -484,10 +452,8 @@ export const blockDefinitions: BlockDefinition[] = [
     description: '输出上一 tick 的输入，构成 z⁻¹；可在反馈环中作为唯一延迟使用。',
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '延迟' }],
-    defaultTrigger: trigger(),
     defaultParams: { initial: 0 },
     fields: [{ kind: 'number', key: 'initial', label: '初值' }],
-    continuous: true,
     nodeFields: ['initial'],
   },
   {
@@ -501,7 +467,6 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'cos', label: 'cos' },
       { id: 'angle', label: 'θ 归一化', unit: 'rad' },
     ],
-    defaultTrigger: trigger(),
     defaultParams: { method: 'exact' },
     fields: [
       {
@@ -514,7 +479,6 @@ export const blockDefinitions: BlockDefinition[] = [
         ],
       },
     ],
-    continuous: true,
     nodeFields: ['method'],
   },
   {
@@ -524,10 +488,8 @@ export const blockDefinitions: BlockDefinition[] = [
     description: 'y = √u；输入为负时输出 0，避免非有限数值。',
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '开方' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'atan2',
@@ -539,10 +501,8 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'x', label: 'x' },
     ],
     outputs: [{ id: 'theta', label: 'θ', unit: 'rad' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'abs',
@@ -551,10 +511,8 @@ export const blockDefinitions: BlockDefinition[] = [
     description: 'y = |u|。',
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '绝对值' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'min',
@@ -566,10 +524,8 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'b', label: 'b' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '较小值' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'max',
@@ -581,10 +537,8 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'b', label: 'b' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '较大值' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'pow',
@@ -596,10 +550,8 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'b', label: '指数 b' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '幂' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'exp',
@@ -608,10 +560,8 @@ export const blockDefinitions: BlockDefinition[] = [
     description: 'y = eᵘ；指数上限 709，避免输出溢出。',
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '指数' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'ln',
@@ -620,10 +570,8 @@ export const blockDefinitions: BlockDefinition[] = [
     description: 'y = ln(u)；u ≤ 0 时输出 0。',
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '对数' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'round',
@@ -632,7 +580,6 @@ export const blockDefinitions: BlockDefinition[] = [
     description: '按所选方式向下取整、向上取整、四舍五入或截断。',
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '整数' }],
-    defaultTrigger: trigger(),
     defaultParams: { mode: 'floor' },
     fields: [
       {
@@ -647,7 +594,6 @@ export const blockDefinitions: BlockDefinition[] = [
         ],
       },
     ],
-    continuous: true,
     nodeFields: ['mode'],
   },
   {
@@ -660,10 +606,8 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'b', label: 'b' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '余数' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'sign',
@@ -672,10 +616,8 @@ export const blockDefinitions: BlockDefinition[] = [
     description: 'u > 0 → 1，u < 0 → -1，u = 0 → 0。',
     inputs: [{ id: 'u', label: 'u' }],
     outputs: [{ id: 'y', label: 'y', unit: '符号' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'compare',
@@ -687,7 +629,6 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'b', label: 'b' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
-    defaultTrigger: trigger(),
     defaultParams: { mode: 'gt' },
     fields: [
       {
@@ -704,7 +645,6 @@ export const blockDefinitions: BlockDefinition[] = [
         ],
       },
     ],
-    continuous: true,
     nodeFields: ['mode'],
   },
   {
@@ -718,10 +658,8 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'b', label: 'b' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '选择' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'and',
@@ -733,10 +671,8 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'b', label: 'b', kind: 'bool' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'or',
@@ -748,10 +684,8 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'b', label: 'b', kind: 'bool' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'not',
@@ -760,10 +694,8 @@ export const blockDefinitions: BlockDefinition[] = [
     description: '输入 < 0.5 时输出 1，否则输出 0。',
     inputs: [{ id: 'u', label: 'u', kind: 'bool' }],
     outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
   },
   {
     type: 'xor',
@@ -775,20 +707,42 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'b', label: 'b', kind: 'bool' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
-    defaultTrigger: trigger(),
     defaultParams: {},
     fields: [],
-    continuous: true,
+  },
+  {
+    type: 'triggerClock',
+    label: '周期触发',
+    category: 'trigger',
+    description:
+      '按 period / offset 周期性产生单 tick 触发脉冲；enable 为 0 时暂停。offset 是延迟的 tick 数。',
+    inputs: [{ id: 'enable', label: '使能', kind: 'bool', optional: true }],
+    outputs: [{ id: 'trig', label: '触发', kind: 'trigger' }],
+    defaultParams: { period: 100, offset: 0 },
+    fields: [
+      { kind: 'number', key: 'period', label: '周期', unit: 'tick', min: 1, step: 1 },
+      { kind: 'number', key: 'offset', label: '偏移', unit: 'tick', min: 0, step: 1 },
+    ],
+    nodeFields: ['period', 'offset'],
+  },
+  {
+    type: 'triggerStart',
+    label: '启动触发',
+    category: 'trigger',
+    description: '仿真开始或复位后的第一个 tick 输出一次触发脉冲。',
+    inputs: [],
+    outputs: [{ id: 'trig', label: '触发', kind: 'trigger' }],
+    defaultParams: {},
+    fields: [],
   },
   {
     type: 'triggerOut',
-    label: '触发输出',
-    category: 'logic',
+    label: '边沿 / 电平触发',
+    category: 'trigger',
     description:
-      '把布尔信号转换为触发：上升沿 / 下降沿输出单 tick 脉冲，电平模式在输入为 1 时持续输出。',
+      '把数值 / 布尔信号转换为触发：上升沿、下降沿、变化沿输出单 tick 脉冲，电平模式在输入为 1 时持续输出。',
     inputs: [{ id: 'u', label: 'u', kind: 'bool' }],
-    outputs: [{ id: 'trig', label: 'trig', unit: '触发' }],
-    defaultTrigger: trigger(),
+    outputs: [{ id: 'trig', label: 'trig', kind: 'trigger' }],
     defaultParams: { mode: 'rising' },
     fields: [
       {
@@ -798,11 +752,11 @@ export const blockDefinitions: BlockDefinition[] = [
         options: [
           { value: 'rising', label: '上升沿触发' },
           { value: 'falling', label: '下降沿触发' },
+          { value: 'change', label: '变化沿触发' },
           { value: 'level', label: '为 1 时持续触发' },
         ],
       },
     ],
-    continuous: true,
     nodeFields: ['mode'],
   },
   {
@@ -818,10 +772,8 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'y', label: 'y', unit: '累加' },
       { id: 'prev', label: 'prev', unit: '更新前' },
     ],
-    defaultTrigger: trigger(),
     defaultParams: { initial: 0 },
     fields: [{ kind: 'number', key: 'initial', label: '初值' }],
-    continuous: true,
     nodeFields: ['initial'],
   },
   {
@@ -834,10 +786,8 @@ export const blockDefinitions: BlockDefinition[] = [
       { id: 'enable', label: 'enable', kind: 'bool' },
     ],
     outputs: [{ id: 'y', label: 'y', unit: '保持' }],
-    defaultTrigger: trigger(),
     defaultParams: { initial: 0 },
     fields: [{ kind: 'number', key: 'initial', label: '初值' }],
-    continuous: true,
     nodeFields: ['initial'],
   },
   {
@@ -851,7 +801,6 @@ export const blockDefinitions: BlockDefinition[] = [
       optional: true,
     })),
     outputs: [],
-    defaultTrigger: trigger(),
     defaultParams: {
       bufferSize: 100000,
       timeWindow: 0.02,
@@ -898,10 +847,8 @@ export const blockDefinitions: BlockDefinition[] = [
     category: 'component',
     description: '把组件实例的外部输入引入内部图。仅用于组件内部。',
     hidden: true,
-    continuous: true,
     inputs: [{ id: 'in', label: '外部输入' }],
     outputs: [{ id: 'y', label: 'y' }],
-    defaultTrigger: trigger(),
     defaultParams: { portId: '' },
     fields: [],
   },
@@ -911,10 +858,8 @@ export const blockDefinitions: BlockDefinition[] = [
     category: 'component',
     description: '把内部信号引到组件实例的外部输出。仅用于组件内部。',
     hidden: true,
-    continuous: true,
     inputs: [{ id: 'u', label: '内部信号' }],
     outputs: [{ id: 'y', label: 'y' }],
-    defaultTrigger: trigger(),
     defaultParams: { portId: '' },
     fields: [],
   },
@@ -924,10 +869,8 @@ export const blockDefinitions: BlockDefinition[] = [
     category: 'component',
     description: '输出当前组件实例的参数值，可连到内部块。仅用于组件内部。',
     hidden: true,
-    continuous: true,
     inputs: [],
     outputs: [{ id: 'v', label: 'v' }],
-    defaultTrigger: trigger(),
     defaultParams: { paramId: '' },
     fields: [],
   },

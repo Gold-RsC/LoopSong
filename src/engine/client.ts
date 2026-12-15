@@ -19,8 +19,8 @@ function structureKey(project: Project): string {
     blocks: project.blocks.map((block) => ({
       id: block.id,
       type: block.type,
-      trigger: block.trigger,
       constexpr: block.constexpr === true,
+      ...(block.type === 'functionCall' ? { params: block.params } : {}),
     })),
     connections: project.connections.map((connection) => ({
       id: connection.id,
@@ -28,6 +28,8 @@ function structureKey(project: Project): string {
       to: connection.to,
     })),
     components: project.components,
+    functionModules: project.functionModules ?? [],
+    functionInstances: project.functionInstances ?? [],
   })
 }
 

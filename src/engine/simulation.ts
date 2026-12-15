@@ -1,6 +1,5 @@
 import type { ScopeFrame } from './types'
 import type { RuntimeBlock, StepArgs, TriggerGroupRuntime } from './runtime'
-import { Scheduler } from './scheduler'
 
 export type SimulationErrorPhase = 'update' | 'constexpr' | 'reset' | 'endTick' | 'params'
 
@@ -113,8 +112,9 @@ function summarizeParams(params: Record<string, unknown>): {
 
 /**
  * 单 tick 执行模型：
- * - 所有到期块按拓扑序执行一次，无环连线在同一 tick 内即时传播；
- * - 反馈环中的回边读取上一 tick 的值，避免无解代数环，同时保留离散反馈动态。
+ * - 所有非 constexpr 块按拓扑序每 tick 执行一次；
+ * - 触发体内部块只有在触发输入有效（电平 ≥ 0.5）时执行，否则冻结并保持输出；
+ * - 无环连线在同一 tick 内即时传播，反馈环与触发环的回边读取上一 tick 的值。
  */
 export class Simulation {
   readonly blocks: RuntimeBlock[]
@@ -124,14 +124,10 @@ export class Simulation {
   private values: Float64Array
   /** 上一 tick 的输出快照，仅供反馈回边读取。 */
   private delayed: Float64Array
-  private scheduler: Scheduler
   private executionOrder: RuntimeBlock[]
-  private dueMask: Uint8Array
   private paramHandlers: Map<string, (patch: Record<string, unknown>) => void>
   private inputValueHandlers: Map<string, (inputValues: Record<string, number>) => void>
   private triggerGroups: Map<string, TriggerGroupRuntime>
-  private gatedBlocks: RuntimeBlock[]
-  private candidates: RuntimeBlock[] = []
   private executed: RuntimeBlock[] = []
   private activeGroups = new Map<string, boolean>()
   /** 按拓扑序排列的 constexpr 块；启动时求值一次。 */
@@ -145,17 +141,16 @@ export class Simulation {
     paramHandlers = new Map<string, (patch: Record<string, unknown>) => void>(),
     triggerGroups: TriggerGroupRuntime[] = [],
     inputValueHandlers = new Map<string, (inputValues: Record<string, number>) => void>(),
+    private readonly onRuntimeReset?: () => void,
   ) {
     this.blocks = blocks
     this.tickRate = tickRate
     this.paramHandlers = paramHandlers
     this.inputValueHandlers = inputValueHandlers
     this.triggerGroups = new Map(triggerGroups.map((group) => [group.id, group]))
-    this.gatedBlocks = blocks.filter((block) => block.triggerGroups.length > 0)
     const signalCount = blocks.reduce((sum, block) => sum + block.outputValues.length, 0)
     this.values = new Float64Array(signalCount)
     this.delayed = new Float64Array(signalCount)
-    this.scheduler = new Scheduler(blocks)
     this.executionOrder = [...blocks].sort(
       (left, right) => left.topoIndex - right.topoIndex || left.id.localeCompare(right.id),
     )
@@ -163,16 +158,15 @@ export class Simulation {
       this.executionOrder[index].topoIndex = index
     }
     this.constexprOrder = this.executionOrder.filter((block) => block.constexpr)
-    this.dueMask = new Uint8Array(this.executionOrder.length)
     this.reset()
   }
 
   reset(): void {
+    this.onRuntimeReset?.()
     this.tick = 0
     this.values.fill(0)
     this.delayed.fill(0)
     this.activeGroups.clear()
-    this.candidates.length = 0
     this.executed.length = 0
     this.constexprDirty = false
     for (const block of this.blocks) {
@@ -187,7 +181,6 @@ export class Simulation {
       }
     }
     this.evaluateConstexpr()
-    this.scheduler.reset(this.blocks)
   }
 
   advance(count = 1): void {
@@ -300,7 +293,7 @@ export class Simulation {
     return {
       tick: this.tick,
       time,
-      dt: block.continuous ? 1 / this.tickRate : block.trigger.period / this.tickRate,
+      dt: 1 / this.tickRate,
       tickRate: this.tickRate,
       inputs: block.inputValues,
       connected: block.inputConnected,
@@ -475,32 +468,14 @@ export class Simulation {
   }
 
   private stepOnce(): void {
-    // 参数更新或上游变化后，先折叠常数表达式，再执行本 tick 的普通块与触发组。
+    // 参数更新或上游变化后，先折叠常数表达式，再执行本 tick 的普通块与触发体。
     if (this.constexprDirty) {
       this.evaluateConstexpr()
     }
-    const due = this.scheduler.popDue(this.tick)
     const time = this.tick / this.tickRate
-    const hasGatedBlocks = this.gatedBlocks.length > 0
-
-    let candidates: RuntimeBlock[] = due
-    if (hasGatedBlocks) {
-      this.candidates.length = 0
-      for (const block of due) {
-        this.candidates.push(block)
-      }
-      for (const block of this.gatedBlocks) {
-        this.candidates.push(block)
-      }
-      candidates = this.candidates
-    }
-    candidates.sort(
-      (left, right) => left.topoIndex - right.topoIndex || left.id.localeCompare(right.id),
-    )
-
     this.activeGroups.clear()
     this.executed.length = 0
-    for (const block of candidates) {
+    for (const block of this.executionOrder) {
       if (block.constexpr) {
         continue
       }
@@ -522,11 +497,7 @@ export class Simulation {
       this.runBlockEndTick(block, this.createStepArgs(block, time))
     }
 
-    for (const block of due) {
-      this.dueMask[block.topoIndex] = 0
-    }
     this.delayed.set(this.values)
     this.tick += 1
-    this.scheduler.reschedule(due)
   }
 }

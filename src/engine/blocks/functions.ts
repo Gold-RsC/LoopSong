@@ -81,14 +81,12 @@ function applyOutputs(
 
 export function createUserFunctionBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)
-  block.continuous = true
   const definition = getFunctionDefinitionFromBlock({
     id: ctx.id,
     type: FUNCTION_BLOCK_TYPE,
     name: ctx.name,
     position: { x: 0, y: 0 },
     params: ctx.params,
-    trigger: ctx.trigger,
   })
   if (!definition) {
     throw new Error(`函数元件「${ctx.name}」缺少有效的函数定义`)

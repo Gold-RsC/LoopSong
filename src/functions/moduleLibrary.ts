@@ -1,0 +1,253 @@
+import { z } from 'zod'
+import {
+  functionModuleSchema,
+  type FunctionMethodDefinition,
+  type FunctionModuleDefinition,
+  type ComponentParam,
+} from '../schema/project'
+
+const STORAGE_KEY = 'loopsong.function-modules.v1'
+export const FUNCTION_MODULES_CHANGED_EVENT = 'loopsong-function-modules-changed'
+
+const moduleLibraryPackageSchema = z.object({
+  format: z.literal('loopsong-function-module-library'),
+  version: z.literal(1),
+  id: z.string().min(1).optional(),
+  name: z.string().min(1).max(120),
+  modules: z.array(functionModuleSchema).min(1),
+})
+
+const singleModulePackageSchema = z.object({
+  format: z.literal('loopsong-function-module'),
+  version: z.literal(1),
+  module: functionModuleSchema,
+})
+
+export interface FunctionModuleLibraryPackage {
+  format: 'loopsong-function-module-library'
+  version: 1
+  id?: string
+  name: string
+  modules: FunctionModuleDefinition[]
+}
+
+export const DEFAULT_FUNCTION_MODULE_SOURCE = `function init() {
+  // 实例创建或仿真复位时自动调用，可读取 this.tickRate / this.dt
+}
+
+function update(u) {
+  // 普通方法：通过 this 读写实例状态，返回值映射到节点输出
+  return { y: u }
+}
+
+module.exports = { init, update }`
+
+export function isBuiltinFunctionModuleId(id: string): boolean {
+  return id.startsWith('builtin.')
+}
+
+export function createEmptyFunctionModule(): FunctionModuleDefinition {
+  return {
+    id: `module.${Date.now().toString(36)}`,
+    name: '新函数对象',
+    description: '',
+    libraryId: 'local',
+    libraryName: '本地函数',
+    source: DEFAULT_FUNCTION_MODULE_SOURCE,
+    params: [],
+    methods: [
+      {
+        name: 'update',
+        label: '更新',
+        inputs: [{ id: 'u', label: 'u' }],
+        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+      },
+    ],
+  }
+}
+
+function extractParamNames(params: string): string[] {
+  const trimmed = params.trim()
+  if (!trimmed) {
+    return []
+  }
+  return trimmed
+    .split(',')
+    .map(
+      (part) =>
+        part
+          .trim()
+          .split(/[=:]/)[0]
+          ?.trim()
+          .replace(/^\.\.\./, '') ?? '',
+    )
+    .filter((name) => /^[A-Za-z_$][\w$]*$/.test(name))
+}
+
+/** 从普通 JS 源码中粗略检测导出/顶层函数签名，作为导入后的初始方法描述。 */
+export function createFunctionModuleFromSource(
+  name: string,
+  source: string,
+): FunctionModuleDefinition {
+  const methodParams = new Map<string, string[]>()
+  const patterns = [
+    /function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)/g,
+    /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:function\s*)?\(([^)]*)\)\s*(?:=>|\{)/g,
+  ]
+  for (const pattern of patterns) {
+    for (const match of source.matchAll(pattern)) {
+      const fnName = match[1]
+      if (fnName && !methodParams.has(fnName)) {
+        methodParams.set(fnName, extractParamNames(match[2] ?? ''))
+      }
+    }
+  }
+  const hasExports = /module\.exports|exports\.[A-Za-z_$]/.test(source)
+  let finalSource = source
+  const fnNames = [...methodParams.keys()]
+  if (!hasExports && fnNames.length > 0) {
+    finalSource = `${source.trimEnd()}\n\nmodule.exports = { ${fnNames.join(', ')} }\n`
+  }
+  const params: ComponentParam[] = (methodParams.get('init') ?? []).map((paramName) => ({
+    id: paramName,
+    label: paramName,
+    kind: 'number' as const,
+    defaultValue: 0,
+  }))
+  const methods: FunctionMethodDefinition[] = fnNames
+    .filter((fnName) => fnName !== 'init')
+    .map((fnName) => ({
+      name: fnName,
+      label: fnName,
+      inputs: (methodParams.get(fnName) ?? []).map((paramName) => ({
+        id: paramName,
+        label: paramName,
+      })),
+      outputs: [{ id: 'y', label: 'y', kind: 'number' as const }],
+    }))
+  if (methods.length === 0) {
+    methods.push({
+      name: 'update',
+      label: '更新',
+      inputs: [{ id: 'u', label: 'u' }],
+      outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+    })
+  }
+  return {
+    id: `module.${Date.now().toString(36)}`,
+    name,
+    description: `从 ${name}.js 导入`,
+    libraryId: 'local',
+    libraryName: '本地函数',
+    source: finalSource,
+    params,
+    methods,
+  }
+}
+
+export function loadLocalFunctionModules(): FunctionModuleDefinition[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) {
+      return []
+    }
+    const parsed = z.array(functionModuleSchema).safeParse(JSON.parse(raw))
+    if (!parsed.success) {
+      return []
+    }
+    const normalized = parsed.data.filter((entry) => !isBuiltinFunctionModuleId(entry.id))
+    if (normalized.length !== parsed.data.length) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
+    }
+    return normalized
+  } catch {
+    return []
+  }
+}
+
+export function saveLocalFunctionModules(modules: FunctionModuleDefinition[]): void {
+  try {
+    const sanitized = modules.filter((entry) => !isBuiltinFunctionModuleId(entry.id))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized))
+  } catch {
+    // localStorage 不可用时仍允许当前工程使用
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(FUNCTION_MODULES_CHANGED_EVENT))
+  }
+}
+
+export function upsertLocalFunctionModule(
+  module: FunctionModuleDefinition,
+): FunctionModuleDefinition[] {
+  const current = loadLocalFunctionModules()
+  if (isBuiltinFunctionModuleId(module.id)) {
+    return current
+  }
+  const index = current.findIndex((entry) => entry.id === module.id)
+  if (index >= 0) {
+    current[index] = structuredClone(module)
+  } else {
+    current.push(structuredClone(module))
+  }
+  saveLocalFunctionModules(current)
+  return current
+}
+
+export function removeLocalFunctionModule(moduleId: string): FunctionModuleDefinition[] {
+  const next = loadLocalFunctionModules().filter((entry) => entry.id !== moduleId)
+  saveLocalFunctionModules(next)
+  return next
+}
+
+export function removeLocalFunctionModuleLibrary(libraryId: string): FunctionModuleDefinition[] {
+  const next = loadLocalFunctionModules().filter(
+    (entry) => (entry.libraryId ?? 'local') !== libraryId,
+  )
+  saveLocalFunctionModules(next)
+  return next
+}
+
+export function buildFunctionModulePackage(
+  libraryId: string,
+  libraryName: string,
+  modules: FunctionModuleDefinition[],
+): FunctionModuleLibraryPackage {
+  return {
+    format: 'loopsong-function-module-library',
+    version: 1,
+    id: libraryId,
+    name: libraryName,
+    modules: modules.map((entry) => ({
+      ...structuredClone(entry),
+      libraryId,
+      libraryName,
+    })),
+  }
+}
+
+export function parseFunctionModulePackage(text: string): {
+  id?: string
+  name: string
+  modules: FunctionModuleDefinition[]
+} {
+  const raw: unknown = JSON.parse(text)
+  const library = moduleLibraryPackageSchema.safeParse(raw)
+  if (library.success) {
+    return {
+      id: library.data.id,
+      name: library.data.name,
+      modules: library.data.modules,
+    }
+  }
+  const single = singleModulePackageSchema.safeParse(raw)
+  if (single.success) {
+    return {
+      name: single.data.module.libraryName ?? single.data.module.name,
+      modules: [single.data.module],
+    }
+  }
+  throw new Error(
+    library.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('；'),
+  )
+}

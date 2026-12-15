@@ -16,6 +16,7 @@ import type {
   ComponentDefinition,
   ComponentParam,
   Connection,
+  FunctionModuleDefinition,
   Project,
 } from './project'
 
@@ -149,6 +150,7 @@ function validateBoundValue(
 
 interface GraphValidateOptions {
   components: ComponentDefinition[]
+  functionModules?: FunctionModuleDefinition[]
   componentParams?: ComponentParam[]
   insideComponent?: boolean
   label?: string
@@ -209,7 +211,7 @@ function validateGraph(
       validateFunctionDefinition(parsed.data, block, issues)
     }
 
-    const definition = getDefinitionForBlock(block, options.components)
+    const definition = getDefinitionForBlock(block, options.components, options.functionModules)
     if (!definition) {
       issues.push({
         severity: 'error',
@@ -217,32 +219,6 @@ function validateGraph(
         blockId: block.id,
       })
       continue
-    }
-
-    if (!Number.isInteger(block.trigger.period) || block.trigger.period < 1) {
-      issues.push({
-        severity: 'error',
-        message: `「${block.name}」触发周期必须是正整数`,
-        blockId: block.id,
-      })
-    }
-    if (
-      !Number.isInteger(block.trigger.offset) ||
-      block.trigger.offset < 0 ||
-      block.trigger.offset >= block.trigger.period
-    ) {
-      issues.push({
-        severity: 'error',
-        message: `「${block.name}」触发偏移必须位于 0..period-1`,
-        blockId: block.id,
-      })
-    }
-    if (!Number.isInteger(block.trigger.priority)) {
-      issues.push({
-        severity: 'error',
-        message: `「${block.name}」触发优先级必须是整数`,
-        blockId: block.id,
-      })
     }
 
     const params = resolveParams(definition, block.params)
@@ -306,14 +282,13 @@ function validateGraph(
 
     if (block.type === 'sum') {
       const signs = semanticParams.signs
-      if (
-        !Array.isArray(signs) ||
-        signs.length !== definition.inputs.length ||
-        !signs.every(finite)
-      ) {
+      const signalInputCount = definition.inputs.filter(
+        (port) => port.id !== COMPONENT_TRIGGER_PORT_ID,
+      ).length
+      if (!Array.isArray(signs) || signs.length !== signalInputCount || !signs.every(finite)) {
         issues.push({
           severity: 'error',
-          message: `「${block.name}」输入符号必须是长度 ${definition.inputs.length} 的数值数组`,
+          message: `「${block.name}」输入符号必须是长度 ${signalInputCount} 的数值数组`,
           blockId: block.id,
         })
       }
@@ -398,25 +373,54 @@ function validateGraph(
       continue
     }
 
-    const sourceDefinition = getDefinitionForBlock(source, options.components)
-    const targetDefinition = getDefinitionForBlock(target, options.components)
+    const sourceDefinition = getDefinitionForBlock(
+      source,
+      options.components,
+      options.functionModules,
+    )
+    const targetDefinition = getDefinitionForBlock(
+      target,
+      options.components,
+      options.functionModules,
+    )
     if (!sourceDefinition || !targetDefinition) {
       continue
     }
 
-    if (!sourceDefinition.outputs.some((port) => port.id === connection.from.port)) {
+    const sourcePort = sourceDefinition.outputs.find((port) => port.id === connection.from.port)
+    const targetPort = targetDefinition.inputs.find((port) => port.id === connection.to.port)
+    if (!sourcePort) {
       issues.push({
         severity: 'error',
         message: `连线 ${connection.id} 的源端口「${connection.from.port}」不存在`,
         connectionId: connection.id,
       })
     }
-    if (!targetDefinition.inputs.some((port) => port.id === connection.to.port)) {
+    if (!targetPort) {
       issues.push({
         severity: 'error',
         message: `连线 ${connection.id} 的目标端口「${connection.to.port}」不存在`,
         connectionId: connection.id,
       })
+    }
+    const interfaceAlias =
+      source.type === COMPONENT_INPUT_TYPE ||
+      source.type === COMPONENT_OUTPUT_TYPE ||
+      target.type === COMPONENT_INPUT_TYPE ||
+      target.type === COMPONENT_OUTPUT_TYPE
+    if (sourcePort && targetPort && !interfaceAlias) {
+      const sourceTrigger = sourcePort.kind === 'trigger'
+      const targetTrigger = targetPort.kind === 'trigger'
+      const targetBool = targetPort.kind === 'bool'
+      const mismatch =
+        (!sourceTrigger && targetTrigger) || (sourceTrigger && !targetTrigger && !targetBool)
+      if (mismatch) {
+        issues.push({
+          severity: 'error',
+          message: `连线 ${connection.id} 类型不匹配：触发输出只能连接触发输入或布尔使能，数据输出不能直接连接触发输入`,
+          connectionId: connection.id,
+        })
+      }
     }
 
     const targetKey = `${connection.to.blockId}:${connection.to.port}`
@@ -432,7 +436,7 @@ function validateGraph(
   }
 
   for (const block of blocks) {
-    const definition = getDefinitionForBlock(block, options.components)
+    const definition = getDefinitionForBlock(block, options.components, options.functionModules)
     if (!definition) {
       continue
     }
@@ -502,6 +506,7 @@ function validateGraph(
 function validateComponentDefinition(
   component: ComponentDefinition,
   components: ComponentDefinition[],
+  functionModules: FunctionModuleDefinition[],
   issues: ValidationIssue[],
 ): void {
   const portIds = new Set<string>()
@@ -591,6 +596,7 @@ function validateComponentDefinition(
 
   validateGraph(component.blocks, component.connections, issues, {
     components,
+    functionModules,
     componentParams: component.params,
     insideComponent: true,
     label: component.name,
@@ -657,6 +663,67 @@ function validateComponentCycles(
   }
 }
 
+function validateFunctionModules(
+  modules: FunctionModuleDefinition[],
+  issues: ValidationIssue[],
+): void {
+  const moduleIds = new Set<string>()
+  for (const module of modules) {
+    if (moduleIds.has(module.id)) {
+      issues.push({ severity: 'error', message: `重复的函数对象模块 id：${module.id}` })
+    }
+    moduleIds.add(module.id)
+    if (module.source.trim() === '') {
+      issues.push({
+        severity: 'error',
+        message: `函数对象模块「${module.name}」缺少 JS 源码`,
+      })
+    }
+    const paramIds = new Set<string>()
+    for (const param of module.params) {
+      if (
+        paramIds.has(param.id) ||
+        param.id === 'functionDefinition' ||
+        param.id === 'componentId'
+      ) {
+        issues.push({
+          severity: 'error',
+          message: `函数对象模块「${module.name}」参数 id 重复或保留：${param.id}`,
+        })
+      }
+      paramIds.add(param.id)
+    }
+    const methodNames = new Set<string>()
+    for (const method of module.methods) {
+      if (methodNames.has(method.name)) {
+        issues.push({
+          severity: 'error',
+          message: `函数对象模块「${module.name}」方法名重复：${method.name}`,
+        })
+      }
+      methodNames.add(method.name)
+      const portIds = new Set<string>()
+      for (const port of [...method.inputs, ...method.outputs]) {
+        if (port.id === COMPONENT_TRIGGER_PORT_ID) {
+          issues.push({
+            severity: 'error',
+            message: `函数对象模块「${module.name}」方法「${method.name}」不能使用保留端口名 ${COMPONENT_TRIGGER_PORT_ID}`,
+          })
+        }
+        if (portIds.has(port.id)) {
+          issues.push({
+            severity: 'error',
+            message: `函数对象模块「${module.name}」方法「${method.name}」接口 id 重复：${port.id}`,
+          })
+        }
+        portIds.add(port.id)
+      }
+    }
+  }
+  const instanceIds = new Set<string>()
+  void instanceIds
+}
+
 export function validateProject(project: Project): ValidationIssue[] {
   const issues: ValidationIssue[] = []
 
@@ -673,12 +740,19 @@ export function validateProject(project: Project): ValidationIssue[] {
       })
     }
     componentIds.add(component.id)
-    validateComponentDefinition(component, project.components, issues)
+    validateComponentDefinition(
+      component,
+      project.components,
+      project.functionModules ?? [],
+      issues,
+    )
   }
   validateComponentCycles(project.components, issues)
+  validateFunctionModules(project.functionModules ?? [], issues)
 
   validateGraph(project.blocks, project.connections, issues, {
     components: project.components,
+    functionModules: project.functionModules ?? [],
   })
   validateConstexprMarks(project.blocks, project.connections, project.components, issues)
 

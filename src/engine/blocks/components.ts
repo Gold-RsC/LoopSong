@@ -7,7 +7,6 @@ export function createComponentAliasBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -31,7 +30,6 @@ export function createComponentParamBlock(ctx: BlockContext): RuntimeBlock {
 
   const impl: RuntimeBlock = {
     ...block,
-    continuous: true,
     reset: () => {
       const value = componentParamNumber(impl.params)
       impl.outputValues[0] = value

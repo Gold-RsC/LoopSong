@@ -1,17 +1,27 @@
 import { getBlockDefinition, type BlockDefinition, type ParamField } from '../blocks/catalog'
 import {
+  FUNCTION_CALL_BLOCK_TYPE,
+  functionCallToBlockDefinition,
+  resolveFunctionCall,
+} from '../functions/functionCall'
+import {
   FUNCTION_BLOCK_TYPE,
   functionToBlockDefinition,
   getFunctionDefinitionFromBlock,
 } from '../functions/definitions'
-import type { BlockInstance, ComponentDefinition, ComponentParam } from '../schema/project'
+import { COMPONENT_TRIGGER_PORT_ID } from '../schema/ports'
+import type {
+  BlockInstance,
+  ComponentDefinition,
+  ComponentParam,
+  FunctionModuleDefinition,
+} from '../schema/project'
 
 export const COMPONENT_BLOCK_TYPE = 'component'
 export const COMPONENT_INPUT_TYPE = 'componentInput'
 export const COMPONENT_OUTPUT_TYPE = 'componentOutput'
 export const COMPONENT_PARAM_TYPE = 'componentParam'
-/** 组件实例上的可选触发输入；组件定义本身不包含此端口。 */
-export const COMPONENT_TRIGGER_PORT_ID = '__trigger'
+export { COMPONENT_TRIGGER_PORT_ID } from '../schema/ports'
 
 /** 组件内部的输入 / 输出接口本质上是变量，使用与「变量」元件一致的颜色。 */
 export function isComponentInterfaceType(type: string): boolean {
@@ -109,32 +119,73 @@ export function componentToBlockDefinition(component: ComponentDefinition): Bloc
       unit: port.unit,
       kind: port.kind,
     })),
-    defaultTrigger: { period: 1, offset: 0, priority: 0 },
     defaultParams: componentDefaultParams(component),
     fields: component.params.map(componentParamToField),
-    continuous: true,
-    hideTrigger: true,
     isComponent: true,
     nodeFields: component.params.slice(0, 4).map((param) => param.id),
   }
 }
 
+const triggerPortWrapped = new WeakMap<BlockDefinition, BlockDefinition>()
+
+/** 给可执行元件追加统一的触发输入控制端口；所有元件都因此可以充当触发体。 */
+function withTriggerPort(definition: BlockDefinition): BlockDefinition {
+  if (definition.inputs.some((port) => port.id === COMPONENT_TRIGGER_PORT_ID)) {
+    return definition
+  }
+  if (
+    definition.type === COMPONENT_INPUT_TYPE ||
+    definition.type === COMPONENT_OUTPUT_TYPE ||
+    definition.type === COMPONENT_PARAM_TYPE ||
+    definition.type === 'scope'
+  ) {
+    return definition
+  }
+  const cached = triggerPortWrapped.get(definition)
+  if (cached) {
+    return cached
+  }
+  const wrapped: BlockDefinition = {
+    ...definition,
+    inputs: [
+      ...definition.inputs,
+      {
+        id: COMPONENT_TRIGGER_PORT_ID,
+        label: '触发',
+        unit: '可选',
+        optional: true,
+        kind: 'trigger',
+      },
+    ],
+  }
+  triggerPortWrapped.set(definition, wrapped)
+  return wrapped
+}
+
 export function getDefinitionForBlock(
   block: BlockInstance,
   components: ComponentDefinition[],
+  functionModules: FunctionModuleDefinition[] = [],
 ): BlockDefinition | undefined {
   if (block.type === FUNCTION_BLOCK_TYPE) {
     const definition = getFunctionDefinitionFromBlock(block)
-    return definition ? functionToBlockDefinition(definition) : undefined
+    return definition ? withTriggerPort(functionToBlockDefinition(definition)) : undefined
   }
   if (block.type === COMPONENT_BLOCK_TYPE) {
     const component = findComponentDefinition(
       components,
       typeof block.params.componentId === 'string' ? block.params.componentId : undefined,
     )
-    return component ? componentToBlockDefinition(component) : undefined
+    return component ? withTriggerPort(componentToBlockDefinition(component)) : undefined
   }
-  return getBlockDefinition(block.type)
+  if (block.type === FUNCTION_CALL_BLOCK_TYPE) {
+    const resolved = resolveFunctionCall(block, functionModules)
+    return resolved
+      ? withTriggerPort(functionCallToBlockDefinition(resolved.module, resolved.method))
+      : undefined
+  }
+  const definition = getBlockDefinition(block.type)
+  return definition ? withTriggerPort(definition) : undefined
 }
 
 export function getResolvedComponentParams(

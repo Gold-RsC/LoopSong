@@ -11,7 +11,7 @@ interface ControllerCore {
 
 function createCore(ctx: BlockContext): ControllerCore {
   if (ctx.type === 'pr' || ctx.type === 'qpr') {
-    const resonant = new ResonantController(ctx.params, ctx.type, ctx.tickRate, ctx.trigger.period)
+    const resonant = new ResonantController(ctx.params, ctx.type, ctx.tickRate, 1)
     return {
       reset: () => resonant.reset(),
       syncParams: () => resonant.syncParams(),

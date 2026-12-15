@@ -2,13 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { compileProject } from '../../src/engine/compile'
 import type { BlockInstance, Connection, Project } from '../../src/schema/project'
 
-function block(
-  id: string,
-  type: string,
-  params: Record<string, unknown> = {},
-  trigger = { period: 1, offset: 0, priority: 0 },
-): BlockInstance {
-  return { id, type, name: id, position: { x: 0, y: 0 }, params, trigger }
+function block(id: string, type: string, params: Record<string, unknown> = {}): BlockInstance {
+  return { id, type, name: id, position: { x: 0, y: 0 }, params }
 }
 
 function connection(id: string, from: [string, string], to: [string, string]): Connection {

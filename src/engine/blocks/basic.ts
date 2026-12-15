@@ -31,7 +31,6 @@ export function createConstantBlock(ctx: BlockContext): RuntimeBlock {
 
   const blockImpl: RuntimeBlock = {
     ...block,
-    continuous: true,
     reset: () => {
       const value = paramNumber(blockImpl.params, 'value', 0)
       blockImpl.outputValues[0] = value
@@ -50,7 +49,6 @@ export function createClockBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.outputValues[1] = 0

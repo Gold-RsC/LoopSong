@@ -9,6 +9,7 @@ import {
   isComponentInterfaceType,
 } from '../../components/definitions'
 import { inferSignalTypes } from '../../components/signalTypes'
+import { FUNCTION_CALL_BLOCK_TYPE } from '../../functions/functionCall'
 import { useEngineStore } from '../../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../../store/projectStore'
 
@@ -90,8 +91,21 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     [graph.component],
   )
   const signalTypes = useMemo(
-    () => inferSignalTypes(graph.blocks, graph.connections, project.components, declaredInputKinds),
-    [declaredInputKinds, graph.blocks, graph.connections, project.components],
+    () =>
+      inferSignalTypes(
+        graph.blocks,
+        graph.connections,
+        project.components,
+        declaredInputKinds,
+        project.functionModules ?? [],
+      ),
+    [
+      declaredInputKinds,
+      graph.blocks,
+      graph.connections,
+      project.components,
+      project.functionModules,
+    ],
   )
   const block = graph.blocks.find((candidate) => candidate.id === id)
   const connectedPortKey = useMemo(
@@ -139,7 +153,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     return null
   }
 
-  const definition = getDefinitionForBlock(block, project.components)
+  const definition = getDefinitionForBlock(block, project.components, project.functionModules ?? [])
   if (!definition) {
     return null
   }
@@ -184,6 +198,21 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         >
           {block.name}
         </span>
+        {block.type === FUNCTION_CALL_BLOCK_TYPE && (
+          <span
+            className="flow-node-instance"
+            title={`对象实例 id：${
+              typeof block.params.instanceId === 'string' && block.params.instanceId.trim() !== ''
+                ? block.params.instanceId
+                : 'default'
+            }`}
+          >
+            #
+            {typeof block.params.instanceId === 'string' && block.params.instanceId.trim() !== ''
+              ? block.params.instanceId
+              : 'default'}
+          </span>
+        )}
         {issueLevel && (
           <span
             className={`flow-node-issue flow-node-issue-${issueLevel}`}
@@ -192,7 +221,11 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
             !
           </span>
         )}
-        <span className="flow-node-type">{definition.label}</span>
+        {definition.label !== block.name && (
+          <span className="flow-node-type" title={definition.label}>
+            {definition.label}
+          </span>
+        )}
       </header>
 
       <div className="flow-node-body">
@@ -208,7 +241,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                 ? definition.defaultParams.signs
                 : null
           const coefficient =
-            sumSigns !== null
+            sumSigns !== null && port.id !== COMPONENT_TRIGGER_PORT_ID
               ? typeof sumSigns[portIndex] === 'number' && Number.isFinite(sumSigns[portIndex])
                 ? sumSigns[portIndex]
                 : 1

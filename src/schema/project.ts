@@ -3,17 +3,6 @@ import { isForcedConstexprType } from '../blocks/catalog'
 
 const finiteNumber = z.number().refine(Number.isFinite, { message: '必须是有限数值' })
 
-export const triggerSchema = z
-  .object({
-    period: z.number().int().min(1).max(1_000_000),
-    offset: z.number().int().min(0),
-    priority: z.number().int().min(-1000).max(1000),
-  })
-  .refine((value) => value.offset < value.period, {
-    message: 'offset 必须小于 period',
-    path: ['offset'],
-  })
-
 export const positionSchema = z.object({
   x: finiteNumber,
   y: finiteNumber,
@@ -25,7 +14,6 @@ export const blockInstanceSchema = z.object({
   name: z.string().min(1).max(120),
   position: positionSchema,
   params: z.record(z.string(), z.unknown()),
-  trigger: triggerSchema,
   /** 常量表达式：输入满足常数条件时只在启动阶段求值一次。 */
   constexpr: z.boolean().optional(),
   /**
@@ -81,6 +69,35 @@ export const componentParamSchema = z.object({
   help: z.string().max(300).optional(),
 })
 
+export const functionMethodSchema = z.object({
+  name: z.string().min(1).max(120),
+  label: z.string().max(120).optional(),
+  description: z.string().max(1000).optional(),
+  /** 按顺序映射到方法调用的实参；id 同时作为函数调用节点的输入端口 id。 */
+  inputs: z.array(componentPortSchema).default([]),
+  /** 返回值映射到这些输出端口；kind 决定信号语义与颜色。 */
+  outputs: z.array(componentPortSchema).default([]),
+})
+
+export const functionModuleSchema = z.object({
+  id: z.string().min(1).max(120),
+  name: z.string().min(1).max(120),
+  description: z.string().max(1000).default(''),
+  libraryId: z.string().min(1).max(100).optional(),
+  libraryName: z.string().min(1).max(120).optional(),
+  /** 对象模块的 JS 源码：导出 init 与普通方法，创建实例时自动调用 init。 */
+  source: z.string(),
+  /** init 的构造参数描述；对应实例 functionInstances 中的 initArgs。 */
+  params: z.array(componentParamSchema).default([]),
+  methods: z.array(functionMethodSchema).default([]),
+})
+
+export const functionInstanceConfigSchema = z.object({
+  id: z.string().min(1).max(120),
+  moduleId: z.string().min(1).max(120),
+  initArgs: z.record(z.string(), z.unknown()).default({}),
+})
+
 export const componentDefinitionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(120),
@@ -101,14 +118,18 @@ export const projectSchema = z.object({
   blocks: z.array(blockInstanceSchema),
   connections: z.array(connectionSchema),
   components: z.array(componentDefinitionSchema).default([]),
+  functionModules: z.array(functionModuleSchema).optional(),
+  functionInstances: z.array(functionInstanceConfigSchema).optional(),
 })
 
-export type TriggerConfig = z.infer<typeof triggerSchema>
 export type BlockInstance = z.infer<typeof blockInstanceSchema>
 export type Connection = z.infer<typeof connectionSchema>
 export type ComponentPort = z.infer<typeof componentPortSchema>
 export type ComponentParam = z.infer<typeof componentParamSchema>
 export type ComponentDefinition = z.infer<typeof componentDefinitionSchema>
+export type FunctionMethodDefinition = z.infer<typeof functionMethodSchema>
+export type FunctionModuleDefinition = z.infer<typeof functionModuleSchema>
+export type FunctionInstanceConfig = z.infer<typeof functionInstanceConfigSchema>
 export type ProjectMeta = z.infer<typeof projectMetaSchema>
 export type GlobalConfig = z.infer<typeof globalSchema>
 export type Project = z.infer<typeof projectSchema>
@@ -122,6 +143,8 @@ export function createEmptyProject(name = '未命名工程'): Project {
     blocks: [],
     connections: [],
     components: [],
+    functionModules: [],
+    functionInstances: [],
   }
 }
 

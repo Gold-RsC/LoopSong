@@ -16,8 +16,8 @@ import {
   type ComponentParam,
   type ComponentPort,
   type Connection,
+  type FunctionModuleDefinition,
   type Project,
-  type TriggerConfig,
 } from '../schema/project'
 import {
   COMPONENT_BLOCK_TYPE,
@@ -28,6 +28,7 @@ import {
   componentDefaultParams,
 } from '../components/definitions'
 import { hydrateBuiltinProject } from '../components/hydrate'
+import { FUNCTION_CALL_BLOCK_TYPE } from '../functions/functionCall'
 import { loadLocalComponents } from '../components/library'
 import {
   FUNCTION_BLOCK_TYPE,
@@ -57,7 +58,6 @@ export interface ProjectState {
   autoLayout: () => void
   updateBlockName: (id: string, name: string) => void
   updateBlockParams: (id: string, patch: Record<string, unknown>) => void
-  updateBlockTrigger: (id: string, patch: Partial<TriggerConfig>) => void
   updateBlockConstexpr: (id: string, enabled: boolean) => void
   addConnection: (connection: Connection) => void
   removeConnections: (ids: string[]) => void
@@ -92,6 +92,18 @@ export interface ProjectState {
     definition: FunctionDefinition,
   ) => string | null
   syncFunctionDefinition: (definition: FunctionDefinition) => number
+  addFunctionCallInstance: (
+    module: FunctionModuleDefinition,
+    methodName: string,
+    position: { x: number; y: number },
+  ) => string | null
+  syncFunctionModule: (module: FunctionModuleDefinition) => number
+  updateFunctionInstanceInitArg: (
+    moduleId: string,
+    instanceId: string,
+    paramId: string,
+    value: unknown,
+  ) => void
   createEmptyComponent: (position: { x: number; y: number }) => string | null
   createComponentFromSelection: () =>
     { ok: true; componentId: string } | { ok: false; error: string }
@@ -227,7 +239,6 @@ export const useProjectStore = create<ProjectState>()(
           name: `${definition.label} ${count}`,
           position,
           params: structuredClone(definition.defaultParams),
-          trigger: { ...definition.defaultTrigger },
           ...(isForcedConstexprType(type) ? { constexpr: true } : {}),
         }
         migrateLegacyInputParams(block)
@@ -380,17 +391,6 @@ export const useProjectStore = create<ProjectState>()(
         }
         pushHistory(state)
         block.params = { ...block.params, ...patch }
-      })
-    },
-
-    updateBlockTrigger: (id, patch) => {
-      set((state) => {
-        const block = findBlock(state, id)
-        if (!block) {
-          return
-        }
-        pushHistory(state)
-        block.trigger = { ...block.trigger, ...patch }
       })
     },
 
@@ -731,7 +731,6 @@ export const useProjectStore = create<ProjectState>()(
           name: `${component.name} ${count}`,
           position,
           params: componentDefaultParams(component),
-          trigger: { period: 1, offset: 0, priority: 0 },
         })
         state.selectedBlockIds = [id]
         state.selectedConnectionId = null
@@ -760,13 +759,94 @@ export const useProjectStore = create<ProjectState>()(
           name: `${definition.name} ${count}`,
           position,
           params: functionDefaultParams(definition),
-          trigger: { period: 1, offset: 0, priority: 0 },
         })
         state.selectedBlockIds = [id]
         state.selectedConnectionId = null
         added = true
       })
       return added ? id : null
+    },
+
+    addFunctionCallInstance: (module, methodName, position) => {
+      const method = module.methods.find((entry) => entry.name === methodName)
+      if (!method) {
+        return null
+      }
+      const id = createId('b')
+      set((state) => {
+        pushHistory(state)
+        const graph = currentGraph(state)
+        const modules = (state.project.functionModules ??= [])
+        const existing = modules.findIndex((entry) => entry.id === module.id)
+        const snapshot = structuredClone(module)
+        if (existing >= 0) {
+          modules[existing] = snapshot
+        } else {
+          modules.push(snapshot)
+        }
+        const name = `${module.name} · ${method.label ?? method.name}`
+        const count =
+          graph.blocks.filter((block) => block.type === FUNCTION_CALL_BLOCK_TYPE).length + 1
+        graph.blocks.push({
+          id,
+          type: FUNCTION_CALL_BLOCK_TYPE,
+          name: count > 1 ? `${name} ${count}` : name,
+          position,
+          params: { moduleId: module.id, method: methodName, instanceId: 'default' },
+        })
+        state.selectedBlockIds = [id]
+        state.selectedConnectionId = null
+      })
+      return id
+    },
+
+    syncFunctionModule: (module) => {
+      let affected = 0
+      set((state) => {
+        const modules = (state.project.functionModules ??= [])
+        const index = modules.findIndex((entry) => entry.id === module.id)
+        let references = 0
+        for (const graph of allGraphs(state.project)) {
+          for (const block of graph.blocks) {
+            if (block.type === FUNCTION_CALL_BLOCK_TYPE && block.params.moduleId === module.id) {
+              references += 1
+            }
+          }
+        }
+        if (index < 0 && references === 0) {
+          return
+        }
+        if (index >= 0 && JSON.stringify(modules[index]) === JSON.stringify(module)) {
+          return
+        }
+        pushHistory(state)
+        if (index >= 0) {
+          modules[index] = structuredClone(module)
+        } else {
+          modules.push(structuredClone(module))
+        }
+        affected = references
+      })
+      return affected
+    },
+
+    updateFunctionInstanceInitArg: (moduleId, instanceId, paramId, value) => {
+      set((state) => {
+        pushHistory(state)
+        const instances = (state.project.functionInstances ??= [])
+        const existing = instances.find(
+          (entry) => entry.moduleId === moduleId && entry.id === instanceId,
+        )
+        if (existing) {
+          existing.initArgs = { ...existing.initArgs, [paramId]: value }
+        } else {
+          instances.push({
+            id: instanceId,
+            moduleId,
+            initArgs: { [paramId]: value },
+          })
+        }
+      })
     },
 
     syncFunctionDefinition: (definition) => {
@@ -846,7 +926,6 @@ export const useProjectStore = create<ProjectState>()(
           name,
           position,
           params: { componentId },
-          trigger: { period: 1, offset: 0, priority: 0 },
         })
         state.editStack.push(componentId)
         state.selectedBlockIds = []
@@ -928,7 +1007,6 @@ export const useProjectStore = create<ProjectState>()(
           name: `输入 ${label}`,
           position: { x: 0, y: 110 + index * 90 },
           params: { portId },
-          trigger: { period: 1, offset: 0, priority: 0 },
         })
         internalConnections.push({
           id: createId('c'),
@@ -962,7 +1040,6 @@ export const useProjectStore = create<ProjectState>()(
             y: 110 + (outputIndex - 1) * 90,
           },
           params: { portId },
-          trigger: { period: 1, offset: 0, priority: 0 },
         })
         internalConnections.push({
           id: createId('c'),
@@ -1001,7 +1078,6 @@ export const useProjectStore = create<ProjectState>()(
           name: componentName,
           position: { x: centerX, y: centerY },
           params: componentDefaultParams(component),
-          trigger: { period: 1, offset: 0, priority: 0 },
         })
         draft.project.components.push(component)
         for (const entry of extIn) {
@@ -1090,7 +1166,6 @@ export const useProjectStore = create<ProjectState>()(
             y: minY + ports.length * 90,
           },
           params: { portId },
-          trigger: { period: 1, offset: 0, priority: 0 },
         })
       })
       return portId
@@ -1202,7 +1277,6 @@ export const useProjectStore = create<ProjectState>()(
           name: `参数 ${index}`,
           position: { x: maxX + 220, y: 110 + component.params.length * 90 },
           params: { paramId },
-          trigger: { period: 1, offset: 0, priority: 0 },
         })
       })
       return paramId

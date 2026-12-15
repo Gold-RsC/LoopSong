@@ -22,7 +22,6 @@ function block(
     name: id,
     position: { x: 0, y: 0 },
     params,
-    trigger: { period: 1, offset: 0, priority: 0 },
     ...(inputValues ? { inputValues } : {}),
   }
 }

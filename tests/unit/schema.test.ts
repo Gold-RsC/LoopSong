@@ -29,7 +29,6 @@ describe('工程数据模型', () => {
     const base = {
       name: 'block',
       position: { x: 0, y: 0 },
-      trigger: { period: 1, offset: 0, priority: 0 },
     }
     project.blocks = [
       { ...base, id: 'clamp', type: 'clamp', params: {} },
@@ -45,12 +44,12 @@ describe('工程数据模型', () => {
     expect(encoded.blocks.find((block) => block.id === 'constant')?.constexpr).toBe(true)
   })
 
-  it('拒绝未知版本与非法 offset', () => {
+  it('拒绝未知版本并忽略旧工程的块触发字段', () => {
     const project = createEmptyProject()
     expect(() => decodeProject(JSON.stringify({ ...project, version: 2 }))).toThrow(
       ProjectFormatError,
     )
-    const invalid = {
+    const legacy = {
       ...project,
       blocks: [
         {
@@ -59,11 +58,11 @@ describe('工程数据模型', () => {
           name: '增益',
           position: { x: 0, y: 0 },
           params: { k: 1 },
-          trigger: { period: 2, offset: 2, priority: 0 },
         },
       ],
     }
-    expect(() => decodeProject(JSON.stringify(invalid))).toThrow(ProjectFormatError)
+    const decoded = decodeProject(JSON.stringify(legacy))
+    expect('trigger' in decoded.blocks[0]).toBe(false)
   })
 
   it('VCM 示例工程没有校验错误', () => {
@@ -89,7 +88,6 @@ describe('工程数据模型', () => {
       type: 'variable',
       position: { x: 0, y: 0 },
       params: { initial: 0 },
-      trigger: { period: 1, offset: 0, priority: 0 },
     }
     project.blocks = [
       { ...block, id: 'v1', name: '同名变量' },
@@ -132,7 +130,6 @@ describe('组件参数兼容', () => {
         name: '测试组件 1',
         position: { x: 0, y: 0 },
         params: { componentId: 'comp-test', p1: '0.5' },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
     ]
     const decoded = decodeProject(JSON.stringify(project))

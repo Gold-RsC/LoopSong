@@ -24,7 +24,6 @@ function block(
     name: id,
     position: { x: 0, y: 0 },
     params,
-    trigger: { period: 1, offset: 0, priority: 0 },
     ...(constexpr ? { constexpr: true } : {}),
   }
 }
@@ -240,11 +239,13 @@ describe('constexpr 常量表达式', () => {
     const project = projectWith(
       [
         block('src', 'constant', { value: 1 }),
+        block('gate-trig', 'triggerOut', { mode: 'level' }),
         block('inst', 'component', { componentId: component.id }, true),
       ],
       [
         connection('c1', ['src', 'v'], ['inst', 'in1']),
-        connection('c2', ['src', 'v'], ['inst', '__trigger']),
+        connection('c0', ['src', 'v'], ['gate-trig', 'u']),
+        connection('c2', ['gate-trig', 'trig'], ['inst', '__trigger']),
       ],
       [component],
     )

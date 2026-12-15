@@ -14,7 +14,6 @@ describe('Markdown 工程报告', () => {
         name: '增益 A',
         position: { x: 0, y: 0 },
         params: { k: 2 },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'b2',
@@ -22,7 +21,6 @@ describe('Markdown 工程报告', () => {
         name: '主示波器',
         position: { x: 200, y: 0 },
         params: { bufferSize: 1000, timeWindow: 0.02, triggerMode: 'auto' },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
     )
     project.connections.push({

@@ -10,10 +10,6 @@ export interface ExampleProject {
   create: () => Project
 }
 
-function trigger() {
-  return { period: 1, offset: 0, priority: 0 }
-}
-
 function block(
   id: string,
   type: string,
@@ -21,7 +17,6 @@ function block(
   x: number,
   y: number,
   params: Record<string, unknown>,
-  period = 1,
 ): BlockInstance {
   return {
     id,
@@ -29,7 +24,6 @@ function block(
     name,
     position: { x, y },
     params,
-    trigger: { ...trigger(), period },
   }
 }
 

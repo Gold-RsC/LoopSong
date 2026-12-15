@@ -16,6 +16,7 @@ import {
   isParamBinding,
 } from '../components/definitions'
 import { checkConstexprMark } from '../engine/constexpr'
+import { FUNCTION_CALL_BLOCK_TYPE, resolveFunctionCall } from '../functions/functionCall'
 import type { ComponentParam } from '../schema/project'
 import { updateEngineInputValues, updateEngineParams } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
@@ -394,15 +395,17 @@ export default function Inspector({ onCollapse }: InspectorProps) {
   const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
   const blocks = graph.blocks
   const connections = graph.connections
-  const tickRate = project.global.tickRate
   const block =
     selectedBlockIds.length === 1
       ? blocks.find((candidate) => candidate.id === selectedBlockIds[0])
       : undefined
   const updateBlockName = useProjectStore((state) => state.updateBlockName)
+  const selectBlock = useProjectStore((state) => state.selectBlock)
   const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
   const updateBlockInputValue = useProjectStore((state) => state.updateBlockInputValue)
-  const updateBlockTrigger = useProjectStore((state) => state.updateBlockTrigger)
+  const updateFunctionInstanceInitArg = useProjectStore(
+    (state) => state.updateFunctionInstanceInitArg,
+  )
   const updateBlockConstexpr = useProjectStore((state) => state.updateBlockConstexpr)
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
   const removeConnections = useProjectStore((state) => state.removeConnections)
@@ -551,7 +554,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
     )
   }
 
-  const definition = getDefinitionForBlock(block, project.components)
+  const definition = getDefinitionForBlock(block, project.components, project.functionModules ?? [])
   if (!definition) {
     return null
   }
@@ -593,9 +596,8 @@ export default function Inspector({ onCollapse }: InspectorProps) {
     }
     return undefined
   }
-  const triggerLocked = running || definition.continuous === true
-  const triggerHidden = definition.hideTrigger === true
   const constexprEditable =
+    definition.type !== FUNCTION_CALL_BLOCK_TYPE &&
     definition.type !== COMPONENT_INPUT_TYPE &&
     definition.type !== COMPONENT_OUTPUT_TYPE &&
     definition.type !== COMPONENT_PARAM_TYPE
@@ -604,6 +606,42 @@ export default function Inspector({ onCollapse }: InspectorProps) {
   const constexprCheck = constexprEditable
     ? checkConstexprMark(block.id, blocks, connections, project.components)
     : null
+
+  const functionCallInfo =
+    block.type === FUNCTION_CALL_BLOCK_TYPE
+      ? resolveFunctionCall(block, project.functionModules ?? [])
+      : undefined
+  const functionInstanceId =
+    typeof block.params.instanceId === 'string' && block.params.instanceId.trim() !== ''
+      ? block.params.instanceId
+      : 'default'
+  const functionInstanceConfig = functionCallInfo
+    ? project.functionInstances?.find(
+        (entry) => entry.moduleId === functionCallInfo.module.id && entry.id === functionInstanceId,
+      )
+    : undefined
+  const sameInstanceBlocks =
+    block.type === FUNCTION_CALL_BLOCK_TYPE && functionCallInfo
+      ? graph.blocks.filter(
+          (candidate) =>
+            candidate.type === FUNCTION_CALL_BLOCK_TYPE &&
+            candidate.params.moduleId === functionCallInfo.module.id &&
+            (typeof candidate.params.instanceId === 'string' &&
+            candidate.params.instanceId.trim() !== ''
+              ? candidate.params.instanceId
+              : 'default') === functionInstanceId,
+        )
+      : []
+
+  const initArgValue = (param: ComponentParam): unknown => {
+    if (
+      functionInstanceConfig &&
+      Object.prototype.hasOwnProperty.call(functionInstanceConfig.initArgs, param.id)
+    ) {
+      return functionInstanceConfig.initArgs[param.id]
+    }
+    return param.defaultValue
+  }
 
   const commitParam = (key: string, value: unknown) => {
     updateBlockParams(block.id, { [key]: value })
@@ -630,15 +668,12 @@ export default function Inspector({ onCollapse }: InspectorProps) {
     const next = raw.map((value) =>
       typeof value === 'number' && Number.isFinite(value) ? value : 1,
     )
-    while (next.length < definition.inputs.length) {
+    const signalPorts = definition.inputs.filter((port) => port.id !== COMPONENT_TRIGGER_PORT_ID)
+    while (next.length < signalPorts.length) {
       next.push(1)
     }
     next[inputIndex] = coefficient
     commitParam('signs', next)
-  }
-
-  const commitTrigger = (patch: { period?: number; offset?: number; priority?: number }) => {
-    updateBlockTrigger(block.id, patch)
   }
 
   return (
@@ -668,83 +703,117 @@ export default function Inspector({ onCollapse }: InspectorProps) {
           </span>
         </label>
 
-        <section className="inspector-section-block">
-          <h3>
-            触发
-            {definition.continuous && <span className="badge">连续</span>}
-          </h3>
-          {triggerHidden && (
-            <p className="field-help">组件实例的触发由内部块决定，拓扑在组件编辑器中配置。</p>
-          )}
-          <div className="field-grid" hidden={triggerHidden}>
+        {block.type === FUNCTION_CALL_BLOCK_TYPE && functionCallInfo && (
+          <section className="inspector-section-block">
+            <h3>函数对象</h3>
+            <p className="field-help">
+              {functionCallInfo.module.name} ·{' '}
+              {functionCallInfo.method.label ?? functionCallInfo.method.name}
+            </p>
             <label className="field-row">
-              <span className="field-label">
-                周期 period <em className="field-unit">tick</em>
-              </span>
+              <span className="field-label">实例 id</span>
               <span className="field-control">
-                <NumberInput
-                  value={block.trigger.period}
-                  min={1}
-                  step={1}
-                  disabled={triggerLocked}
-                  onCommit={(value) => {
-                    const period = Math.max(1, Math.round(value))
-                    commitTrigger({
-                      period,
-                      offset: block.trigger.offset >= period ? 0 : block.trigger.offset,
-                    })
-                  }}
-                  onFocus={beginEdit}
-                  onBlur={endEdit}
-                />
-              </span>
-            </label>
-            <label className="field-row">
-              <span className="field-label">
-                偏移 offset <em className="field-unit">tick</em>
-              </span>
-              <span className="field-control">
-                <NumberInput
-                  value={block.trigger.offset}
-                  min={0}
-                  max={block.trigger.period - 1}
-                  step={1}
-                  disabled={triggerLocked}
-                  onCommit={(value) =>
-                    commitTrigger({
-                      offset: Math.min(Math.max(0, Math.round(value)), block.trigger.period - 1),
-                    })
+                <input
+                  className="field-input"
+                  value={functionInstanceId}
+                  disabled={running}
+                  onChange={(event) =>
+                    commitParam('instanceId', event.target.value.trim() || 'default')
                   }
-                  onFocus={beginEdit}
-                  onBlur={endEdit}
                 />
               </span>
             </label>
-            <label className="field-row">
-              <span className="field-label">
-                优先级 <em className="field-unit">整数</em>
-              </span>
-              <span className="field-control">
-                <NumberInput
-                  value={block.trigger.priority}
-                  step={1}
-                  disabled={triggerLocked}
-                  onCommit={(value) => commitTrigger({ priority: Math.round(value) })}
-                  onFocus={beginEdit}
-                  onBlur={endEdit}
-                />
-              </span>
-            </label>
-          </div>
-          <p className="field-help" hidden={triggerHidden}>
-            period / offset 单位为 tick（当前 tickRate = {tickRate.toLocaleString('zh-CN')}）：
-            period ≈ {((block.trigger.period / tickRate) * 1000).toFixed(4)} ms，offset ≈{' '}
-            {((block.trigger.offset / tickRate) * 1000).toFixed(4)} ms。
-            {definition.continuous
-              ? ' 连续块 period 固定为 1、offset 固定为 0，dt = 1 / tickRate。'
-              : ' 触发时更新输出，其余 tick 保持；运行中修改触发需暂停。'}
-          </p>
-        </section>
+            {sameInstanceBlocks.length > 0 && (
+              <>
+                <h4 className="inspector-subtitle">同实例函数（{sameInstanceBlocks.length}）</h4>
+                <div className="function-instance-members">
+                  {sameInstanceBlocks.map((candidate) => {
+                    const resolved = resolveFunctionCall(candidate, project.functionModules ?? [])
+                    const memberLabel = resolved
+                      ? (resolved.method.label ?? resolved.method.name)
+                      : String(candidate.params.method ?? candidate.name)
+                    return (
+                      <button
+                        key={candidate.id}
+                        type="button"
+                        className={`function-instance-member${
+                          candidate.id === block.id ? ' is-current' : ''
+                        }`}
+                        title={`选择节点 ${candidate.name}`}
+                        onClick={() => selectBlock(candidate.id)}
+                      >
+                        {memberLabel}
+                        <span>{candidate.name}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+            {functionCallInfo.module.params.length > 0 && (
+              <>
+                <h4 className="inspector-subtitle">初始化参数</h4>
+                {functionCallInfo.module.params.map((param) => {
+                  const value = initArgValue(param)
+                  if (param.kind === 'boolean') {
+                    return (
+                      <label className="field-checkbox" key={param.id}>
+                        <input
+                          type="checkbox"
+                          checked={value === true}
+                          disabled={running}
+                          onChange={(event) =>
+                            updateFunctionInstanceInitArg(
+                              functionCallInfo.module.id,
+                              functionInstanceId,
+                              param.id,
+                              event.target.checked,
+                            )
+                          }
+                        />
+                        <span>{param.label}</span>
+                      </label>
+                    )
+                  }
+                  return (
+                    <label className="field-row" key={param.id}>
+                      <span className="field-label">{param.label}</span>
+                      <span className="field-control">
+                        <input
+                          className="field-input"
+                          type={param.kind === 'number' ? 'number' : 'text'}
+                          value={
+                            param.kind === 'number'
+                              ? typeof value === 'number'
+                                ? value
+                                : 0
+                              : typeof value === 'string'
+                                ? value
+                                : JSON.stringify(value ?? '')
+                          }
+                          disabled={running}
+                          onChange={(event) =>
+                            updateFunctionInstanceInitArg(
+                              functionCallInfo.module.id,
+                              functionInstanceId,
+                              param.id,
+                              param.kind === 'number'
+                                ? Number(event.target.value)
+                                : event.target.value,
+                            )
+                          }
+                        />
+                      </span>
+                    </label>
+                  )
+                })}
+              </>
+            )}
+            <p className="field-help">
+              init 在对象实例创建 / 仿真复位时自动调用；修改初始化参数后需重新编译或复位生效。
+            </p>
+          </section>
+        )}
 
         {constexprEditable && constexprCheck && (
           <section className="inspector-section-block">

@@ -17,7 +17,6 @@ const project = {
       name: '噪声信号',
       position: { x: 100, y: 160 },
       params: { waveform: 'noise', amplitude: 1, noiseSeed: 42 },
-      trigger: { period: 1, offset: 0, priority: 0 },
     },
     {
       id: 'scope',
@@ -25,7 +24,6 @@ const project = {
       name: '示波器',
       position: { x: 460, y: 80 },
       params: { bufferSize: 20000, timeWindow: 0.02 },
-      trigger: { period: 1, offset: 0, priority: 0 },
     },
   ],
   connections: [

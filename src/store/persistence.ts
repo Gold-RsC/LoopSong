@@ -68,14 +68,13 @@ export function buildProjectReport(project: Project): string {
   if (project.blocks.length === 0) {
     lines.push('（无顶层元件）', '')
   } else {
-    lines.push('| 名称 | 类型 | 触发 (period / offset / priority) | 参数 |')
-    lines.push('| --- | --- | --- | --- |')
+    lines.push('| 名称 | 类型 | 参数 |')
+    lines.push('| --- | --- | --- |')
     for (const block of project.blocks) {
-      const trigger = `${block.trigger.period} / ${block.trigger.offset} / ${block.trigger.priority}`
       const extra = block.inputValues ? ` inputValues=${compactJson(block.inputValues)}` : ''
       const params = `${compactJson(block.params)}${extra}`
       lines.push(
-        `| ${markdownCell(block.name)} | \`${markdownCell(block.type)}\` | ${trigger} | \`${markdownCell(params)}\` |`,
+        `| ${markdownCell(block.name)} | \`${markdownCell(block.type)}\` | \`${markdownCell(params)}\` |`,
       )
     }
     lines.push('')

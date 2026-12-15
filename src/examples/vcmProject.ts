@@ -39,7 +39,6 @@ export function createVcmExample(): Project {
           softStart: 0.2,
           noiseSeed: 1,
         },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'pi-voltage',
@@ -54,7 +53,6 @@ export function createVcmExample(): Project {
           out_max: 2,
           initial_output: 0,
         },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'ff-resistive',
@@ -62,7 +60,6 @@ export function createVcmExample(): Project {
         name: '电阻电流前馈',
         position: { x: 250, y: 260 },
         params: { k: 1 / resistance },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'ff-capacitive',
@@ -80,7 +77,6 @@ export function createVcmExample(): Project {
           softStart: 0.2,
           noiseSeed: 1,
         },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'sum-ff',
@@ -88,7 +84,6 @@ export function createVcmExample(): Project {
         name: '电流前馈求和',
         position: { x: 500, y: 320 },
         params: { signs: [1, 1, 0, 0] },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'sum-current',
@@ -96,7 +91,6 @@ export function createVcmExample(): Project {
         name: '电流参考求和',
         position: { x: 750, y: 140 },
         params: { signs: [1, 1, 0, 0] },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'qpr-current',
@@ -112,7 +106,6 @@ export function createVcmExample(): Project {
           out_min: -1,
           out_max: 1,
         },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'bridge',
@@ -120,7 +113,6 @@ export function createVcmExample(): Project {
         name: '桥增益（K = Vdc）',
         position: { x: 1250, y: 140 },
         params: { k: 48 },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'lc-filter',
@@ -133,7 +125,6 @@ export function createVcmExample(): Project {
           C: capacitance,
           R: resistance,
         },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
       {
         id: 'scope-main',
@@ -141,7 +132,6 @@ export function createVcmExample(): Project {
         name: '主示波器',
         position: { x: 1750, y: 20 },
         params: { bufferSize: 100000, timeWindow: 0.04 },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
     ],
     connections: [

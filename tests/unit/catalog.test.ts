@@ -8,9 +8,10 @@ import {
 } from '../../src/blocks/catalog'
 
 describe('元件目录', () => {
-  it('包含信号源、数学、逻辑、控制器、示波器、组件与函数七类', () => {
+  it('包含信号源、触发、数学、逻辑、控制器、示波器、组件与函数八类', () => {
     expect(blockCategories.map((category) => category.id)).toEqual([
       'source',
+      'trigger',
       'math',
       'logic',
       'controller',
@@ -33,11 +34,10 @@ describe('元件目录', () => {
     }
   })
 
-  it('每个元件都有合法触发配置与端口', () => {
+  it('每个元件都有合法端口，且不再带块级触发调度配置', () => {
     for (const definition of blockDefinitions) {
-      expect(definition.defaultTrigger.period).toBeGreaterThanOrEqual(1)
-      expect(definition.defaultTrigger.offset).toBeGreaterThanOrEqual(0)
-      expect(definition.defaultTrigger.offset).toBeLessThan(definition.defaultTrigger.period)
+      expect('defaultTrigger' in definition).toBe(false)
+      expect('continuous' in definition).toBe(false)
       expect(definition.outputs.length > 0 || definition.type === 'scope').toBe(true)
       const ports = [...definition.inputs, ...definition.outputs].map((port) => port.id)
       expect(new Set(ports).size).toBe(ports.length)
@@ -61,6 +61,8 @@ describe('元件目录', () => {
       getBlockDefinition('accumulator')?.inputs.find((port) => port.id === 'reset')?.kind,
     ).toBe('bool')
     expect(getBlockDefinition('triggerOut')?.inputs[0]?.kind).toBe('bool')
+    expect(getBlockDefinition('triggerClock')?.category).toBe('trigger')
+    expect(getBlockDefinition('triggerStart')?.category).toBe('trigger')
   })
 
   it('默认参数覆盖所有可编辑字段', () => {

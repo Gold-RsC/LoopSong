@@ -129,7 +129,6 @@ test.describe('M1 画布编辑器', () => {
           name: '参考',
           position: { x: 0, y: 0 },
           params: { value: 1 },
-          trigger: { period: 1, offset: 0, priority: 0 },
         },
         {
           id: 'fb',
@@ -137,7 +136,6 @@ test.describe('M1 画布编辑器', () => {
           name: '反馈',
           position: { x: 0, y: 120 },
           params: { value: 0 },
-          trigger: { period: 1, offset: 0, priority: 0 },
         },
         {
           id: 'pi',
@@ -145,7 +143,6 @@ test.describe('M1 画布编辑器', () => {
           name: 'PI 控制器',
           position: { x: 240, y: 60 },
           params: { componentId: 'builtin.diansai-pi', kp: 2, ki: 40 },
-          trigger: { period: 1, offset: 0, priority: 0 },
         },
       ],
       connections: [
@@ -175,7 +172,7 @@ test.describe('M1 画布编辑器', () => {
     await expect(node.locator('.flow-port-output.flow-port-bool')).toHaveCount(1)
   })
 
-  test('组件提供触发端口，逻辑库提供触发输出', async ({ page }) => {
+  test('组件与普通元件均提供触发输入，触发库提供触发源', async ({ page }) => {
     await page.goto('/')
     await loadExample(page)
     await expect(
@@ -185,10 +182,17 @@ test.describe('M1 画布编辑器', () => {
     ).toBeVisible()
 
     const canvas = page.locator('.canvas')
-    await page.getByRole('button', { name: /触发输出/ }).dragTo(canvas, {
+    await page.getByRole('button', { name: /周期触发/ }).dragTo(canvas, {
       targetPosition: { x: 420, y: 420 },
     })
+    await expect(page.locator('.flow-node[data-block-type="triggerClock"]')).toBeVisible()
+    await page.getByRole('button', { name: /边沿 \/ 电平触发/ }).dragTo(canvas, {
+      targetPosition: { x: 420, y: 300 },
+    })
     await expect(page.locator('.flow-node[data-block-type="triggerOut"]')).toBeVisible()
+    await expect(
+      page.locator('.react-flow__handle.target[data-nodeid="sum-ff"][data-handleid="__trigger"]'),
+    ).toBeVisible()
   })
 })
 

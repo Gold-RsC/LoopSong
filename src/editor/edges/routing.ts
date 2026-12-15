@@ -575,6 +575,7 @@ export function buildRoutedEdges(
   connections: Connection[],
   selectedConnectionId: string | null,
   nodeLookup: ReadonlyMap<string, RoutingNode>,
+  triggerConnectionIds: ReadonlySet<string> = new Set(),
 ): Edge[] {
   const nodes = [...nodeLookup.values()]
   const rects = nodes.map(nodeRect).filter((rect): rect is NodeRect => rect !== null)
@@ -596,15 +597,20 @@ export function buildRoutedEdges(
     })
   }
   if (prepared.length === 0) {
-    return connections.map((connection) => ({
-      id: connection.id,
-      type: 'routed',
-      source: connection.from.blockId,
-      sourceHandle: connection.from.port,
-      target: connection.to.blockId,
-      targetHandle: connection.to.port,
-      selected: connection.id === selectedConnectionId,
-    }))
+    return connections.map((connection) => {
+      const trigger = triggerConnectionIds.has(connection.id)
+      return {
+        id: connection.id,
+        type: 'routed',
+        source: connection.from.blockId,
+        sourceHandle: connection.from.port,
+        target: connection.to.blockId,
+        targetHandle: connection.to.port,
+        selected: connection.id === selectedConnectionId,
+        className: `flow-edge ${trigger ? 'flow-edge-trigger' : 'flow-edge-data'}`,
+        data: { flowLayer: trigger ? 'trigger' : 'data' },
+      }
+    })
   }
   const grid = buildBounds(
     rects,
@@ -635,14 +641,22 @@ export function buildRoutedEdges(
     paths.set(entry.connection.id, roundedPath(points))
   }
 
-  return connections.map((connection) => ({
-    id: connection.id,
-    type: 'routed',
-    data: { path: paths.get(connection.id), fallback: fallbackIds.has(connection.id) },
-    source: connection.from.blockId,
-    sourceHandle: connection.from.port,
-    target: connection.to.blockId,
-    targetHandle: connection.to.port,
-    selected: connection.id === selectedConnectionId,
-  }))
+  return connections.map((connection) => {
+    const trigger = triggerConnectionIds.has(connection.id)
+    return {
+      id: connection.id,
+      type: 'routed',
+      data: {
+        path: paths.get(connection.id),
+        fallback: fallbackIds.has(connection.id),
+        flowLayer: trigger ? 'trigger' : 'data',
+      },
+      source: connection.from.blockId,
+      sourceHandle: connection.from.port,
+      target: connection.to.blockId,
+      targetHandle: connection.to.port,
+      selected: connection.id === selectedConnectionId,
+      className: `flow-edge ${trigger ? 'flow-edge-trigger' : 'flow-edge-data'}`,
+    }
+  })
 }

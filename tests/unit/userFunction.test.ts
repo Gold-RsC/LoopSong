@@ -31,7 +31,6 @@ function block(id: string, type: string, params: Record<string, unknown> = {}): 
     name: id,
     position: { x: 0, y: 0 },
     params,
-    trigger: { period: 1, offset: 0, priority: 0 },
   }
 }
 
@@ -148,9 +147,7 @@ module.exports = { MyInit, MyReset, MyTrigger, MyUpdate }`,
     const definition = makeFunction()
     const blockDefinition = functionToBlockDefinition(definition)
     expect(blockDefinition.category).toBe('function')
-    expect(blockDefinition.continuous).toBe(true)
     expect(blockDefinition.isFunction).toBe(true)
-    expect(blockDefinition.hideTrigger).toBe(true)
     expect(blockDefinition.inputs.map((port) => port.id)).toEqual(['u'])
     expect(blockDefinition.outputs.map((port) => port.id)).toEqual(['y'])
     expect(blockDefinition.fields.map((field) => field.key)).toEqual(['k'])

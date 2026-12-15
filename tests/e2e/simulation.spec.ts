@@ -25,7 +25,6 @@ const project = {
         startTime: 0,
         noiseSeed: 1,
       },
-      trigger: { period: 1, offset: 0, priority: 0 },
     },
     {
       id: 'gain',
@@ -33,7 +32,6 @@ const project = {
       name: '增益',
       position: { x: 360, y: 160 },
       params: { k: 2 },
-      trigger: { period: 1, offset: 0, priority: 0 },
     },
     {
       id: 'scope',
@@ -41,7 +39,6 @@ const project = {
       name: '示波器',
       position: { x: 660, y: 80 },
       params: { bufferSize: 10000, timeWindow: 0.02 },
-      trigger: { period: 1, offset: 0, priority: 0 },
     },
   ],
   connections: [
@@ -97,7 +94,6 @@ test.describe('M2 仿真引擎与示波器', () => {
           name: '大数',
           position: { x: 0, y: 0 },
           params: { initial: 1e308 },
-          trigger: { period: 1, offset: 0, priority: 0 },
         },
         {
           id: 'g1',
@@ -105,7 +101,6 @@ test.describe('M2 仿真引擎与示波器', () => {
           name: '溢出增益',
           position: { x: 240, y: 0 },
           params: { k: 10 },
-          trigger: { period: 1, offset: 0, priority: 0 },
         },
       ],
       connections: [

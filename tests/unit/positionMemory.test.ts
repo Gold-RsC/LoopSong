@@ -16,7 +16,6 @@ function block(
     name: id,
     position: { x, y },
     params,
-    trigger: { period: 1, offset: 0, priority: 0 },
   }
 }
 

@@ -1440,11 +1440,11 @@ button:disabled {
 }
 
 .flow-port-trigger .flow-port-label {
-  color: #ffbd6b;
+  color: #e879f9;
 }
 
 .flow-port.flow-port-trigger .react-flow__handle {
-  background: #ffbd6b;
+  background: #e879f9;
 }
 
 .flow-port-input.flow-port-trigger {
@@ -2368,7 +2368,7 @@ button.status-chip.status-error:hover {
 }
 
 .flow-port-trigger .flow-port-param-constant {
-  color: #ffbd6b;
+  color: #e879f9;
 }
 
 /* 未接线但已设定直接常数：像 PCB 的 no-connect 标记一样用 X 盖住端口焊盘。 */
@@ -4530,4 +4530,246 @@ button.status-chip.status-error:hover {
 .modal:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+
+/* ── 函数对象模块 ─────────────────────────── */
+
+.function-module-card {
+  margin: 0 0 6px;
+  padding: 6px 6px 4px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: rgba(143, 124, 255, 0.04);
+}
+
+.function-module-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 2px 6px;
+}
+
+.function-module-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.function-module-card .palette-items {
+  gap: 3px;
+}
+
+.function-module-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.function-module-method-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.function-module-method-row .field-help {
+  flex: 1;
+  margin: 0;
+}
+
+.function-module-method-row.is-selected .btn {
+  border-color: var(--accent);
+}
+
+.inspector-subtitle {
+  margin: 8px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+/* ── 触发端口菱形、流图层与节点标题 ───────────── */
+
+.flow-node-title {
+  min-width: 0;
+}
+
+.flow-node-type {
+  max-width: 45%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.flow-node-instance {
+  flex: none;
+  max-width: 30%;
+  overflow: hidden;
+  padding: 0 5px;
+  border: 1px solid rgba(232, 121, 249, 0.45);
+  border-radius: 999px;
+  background: rgba(232, 121, 249, 0.1);
+  color: #e879f9;
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.flow-port.flow-port-trigger .react-flow__handle {
+  background: #e879f9;
+  border-radius: 1.5px;
+}
+
+.flow-port.flow-port-trigger .react-flow__handle-left {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.flow-port.flow-port-trigger .react-flow__handle-right {
+  transform: translate(50%, -50%) rotate(45deg);
+}
+
+.flow-port.flow-port-trigger .react-flow__handle-left:hover {
+  transform: translate(-50%, -50%) rotate(45deg) scale(1.25);
+}
+
+.flow-port.flow-port-trigger .react-flow__handle-right:hover {
+  transform: translate(50%, -50%) rotate(45deg) scale(1.25);
+}
+
+.flow-marker-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.react-flow__edge.flow-edge-data .react-flow__edge-path {
+  stroke: var(--edge-color);
+}
+
+.react-flow__edge.flow-edge-trigger .react-flow__edge-path {
+  stroke: #e879f9;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.react-flow__edge.flow-edge-trigger.selected .react-flow__edge-path {
+  stroke: #f5d0fe;
+}
+
+.flow-layer-controls {
+  display: flex;
+  flex: none;
+  pointer-events: auto;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-panel-2);
+}
+
+.canvas-statusbar .flow-layer-btn {
+  padding: 2px 6px;
+  font-size: 10.5px;
+}
+
+.flow-layer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.flow-layer-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.flow-layer-btn.is-on {
+  border-color: var(--border-strong);
+  background: var(--bg-panel-2);
+  color: var(--text);
+}
+
+.flow-layer-swatch {
+  width: 14px;
+  height: 0;
+  border-top: 2px solid var(--edge-color);
+}
+
+.flow-layer-swatch-trigger {
+  border-top: 2px dashed #e879f9;
+}
+
+.canvas-hide-data-layer .flow-port:not(.flow-port-trigger) {
+  opacity: 0.14;
+}
+
+.canvas-hide-data-layer .flow-port:not(.flow-port-trigger) .react-flow__handle {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.canvas-hide-trigger-layer .flow-port.flow-port-trigger {
+  opacity: 0.14;
+}
+
+.canvas-hide-trigger-layer .flow-port.flow-port-trigger .react-flow__handle {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.function-instance-members {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.function-instance-member {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.function-instance-member span {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.function-instance-member:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.function-instance-member.is-current {
+  border-color: rgba(143, 124, 255, 0.55);
+  background: rgba(143, 124, 255, 0.12);
 }

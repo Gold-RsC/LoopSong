@@ -36,7 +36,6 @@ export function createSinCosBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues.fill(0)
       block.initialOutputs.fill(0)
@@ -63,7 +62,6 @@ export function createSqrtBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -79,7 +77,6 @@ export function createAtan2Block(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -95,7 +92,6 @@ export function createCompareBlock(ctx: BlockContext): RuntimeBlock {
 
   const blockImpl: RuntimeBlock = {
     ...block,
-    continuous: true,
     reset: () => {
       blockImpl.outputValues[0] = 0
       blockImpl.initialOutputs[0] = 0
@@ -138,7 +134,6 @@ export function createSelectBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -154,7 +149,6 @@ export function createAbsBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -170,7 +164,6 @@ export function createMinBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -186,7 +179,6 @@ export function createMaxBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -202,7 +194,6 @@ export function createPowBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -219,7 +210,6 @@ export function createExpBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -235,7 +225,6 @@ export function createLnBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -251,7 +240,6 @@ export function createRoundBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -282,7 +270,6 @@ export function createModBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -303,7 +290,6 @@ export function createSignBlock(ctx: BlockContext): RuntimeBlock {
 
   return {
     ...block,
-    continuous: true,
     reset: () => {
       block.outputValues[0] = 0
       block.initialOutputs[0] = 0
@@ -320,7 +306,6 @@ export function createAccumulatorBlock(ctx: BlockContext): RuntimeBlock {
 
   const blockImpl: RuntimeBlock = {
     ...block,
-    continuous: true,
     reset: () => {
       state = paramNumber(blockImpl.params, 'initial', 0)
       blockImpl.outputValues[0] = state
@@ -346,7 +331,6 @@ export function createSampleHoldBlock(ctx: BlockContext): RuntimeBlock {
 
   const blockImpl: RuntimeBlock = {
     ...block,
-    continuous: true,
     reset: () => {
       held = paramNumber(blockImpl.params, 'initial', 0)
       blockImpl.outputValues[0] = held

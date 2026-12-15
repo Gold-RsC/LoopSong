@@ -6,6 +6,7 @@ import { createRuntimeBlock } from './blocks/factory'
 import { expandProject } from './expand'
 import type { RuntimeBlock, TriggerGroupRuntime } from './runtime'
 import { Simulation } from './simulation'
+import { FunctionModuleHost } from './functionRuntime'
 
 export interface Compilation {
   simulation: Simulation | null
@@ -28,6 +29,12 @@ export function compileProject(project: Project): Compilation {
     })
     return { simulation: null, issues }
   }
+
+  const functionHost = new FunctionModuleHost(
+    project.functionModules ?? [],
+    project.functionInstances ?? [],
+    project.global.tickRate,
+  )
 
   const outputIndex = new Map<string, number>()
   const signalOwner: string[] = []
@@ -82,11 +89,11 @@ export function compileProject(project: Project): Compilation {
         type: block.type,
         name: block.name,
         params: resolvedParams,
-        trigger: block.trigger,
         tickRate: project.global.tickRate,
         inputs: definition.inputs,
         outputs: definition.outputs,
         connected,
+        functionHost,
       })
     } catch (error) {
       issues.push({
@@ -97,9 +104,6 @@ export function compileProject(project: Project): Compilation {
       continue
     }
 
-    if (runtime.continuous) {
-      runtime.trigger = { ...runtime.trigger, period: 1, offset: 0 }
-    }
     runtime.constexpr = block.constexpr
 
     for (let index = 0; index < definition.inputs.length; index += 1) {
@@ -267,6 +271,7 @@ export function compileProject(project: Project): Compilation {
       paramHandlers,
       Array.from(triggerGroupRuntimes.values()),
       inputValueHandlers,
+      () => functionHost.clear(),
     ),
     issues,
   }

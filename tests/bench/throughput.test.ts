@@ -16,7 +16,6 @@ function buildProject(): Project {
     name: '基准示波器',
     position: { x: 0, y: 0 },
     params: { bufferSize: 100000, timeWindow: 0.05 },
-    trigger: { period: 1, offset: 0, priority: 0 },
   })
 
   let gainCount = 0
@@ -34,7 +33,6 @@ function buildProject(): Project {
         phase: 0,
         offset: 0,
       },
-      trigger: { period: 1, offset: 0, priority: 0 },
     })
 
     let source = { blockId: functionId, port: 'y' }
@@ -47,7 +45,6 @@ function buildProject(): Project {
         name: `增益 ${gainCount}`,
         position: { x: 0, y: 0 },
         params: { k: 1 },
-        trigger: { period: 1, offset: 0, priority: 0 },
       })
       connections.push({
         id: `c-${gainId}`,

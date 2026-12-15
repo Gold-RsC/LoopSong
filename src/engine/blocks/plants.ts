@@ -7,7 +7,6 @@ export function createIntegratorBlock(ctx: BlockContext): RuntimeBlock {
 
   const blockImpl: RuntimeBlock = {
     ...block,
-    continuous: true,
     reset: () => {
       value = paramNumber(blockImpl.params, 'initial', 0)
       blockImpl.outputValues[0] = value
@@ -58,7 +57,6 @@ export function createSaturationBlock(ctx: BlockContext): RuntimeBlock {
 
   const blockImpl: RuntimeBlock = {
     ...block,
-    continuous: true,
     reset: () => {
       liveParams = null
       blockImpl.outputValues[0] = 0
@@ -83,7 +81,6 @@ export function createUnitDelayBlock(ctx: BlockContext): RuntimeBlock {
 
   const blockImpl: RuntimeBlock = {
     ...block,
-    continuous: true,
     reset: () => {
       state = paramNumber(blockImpl.params, 'initial', 0)
       blockImpl.outputValues[0] = state

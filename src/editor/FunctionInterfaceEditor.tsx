@@ -8,6 +8,10 @@ interface FunctionInterfaceEditorProps {
   onInputsChange: (inputs: FunctionPort[]) => void
   onOutputsChange: (outputs: FunctionPort[]) => void
   onParamsChange: (params: ComponentParam[]) => void
+  showInputs?: boolean
+  showOutputs?: boolean
+  showParams?: boolean
+  helpText?: string
 }
 
 const PORT_KIND_LABELS: Record<string, string> = {
@@ -178,6 +182,10 @@ export default function FunctionInterfaceEditor({
   onInputsChange,
   onOutputsChange,
   onParamsChange,
+  showInputs = true,
+  showOutputs = true,
+  showParams = true,
+  helpText,
 }: FunctionInterfaceEditorProps) {
   const allPortIds = new Set([...inputs.map((port) => port.id), ...outputs.map((port) => port.id)])
 
@@ -208,114 +216,120 @@ export default function FunctionInterfaceEditor({
   return (
     <section className="function-interface-editor" aria-label="函数接口与参数">
       <p className="field-help">
-        接口 id 会作为 JS 中 <code>ctx.inputs</code>、<code>ctx.params</code> 和返回对象的键；
-        输出类型决定端口颜色，并让 <code>bool</code> / <code>trigger</code> 输出可被识别。
+        {helpText ??
+          '方法输入按顺序映射为 JS 实参；返回值对象按输出 id 映射到端口；输出类型决定端口颜色与信号语义。'}
       </p>
 
-      <div className="function-interface-section">
-        <div className="function-interface-heading">
-          <h4>输入</h4>
-          <button className="btn btn-small" type="button" onClick={addInput}>
-            + 输入
-          </button>
-        </div>
-        {inputs.length === 0 && <p className="component-config-empty">还没有输入接口</p>}
-        {inputs.map((port, index) => (
-          <PortRow
-            key={index}
-            port={port}
-            index={index}
-            direction="input"
-            onPatch={(patch) => onInputsChange(updateAt(inputs, index, patch))}
-            onRemove={() => onInputsChange(removeAt(inputs, index))}
-          />
-        ))}
-      </div>
-
-      <div className="function-interface-section">
-        <div className="function-interface-heading">
-          <h4>输出</h4>
-          <button className="btn btn-small" type="button" onClick={addOutput}>
-            + 输出
-          </button>
-        </div>
-        {outputs.length === 0 && <p className="component-config-empty">还没有输出接口</p>}
-        {outputs.map((port, index) => (
-          <PortRow
-            key={index}
-            port={port}
-            index={index}
-            direction="output"
-            onPatch={(patch) => onOutputsChange(updateAt(outputs, index, patch))}
-            onRemove={() => onOutputsChange(removeAt(outputs, index))}
-          />
-        ))}
-      </div>
-
-      <div className="function-interface-section">
-        <div className="function-interface-heading">
-          <h4>参数</h4>
-          <button className="btn btn-small" type="button" onClick={addParam}>
-            + 参数
-          </button>
-        </div>
-        {params.length === 0 && <p className="component-config-empty">还没有参数</p>}
-        {params.map((param, index) => (
-          <div className="function-interface-row function-param-row" key={index}>
-            <input
-              className="field-input function-interface-id"
-              value={param.id}
-              aria-label={`参数 ${index + 1} id`}
-              placeholder="id"
-              onChange={(event) =>
-                onParamsChange(updateAt(params, index, { id: event.target.value }))
-              }
-            />
-            <input
-              className="field-input function-interface-label"
-              value={param.label}
-              aria-label={`参数 ${index + 1} 名称`}
-              placeholder="显示名称"
-              onChange={(event) =>
-                onParamsChange(updateAt(params, index, { label: event.target.value }))
-              }
-            />
-            <select
-              className="field-input function-param-kind"
-              value={param.kind}
-              aria-label={`参数 ${index + 1} 类型`}
-              onChange={(event) => {
-                const kind = event.target.value as ComponentParam['kind']
-                onParamsChange(
-                  updateAt(params, index, {
-                    kind,
-                    defaultValue: defaultValueForKind(kind),
-                  }),
-                )
-              }}
-            >
-              <option value="number">数值</option>
-              <option value="boolean">布尔</option>
-              <option value="text">文本</option>
-              {param.kind === 'json' && <option value="json">JSON</option>}
-              {param.kind === 'select' && <option value="select">选择</option>}
-            </select>
-            <ParamDefaultEditor
-              param={param}
-              onPatch={(patch) => onParamsChange(updateAt(params, index, patch))}
-            />
-            <button
-              className="icon-btn"
-              type="button"
-              aria-label={`删除参数 ${param.id}`}
-              title="删除参数"
-              onClick={() => onParamsChange(removeAt(params, index))}
-            >
-              ✕
+      {showInputs && (
+        <div className="function-interface-section">
+          <div className="function-interface-heading">
+            <h4>输入</h4>
+            <button className="btn btn-small" type="button" onClick={addInput}>
+              + 输入
             </button>
           </div>
-        ))}
-      </div>
+          {inputs.length === 0 && <p className="component-config-empty">还没有输入接口</p>}
+          {inputs.map((port, index) => (
+            <PortRow
+              key={index}
+              port={port}
+              index={index}
+              direction="input"
+              onPatch={(patch) => onInputsChange(updateAt(inputs, index, patch))}
+              onRemove={() => onInputsChange(removeAt(inputs, index))}
+            />
+          ))}
+        </div>
+      )}
+
+      {showOutputs && (
+        <div className="function-interface-section">
+          <div className="function-interface-heading">
+            <h4>输出</h4>
+            <button className="btn btn-small" type="button" onClick={addOutput}>
+              + 输出
+            </button>
+          </div>
+          {outputs.length === 0 && <p className="component-config-empty">还没有输出接口</p>}
+          {outputs.map((port, index) => (
+            <PortRow
+              key={index}
+              port={port}
+              index={index}
+              direction="output"
+              onPatch={(patch) => onOutputsChange(updateAt(outputs, index, patch))}
+              onRemove={() => onOutputsChange(removeAt(outputs, index))}
+            />
+          ))}
+        </div>
+      )}
+
+      {showParams && (
+        <div className="function-interface-section">
+          <div className="function-interface-heading">
+            <h4>参数</h4>
+            <button className="btn btn-small" type="button" onClick={addParam}>
+              + 参数
+            </button>
+          </div>
+          {params.length === 0 && <p className="component-config-empty">还没有参数</p>}
+          {params.map((param, index) => (
+            <div className="function-interface-row function-param-row" key={index}>
+              <input
+                className="field-input function-interface-id"
+                value={param.id}
+                aria-label={`参数 ${index + 1} id`}
+                placeholder="id"
+                onChange={(event) =>
+                  onParamsChange(updateAt(params, index, { id: event.target.value }))
+                }
+              />
+              <input
+                className="field-input function-interface-label"
+                value={param.label}
+                aria-label={`参数 ${index + 1} 名称`}
+                placeholder="显示名称"
+                onChange={(event) =>
+                  onParamsChange(updateAt(params, index, { label: event.target.value }))
+                }
+              />
+              <select
+                className="field-input function-param-kind"
+                value={param.kind}
+                aria-label={`参数 ${index + 1} 类型`}
+                onChange={(event) => {
+                  const kind = event.target.value as ComponentParam['kind']
+                  onParamsChange(
+                    updateAt(params, index, {
+                      kind,
+                      defaultValue: defaultValueForKind(kind),
+                    }),
+                  )
+                }}
+              >
+                <option value="number">数值</option>
+                <option value="boolean">布尔</option>
+                <option value="text">文本</option>
+                {param.kind === 'json' && <option value="json">JSON</option>}
+                {param.kind === 'select' && <option value="select">选择</option>}
+              </select>
+              <ParamDefaultEditor
+                param={param}
+                onPatch={(patch) => onParamsChange(updateAt(params, index, patch))}
+              />
+              <button
+                className="icon-btn"
+                type="button"
+                aria-label={`删除参数 ${param.id}`}
+                title="删除参数"
+                onClick={() => onParamsChange(removeAt(params, index))}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   )
 }

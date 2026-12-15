@@ -138,7 +138,6 @@ describe('删除组件定义', () => {
         name: 'PI',
         position: { x: 0, y: 0 },
         params: { componentId: source.id },
-        trigger: { period: 1, offset: 0, priority: 0 },
       },
     ]
     useProjectStore.getState().loadProject(project)
@@ -174,3 +173,64 @@ describe('空白组件', () => {
     expect(updated?.blocks).toHaveLength(3)
   })
 })
+
+describe('元件级触发体', () => {
+  beforeEach(() => {
+    useProjectStore.getState().loadProject(createEmptyProject('触发体测试'))
+  })
+
+  it('任意元件接上触发输入后原位按电平门控执行，无需改接数据线', () => {
+    const store = useProjectStore.getState()
+    const inst = store.addBlock('integrator', { x: 240, y: 120 })
+    const value = store.addBlock('constant', { x: 0, y: 60 })
+    const gate = store.addBlock('constant', { x: 0, y: 200 })
+    const trig = store.addBlock('triggerOut', { x: 120, y: 200 })
+    if (!inst || !value || !gate || !trig) {
+      throw new Error('创建元件失败')
+    }
+    useProjectStore.getState().updateBlockParams(value, { value: 1 })
+    useProjectStore.getState().updateBlockParams(gate, { value: 0 })
+    useProjectStore.getState().updateBlockParams(trig, { mode: 'level' })
+    useProjectStore.getState().addConnection({
+      id: 'c1',
+      from: { blockId: value, port: 'v' },
+      to: { blockId: inst, port: 'u' },
+    })
+    useProjectStore.getState().addConnection({
+      id: 'c0',
+      from: { blockId: gate, port: 'v' },
+      to: { blockId: trig, port: 'u' },
+    })
+    useProjectStore.getState().addConnection({
+      id: 'c2',
+      from: { blockId: trig, port: 'trig' },
+      to: { blockId: inst, port: '__trigger' },
+    })
+    const project = useProjectStore.getState().project
+    expect(hasErrors(validateProject(project))).toBe(false)
+    const { simulation } = compileProject(project)
+    if (!simulation) {
+      throw new Error('编译失败')
+    }
+    const dt = 1 / project.global.tickRate
+    simulation.advance(3)
+    expect(outputOfSim(simulation, inst)).toBe(0)
+    simulation.updateParams(gate, { value: 1 })
+    simulation.advance(2)
+    expect(outputOfSim(simulation, inst)).toBeCloseTo(2 * dt, 9)
+    simulation.updateParams(gate, { value: 0 })
+    simulation.advance(2)
+    expect(outputOfSim(simulation, inst)).toBeCloseTo(2 * dt, 9)
+    simulation.updateParams(gate, { value: 1 })
+    simulation.advance(1)
+    expect(outputOfSim(simulation, inst)).toBeCloseTo(3 * dt, 9)
+  })
+})
+
+function outputOfSim(
+  simulation: ReturnType<typeof compileProject>['simulation'],
+  id: string,
+): number {
+  const target = simulation?.blocks.find((entry) => entry.id === id)
+  return target?.outputValues[0] ?? 0
+}
