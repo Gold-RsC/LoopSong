@@ -71,7 +71,7 @@ export const blockCategories: BlockCategory[] = [
   { id: 'source', label: '信号源', color: '#f2b94b' },
   { id: 'trigger', label: '触发', color: '#e879f9' },
   { id: 'math', label: '数学 / 对象', color: '#9b8cff' },
-  { id: 'logic', label: '逻辑', color: '#f0719b' },
+  { id: 'logic', label: '逻辑', color: '#9bd49d' },
   { id: 'controller', label: '控制器', color: '#4ea8ff' },
   { id: 'scope', label: '示波器', color: '#3ecf8e' },
   { id: 'component', label: '组件', color: '#ff9f6b' },

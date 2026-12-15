@@ -694,6 +694,8 @@ test('未连接输入可直接设定常数，端口接线后设定值停用', as
 test('画布流图层可在数据流层与触发流层之间切换', async ({ page }) => {
   await page.goto('/')
   await loadExample(page)
+  await expect(page.locator('.flow-port-delay-badge').first()).toBeVisible()
+  await expect(page.locator('.flow-edge-feedback').first()).toBeAttached()
   const controls = page.locator('.flow-layer-controls')
   await expect(controls).toBeVisible()
   const dataBtn = controls.getByRole('button', { name: '数据流层' })

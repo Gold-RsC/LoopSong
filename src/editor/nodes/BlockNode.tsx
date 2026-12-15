@@ -13,7 +13,10 @@ import { FUNCTION_CALL_BLOCK_TYPE } from '../../functions/functionCall'
 import { useEngineStore } from '../../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../../store/projectStore'
 
-export type BlockFlowNode = Node<{ blockId: string; connecting?: boolean }, 'block'>
+export type BlockFlowNode = Node<
+  { blockId: string; connecting?: boolean; feedbackInputs?: string[] },
+  'block'
+>
 
 const SHORT_LABELS: Record<string, string> = {
   kp: 'Kp',
@@ -165,6 +168,8 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   const style = { '--node-color': nodeColor } as CSSProperties
   const constexpr = isForcedConstexprType(block.type) || block.constexpr === true
   const connectedPorts = new Set(connectedPortKey ? connectedPortKey.split('|') : [])
+  const hasTriggerConnection = connectedPorts.has(COMPONENT_TRIGGER_PORT_ID)
+  const feedbackInputs = new Set(data.feedbackInputs ?? [])
   const nodeFields = (definition.nodeFields ?? [])
     .map((key) => ({ key, field: definition.fields.find((candidate) => candidate.key === key) }))
     .filter((entry): entry is { key: string; field: ParamField } => Boolean(entry.field))
@@ -175,7 +180,9 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         constexpr ? ' flow-node-constexpr' : ''
       }${selected ? ' flow-node-selected' : ''}${
         data.connecting ? ' flow-node-connecting' : ''
-      }${issueLevel ? ` flow-node-${issueLevel}` : ''}`}
+      }${hasTriggerConnection ? ' flow-node-has-trigger' : ''}${
+        issueLevel ? ` flow-node-${issueLevel}` : ''
+      }`}
       style={style}
       data-testid="block-node"
       data-block-id={block.id}
@@ -294,6 +301,14 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                 <span className="flow-port-constant-x" aria-hidden="true" />
               )}
               <span className="flow-port-label">{port.label}</span>
+              {feedbackInputs.has(port.id) && (
+                <span
+                  className="flow-port-delay-badge"
+                  title="反馈回边：该输入读取上一 tick 的快照（延迟 1 tick）"
+                >
+                  z⁻¹
+                </span>
+              )}
               {coefficient !== undefined && (
                 <span className="flow-port-coef" title="比例系数">
                   ×{formatNumber(coefficient)}

@@ -178,7 +178,8 @@ ID 规则：
   - `triggerClock`：`params.period`（默认 100）、`params.offset`（默认 0），在 `tick >= offset && (tick - offset) % period === 0` 时输出单 tick 脉冲；可选 `enable` 输入（未连接视为使能）。
   - `triggerStart`：复位后首个 tick 输出一次单 tick 脉冲。
   - `triggerOut`：把数值 / bool 转换为触发；`mode` 支持 `rising`（默认）、`falling`、`change`、`level`（输入为真时持续输出高电平）。
-- 触发环与数据反馈环一样按上一 tick 快照延迟至少一拍，每 tick 每个块最多执行一次。
+- 数据边是无条件的数据触发依赖：上游值更新后下游在同一 tick 内按拓扑序重算；`__trigger` 是显式执行触发门控。
+- 触发环与数据反馈环一样按上一 tick 快照延迟至少一拍，每 tick 每个块最多执行一次。成环回边会被引擎自动识别为延迟边（UI 以 `z⁻¹` 与点划线标记），`unitDelay` 作为显式 z⁻¹ 元件断开组合回边。
 
 ### 3.2 constexpr
 

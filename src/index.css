@@ -4773,3 +4773,97 @@ button.status-chip.status-error:hover {
   border-color: rgba(143, 124, 255, 0.55);
   background: rgba(143, 124, 255, 0.12);
 }
+
+/* ── 流程层语义：数据触发流 / 触发门控 / 反馈回边 ───────────── */
+
+.flow-edge-pulse {
+  pointer-events: none;
+  stroke-linecap: round;
+}
+
+.flow-edge-pulse-data {
+  stroke: var(--edge-color);
+  stroke-width: 2.4;
+  stroke-dasharray: 2 46;
+  opacity: 0.85;
+  animation: flow-pulse-data 2.4s linear infinite;
+}
+
+.flow-edge-pulse-trigger {
+  stroke: #e879f9;
+  stroke-width: 2.4;
+  stroke-dasharray: 6 34;
+  opacity: 0.95;
+  animation: flow-pulse-trigger 1.3s linear infinite;
+}
+
+@keyframes flow-pulse-data {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+@keyframes flow-pulse-trigger {
+  to {
+    stroke-dashoffset: -40;
+  }
+}
+
+[data-motion='reduced'] .flow-edge-pulse {
+  animation: none;
+  opacity: 0;
+}
+
+.react-flow__edge.flow-edge-data.flow-edge-feedback .react-flow__edge-path {
+  stroke: #ffc857;
+  stroke-dasharray: 10 4 2 4;
+}
+
+.react-flow__edge.flow-edge-trigger.flow-edge-feedback .react-flow__edge-path {
+  stroke-dasharray: 10 4 2 4;
+}
+
+.react-flow__edge.flow-edge-data.flow-edge-feedback .flow-edge-pulse {
+  stroke: #ffc857;
+  stroke-dasharray: 4 44;
+}
+
+.flow-edge-badge {
+  position: absolute;
+  z-index: 2;
+  padding: 1px 5px;
+  border: 1px solid rgba(255, 200, 87, 0.55);
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: #ffc857;
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 14px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  pointer-events: auto;
+  cursor: help;
+}
+
+.flow-port-delay-badge {
+  flex: none;
+  padding: 0 3px;
+  border: 1px solid rgba(255, 200, 87, 0.4);
+  border-radius: 3px;
+  background: rgba(255, 200, 87, 0.12);
+  color: #ffc857;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  line-height: 13px;
+  cursor: help;
+}
+
+.canvas-trigger-only .flow-node:not(.flow-node-has-trigger) {
+  opacity: 0.5;
+}
+
+.canvas-trigger-only .flow-node-has-trigger {
+  border-color: rgba(232, 121, 249, 0.6);
+  box-shadow:
+    0 0 0 1px rgba(232, 121, 249, 0.28),
+    var(--node-shadow);
+}

@@ -32,23 +32,29 @@ import { useUiStore } from '../store/uiStore'
 import { useViewStore } from '../store/viewStore'
 import RoutedEdge from './edges/RoutedEdge'
 import { buildRoutedEdges, type RoutingNode } from './edges/routing'
+import { detectFeedbackConnectionIds } from './feedbackEdges'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
 import { usePlacementContext } from './placement'
 
 const nodeTypes = { block: BlockNode }
-const edgeTypes = { routed: RoutedEdge }
+const edgeTypes = { routed: RoutedEdge, flowDefault: RoutedEdge }
 
 function buildNodes(
   blocks: BlockInstance[],
   selectedBlockIds: string[],
   connectingSourceId: string | null,
+  feedbackInputsByBlock?: ReadonlyMap<string, string[]>,
 ): BlockFlowNode[] {
   const selected = new Set(selectedBlockIds)
   return blocks.map((block) => ({
     id: block.id,
     type: 'block',
     position: block.position,
-    data: { blockId: block.id, connecting: block.id === connectingSourceId },
+    data: {
+      blockId: block.id,
+      connecting: block.id === connectingSourceId,
+      feedbackInputs: feedbackInputsByBlock?.get(block.id),
+    },
     selected: selected.has(block.id),
   }))
 }
@@ -57,18 +63,23 @@ function buildDefaultEdges(
   connections: ProjectConnection[],
   selectedConnectionId: string | null,
   triggerConnectionIds: ReadonlySet<string> = new Set(),
+  feedbackConnectionIds: ReadonlySet<string> = new Set(),
 ): Edge[] {
   return connections.map((connection) => {
     const trigger = triggerConnectionIds.has(connection.id)
+    const feedback = feedbackConnectionIds.has(connection.id)
     return {
       id: connection.id,
+      type: 'flowDefault',
       source: connection.from.blockId,
       sourceHandle: connection.from.port,
       target: connection.to.blockId,
       targetHandle: connection.to.port,
       selected: connection.id === selectedConnectionId,
-      className: `flow-edge ${trigger ? 'flow-edge-trigger' : 'flow-edge-data'}`,
-      data: { flowLayer: trigger ? 'trigger' : 'data' },
+      className: `flow-edge ${trigger ? 'flow-edge-trigger' : 'flow-edge-data'}${
+        feedback ? ' flow-edge-feedback' : ''
+      }`,
+      data: { flowLayer: trigger ? 'trigger' : 'data', feedback, style: 'default' },
     }
   })
 }
@@ -153,9 +164,26 @@ function CanvasInner() {
     return () => timers.forEach((timer) => window.clearTimeout(timer))
   }, [fitView, fitViewRequest])
 
+  const feedbackConnectionIds = useMemo(
+    () => detectFeedbackConnectionIds(graph.blocks, graph.connections),
+    [graph.blocks, graph.connections],
+  )
+  const feedbackInputsByBlock = useMemo(() => {
+    const result = new Map<string, string[]>()
+    for (const connection of graph.connections) {
+      if (!feedbackConnectionIds.has(connection.id)) {
+        continue
+      }
+      const inputs = result.get(connection.to.blockId) ?? []
+      inputs.push(connection.to.port)
+      result.set(connection.to.blockId, inputs)
+    }
+    return result
+  }, [feedbackConnectionIds, graph.connections])
+
   const nodes = useMemo(
-    () => buildNodes(graph.blocks, selectedBlockIds, connectingSourceId),
-    [connectingSourceId, graph.blocks, selectedBlockIds],
+    () => buildNodes(graph.blocks, selectedBlockIds, connectingSourceId, feedbackInputsByBlock),
+    [connectingSourceId, feedbackInputsByBlock, graph.blocks, selectedBlockIds],
   )
   const nodeIds = useMemo(() => graph.blocks.map((block) => block.id), [graph.blocks])
   const internalNodes = useInternalNodes(nodeIds)
@@ -197,17 +225,30 @@ function CanvasInner() {
   const edges = useMemo(() => {
     const built =
       edgeStyle === 'default'
-        ? buildDefaultEdges(visibleConnections, selectedConnectionId, triggerConnectionIds)
+        ? buildDefaultEdges(
+            visibleConnections,
+            selectedConnectionId,
+            triggerConnectionIds,
+            feedbackConnectionIds,
+          )
         : buildRoutedEdges(
             visibleConnections,
             selectedConnectionId,
             nodeLookup as unknown as ReadonlyMap<string, RoutingNode>,
             triggerConnectionIds,
+            feedbackConnectionIds,
           )
     return built.map((edge) =>
       triggerConnectionIds.has(edge.id) ? { ...edge, markerEnd: 'url(#flow-trigger-arrow)' } : edge,
     )
-  }, [edgeStyle, visibleConnections, nodeLookup, selectedConnectionId, triggerConnectionIds])
+  }, [
+    edgeStyle,
+    feedbackConnectionIds,
+    visibleConnections,
+    nodeLookup,
+    selectedConnectionId,
+    triggerConnectionIds,
+  ])
 
   const onNodesChange: OnNodesChange<BlockFlowNode> = useCallback(
     (changeset) => {
@@ -489,7 +530,7 @@ function CanvasInner() {
     <section
       className={`canvas${showDataLayer ? '' : ' canvas-hide-data-layer'}${
         showTriggerLayer ? '' : ' canvas-hide-trigger-layer'
-      }`}
+      }${showTriggerLayer && !showDataLayer ? ' canvas-trigger-only' : ''}`}
       aria-label="画布"
       ref={containerRef}
     >
@@ -618,7 +659,7 @@ function CanvasInner() {
             type="button"
             className={`flow-layer-btn${showDataLayer ? ' is-on' : ''}`}
             aria-pressed={showDataLayer}
-            title="数据流层：显示或隐藏数据连线与数据端口"
+            title="数据流层（数据更新触发）：显示/隐藏数据连线与端口；上游更新沿数据边触发下游重算"
             onClick={toggleDataLayer}
           >
             <span className="flow-layer-swatch flow-layer-swatch-data" aria-hidden="true" />
@@ -628,7 +669,7 @@ function CanvasInner() {
             type="button"
             className={`flow-layer-btn${showTriggerLayer ? ' is-on' : ''}`}
             aria-pressed={showTriggerLayer}
-            title="触发流层：显示或隐藏触发连线与触发端口"
+            title="触发流层（执行触发门控）：显示/隐藏触发连线与端口；高电平执行，低电平冻结"
             onClick={toggleTriggerLayer}
           >
             <span className="flow-layer-swatch flow-layer-swatch-trigger" aria-hidden="true" />
