@@ -12,6 +12,12 @@ interface LayoutResizerProps {
   decreaseKey: string
   onResize: (value: number) => void
   onReset?: () => void
+  /** 拖拽原始尺寸不超过该值时触发折叠（例如面板被拖到远小于最小宽度）。 */
+  collapseThreshold?: number
+  onCollapse?: () => void
+  /** 拖拽原始尺寸达到该值时触发全屏/展开（例如示波器向上拖过最大高度）。 */
+  expandThreshold?: number
+  onExpand?: () => void
 }
 
 export default function LayoutResizer({
@@ -25,12 +31,17 @@ export default function LayoutResizer({
   decreaseKey,
   onResize,
   onReset,
+  collapseThreshold,
+  onCollapse,
+  expandThreshold,
+  onExpand,
 }: LayoutResizerProps) {
   const dragRef = useRef<{
     pointerId: number
     startX: number
     startY: number
     startValue: number
+    triggered: boolean
   } | null>(null)
   const [dragging, setDragging] = useState(false)
 
@@ -58,16 +69,46 @@ export default function LayoutResizer({
       startX: event.clientX,
       startY: event.clientY,
       startValue: value,
+      triggered: false,
     }
     setDragging(true)
   }
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
+    if (!drag || drag.pointerId !== event.pointerId || drag.triggered) return
     const delta =
       orientation === 'vertical' ? event.clientX - drag.startX : event.clientY - drag.startY
-    onResize(drag.startValue + delta * deltaSign)
+    const rawValue = drag.startValue + delta * deltaSign
+
+    const trigger = (callback: (() => void) | undefined) => {
+      drag.triggered = true
+      dragRef.current = null
+      setDragging(false)
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId)
+      }
+      callback?.()
+    }
+
+    if (
+      onCollapse &&
+      collapseThreshold !== undefined &&
+      rawValue <= collapseThreshold
+    ) {
+      trigger(onCollapse)
+      return
+    }
+    if (
+      onExpand &&
+      expandThreshold !== undefined &&
+      rawValue >= expandThreshold
+    ) {
+      trigger(onExpand)
+      return
+    }
+
+    onResize(rawValue)
   }
 
   const finishDrag = (event: React.PointerEvent<HTMLDivElement>) => {

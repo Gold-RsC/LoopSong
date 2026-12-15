@@ -4,6 +4,7 @@ import {
   INSPECTOR_MIN_WIDTH,
   LIBRARY_MAX_WIDTH,
   LIBRARY_MIN_WIDTH,
+  LAYOUT_DRAG_OVERSCROLL,
   useLayoutStore,
 } from '../store/layoutStore'
 import Canvas from './Canvas'
@@ -93,6 +94,8 @@ export default function Workspace({ className = '' }: WorkspaceProps) {
             decreaseKey="ArrowLeft"
             onResize={setLibraryWidth}
             onReset={resetLibraryWidth}
+            collapseThreshold={LIBRARY_MIN_WIDTH - LAYOUT_DRAG_OVERSCROLL}
+            onCollapse={() => setLibraryCollapsed(true)}
           />
         )}
         <Canvas />
@@ -110,6 +113,8 @@ export default function Workspace({ className = '' }: WorkspaceProps) {
             decreaseKey="ArrowRight"
             onResize={setInspectorWidth}
             onReset={resetInspectorWidth}
+            collapseThreshold={INSPECTOR_MIN_WIDTH - LAYOUT_DRAG_OVERSCROLL}
+            onCollapse={() => setInspectorCollapsed(true)}
           />
         )}
         {inspectorCollapsed ? (

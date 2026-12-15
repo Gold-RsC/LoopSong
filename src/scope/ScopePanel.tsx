@@ -6,7 +6,12 @@ import { downloadText } from '../store/persistence'
 import { useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
-import { SCOPE_MAX_HEIGHT, SCOPE_MIN_HEIGHT, useLayoutStore } from '../store/layoutStore'
+import {
+  LAYOUT_DRAG_OVERSCROLL,
+  SCOPE_MAX_HEIGHT,
+  SCOPE_MIN_HEIGHT,
+  useLayoutStore,
+} from '../store/layoutStore'
 import LayoutResizer from '../editor/LayoutResizer'
 import MeasureDialog, { type ScopeMeasureSnapshot } from './MeasureDialog'
 import type { SnapMode } from './scopeAnalysis'
@@ -128,13 +133,33 @@ function ScopeToolGroup({
   children,
 }: ScopeToolGroupProps) {
   const bodyRef = useRef<HTMLDivElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
   const collapseTimerRef = useRef<number | null>(null)
+  const [contentWidth, setContentWidth] = useState(0)
 
   const clearCollapseTimer = () => {
     if (collapseTimerRef.current != null) {
       window.clearTimeout(collapseTimerRef.current)
       collapseTimerRef.current = null
     }
+  }
+
+  const hasFocusInside = () => {
+    const active = document.activeElement
+    return active instanceof HTMLElement && Boolean(bodyRef.current?.contains(active))
+  }
+
+  const scheduleCollapse = (delay: number) => {
+    clearCollapseTimer()
+    if (!expanded || hasFocusInside()) {
+      return
+    }
+    collapseTimerRef.current = window.setTimeout(() => {
+      collapseTimerRef.current = null
+      if (!hasFocusInside()) {
+        onCollapse(id)
+      }
+    }, delay)
   }
 
   useEffect(() => {
@@ -153,26 +178,30 @@ function ScopeToolGroup({
 
   useEffect(() => () => clearCollapseTimer(), [])
 
+  useEffect(() => {
+    const inner = innerRef.current
+    if (!inner) {
+      return
+    }
+    const update = () => {
+      setContentWidth(Math.ceil(Math.max(inner.scrollWidth, inner.getBoundingClientRect().width)))
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(inner)
+    return () => observer.disconnect()
+  }, [])
+
   return (
     <section
       className={`scope-tool-group${expanded ? ' is-open' : ''}`}
       aria-label={label}
       onMouseEnter={clearCollapseTimer}
-      onMouseLeave={() => {
-        clearCollapseTimer()
-        if (!expanded) {
-          return
-        }
-        collapseTimerRef.current = window.setTimeout(() => {
-          collapseTimerRef.current = null
-          onCollapse(id)
-        }, 200)
-      }}
+      onMouseLeave={() => scheduleCollapse(200)}
+      onFocusCapture={clearCollapseTimer}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          if (expanded) {
-            onCollapse(id)
-          }
+          scheduleCollapse(0)
         }
       }}
     >
@@ -184,11 +213,16 @@ function ScopeToolGroup({
       >
         <span>{label}</span>
         <span className="scope-tool-group-caret" aria-hidden="true">
-          ▸
+          »
         </span>
       </button>
-      <div ref={bodyRef} className="scope-tool-group-collapse" aria-hidden={!expanded}>
-        <div className="scope-tool-group-collapse-inner">
+      <div
+        ref={bodyRef}
+        className="scope-tool-group-collapse"
+        style={{ width: expanded ? `${contentWidth}px` : '0px' }}
+        aria-hidden={!expanded}
+      >
+        <div ref={innerRef} className="scope-tool-group-collapse-inner">
           <div className="scope-tool-group-items">{children}</div>
         </div>
       </div>
@@ -213,11 +247,53 @@ export default function ScopePanel() {
   const [hiddenChannels, setHiddenChannels] = useState<Set<string>>(new Set())
   const [yScale, setYScale] = useState(1)
   const [expandedGroup, setExpandedGroup] = useState<ScopeToolGroupId | null>(null)
+  const [scopeFullscreen, setScopeFullscreen] = useState(false)
   const [snapMode, setSnapMode] = useState<SnapMode>('off')
   const [snapChannelKey, setSnapChannelKey] = useState('')
   const [selection, setSelection] = useState<ScopeSelectionRange | null>(null)
   const [measureSnapshot, setMeasureSnapshot] = useState<ScopeMeasureSnapshot | null>(null)
   const chartRef = useRef<UPlotChartHandle>(null)
+  const plotRef = useRef<HTMLDivElement>(null)
+  const isScopeFullscreen = scopeFullscreen && !scopeCollapsed
+
+  useEffect(() => {
+    if (!isScopeFullscreen) {
+      return
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        setScopeFullscreen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown, true)
+    return () => window.removeEventListener('keydown', handleKeyDown, true)
+  }, [isScopeFullscreen])
+
+  useEffect(() => {
+    if (scopeCollapsed) {
+      return
+    }
+    const plot = plotRef.current
+    if (!plot) {
+      return
+    }
+    const handleWheel = (event: WheelEvent) => {
+      if (event.deltaY === 0) {
+        return
+      }
+      event.preventDefault()
+      const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY
+      const factor = Math.exp(Math.max(-0.35, Math.min(0.35, delta * 0.0015)))
+      setYScale((previous) => {
+        const next = Math.min(50, Math.max(0.05, previous * factor))
+        return Number(next.toFixed(3))
+      })
+    }
+    plot.addEventListener('wheel', handleWheel, { passive: false })
+    return () => plot.removeEventListener('wheel', handleWheel)
+  }, [scopeCollapsed])
 
   const scopes = useMemo(
     () => project.blocks.filter((block) => block.type === 'scope'),
@@ -429,10 +505,13 @@ export default function ScopePanel() {
           className="scope-collapsed-button"
           aria-label="展开示波器面板"
           title="展开示波器面板"
-          onClick={() => setScopeCollapsed(false)}
+          onClick={() => {
+            setScopeFullscreen(false)
+            setScopeCollapsed(false)
+          }}
         >
           <span className="scope-collapsed-arrow" aria-hidden="true">
-            ▲
+            »
           </span>
           <span className="scope-collapsed-title">示波器</span>
           {activeScope && (
@@ -449,19 +528,29 @@ export default function ScopePanel() {
   }
 
   return (
-    <section className="scope-panel" style={{ height: `${scopeHeight}px` }} aria-label="示波器">
-      <LayoutResizer
-        orientation="horizontal"
-        ariaLabel="调整示波器面板高度"
-        value={scopeHeight}
-        min={SCOPE_MIN_HEIGHT}
-        max={SCOPE_MAX_HEIGHT}
-        deltaSign={-1}
-        increaseKey="ArrowUp"
-        decreaseKey="ArrowDown"
-        onResize={setScopeHeight}
-        onReset={resetScopeHeight}
-      />
+    <section
+      className={`scope-panel${isScopeFullscreen ? ' scope-panel-fullscreen' : ''}`}
+      style={isScopeFullscreen ? undefined : { height: `${scopeHeight}px` }}
+      aria-label="示波器"
+    >
+      {!isScopeFullscreen && (
+        <LayoutResizer
+          orientation="horizontal"
+          ariaLabel="调整示波器面板高度"
+          value={scopeHeight}
+          min={SCOPE_MIN_HEIGHT}
+          max={SCOPE_MAX_HEIGHT}
+          deltaSign={-1}
+          increaseKey="ArrowUp"
+          decreaseKey="ArrowDown"
+          onResize={setScopeHeight}
+          onReset={resetScopeHeight}
+          collapseThreshold={SCOPE_MIN_HEIGHT - LAYOUT_DRAG_OVERSCROLL}
+          onCollapse={() => setScopeCollapsed(true)}
+          expandThreshold={SCOPE_MAX_HEIGHT + LAYOUT_DRAG_OVERSCROLL}
+          onExpand={() => setScopeFullscreen(true)}
+        />
+      )}
       <header className="scope-header">
         <div className="scope-heading">
           <h2>示波器</h2>
@@ -514,11 +603,23 @@ export default function ScopePanel() {
         <button
           type="button"
           className="panel-collapse-btn"
+          aria-label={isScopeFullscreen ? '退出全屏示波器' : '全屏示波器'}
+          title={isScopeFullscreen ? '退出全屏（Esc）' : '全屏示波器'}
+          onClick={() => setScopeFullscreen((previous) => !previous)}
+        >
+          <span aria-hidden="true">{isScopeFullscreen ? '⤡' : '⤢'}</span>
+        </button>
+        <button
+          type="button"
+          className="panel-collapse-btn scope-collapse-btn"
           aria-label="折叠示波器面板"
           title="折叠示波器面板"
-          onClick={() => setScopeCollapsed(true)}
+          onClick={() => {
+            setScopeFullscreen(false)
+            setScopeCollapsed(true)
+          }}
         >
-          <span aria-hidden="true">▼</span>
+          <span aria-hidden="true">»</span>
         </button>
       </header>
 
@@ -547,7 +648,7 @@ export default function ScopePanel() {
               }}
             />
           </label>
-          <label className="scope-control">
+          <label className="scope-control" title="鼠标滚轮可直接调节 Y 倍率">
             <span>Y 倍率</span>
             <ScopeNumberInput
               value={yScale}
@@ -759,7 +860,7 @@ export default function ScopePanel() {
         </ScopeToolGroup>
       </div>
 
-      <div className="scope-plot">
+      <div className="scope-plot" ref={plotRef}>
         {activeScope && visibleSeries.length > 0 ? (
           <UPlotChart
             ref={chartRef}

@@ -2393,6 +2393,16 @@ button.status-chip.status-error:hover {
   max-height: none;
 }
 
+.scope-panel.scope-panel-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  width: 100vw;
+  height: auto;
+  max-height: none;
+  border-top: none;
+}
+
 .scope-collapsed-button {
   display: flex;
   flex: 1;
@@ -2416,9 +2426,17 @@ button.status-chip.status-error:hover {
 }
 
 .scope-collapsed-arrow {
+  display: inline-block;
   color: var(--accent);
-  font-size: 14px;
+  font-size: 17px;
+  font-weight: 600;
   line-height: 1;
+  transform: rotate(-90deg);
+}
+
+.scope-collapse-btn span {
+  display: inline-block;
+  transform: rotate(90deg);
 }
 
 .scope-collapsed-title {

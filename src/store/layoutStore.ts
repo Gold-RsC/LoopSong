@@ -11,6 +11,9 @@ export const DEFAULT_LIBRARY_WIDTH = 240
 export const DEFAULT_INSPECTOR_WIDTH = 272
 export const DEFAULT_SCOPE_HEIGHT = 300
 
+/** 拖拽越过最小/最大尺寸多少像素后触发折叠或全屏。 */
+export const LAYOUT_DRAG_OVERSCROLL = 48
+
 const LAYOUT_STORAGE_KEY = 'loopsong.layout'
 
 export type LayoutPreset = 'edit' | 'debug' | 'canvas'
