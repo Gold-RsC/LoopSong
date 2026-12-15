@@ -1,7 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { getBlockDefinition } from '../blocks/catalog'
 import { getEngineScopeCsv, updateEngineParams } from '../engine/client'
-import type { ScopeFrame } from '../engine/types'
 import { useEngineStore } from '../store/engineStore'
 import { downloadText } from '../store/persistence'
 import { useProjectStore } from '../store/projectStore'
@@ -107,20 +106,90 @@ function isSnapMode(value: unknown): value is SnapMode {
   return value === 'off' || value === 'sample' || value === 'zero' || value === 'extrema'
 }
 
+type ScopeToolGroupId = 'display' | 'trigger' | 'cursor' | 'measure' | 'export'
+
+interface ScopeToolGroupProps {
+  id: ScopeToolGroupId
+  label: string
+  expanded: boolean
+  onToggle: (id: ScopeToolGroupId) => void
+  onCollapse: (id: ScopeToolGroupId) => void
+  children: React.ReactNode
+}
+
+function ScopeToolGroup({
+  id,
+  label,
+  expanded,
+  onToggle,
+  onCollapse,
+  children,
+}: ScopeToolGroupProps) {
+  const bodyRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!body) {
+      return
+    }
+    body.toggleAttribute('inert', !expanded)
+    if (!expanded) {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && body.contains(active)) {
+        active.blur()
+      }
+    }
+  }, [expanded])
+
+  return (
+    <section
+      className={`scope-tool-group${expanded ? ' is-open' : ''}`}
+      aria-label={label}
+      onMouseLeave={() => {
+        if (expanded) {
+          onCollapse(id)
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          if (expanded) {
+            onCollapse(id)
+          }
+        }
+      }}
+    >
+      <button
+        type="button"
+        className="scope-tool-group-toggle"
+        aria-expanded={expanded}
+        onClick={() => onToggle(id)}
+      >
+        <span>{label}</span>
+        <span className="scope-tool-group-caret" aria-hidden="true">
+          ›
+        </span>
+      </button>
+      <div ref={bodyRef} className="scope-tool-group-collapse" aria-hidden={!expanded}>
+        <div className="scope-tool-group-collapse-inner">
+          <div className="scope-tool-group-items">{children}</div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export default function ScopePanel() {
   const project = useProjectStore((state) => state.project)
   const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
   const frames = useEngineStore((state) => state.scopeFrames)
   const running = useEngineStore((state) => state.status.running)
-  const scopePaused = useEngineStore((state) => state.scopePaused)
-  const setScopePaused = useEngineStore((state) => state.setScopePaused)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const theme = useThemeStore((state) => state.theme)
   const channelColors = theme === 'light' ? LIGHT_CHANNEL_COLORS : DARK_CHANNEL_COLORS
   const [selectedScopeId, setSelectedScopeId] = useState<string | null>(null)
   const [hiddenChannels, setHiddenChannels] = useState<Set<string>>(new Set())
   const [yScale, setYScale] = useState(1)
-  const [frozenFrames, setFrozenFrames] = useState<Record<string, ScopeFrame>>({})
+  const [expandedGroup, setExpandedGroup] = useState<ScopeToolGroupId | null>(null)
   const [snapMode, setSnapMode] = useState<SnapMode>('off')
   const [snapChannelKey, setSnapChannelKey] = useState('')
   const [selection, setSelection] = useState<ScopeSelectionRange | null>(null)
@@ -187,34 +256,32 @@ export default function ScopePanel() {
   const frame = activeScope
     ? frames.find((candidate) => candidate.scopeId === activeScope.id)
     : undefined
-  const displayedFrame =
-    scopePaused && activeScope ? (frozenFrames[activeScope.id] ?? frame) : frame
 
   const chartData = useMemo(() => {
-    if (!displayedFrame) {
+    if (!frame) {
       return {
         time: [] as number[],
         channels: visibleSeries.map(() => [] as number[]),
         waitingTrigger: false,
       }
     }
-    const byPort = new Map(displayedFrame.channels.map((channel) => [channel.portId, channel.data]))
+    const byPort = new Map(frame.channels.map((channel) => [channel.portId, channel.data]))
     return {
-      time: Array.from(displayedFrame.time),
+      time: Array.from(frame.time),
       channels: visibleSeries.map((entry) => {
         const data = byPort.get(entry.key)
         return data ? Array.from(data) : []
       }),
-      waitingTrigger: triggerMode === 'normal' && !displayedFrame.triggered,
+      waitingTrigger: triggerMode === 'normal' && !frame.triggered,
     }
-  }, [displayedFrame, triggerMode, visibleSeries])
+  }, [frame, triggerMode, visibleSeries])
 
   const hasData = chartData.time.length > 0
   const timeWindow = Number(activeScope?.params.timeWindow ?? 0.02)
   const triggerMarkerVisible =
     Boolean(activeScope) &&
     triggerMode !== 'free' &&
-    Boolean(displayedFrame?.triggered) &&
+    Boolean(frame?.triggered) &&
     visibleSeries.length > 0
 
   const updateScopeParam = (patch: Record<string, unknown>) => {
@@ -297,6 +364,14 @@ export default function ScopePanel() {
     })
   }
 
+  const toggleGroup = (id: ScopeToolGroupId) => {
+    setExpandedGroup((previous) => (previous === id ? null : id))
+  }
+
+  const collapseGroup = (id: ScopeToolGroupId) => {
+    setExpandedGroup((previous) => (previous === id ? null : previous))
+  }
+
   const triggerStatus =
     triggerMode === 'free'
       ? '自由运行'
@@ -370,206 +445,205 @@ export default function ScopePanel() {
       </header>
 
       <div className="scope-toolbar">
-        <section className="scope-tool-group" aria-label="显示">
-          <span className="scope-tool-group-label">显示</span>
-          <div className="scope-tool-group-items">
-            <label className="scope-control">
-              <span>时基</span>
-              <ScopeNumberInput
-                value={timeWindow * 1000}
-                ariaLabel="时基"
-                min={0.1}
-                max={5000}
-                step={0.1}
-                suffix="ms"
-                onCommit={(value) => {
-                  const seconds = value / 1000
-                  if (seconds >= 0.0001 && seconds <= 5) {
-                    updateScopeParam({ timeWindow: seconds })
-                  }
-                }}
-              />
-            </label>
-            <label className="scope-control">
-              <span>Y 倍率</span>
-              <ScopeNumberInput
-                value={yScale}
-                ariaLabel="Y 倍率"
-                min={0.05}
-                step={0.1}
-                suffix="×"
-                onCommit={(value) => {
-                  if (value > 0) {
-                    setYScale(value)
-                  }
-                }}
-              />
-            </label>
-            <button
-              className="btn btn-small"
-              type="button"
-              disabled={!activeScope}
-              onClick={() => {
-                if (!scopePaused && activeScope && frame) {
-                  setFrozenFrames((previous) => ({
-                    ...previous,
-                    [activeScope.id]: frame,
-                  }))
+        <ScopeToolGroup
+          id="display"
+          label="显示"
+          expanded={expandedGroup === 'display'}
+          onToggle={toggleGroup}
+          onCollapse={collapseGroup}
+        >
+          <label className="scope-control">
+            <span>时基</span>
+            <ScopeNumberInput
+              value={timeWindow * 1000}
+              ariaLabel="时基"
+              min={0.1}
+              max={5000}
+              step={0.1}
+              suffix="ms"
+              onCommit={(value) => {
+                const seconds = value / 1000
+                if (seconds >= 0.0001 && seconds <= 5) {
+                  updateScopeParam({ timeWindow: seconds })
                 }
-                setScopePaused(!scopePaused)
+              }}
+            />
+          </label>
+          <label className="scope-control">
+            <span>Y 倍率</span>
+            <ScopeNumberInput
+              value={yScale}
+              ariaLabel="Y 倍率"
+              min={0.05}
+              step={0.1}
+              suffix="×"
+              onCommit={(value) => {
+                if (value > 0) {
+                  setYScale(value)
+                }
+              }}
+            />
+          </label>
+        </ScopeToolGroup>
+
+        <ScopeToolGroup
+          id="trigger"
+          label="触发"
+          expanded={expandedGroup === 'trigger'}
+          onToggle={toggleGroup}
+          onCollapse={collapseGroup}
+        >
+          <label className="scope-control">
+            <span>模式</span>
+            <select
+              className="scope-select"
+              aria-label="触发模式"
+              value={triggerMode}
+              onChange={(event) =>
+                updateScopeParam({ triggerMode: event.target.value as TriggerMode })
+              }
+            >
+              <option value="auto">Auto</option>
+              <option value="normal">Normal</option>
+              <option value="free">Free</option>
+            </select>
+          </label>
+          <label className="scope-control">
+            <span>边沿</span>
+            <select
+              className="scope-select"
+              aria-label="触发边沿"
+              value={triggerEdge}
+              disabled={triggerMode === 'free'}
+              onChange={(event) =>
+                updateScopeParam({ triggerEdge: event.target.value as TriggerEdge })
+              }
+            >
+              <option value="rising">上升</option>
+              <option value="falling">下降</option>
+            </select>
+          </label>
+          <label className="scope-control">
+            <span>电平</span>
+            <ScopeNumberInput
+              value={triggerLevel}
+              ariaLabel="触发电平"
+              step={0.1}
+              disabled={triggerMode === 'free'}
+              onCommit={(value) => updateScopeParam({ triggerLevel: value })}
+            />
+          </label>
+          <label className="scope-control">
+            <span>源</span>
+            <select
+              className="scope-select"
+              aria-label="触发源"
+              value={triggerSourceKey ?? ''}
+              disabled={series.length === 0 || triggerMode === 'free'}
+              onChange={(event) => updateScopeParam({ triggerSource: event.target.value || '' })}
+            >
+              {series.map((entry) => (
+                <option key={entry.key} value={entry.key}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="scope-trigger-status-wrap">
+            <span className="scope-trigger-status-label">状态</span>
+            <span className={`scope-trigger-status scope-trigger-status-${triggerStatusTone}`}>
+              <i className="scope-trigger-status-dot" aria-hidden="true" />
+              {triggerStatus}
+            </span>
+          </span>
+        </ScopeToolGroup>
+
+        <ScopeToolGroup
+          id="cursor"
+          label="游标"
+          expanded={expandedGroup === 'cursor'}
+          onToggle={toggleGroup}
+          onCollapse={collapseGroup}
+        >
+          <label className="scope-control">
+            <span>吸附</span>
+            <select
+              className="scope-select"
+              aria-label="游标吸附"
+              value={snapMode}
+              onChange={(event) => {
+                const next = event.target.value
+                if (isSnapMode(next)) {
+                  setSnapMode(next)
+                }
               }}
             >
-              {scopePaused ? '继续显示' : '暂停显示'}
-            </button>
-          </div>
-        </section>
-
-        <section className="scope-tool-group" aria-label="触发">
-          <span className="scope-tool-group-label">触发</span>
-          <div className="scope-tool-group-items">
+              <option value="off">关闭</option>
+              <option value="sample">采样点</option>
+              <option value="zero">过零点</option>
+              <option value="extrema">极值</option>
+            </select>
+          </label>
+          {snapMode !== 'off' && visibleSeries.length > 1 && (
             <label className="scope-control">
-              <span>模式</span>
+              <span>基准</span>
               <select
                 className="scope-select"
-                aria-label="触发模式"
-                value={triggerMode}
-                onChange={(event) =>
-                  updateScopeParam({ triggerMode: event.target.value as TriggerMode })
-                }
+                aria-label="吸附通道"
+                value={snapChannelKeyResolved}
+                onChange={(event) => setSnapChannelKey(event.target.value)}
               >
-                <option value="auto">Auto</option>
-                <option value="normal">Normal</option>
-                <option value="free">Free</option>
-              </select>
-            </label>
-            <label className="scope-control">
-              <span>边沿</span>
-              <select
-                className="scope-select"
-                aria-label="触发边沿"
-                value={triggerEdge}
-                disabled={triggerMode === 'free'}
-                onChange={(event) =>
-                  updateScopeParam({ triggerEdge: event.target.value as TriggerEdge })
-                }
-              >
-                <option value="rising">上升</option>
-                <option value="falling">下降</option>
-              </select>
-            </label>
-            <label className="scope-control">
-              <span>电平</span>
-              <ScopeNumberInput
-                value={triggerLevel}
-                ariaLabel="触发电平"
-                step={0.1}
-                disabled={triggerMode === 'free'}
-                onCommit={(value) => updateScopeParam({ triggerLevel: value })}
-              />
-            </label>
-            <label className="scope-control">
-              <span>源</span>
-              <select
-                className="scope-select"
-                aria-label="触发源"
-                value={triggerSourceKey ?? ''}
-                disabled={series.length === 0 || triggerMode === 'free'}
-                onChange={(event) => updateScopeParam({ triggerSource: event.target.value || '' })}
-              >
-                {series.map((entry) => (
+                {visibleSeries.map((entry) => (
                   <option key={entry.key} value={entry.key}>
                     {entry.label}
                   </option>
                 ))}
               </select>
             </label>
-            <span className="scope-trigger-status-wrap">
-              <span className="scope-trigger-status-label">状态</span>
-              <span className={`scope-trigger-status scope-trigger-status-${triggerStatusTone}`}>
-                <i className="scope-trigger-status-dot" aria-hidden="true" />
-                {triggerStatus}
-              </span>
-            </span>
-          </div>
-        </section>
+          )}
+        </ScopeToolGroup>
 
-        <section className="scope-tool-group" aria-label="游标">
-          <span className="scope-tool-group-label">游标</span>
-          <div className="scope-tool-group-items">
-            <label className="scope-control">
-              <span>吸附</span>
-              <select
-                className="scope-select"
-                aria-label="游标吸附"
-                value={snapMode}
-                onChange={(event) => {
-                  const next = event.target.value
-                  if (isSnapMode(next)) {
-                    setSnapMode(next)
-                  }
-                }}
-              >
-                <option value="off">关闭</option>
-                <option value="sample">采样点</option>
-                <option value="zero">过零点</option>
-                <option value="extrema">极值</option>
-              </select>
-            </label>
-            {snapMode !== 'off' && visibleSeries.length > 1 && (
-              <label className="scope-control">
-                <span>基准</span>
-                <select
-                  className="scope-select"
-                  aria-label="吸附通道"
-                  value={snapChannelKeyResolved}
-                  onChange={(event) => setSnapChannelKey(event.target.value)}
-                >
-                  {visibleSeries.map((entry) => (
-                    <option key={entry.key} value={entry.key}>
-                      {entry.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
-        </section>
+        <ScopeToolGroup
+          id="measure"
+          label="测量与分析"
+          expanded={expandedGroup === 'measure'}
+          onToggle={toggleGroup}
+          onCollapse={collapseGroup}
+        >
+          <button
+            className="btn btn-small"
+            type="button"
+            disabled={!activeScope}
+            onClick={openMeasureDialog}
+          >
+            测量
+          </button>
+        </ScopeToolGroup>
 
-        <section className="scope-tool-group" aria-label="测量与分析">
-          <span className="scope-tool-group-label">测量与分析</span>
-          <div className="scope-tool-group-items">
-            <button
-              className="btn btn-small"
-              type="button"
-              disabled={!activeScope}
-              onClick={openMeasureDialog}
-            >
-              测量
-            </button>
-          </div>
-        </section>
-
-        <section className="scope-tool-group" aria-label="导出">
-          <span className="scope-tool-group-label">导出</span>
-          <div className="scope-tool-group-items">
-            <button
-              className="btn btn-small"
-              type="button"
-              disabled={!activeScope || !hasData}
-              onClick={handleExportPng}
-            >
-              导出 PNG
-            </button>
-            <button
-              className="btn btn-small"
-              type="button"
-              disabled={!activeScope || !hasData}
-              onClick={() => void handleExport()}
-            >
-              导出 CSV
-            </button>
-          </div>
-        </section>
+        <ScopeToolGroup
+          id="export"
+          label="导出"
+          expanded={expandedGroup === 'export'}
+          onToggle={toggleGroup}
+          onCollapse={collapseGroup}
+        >
+          <button
+            className="btn btn-small"
+            type="button"
+            disabled={!activeScope || !hasData}
+            onClick={handleExportPng}
+          >
+            导出 PNG
+          </button>
+          <button
+            className="btn btn-small"
+            type="button"
+            disabled={!activeScope || !hasData}
+            onClick={() => void handleExport()}
+          >
+            导出 CSV
+          </button>
+        </ScopeToolGroup>
       </div>
 
       <div className="scope-plot">
@@ -579,7 +653,7 @@ export default function ScopePanel() {
             series={visibleSeries}
             time={chartData.time}
             channels={chartData.channels}
-            paused={scopePaused || chartData.waitingTrigger}
+            paused={chartData.waitingTrigger}
             yScale={yScale}
             snapMode={snapMode}
             snapChannelIndex={snapChannelIndex}

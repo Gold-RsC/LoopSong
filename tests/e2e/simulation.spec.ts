@@ -234,6 +234,7 @@ test.describe('运行中参数修改', () => {
     expect(afterTick).toBeGreaterThan(beforeTick)
 
     const downloadPromise = page.waitForEvent('download')
+    await page.locator('.scope-toolbar').getByRole('button', { name: '导出', exact: true }).click()
     await page.getByRole('button', { name: '导出 CSV', exact: true }).click()
     const download = await downloadPromise
     const csvPath = testInfo.outputPath('runtime-param.csv')

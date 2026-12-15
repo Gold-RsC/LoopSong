@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { analyzeHarmonics, measureChannels, type ChannelMeasurement } from './scopeAnalysis'
 import type { ReadoutSeries } from './scopeExport'
 import {
@@ -21,30 +21,44 @@ interface MeasureDialogProps {
   onClose: () => void
 }
 
-function formatFrequencyInput(hz: number | null): string {
-  if (hz == null || !Number.isFinite(hz)) {
-    return ''
-  }
-  return String(Number(hz.toPrecision(10)))
-}
+const MAX_HARMONIC_ORDER = 10
 
 function valueCell(measurement: ChannelMeasurement, key: keyof ChannelMeasurement): string {
   return formatSig(measurement[key], 6)
 }
 
+function thdCell(thdPercent: number | null): string {
+  return thdPercent == null ? EMPTY_READOUT : `${thdPercent.toFixed(4)} %`
+}
+
 export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps) {
   const measurements = useMemo(() => measureChannels(snapshot.time, snapshot.channels), [snapshot])
-  const initialKey = snapshot.series[0]?.key ?? ''
 
-  const detectedFrequency = (key: string): number | null => {
-    const index = snapshot.series.findIndex((entry) => entry.key === key)
-    return measurements[index]?.frequencyHz ?? null
-  }
-
-  const [harmonicKey, setHarmonicKey] = useState(initialKey)
-  const [fundamentalText, setFundamentalText] = useState(() =>
-    formatFrequencyInput(detectedFrequency(initialKey)),
+  const harmonics = useMemo(
+    () =>
+      snapshot.channels.map((channel, index) => {
+        const fundamental = measurements[index]?.frequencyHz ?? null
+        if (fundamental == null || snapshot.time.length === 0) {
+          return null
+        }
+        return analyzeHarmonics(snapshot.time, channel, fundamental, MAX_HARMONIC_ORDER)
+      }),
+    [measurements, snapshot],
   )
+
+  const harmonicOrders = useMemo(() => {
+    let maxOrder = 0
+    for (const harmonic of harmonics) {
+      if (harmonic) {
+        maxOrder = Math.max(maxOrder, harmonic.components.length)
+      }
+    }
+    const orders: number[] = []
+    for (let order = 2; order <= maxOrder; order += 1) {
+      orders.push(order)
+    }
+    return orders
+  }, [harmonics])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -55,35 +69,6 @@ export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps)
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
-
-  const harmonicIndex = Math.max(
-    0,
-    snapshot.series.findIndex((entry) => entry.key === harmonicKey),
-  )
-  const harmonicSeries = snapshot.series[harmonicIndex]
-  const detectedHz = detectedFrequency(harmonicKey)
-  const parsedFundamental = Number(fundamentalText)
-  const fundamentalHz =
-    fundamentalText.trim() !== '' && Number.isFinite(parsedFundamental) && parsedFundamental > 0
-      ? parsedFundamental
-      : null
-
-  const harmonic = useMemo(() => {
-    if (fundamentalHz == null || snapshot.time.length === 0) {
-      return null
-    }
-    const channel = snapshot.channels[harmonicIndex] ?? []
-    return analyzeHarmonics(snapshot.time, channel, fundamentalHz)
-  }, [fundamentalHz, harmonicIndex, snapshot])
-
-  const handleHarmonicChannelChange = (key: string) => {
-    setHarmonicKey(key)
-    setFundamentalText(formatFrequencyInput(detectedFrequency(key)))
-  }
-
-  const handleAutoFrequency = () => {
-    setFundamentalText(formatFrequencyInput(detectedHz))
-  }
 
   const hasData = snapshot.time.length > 0 && snapshot.series.length > 0
 
@@ -120,8 +105,8 @@ export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps)
                 {snapshot.time.length} 点
               </p>
 
-              <section className="scope-dialog-section">
-                <h3>通道测量</h3>
+              <section className="scope-dialog-section" aria-label="通道对比">
+                <h3>通道对比</h3>
                 <div className="scope-dialog-scroll">
                   <table className="scope-measure-table">
                     <thead>
@@ -129,6 +114,7 @@ export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps)
                         <th scope="col">通道</th>
                         <th scope="col">频率</th>
                         <th scope="col">周期</th>
+                        <th scope="col">THD</th>
                         <th scope="col">最大</th>
                         <th scope="col">最小</th>
                         <th scope="col">峰峰值</th>
@@ -161,6 +147,7 @@ export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps)
                               {formatFrequencyPrecise(measurement.frequencyHz)}
                             </td>
                             <td>{formatTimePrecise(measurement.periodSeconds)}</td>
+                            <td>{thdCell(harmonics[index]?.thdPercent ?? null)}</td>
                             <td>{valueCell(measurement, 'max')}</td>
                             <td>{valueCell(measurement, 'min')}</td>
                             <td>{valueCell(measurement, 'peakToPeak')}</td>
@@ -174,120 +161,75 @@ export default function MeasureDialog({ snapshot, onClose }: MeasureDialogProps)
                 </div>
               </section>
 
-              <section className="scope-dialog-section">
-                <h3>谐波分析 / THD</h3>
-                <div className="scope-harmonic-controls">
-                  <label className="scope-control">
-                    <span>分析通道</span>
-                    <select
-                      className="scope-select"
-                      aria-label="谐波分析通道"
-                      value={harmonicSeries?.key ?? ''}
-                      onChange={(event) => handleHarmonicChannelChange(event.target.value)}
-                    >
-                      {snapshot.series.map((entry) => (
-                        <option key={entry.key} value={entry.key}>
-                          {entry.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="scope-control">
-                    <span>基波频率</span>
-                    <input
-                      className="scope-select scope-number scope-fundamental-input"
-                      type="text"
-                      inputMode="decimal"
-                      aria-label="基波频率"
-                      value={fundamentalText}
-                      placeholder="Hz"
-                      onChange={(event) => setFundamentalText(event.target.value)}
-                    />
-                    <span className="scope-number-suffix">Hz</span>
-                  </label>
-                  <button
-                    type="button"
-                    className="btn btn-small"
-                    disabled={detectedHz == null}
-                    onClick={handleAutoFrequency}
-                  >
-                    自动
-                  </button>
-                  <span className="scope-harmonic-detected">
-                    自动检测：{formatFrequencyPrecise(detectedHz)}
-                  </span>
-                </div>
-
-                {fundamentalHz == null ? (
+              <section className="scope-dialog-section" aria-label="谐波对比">
+                <h3>谐波对比（FFT）</h3>
+                {harmonicOrders.length === 0 ? (
                   <p className="muted">
-                    请输入大于 0 的基波频率；也可在上方点击「自动」使用时间域测量结果。
-                  </p>
-                ) : harmonic == null ? (
-                  <p className="muted">
-                    当前窗口样本不足或基波频率超出 Nyquist 频率，无法完成谐波分析。
+                    当前窗口无法自动估计基波频率（不足一个完整周期或直流信号），无法进行谐波对比。
                   </p>
                 ) : (
-                  <>
-                    <div className="scope-harmonic-summary" aria-label="谐波分析摘要">
-                      <div>
-                        <span>基波频率</span>
-                        <b>{formatFrequencyPrecise(harmonic.fundamentalHz)}</b>
-                      </div>
-                      <div>
-                        <span>基波幅值</span>
-                        <b>{formatSig(harmonic.fundamentalAmplitude, 6)}</b>
-                      </div>
-                      <div>
-                        <span>基波有效值</span>
-                        <b>{formatSig(harmonic.fundamentalRms, 6)}</b>
-                      </div>
-                      <div>
-                        <span>THD</span>
-                        <b>
-                          {harmonic.thdPercent == null
-                            ? EMPTY_READOUT
-                            : `${harmonic.thdPercent.toFixed(4)} %`}
-                        </b>
-                      </div>
-                    </div>
-                    <div className="scope-dialog-scroll scope-harmonic-scroll">
-                      <table className="scope-harmonic-table">
-                        <thead>
-                          <tr>
-                            <th scope="col">谐波次数</th>
-                            <th scope="col">频率</th>
-                            <th scope="col">幅值</th>
-                            <th scope="col">占基波</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {harmonic.components.map((component) => (
-                            <tr
-                              key={component.order}
-                              className={component.order === 1 ? 'is-fundamental' : ''}
-                            >
-                              <td>
-                                {component.order === 1 ? '基波 (1)' : `${component.order} 次`}
-                              </td>
-                              <td>{formatFrequencyPrecise(component.frequencyHz)}</td>
-                              <td>{formatSig(component.amplitude, 6)}</td>
-                              <td>
-                                {component.relativePercent == null
-                                  ? EMPTY_READOUT
-                                  : `${component.relativePercent.toFixed(4)} %`}
-                              </td>
-                            </tr>
+                  <div className="scope-dialog-scroll scope-harmonic-scroll">
+                    <table className="scope-harmonic-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">谐波次数</th>
+                          {snapshot.series.map((entry, index) => (
+                            <th scope="col" key={entry.key} title={entry.label}>
+                              <i
+                                className="channel-dot"
+                                style={{ background: entry.color }}
+                                aria-hidden="true"
+                              />
+                              <span className="scope-harmonic-channel">
+                                {entry.label || `ch${index + 1}`}
+                              </span>
+                            </th>
                           ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    <p className="scope-dialog-hint">
-                      基于当前显示窗口数据加 Hann 窗做离散傅里叶分析；THD 统计至第{' '}
-                      {harmonic.components.length} 次或 Nyquist 频率以内的谐波。高于 Nyquist
-                      的分量会混叠，不参与计算。
-                    </p>
-                  </>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {harmonicOrders.map((order) => (
+                          <tr key={order}>
+                            <td>{order} 次</td>
+                            {snapshot.series.map((entry, index) => {
+                              const component = harmonics[index]?.components.find(
+                                (item) => item.order === order,
+                              )
+                              return (
+                                <td
+                                  key={entry.key}
+                                  title={
+                                    component
+                                      ? `幅值 ${formatSig(component.amplitude, 8)} · 频率 ${formatFrequencyPrecise(component.frequencyHz)}`
+                                      : undefined
+                                  }
+                                >
+                                  {component ? (
+                                    <span className="scope-harmonic-value">
+                                      <span>{formatSig(component.amplitude, 5)}</span>
+                                      <span className="scope-harmonic-percent">
+                                        {component.relativePercent == null
+                                          ? EMPTY_READOUT
+                                          : `${component.relativePercent.toFixed(3)}%`}
+                                      </span>
+                                    </span>
+                                  ) : (
+                                    EMPTY_READOUT
+                                  )}
+                                </td>
+                              )
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
+                <p className="scope-dialog-hint">
+                  基波频率由各通道时间域测量自动确定；谐波表每格显示「幅值 / 占基波比例」；THD
+                  统计至第 {MAX_HARMONIC_ORDER} 次或 Nyquist 频率以内的谐波（Hann
+                  窗离散傅里叶分析，高于 Nyquist 的分量会混叠，不参与计算）。
+                </p>
               </section>
             </>
           )}

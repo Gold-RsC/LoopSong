@@ -56,6 +56,7 @@ async function runToTicks(page: import('@playwright/test').Page, ticks: number) 
 
 async function exportCsv(page: import('@playwright/test').Page, path: string) {
   const downloadPromise = page.waitForEvent('download')
+  await page.locator('.scope-toolbar').getByRole('button', { name: '导出', exact: true }).click()
   await page.getByRole('button', { name: '导出 CSV', exact: true }).click()
   const download = await downloadPromise
   await download.saveAs(path)

@@ -2181,29 +2181,94 @@ button.status-chip.status-error:hover {
 .scope-tool-group {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   min-height: 30px;
-  padding: 3px 7px;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--bg-panel);
+  transition:
+    border-color 0.24s ease,
+    box-shadow 0.24s ease;
 }
 
-.scope-tool-group-label {
+.scope-tool-group.is-open {
+  border-color: var(--border-strong);
+  box-shadow: var(--node-shadow);
+}
+
+.scope-tool-group-toggle {
+  display: inline-flex;
   flex: none;
-  padding-right: 6px;
-  border-right: 1px solid var(--border);
-  color: var(--text-faint);
-  font-size: 10px;
-  letter-spacing: 0.05em;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 10.5px;
   white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    background 0.2s ease;
+}
+
+.scope-tool-group-toggle:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.scope-tool-group.is-open .scope-tool-group-toggle {
+  border-radius: 7px 0 0 7px;
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.scope-tool-group-caret {
+  display: inline-block;
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1;
+  transition:
+    transform 0.26s cubic-bezier(0.22, 0.61, 0.36, 1),
+    color 0.2s ease;
+}
+
+.scope-tool-group.is-open .scope-tool-group-caret {
+  color: var(--accent);
+  transform: rotate(90deg);
+}
+
+.scope-tool-group-collapse {
+  display: grid;
+  grid-template-columns: 0fr;
+  min-width: 0;
+  opacity: 0;
+  transition:
+    grid-template-columns 0.28s cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 0.2s ease;
+}
+
+.scope-tool-group.is-open .scope-tool-group-collapse {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+
+.scope-tool-group-collapse-inner {
+  min-width: 0;
+  overflow: hidden;
 }
 
 .scope-tool-group-items {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 4px 8px;
+  padding: 0 8px;
+  border-left: 1px solid var(--border);
+  white-space: nowrap;
 }
 
 .scope-tool-group .scope-select {
@@ -2714,54 +2779,6 @@ button.status-chip.status-error:hover {
   vertical-align: middle;
 }
 
-.scope-harmonic-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin-bottom: 10px;
-}
-
-.scope-fundamental-input {
-  width: 120px;
-  font-family: var(--mono);
-}
-
-.scope-harmonic-detected {
-  color: var(--text-faint);
-  font-family: var(--mono);
-  font-size: 10.5px;
-}
-
-.scope-harmonic-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.scope-harmonic-summary > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 9px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--bg-panel-2);
-}
-
-.scope-harmonic-summary span {
-  color: var(--text-faint);
-  font-size: 10.5px;
-}
-
-.scope-harmonic-summary b {
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
 .scope-harmonic-scroll {
   max-height: 220px;
 }
@@ -2775,14 +2792,15 @@ button.status-chip.status-error:hover {
 
 .scope-harmonic-table th,
 .scope-harmonic-table td {
-  padding: 5px 10px;
+  padding: 5px 8px;
   white-space: nowrap;
-  text-align: right;
+  text-align: left;
 }
 
 .scope-harmonic-table th:first-child,
 .scope-harmonic-table td:first-child {
-  text-align: left;
+  width: 72px;
+  color: var(--text-dim);
 }
 
 .scope-harmonic-table thead th {
@@ -2794,16 +2812,37 @@ button.status-chip.status-error:hover {
   font-weight: 500;
 }
 
+.scope-harmonic-table thead th .channel-dot {
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.scope-harmonic-channel {
+  display: inline-block;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.scope-harmonic-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.scope-harmonic-percent {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
 .scope-harmonic-table tbody tr {
   border-top: 1px solid var(--border);
 }
 
 .scope-harmonic-table tbody td {
   color: var(--text);
-}
-
-.scope-harmonic-table tbody tr.is-fundamental td {
-  color: var(--accent);
 }
 
 .scope-dialog-hint {

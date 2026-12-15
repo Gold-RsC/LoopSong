@@ -437,6 +437,7 @@ test('示波器支持通道开关、时基、Y 倍率与触发', async ({ page }
   await channels.first().click()
   await expect(channels.first()).not.toHaveClass(/channel-chip-off/)
 
+  await page.locator('.scope-toolbar').getByRole('button', { name: '显示', exact: true }).click()
   await page.getByLabel('时基').fill('7.5')
   await page.getByLabel('Y 倍率').fill('3.5')
   await expect(page.getByLabel('时基')).toHaveValue('7.5')
@@ -446,6 +447,7 @@ test('示波器支持通道开关、时基、Y 倍率与触发', async ({ page }
   await page.waitForTimeout(400)
   await page.screenshot({ path: testInfo.outputPath('scope-auto.png'), fullPage: true })
 
+  await page.locator('.scope-toolbar').getByRole('button', { name: '触发', exact: true }).click()
   await page.getByLabel('触发模式').selectOption('normal')
   await page.getByLabel('触发边沿').selectOption('falling')
   await page.getByLabel('触发电平').fill('1000')
@@ -479,29 +481,49 @@ test('示波器支持游标读数、区间测量、测量弹窗、谐波分析�
   await expect(page.getByRole('region', { name: '测量与分析' })).toBeVisible()
   await expect(page.getByRole('region', { name: '导出' })).toContainText('导出 PNG')
 
-  // 测量弹窗：通道统计与谐波分析
+  // 功能组点击横向展开、鼠标移出自动收起
+  const displayToggle = page
+    .locator('.scope-toolbar')
+    .getByRole('button', { name: '显示', exact: true })
+  await expect(displayToggle).toHaveAttribute('aria-expanded', 'false')
+  await displayToggle.click()
+  await expect(displayToggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByLabel('时基')).toBeVisible()
+  await page.mouse.move(800, 300)
+  await expect(displayToggle).toHaveAttribute('aria-expanded', 'false')
+
+  // 测量弹窗：通道对比与谐波对比
+  await page
+    .locator('.scope-toolbar')
+    .getByRole('button', { name: '测量与分析', exact: true })
+    .click()
   await page.locator('.scope-toolbar').getByRole('button', { name: '测量', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '示波器测量与分析' })
   await expect(dialog).toBeVisible()
   const measureTable = dialog.locator('.scope-measure-table')
   await expect(measureTable.locator('thead')).toContainText('频率')
+  await expect(measureTable.locator('thead')).toContainText('THD')
   await expect(measureTable.locator('thead')).toContainText('RMS')
   await expect(measureTable.locator('tbody tr')).toHaveCount(4)
   const firstRow = measureTable.locator('tbody tr').first()
   await expect(firstRow.locator('td').nth(0)).toHaveText(/\d+\.\d{6} (Hz|kHz|MHz)/)
   await expect(firstRow.locator('td').nth(1)).toHaveText(/\d+\.\d{6} (ns|µs|ms|s)/)
-  const harmonicSummary = dialog.locator('.scope-harmonic-summary')
-  await expect(harmonicSummary).toBeVisible()
-  await expect(harmonicSummary).toContainText('THD')
-  await expect(dialog.locator('.scope-harmonic-table tbody tr').first()).toContainText('基波')
-  await dialog.getByLabel('谐波分析通道').selectOption({ index: 1 })
-  await expect(harmonicSummary).toContainText('基波频率')
+  await expect(firstRow.locator('td').nth(2)).toHaveText(/\d+\.\d{4} %/)
+  const harmonicTable = dialog.locator('.scope-harmonic-table')
+  await expect(harmonicTable).toBeVisible()
+  await expect(harmonicTable.locator('thead th')).toHaveCount(5)
+  await expect(harmonicTable.locator('thead')).toContainText('参考正弦')
+  await expect(harmonicTable.locator('thead')).toContainText('LC 滤波器')
+  const harmonicRow = harmonicTable.locator('tbody tr').first()
+  await expect(harmonicRow.locator('td')).toHaveCount(5)
+  await expect(harmonicRow).toContainText('次')
+  await expect(harmonicRow).toContainText('%')
 
   await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
   await expect(dialog).toHaveCount(0)
 
-  // 暂停显示后使用冻结窗口做游标分析
-  await page.getByRole('button', { name: '暂停显示', exact: true }).click()
+  // 暂停仿真后使用当前窗口做游标分析
+  await page.getByRole('button', { name: '暂停', exact: true }).click()
   const layer = page.locator('.scope-cursor-layer')
   await expect(layer).toBeVisible()
   const box = await layer.boundingBox()
@@ -519,10 +541,15 @@ test('示波器支持游标读数、区间测量、测量弹窗、谐波分析�
   await expect(page.locator('.scope-trigger-marker-label')).toContainText('触发')
 
   // 游标吸附到过零点
+  await page.locator('.scope-toolbar').getByRole('button', { name: '游标', exact: true }).click()
   await page.getByLabel('游标吸附').selectOption('zero')
   await expect(page.getByLabel('吸附通道')).toBeVisible()
   await page.mouse.move(plot.x + plot.width * 0.32, midY)
   await expect(tooltip).toBeVisible()
+  await expect(
+    page.locator('.scope-toolbar').getByRole('button', { name: '游标', exact: true }),
+  ).toHaveAttribute('aria-expanded', 'false')
+  await page.locator('.scope-toolbar').getByRole('button', { name: '游标', exact: true }).click()
   await page.getByLabel('游标吸附').selectOption('off')
 
   // 框选区间：Δt、1/Δt 与每通道最小 / 最大 / 平均 / RMS
@@ -557,6 +584,7 @@ test('示波器支持游标读数、区间测量、测量弹窗、谐波分析�
   expect(intervalLines.length).toBeGreaterThan(2)
 
   // 导出带游标 / 读数的 PNG
+  await page.locator('.scope-toolbar').getByRole('button', { name: '导出', exact: true }).click()
   const pngDownloadPromise = page.waitForEvent('download')
   await page
     .locator('.scope-toolbar')
@@ -582,9 +610,6 @@ test('示波器支持游标读数、区间测量、测量弹窗、谐波分析�
     .poll(async () => tooltip.locator('.scope-readout-row').first().locator('b').innerText())
     .not.toBe(timeBefore)
   await page.keyboard.press('Escape')
-
-  await page.getByRole('button', { name: '继续显示', exact: true }).click()
-  await page.getByRole('button', { name: '暂停', exact: true }).click()
 })
 
 test('顶栏左侧为文件设置与历史，右侧为运行控制', async ({ page }) => {
