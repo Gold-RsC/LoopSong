@@ -6,6 +6,8 @@ import { downloadText } from '../store/persistence'
 import { useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
+import { SCOPE_MAX_HEIGHT, SCOPE_MIN_HEIGHT, useLayoutStore } from '../store/layoutStore'
+import LayoutResizer from '../editor/LayoutResizer'
 import MeasureDialog, { type ScopeMeasureSnapshot } from './MeasureDialog'
 import type { SnapMode } from './scopeAnalysis'
 import { buildScopeCsv } from './scopeExport'
@@ -186,6 +188,11 @@ export default function ScopePanel() {
   const pushNotice = useUiStore((state) => state.pushNotice)
   const theme = useThemeStore((state) => state.theme)
   const channelColors = theme === 'light' ? LIGHT_CHANNEL_COLORS : DARK_CHANNEL_COLORS
+  const scopeHeight = useLayoutStore((state) => state.scopeHeight)
+  const scopeCollapsed = useLayoutStore((state) => state.scopeCollapsed)
+  const setScopeHeight = useLayoutStore((state) => state.setScopeHeight)
+  const setScopeCollapsed = useLayoutStore((state) => state.setScopeCollapsed)
+  const resetScopeHeight = useLayoutStore((state) => state.resetScopeHeight)
   const [selectedScopeId, setSelectedScopeId] = useState<string | null>(null)
   const [hiddenChannels, setHiddenChannels] = useState<Set<string>>(new Set())
   const [yScale, setYScale] = useState(1)
@@ -391,8 +398,47 @@ export default function ScopePanel() {
         ? 'warn'
         : 'dim'
 
+  if (scopeCollapsed) {
+    return (
+      <section className="scope-panel scope-panel-collapsed" aria-label="示波器">
+        <button
+          type="button"
+          className="scope-collapsed-button"
+          aria-label="展开示波器面板"
+          title="展开示波器面板"
+          onClick={() => setScopeCollapsed(false)}
+        >
+          <span className="scope-collapsed-arrow" aria-hidden="true">
+            ▴
+          </span>
+          <span className="scope-collapsed-title">示波器</span>
+          {activeScope && (
+            <span className="scope-collapsed-meta">
+              {visibleSeries.length} 个可见通道 · 时基{' '}
+              {Number.isFinite(timeWindow) ? `${Number((timeWindow * 1000).toFixed(3))} ms` : '—'}
+            </span>
+          )}
+          <span className="scope-collapsed-spacer" />
+          <span className="scope-collapsed-hint">点击展开</span>
+        </button>
+      </section>
+    )
+  }
+
   return (
-    <section className="scope-panel" aria-label="示波器">
+    <section className="scope-panel" style={{ height: `${scopeHeight}px` }} aria-label="示波器">
+      <LayoutResizer
+        orientation="horizontal"
+        ariaLabel="调整示波器面板高度"
+        value={scopeHeight}
+        min={SCOPE_MIN_HEIGHT}
+        max={SCOPE_MAX_HEIGHT}
+        deltaSign={-1}
+        increaseKey="ArrowUp"
+        decreaseKey="ArrowDown"
+        onResize={setScopeHeight}
+        onReset={resetScopeHeight}
+      />
       <header className="scope-header">
         <div className="scope-heading">
           <h2>示波器</h2>
@@ -442,6 +488,15 @@ export default function ScopePanel() {
           })}
           {series.length === 0 && <span className="muted">无通道</span>}
         </div>
+        <button
+          type="button"
+          className="panel-collapse-btn"
+          aria-label="折叠示波器面板"
+          title="折叠示波器面板"
+          onClick={() => setScopeCollapsed(true)}
+        >
+          <span aria-hidden="true">▾</span>
+        </button>
       </header>
 
       <div className="scope-toolbar">

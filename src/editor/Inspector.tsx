@@ -360,7 +360,33 @@ function ParamFieldEditor({
   )
 }
 
-export default function Inspector() {
+interface InspectorProps {
+  onCollapse?: () => void
+}
+
+function InspectorHeader({ count, onCollapse }: { count?: ReactNode; onCollapse?: () => void }) {
+  return (
+    <header className="panel-header">
+      <h2>属性</h2>
+      <span className="panel-header-actions">
+        {count != null && <span className="panel-count">{count}</span>}
+        {onCollapse && (
+          <button
+            type="button"
+            className="panel-collapse-btn"
+            aria-label="折叠属性面板"
+            title="折叠属性面板"
+            onClick={onCollapse}
+          >
+            <span aria-hidden="true">›</span>
+          </button>
+        )}
+      </span>
+    </header>
+  )
+}
+
+export default function Inspector({ onCollapse }: InspectorProps) {
   const selectedBlockIds = useProjectStore((state) => state.selectedBlockIds)
   const selectedConnectionId = useProjectStore((state) => state.selectedConnectionId)
   const project = useProjectStore((state) => state.project)
@@ -402,10 +428,7 @@ export default function Inspector() {
   if (selectedBlockIds.length === 0 && connection) {
     return (
       <aside className="panel inspector" aria-label="属性面板">
-        <header className="panel-header">
-          <h2>属性</h2>
-          <span className="panel-count">连线</span>
-        </header>
+        <InspectorHeader count="连线" onCollapse={onCollapse} />
         <div className="inspector-content">
           <div className="inspector-meta">
             <span className="cat-dot" style={{ background: 'var(--accent)' }} aria-hidden="true" />
@@ -447,10 +470,7 @@ export default function Inspector() {
     const selectedBlocks = blocks.filter((candidate) => selected.has(candidate.id))
     return (
       <aside className="panel inspector" aria-label="属性面板">
-        <header className="panel-header">
-          <h2>属性</h2>
-          <span className="panel-count">{selectedBlocks.length} 个元件</span>
-        </header>
+        <InspectorHeader count={`${selectedBlocks.length} 个元件`} onCollapse={onCollapse} />
         <div className="inspector-content">
           <div className="inspector-meta">
             <span className="cat-dot" style={{ background: 'var(--accent)' }} aria-hidden="true" />
@@ -495,9 +515,7 @@ export default function Inspector() {
   if (!block) {
     return (
       <aside className="panel inspector" aria-label="属性面板">
-        <header className="panel-header">
-          <h2>属性</h2>
-        </header>
+        <InspectorHeader onCollapse={onCollapse} />
         <div className="inspector-empty">
           <div className="empty-icon" aria-hidden="true">
             ⚙
@@ -625,10 +643,7 @@ export default function Inspector() {
 
   return (
     <aside className="panel inspector" aria-label="属性面板">
-      <header className="panel-header">
-        <h2>属性</h2>
-        <span className="panel-count">{definition.label}</span>
-      </header>
+      <InspectorHeader count={definition.label} onCollapse={onCollapse} />
 
       <div className="inspector-content">
         <div className="inspector-meta">

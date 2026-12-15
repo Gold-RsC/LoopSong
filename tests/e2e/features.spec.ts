@@ -153,6 +153,97 @@ test.describe('M6 界面与质量控制', () => {
     await expect(page.locator('.react-flow__background')).toHaveCount(0)
   })
 
+  test('工作区面板与示波器可拖拽调整尺寸、折叠并持久化', async ({ page }) => {
+    await page.goto('/')
+    const library = page.locator('.library-panel')
+    const inspector = page.locator('.inspector')
+    const scope = page.locator('.scope-panel')
+    await expect(library).toBeVisible()
+    await expect(inspector).toBeVisible()
+    await expect(scope).toBeVisible()
+
+    const widthOf = async (locator: typeof library) => {
+      const box = await locator.boundingBox()
+      return box ? Math.round(box.width) : 0
+    }
+    const heightOf = async (locator: typeof scope) => {
+      const box = await locator.boundingBox()
+      return box ? Math.round(box.height) : 0
+    }
+
+    expect(await widthOf(library)).toBe(240)
+    expect(await widthOf(inspector)).toBe(272)
+    expect(await heightOf(scope)).toBe(300)
+
+    // 拖拽库面板宽度 +80
+    const libraryResizer = page.getByRole('separator', { name: '调整库面板宽度' })
+    let box = await libraryResizer.boundingBox()
+    expect(box).not.toBeNull()
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + 120)
+    await page.mouse.down()
+    await page.mouse.move(box!.x + box!.width / 2 + 80, box!.y + 120, { steps: 5 })
+    await page.mouse.up()
+    await expect.poll(() => widthOf(library)).toBe(320)
+
+    // 键盘方向键微调 -16
+    await libraryResizer.focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(() => widthOf(library)).toBe(304)
+
+    // 拖拽属性面板宽度 +60（向左拖）
+    const inspectorResizer = page.getByRole('separator', { name: '调整属性面板宽度' })
+    box = await inspectorResizer.boundingBox()
+    expect(box).not.toBeNull()
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + 120)
+    await page.mouse.down()
+    await page.mouse.move(box!.x + box!.width / 2 - 60, box!.y + 120, { steps: 5 })
+    await page.mouse.up()
+    await expect.poll(() => widthOf(inspector)).toBe(332)
+
+    // 拖拽示波器高度 +50（向上拖）
+    const scopeResizer = page.getByRole('separator', { name: '调整示波器面板高度' })
+    box = await scopeResizer.boundingBox()
+    expect(box).not.toBeNull()
+    await page.mouse.move(box!.x + 200, box!.y + box!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box!.x + 200, box!.y + box!.height / 2 - 50, { steps: 5 })
+    await page.mouse.up()
+    await expect.poll(() => heightOf(scope)).toBe(350)
+
+    // 三个区域均可折叠为侧栏 / 标题条，并可恢复原尺寸
+    await page.getByRole('button', { name: '折叠库面板' }).click()
+    await expect(library).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '展开库面板' })).toBeVisible()
+    expect(await widthOf(page.locator('.workspace-rail-left'))).toBe(34)
+    await page.getByRole('button', { name: '展开库面板' }).click()
+    await expect.poll(() => widthOf(library)).toBe(304)
+
+    await page.getByRole('button', { name: '折叠属性面板' }).click()
+    await expect(inspector).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '展开属性面板' })).toBeVisible()
+    expect(await widthOf(page.locator('.workspace-rail-right'))).toBe(34)
+    await page.getByRole('button', { name: '展开属性面板' }).click()
+    await expect.poll(() => widthOf(inspector)).toBe(332)
+
+    await page.getByRole('button', { name: '折叠示波器面板' }).click()
+    await expect(page.locator('.scope-panel-collapsed')).toBeVisible()
+    await expect.poll(() => heightOf(scope)).toBe(34)
+    await expect(page.getByRole('button', { name: '展开示波器面板' })).toBeVisible()
+    await page.getByRole('button', { name: '展开示波器面板' }).click()
+    await expect.poll(() => heightOf(scope)).toBe(350)
+
+    // 刷新后布局尺寸保持
+    await page.reload()
+    await expect(library).toBeVisible()
+    await expect.poll(() => widthOf(library)).toBe(304)
+    await expect.poll(() => widthOf(inspector)).toBe(332)
+    await expect.poll(() => heightOf(scope)).toBe(350)
+    const saved = await page.evaluate(() => localStorage.getItem('loopsong.layout'))
+    expect(saved).toContain('"libraryWidth":304')
+    expect(saved).toContain('"inspectorWidth":332')
+    expect(saved).toContain('"scopeHeight":350')
+  })
+
   test('自动布局按钮与 Ctrl+Shift+L 会按数据流重排节点', async ({ page }) => {
     const layoutProject = {
       version: 1,
