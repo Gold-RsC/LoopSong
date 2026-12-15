@@ -900,13 +900,6 @@ button:disabled {
   background: #d977f0;
 }
 
-.scope-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-
 .scope-plot {
   flex: 1;
   min-height: 0;
@@ -2174,15 +2167,52 @@ button.status-chip.status-error:hover {
   height: 300px;
 }
 
-.scope-controlbar {
+.scope-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  padding: 5px 14px;
+  gap: 5px 6px;
+  padding: 5px 10px;
   flex: none;
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel-2);
+}
+
+.scope-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-panel);
+}
+
+.scope-tool-group-label {
+  flex: none;
+  padding-right: 6px;
+  border-right: 1px solid var(--border);
+  color: var(--text-faint);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.scope-tool-group-items {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.scope-tool-group .scope-select {
+  max-width: 140px;
+}
+
+.scope-tool-group .btn-small {
+  padding: 3px 8px;
+  font-size: 11px;
 }
 
 .scope-control {
@@ -2205,7 +2235,7 @@ button.status-chip.status-error:hover {
 }
 
 .scope-number {
-  width: 72px;
+  width: 66px;
   font-family: var(--mono);
 }
 
@@ -2213,11 +2243,54 @@ button.status-chip.status-error:hover {
   opacity: 0.5;
 }
 
-.scope-trigger-status {
-  margin-left: auto;
+.scope-trigger-status-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.scope-trigger-status-label {
   color: var(--text-faint);
   font-size: 10.5px;
+}
+
+.scope-trigger-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-panel-2);
+  color: var(--text-faint);
+  font-size: 10px;
   font-family: var(--mono);
+  line-height: 1.4;
+}
+
+.scope-trigger-status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.scope-trigger-status-ok {
+  border-color: rgba(62, 207, 142, 0.35);
+  background: rgba(62, 207, 142, 0.1);
+  color: var(--ok);
+}
+
+.scope-trigger-status-warn {
+  border-color: rgba(245, 177, 76, 0.35);
+  background: rgba(245, 177, 76, 0.1);
+  color: var(--warn);
+}
+
+.scope-trigger-status-dim {
+  color: var(--text-faint);
 }
 
 .channel-chip-toggle {

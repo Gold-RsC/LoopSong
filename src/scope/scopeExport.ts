@@ -1,12 +1,5 @@
-import { interpolateSample, type ChannelMeasurement, type SelectionResult } from './scopeAnalysis'
-import {
-  formatFrequency,
-  formatFrequencyPrecise,
-  formatSig,
-  formatTime,
-  formatTimePrecise,
-  formatValue,
-} from './scopeFormat'
+import { interpolateSample, type SelectionResult } from './scopeAnalysis'
+import { formatFrequency, formatTime, formatValue } from './scopeFormat'
 
 export interface ReadoutSeries {
   key: string
@@ -133,28 +126,6 @@ export function formatHoverSummary(hover: HoverSummaryInput, series: ReadoutSeri
   }
   series.forEach((entry, index) => {
     lines.push(`${entry.label}: ${formatValue(hover.values[index])}`)
-  })
-  return lines.join('\n')
-}
-
-export function formatMeasurementSummary(
-  measurements: ChannelMeasurement[],
-  series: ReadoutSeries[],
-): string {
-  const lines: string[] = []
-  measurements.forEach((measurement, index) => {
-    const label = series[index]?.label ?? `ch${index + 1}`
-    lines.push(
-      `${label}: 频率 ${formatFrequencyPrecise(measurement.frequencyHz)} · 周期 ${formatTimePrecise(
-        measurement.periodSeconds,
-      )} · 最大 ${formatSig(measurement.max, 6)} · 最小 ${formatSig(
-        measurement.min,
-        6,
-      )} · 峰峰值 ${formatSig(measurement.peakToPeak, 6)} · 均值 ${formatSig(
-        measurement.mean,
-        6,
-      )} · RMS ${formatSig(measurement.rms, 6)}`,
-    )
   })
   return lines.join('\n')
 }

@@ -35,7 +35,6 @@ export interface ScopeSelectionRange {
 
 export interface UPlotChartHandle {
   exportPng: () => string | null
-  getReadoutText: () => string | null
 }
 
 interface UPlotChartProps {
@@ -49,7 +48,6 @@ interface UPlotChartProps {
   tickRate: number
   selection: ScopeSelectionRange | null
   onSelectionChange: (selection: ScopeSelectionRange | null) => void
-  onCopyText?: (text: string, successMessage?: string) => void
   onExportSelection?: () => void
   showTriggerMarker: boolean
 }
@@ -189,7 +187,6 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
     tickRate,
     selection,
     onSelectionChange,
-    onCopyText,
     onExportSelection,
     showTriggerMarker,
   },
@@ -200,7 +197,6 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
   const overlayRef = useRef<HTMLDivElement>(null)
   const plotRef = useRef<uPlot | null>(null)
   const dataRef = useRef({ time, channels })
-  const lastHoverRef = useRef<HoverInfo | null>(null)
   const dragRef = useRef<{
     pointerId: number
     startU: number
@@ -358,12 +354,6 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
     valueRange,
   ])
 
-  useEffect(() => {
-    if (hover) {
-      lastHoverRef.current = hover
-    }
-  }, [hover])
-
   const selectionInfo: SelectionResult | null = useMemo(() => {
     if (!selection) return null
     return computeSelection(time, channels, selection.startTime, selection.endTime)
@@ -469,13 +459,6 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
     if (event.key === 'Escape') {
       event.preventDefault()
       onSelectionChange(null)
-      return
-    }
-    if ((event.key === 'c' || event.key === 'C') && !event.altKey) {
-      if (hover) {
-        event.preventDefault()
-        onCopyText?.(formatHoverSummary(hover, series), '已复制游标读数')
-      }
       return
     }
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
@@ -643,13 +626,6 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
 
   useImperativeHandle(ref, () => ({
     exportPng: () => buildPngDataUrl(),
-    getReadoutText: () => {
-      if (selectionInfo) {
-        return formatSelectionSummary(selectionInfo, series)
-      }
-      const lastHover = lastHoverRef.current
-      return lastHover ? formatHoverSummary(lastHover, series) : null
-    },
   }))
 
   return (
@@ -659,7 +635,7 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
         ref={overlayRef}
         className="scope-cursor-layer"
         tabIndex={0}
-        aria-label="示波器绘图区：悬停查看读数，左右拖动框选区间，方向键微调游标，C 复制读数，Esc 清除区间"
+        aria-label="示波器绘图区：悬停查看读数，左右拖动框选区间，方向键微调游标，Esc 清除区间"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={(event) => finishDrag(event, false)}
@@ -712,19 +688,6 @@ const UPlotChart = forwardRef<UPlotChartHandle, UPlotChartProps>(function UPlotC
                   区间 A {formatTime(selectionInfo.start)} → B {formatTime(selectionInfo.end)}
                 </span>
                 <span className="scope-selection-actions">
-                  {onCopyText && (
-                    <button
-                      type="button"
-                      className="scope-selection-action"
-                      aria-label="复制区间读数"
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={() =>
-                        onCopyText(formatSelectionSummary(selectionInfo, series), '已复制区间读数')
-                      }
-                    >
-                      复制
-                    </button>
-                  )}
                   {onExportSelection && (
                     <button
                       type="button"

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { computeSelection, measureChannel } from '../../src/scope/scopeAnalysis'
+import { computeSelection } from '../../src/scope/scopeAnalysis'
 import {
   buildScopeCsv,
   formatHoverSummary,
-  formatMeasurementSummary,
   formatSelectionSummary,
 } from '../../src/scope/scopeExport'
 
@@ -57,7 +56,7 @@ describe('示波器导出与读数摘要', () => {
     expect(buildScopeCsv([], [], ['ch1'])).toBe('time,ch1\n')
   })
 
-  it('格式化区间、游标与窗口测量摘要', () => {
+  it('格式化区间与游标摘要（用于 PNG 读数面板）', () => {
     const selection = computeSelection([0, 1, 2], [[0, 10, 20]], 0.5, 1.5)
     const selectionText = formatSelectionSummary(selection, series)
     expect(selectionText).toContain('Δt 1 s')
@@ -73,15 +72,5 @@ describe('示波器导出与读数摘要', () => {
     expect(hoverText).toContain('t 500 ms')
     expect(hoverText).toContain('样本 #12 · tick 240')
     expect(hoverText).toContain('参考正弦: 5')
-
-    const measurement = measureChannel(
-      Array.from({ length: 2001 }, (_, index) => index / 20000),
-      Array.from({ length: 2001 }, (_, index) => Math.sin(2 * Math.PI * 50 * (index / 20000))),
-    )
-    const measureText = formatMeasurementSummary([measurement], series)
-    expect(measureText).toContain('频率 50.0000')
-    expect(measureText).toContain('Hz')
-    expect(measureText).toContain('周期 20.0000')
-    expect(measureText).toContain('ms')
   })
 })

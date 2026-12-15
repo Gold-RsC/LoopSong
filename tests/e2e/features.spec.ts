@@ -469,8 +469,18 @@ test('示波器支持游标读数、区间测量、测量弹窗、谐波分析�
   await expect(page.locator('.status-chip.status-running')).toContainText('运行中')
   await expect(page.locator('.scope-trigger-status')).toContainText('已触发')
 
+  // 功能区划分：显示 / 触发 / 游标 / 测量 / 导出
+  await expect(page.getByRole('region', { name: '显示' })).toContainText('时基')
+  const triggerRegion = page.getByRole('region', { name: '触发' })
+  await expect(triggerRegion).toContainText('模式')
+  await expect(triggerRegion).toContainText('状态')
+  await expect(triggerRegion.locator('.scope-trigger-status')).toContainText('已触发')
+  await expect(page.getByRole('region', { name: '游标' })).toContainText('吸附')
+  await expect(page.getByRole('region', { name: '测量与分析' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '导出' })).toContainText('导出 PNG')
+
   // 测量弹窗：通道统计与谐波分析
-  await page.locator('.scope-actions').getByRole('button', { name: '测量', exact: true }).click()
+  await page.locator('.scope-toolbar').getByRole('button', { name: '测量', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '示波器测量与分析' })
   await expect(dialog).toBeVisible()
   const measureTable = dialog.locator('.scope-measure-table')
@@ -487,8 +497,6 @@ test('示波器支持游标读数、区间测量、测量弹窗、谐波分析�
   await dialog.getByLabel('谐波分析通道').selectOption({ index: 1 })
   await expect(harmonicSummary).toContainText('基波频率')
 
-  await dialog.getByRole('button', { name: '复制结果', exact: true }).click()
-  await expect(page.locator('.notice-message').last()).toContainText('已复制测量结果')
   await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
   await expect(dialog).toHaveCount(0)
 
@@ -536,10 +544,6 @@ test('示波器支持游标读数、区间测量、测量弹窗、谐波分析�
   await expect(page.locator('.scope-selection-box')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('scope-cursor-measure.png'), fullPage: true })
 
-  // 复制区间读数
-  await page.getByRole('button', { name: '复制区间读数' }).click()
-  await expect(page.locator('.notice-message').last()).toContainText('已复制区间读数')
-
   // 导出区间 CSV
   const intervalDownloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: '导出区间 CSV' }).click()
@@ -555,7 +559,7 @@ test('示波器支持游标读数、区间测量、测量弹窗、谐波分析�
   // 导出带游标 / 读数的 PNG
   const pngDownloadPromise = page.waitForEvent('download')
   await page
-    .locator('.scope-actions')
+    .locator('.scope-toolbar')
     .getByRole('button', { name: '导出 PNG', exact: true })
     .click()
   const pngDownload = await pngDownloadPromise
@@ -565,18 +569,11 @@ test('示波器支持游标读数、区间测量、测量弹窗、谐波分析�
   const pngBytes = await readFile(pngPath)
   expect(pngBytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
 
-  // 顶栏「复制读数」复制当前区间读数
-  await page
-    .locator('.scope-actions')
-    .getByRole('button', { name: '复制读数', exact: true })
-    .click()
-  await expect(page.locator('.notice-message').last()).toContainText('已复制当前读数')
-
   // 清除区间按钮
   await page.getByRole('button', { name: '清除游标区间' }).click()
   await expect(readout).toHaveCount(0)
 
-  // 方向键微调游标 + C 复制游标读数 + Esc 清除
+  // 方向键微调游标 + Esc 清除
   await page.mouse.click(plot.x + plot.width * 0.45, midY)
   await expect(tooltip).toBeVisible()
   const timeBefore = await tooltip.locator('.scope-readout-row').first().locator('b').innerText()
@@ -584,8 +581,6 @@ test('示波器支持游标读数、区间测量、测量弹窗、谐波分析�
   await expect
     .poll(async () => tooltip.locator('.scope-readout-row').first().locator('b').innerText())
     .not.toBe(timeBefore)
-  await page.keyboard.press('c')
-  await expect(page.locator('.notice-message').last()).toContainText('已复制游标读数')
   await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: '继续显示', exact: true }).click()
