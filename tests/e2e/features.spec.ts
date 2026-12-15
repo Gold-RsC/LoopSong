@@ -316,6 +316,34 @@ test.describe('M6 界面与质量控制', () => {
     await expect(page.locator('.toolbar-project')).toContainText('未命名工程')
   })
 
+  test('未保存修改显示标记并在刷新前拦截提示', async ({ page }) => {
+    await loadJson(page, 'dirty-check.json', runnableProject, 2)
+    await expect(page.locator('.toolbar-project-dirty')).toHaveCount(0)
+
+    await page.locator('.react-flow__node').first().click()
+    await page.keyboard.press('Control+d')
+    await expect(page.locator('.react-flow__node')).toHaveCount(3)
+    await expect(page.locator('.toolbar-project-dirty')).toBeVisible()
+
+    const downloadPromise = page.waitForEvent('download')
+    await saveProject(page)
+    await downloadPromise
+    await expect(page.locator('.toolbar-project-dirty')).toHaveCount(0)
+
+    await page.keyboard.press('Control+d')
+    await expect(page.locator('.react-flow__node')).toHaveCount(4)
+    await expect(page.locator('.toolbar-project-dirty')).toBeVisible()
+
+    const dialogs: string[] = []
+    page.on('dialog', async (dialog) => {
+      dialogs.push(dialog.type())
+      await dialog.dismiss()
+    })
+    await page.reload({ timeout: 2500 }).catch(() => undefined)
+    await expect.poll(() => dialogs).toContain('beforeunload')
+    await expect(page.locator('.react-flow__node')).toHaveCount(4)
+  })
+
   test('自动布局按钮与 Ctrl+Shift+L 会按数据流重排节点', async ({ page }) => {
     const layoutProject = {
       version: 1,

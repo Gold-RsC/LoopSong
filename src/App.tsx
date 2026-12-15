@@ -35,16 +35,53 @@ export default function App() {
   const [examplesOpen, setExamplesOpen] = useState(false)
   const [confirmNewOpen, setConfirmNewOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const cleanProjectRef = useRef<Project>(useProjectStore.getState().project)
+  const projectDirtyRef = useRef(false)
+  const [projectDirty, setProjectDirty] = useState(false)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const pushNoticeLines = useUiStore((state) => state.pushNoticeLines)
   const project = useProjectStore((state) => state.project)
   const runtimeIssue = useEngineStore((state) => state.status.errorIssue)
   const lastRuntimeErrorRef = useRef<string | null>(null)
 
+  const markProjectClean = useCallback(() => {
+    cleanProjectRef.current = useProjectStore.getState().project
+    projectDirtyRef.current = false
+    setProjectDirty(false)
+  }, [])
+
+  useEffect(() => {
+    const unsubscribe = useProjectStore.subscribe((state, previous) => {
+      if (state.project === previous.project) {
+        return
+      }
+      const dirty = state.project !== cleanProjectRef.current
+      if (projectDirtyRef.current !== dirty) {
+        projectDirtyRef.current = dirty
+        setProjectDirty(dirty)
+      }
+    })
+    return unsubscribe
+  }, [])
+
+  useEffect(() => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!projectDirtyRef.current) {
+        return
+      }
+      event.preventDefault()
+      event.returnValue = '当前工程有未保存修改，刷新或关闭页面将丢失这些内容。'
+      return event.returnValue
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [])
+
   const handleSave = useCallback(() => {
     downloadProject(useProjectStore.getState().project)
+    markProjectClean()
     pushNotice('工程已导出为 JSON', 'info')
-  }, [pushNotice])
+  }, [markProjectClean, pushNotice])
 
   const handleOpenFileDialog = useCallback(() => {
     fileInputRef.current?.click()
@@ -59,15 +96,16 @@ export default function App() {
     void pauseEngine()
     useProjectStore.getState().newProject()
     const next = useProjectStore.getState().project
+    markProjectClean()
     void loadEngineProject(next)
     pushNotice('已新建空白工程', 'info')
-  }, [pushNotice])
+  }, [markProjectClean, pushNotice])
 
   const handleNewProject = useCallback(() => {
     const current = useProjectStore.getState().project
     const hasContent =
       current.blocks.length > 0 || current.connections.length > 0 || current.components.length > 0
-    if (hasContent) {
+    if (hasContent || projectDirtyRef.current) {
       setConfirmNewOpen(true)
     } else {
       performNewProject()
@@ -82,6 +120,7 @@ export default function App() {
         const issues = validateProject(loaded)
         void pauseEngine()
         useProjectStore.getState().loadProject(loaded)
+        markProjectClean()
         void loadEngineProject(loaded)
         const suffix = issues.length > 0 ? `，发现 ${issues.length} 个待处理问题` : ''
         pushNotice(
@@ -96,7 +135,7 @@ export default function App() {
         }
       }
     },
-    [pushNotice, pushNoticeLines],
+    [markProjectClean, pushNotice, pushNoticeLines],
   )
 
   const handleLoadExample = useCallback(
@@ -279,6 +318,7 @@ export default function App() {
   return (
     <div className="app">
       <Toolbar
+        dirty={projectDirty}
         onSave={handleSave}
         onLoad={handleOpenFileDialog}
         onNew={handleNewProject}

@@ -13,6 +13,7 @@ import { useUiStore } from '../store/uiStore'
 import ToolbarMenu from './ToolbarMenu'
 
 interface ToolbarProps {
+  dirty: boolean
   onSave: () => void
   onLoad: () => void
   onNew: () => void
@@ -24,6 +25,7 @@ interface ToolbarProps {
 }
 
 export default function Toolbar({
+  dirty,
   onSave,
   onLoad,
   onNew,
@@ -169,9 +171,17 @@ export default function Toolbar({
           className="toolbar-project"
           type="button"
           onClick={onOpenSettings}
-          title={`${project.meta.name}（打开工程设置）`}
+          title={`${project.meta.name}${dirty ? '（有未保存修改）' : ''}（打开工程设置）`}
         >
-          {project.meta.name}
+          <span className="toolbar-project-name">{project.meta.name}</span>
+          {dirty && (
+            <span
+              className="toolbar-project-dirty"
+              role="status"
+              aria-label="有未保存修改"
+              title="有未保存修改"
+            />
+          )}
         </button>
 
         <span className="toolbar-divider" aria-hidden="true" />

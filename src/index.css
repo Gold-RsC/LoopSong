@@ -195,7 +195,10 @@ button:disabled {
 }
 
 .toolbar-project {
-  max-width: 168px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 190px;
   padding: 5px 8px;
   overflow: hidden;
   border: 1px solid transparent;
@@ -204,9 +207,22 @@ button:disabled {
   color: var(--text-dim);
   font: inherit;
   font-size: 12px;
-  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.toolbar-project-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toolbar-project-dirty {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
 }
 
 .toolbar-project:hover {
