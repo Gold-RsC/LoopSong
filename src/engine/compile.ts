@@ -1,4 +1,5 @@
 import { resolveParams } from '../blocks/catalog'
+import { COMPONENT_TRIGGER_PORT_ID } from '../components/definitions'
 import type { Connection, Project } from '../schema/project'
 import { hasErrors, validateProject, type ValidationIssue } from '../schema/validate'
 import { createRuntimeBlock } from './blocks/factory'
@@ -48,7 +49,20 @@ export function compileProject(project: Project): Compilation {
   const runtimeBlocks: RuntimeBlock[] = []
   for (const block of expanded.blocks) {
     const definition = block.definition
-    const connected = definition.inputs.map((port) => incoming.has(`${block.id}:${port.id}`))
+    const wired = definition.inputs.map((port) => incoming.has(`${block.id}:${port.id}`))
+    const inputValues = block.inputValues ?? {}
+    const fallbackActive = definition.inputs.map((port, index) => {
+      if (
+        wired[index] ||
+        definition.inputParamMap?.[port.id] ||
+        port.id === COMPONENT_TRIGGER_PORT_ID
+      ) {
+        return false
+      }
+      const value = inputValues[port.id]
+      return typeof value === 'number' && Number.isFinite(value)
+    })
+    const connected = definition.inputs.map((_, index) => wired[index] || fallbackActive[index])
 
     let runtime: RuntimeBlock
     try {
@@ -84,6 +98,12 @@ export function compileProject(project: Project): Compilation {
       const source = incoming.get(key)
       const sourceIndex = source ? outputIndex.get(`${source.blockId}:${source.port}`) : undefined
       runtime.inputSources[index] = sourceIndex ?? -1
+      runtime.inputFallbackAllowed[index] =
+        !definition.inputParamMap?.[port.id] && port.id !== COMPONENT_TRIGGER_PORT_ID
+      runtime.inputFallbackActive[index] = fallbackActive[index]
+      if (fallbackActive[index]) {
+        runtime.inputFallbacks[index] = inputValues[port.id]
+      }
     }
 
     for (let index = 0; index < definition.outputs.length; index += 1) {
@@ -177,6 +197,7 @@ export function compileProject(project: Project): Compilation {
   )
 
   const paramHandlers = new Map<string, (patch: Record<string, unknown>) => void>()
+  const inputValueHandlers = new Map<string, (inputValues: Record<string, number>) => void>()
   for (const binding of expanded.bindings) {
     paramHandlers.set(binding.instanceId, (patch) => {
       binding.params = { ...binding.params, ...patch }
@@ -203,6 +224,28 @@ export function compileProject(project: Project): Compilation {
         runtime.onParamsChanged?.(runtime.params)
       }
     })
+    inputValueHandlers.set(binding.instanceId, (inputValues) => {
+      for (const target of binding.inputTargets) {
+        const runtime = runtimeById.get(target.blockId)
+        if (!runtime) {
+          continue
+        }
+        const index = runtime.inputPortIds.indexOf(target.port)
+        if (index < 0) {
+          continue
+        }
+        const wired = (runtime.inputSources[index] ?? -1) >= 0
+        const raw = inputValues[target.portId]
+        const active =
+          (runtime.inputFallbackAllowed[index] ?? true) &&
+          !wired &&
+          typeof raw === 'number' &&
+          Number.isFinite(raw)
+        runtime.inputFallbackActive[index] = active
+        runtime.inputFallbacks[index] = active ? raw : 0
+        runtime.inputConnected[index] = wired || active
+      }
+    })
   }
 
   return {
@@ -211,6 +254,7 @@ export function compileProject(project: Project): Compilation {
       project.global.tickRate,
       paramHandlers,
       Array.from(triggerGroupRuntimes.values()),
+      inputValueHandlers,
     ),
     issues,
   }

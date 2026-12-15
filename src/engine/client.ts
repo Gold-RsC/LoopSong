@@ -96,6 +96,9 @@ export async function syncEngineProject(project: Project): Promise<CompileResult
       if (!cached || JSON.stringify(cached.params) !== JSON.stringify(block.params)) {
         await getApi().updateParams(block.id, block.params)
       }
+      if (JSON.stringify(cached?.inputValues ?? {}) !== JSON.stringify(block.inputValues ?? {})) {
+        await getApi().updateInputValues(block.id, block.inputValues ?? {})
+      }
     }
     rememberProject(project)
     return { ok: true, issues: useEngineStore.getState().issues }
@@ -149,6 +152,24 @@ export async function updateEngineParams(
       const block = loadedProject.blocks.find((candidate) => candidate.id === blockId)
       if (block) {
         block.params = { ...block.params, ...patch }
+        loadedSignature = projectSignature(loadedProject)
+      }
+    }
+  } catch {
+    // Worker 已销毁时忽略
+  }
+}
+
+export async function updateEngineInputValues(
+  blockId: string,
+  inputValues: Record<string, number>,
+): Promise<void> {
+  try {
+    await getApi().updateInputValues(blockId, inputValues)
+    if (loadedProject) {
+      const block = loadedProject.blocks.find((candidate) => candidate.id === blockId)
+      if (block) {
+        block.inputValues = { ...inputValues }
         loadedSignature = projectSignature(loadedProject)
       }
     }

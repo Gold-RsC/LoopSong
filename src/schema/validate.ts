@@ -426,23 +426,39 @@ function validateGraph(
         .filter((connection) => connection.to.blockId === block.id)
         .map((connection) => connection.to.port),
     )
+    const inputValues = block.inputValues ?? {}
+    const hasInputValue = (portId: string): boolean =>
+      typeof inputValues[portId] === 'number' && Number.isFinite(inputValues[portId])
+
+    for (const portId of Object.keys(inputValues)) {
+      if (
+        portId === COMPONENT_TRIGGER_PORT_ID ||
+        !definition.inputs.some((input) => input.id === portId)
+      ) {
+        issues.push({
+          severity: 'error',
+          message: `「${block.name}」的输入设定值端口「${portId}」不存在或不支持设定值`,
+          blockId: block.id,
+        })
+      }
+    }
 
     for (const input of definition.inputs) {
       if (block.type === COMPONENT_INPUT_TYPE && input.id === 'in') {
         continue
       }
-      if (!input.optional && !connectedPorts.has(input.id)) {
+      if (!input.optional && !connectedPorts.has(input.id) && !hasInputValue(input.id)) {
         issues.push({
           severity: 'error',
-          message: `「${block.name}」必需输入 ${input.label} 未连接`,
+          message: `「${block.name}」必需输入 ${input.label} 未连接，也没有设定值；请连接输入或填写设定值`,
           blockId: block.id,
         })
       }
     }
 
     if (block.type === 'scope') {
-      const connectedCount = definition.inputs.filter((input) =>
-        connectedPorts.has(input.id),
+      const connectedCount = definition.inputs.filter(
+        (input) => connectedPorts.has(input.id) || hasInputValue(input.id),
       ).length
       if (connectedCount === 0) {
         issues.push({

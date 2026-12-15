@@ -128,6 +128,7 @@ export class Simulation {
   private executionOrder: RuntimeBlock[]
   private dueMask: Uint8Array
   private paramHandlers: Map<string, (patch: Record<string, unknown>) => void>
+  private inputValueHandlers: Map<string, (inputValues: Record<string, number>) => void>
   private triggerGroups: Map<string, TriggerGroupRuntime>
   private gatedBlocks: RuntimeBlock[]
   private candidates: RuntimeBlock[] = []
@@ -143,10 +144,12 @@ export class Simulation {
     tickRate: number,
     paramHandlers = new Map<string, (patch: Record<string, unknown>) => void>(),
     triggerGroups: TriggerGroupRuntime[] = [],
+    inputValueHandlers = new Map<string, (inputValues: Record<string, number>) => void>(),
   ) {
     this.blocks = blocks
     this.tickRate = tickRate
     this.paramHandlers = paramHandlers
+    this.inputValueHandlers = inputValueHandlers
     this.triggerGroups = new Map(triggerGroups.map((group) => [group.id, group]))
     this.gatedBlocks = blocks.filter((block) => block.triggerGroups.length > 0)
     const signalCount = blocks.reduce((sum, block) => sum + block.outputValues.length, 0)
@@ -217,6 +220,35 @@ export class Simulation {
     }
   }
 
+  /** 运行中更新未连接输入端口的直接设定常数；已接线端口忽略设定值。 */
+  updateInputValues(blockId: string, inputValues: Record<string, number>): void {
+    if (this.constexprOrder.length > 0) {
+      this.constexprDirty = true
+    }
+    const handler = this.inputValueHandlers.get(blockId)
+    if (handler) {
+      handler(inputValues)
+      return
+    }
+    const block = this.blocks.find((candidate) => candidate.id === blockId)
+    if (!block) {
+      return
+    }
+    for (let index = 0; index < block.inputPortIds.length; index += 1) {
+      const portId = block.inputPortIds[index]
+      const wired = (block.inputSources[index] ?? -1) >= 0
+      const raw = inputValues?.[portId]
+      const active =
+        (block.inputFallbackAllowed[index] ?? true) &&
+        !wired &&
+        typeof raw === 'number' &&
+        Number.isFinite(raw)
+      block.inputFallbackActive[index] = active
+      block.inputFallbacks[index] = active ? raw : 0
+      block.inputConnected[index] = wired || active
+    }
+  }
+
   getScopeFrames(): ScopeFrame[] {
     const frames: ScopeFrame[] = []
     for (const block of this.blocks) {
@@ -251,7 +283,7 @@ export class Simulation {
     for (let index = 0; index < inputs.length; index += 1) {
       const source = block.inputSources[index]
       if (source < 0) {
-        inputs[index] = 0
+        inputs[index] = block.inputFallbackActive[index] ? block.inputFallbacks[index] : 0
       } else {
         inputs[index] = block.inputDelayed[index] ? this.delayed[source] : this.values[source]
       }

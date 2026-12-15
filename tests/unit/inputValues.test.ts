@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest'
+import { compileProject } from '../../src/engine/compile'
+import { validateProject } from '../../src/schema/validate'
+import type {
+  BlockInstance,
+  ComponentDefinition,
+  Connection,
+  Project,
+} from '../../src/schema/project'
+
+function block(
+  id: string,
+  type: string,
+  params: Record<string, unknown> = {},
+  inputValues?: Record<string, number>,
+): BlockInstance {
+  return {
+    id,
+    type,
+    name: id,
+    position: { x: 0, y: 0 },
+    params,
+    trigger: { period: 1, offset: 0, priority: 0 },
+    ...(inputValues ? { inputValues } : {}),
+  }
+}
+
+function connection(id: string, from: [string, string], to: [string, string]): Connection {
+  return { id, from: { blockId: from[0], port: from[1] }, to: { blockId: to[0], port: to[1] } }
+}
+
+function projectWith(
+  blocks: BlockInstance[],
+  connections: Connection[],
+  components: ComponentDefinition[] = [],
+): Project {
+  return {
+    version: 1,
+    meta: { name: 'input-values', createdAt: '', updatedAt: '' },
+    global: { tickRate: 20000, mode: 'max' },
+    blocks,
+    connections,
+    components,
+  }
+}
+
+function compileOrThrow(project: Project) {
+  const { simulation, issues } = compileProject(project)
+  if (!simulation) {
+    throw new Error(issues.map((issue) => issue.message).join('; '))
+  }
+  return simulation
+}
+
+describe('输入端口直接设定常数', () => {
+  it('未连接输入可直接设定常数，sum 不再需要常数块', () => {
+    const project = projectWith([block('sum', 'sum', { signs: [1, 1, 0, 0] }, { a: 2, b: 3 })], [])
+    const simulation = compileOrThrow(project)
+    simulation.advance(1)
+    expect(simulation.blocks[0].outputValues[0]).toBeCloseTo(5)
+  })
+
+  it('未连接输入设定值可满足必需输入校验', () => {
+    const project = projectWith([block('gain', 'gain', { k: 3 }, { u: 2 })], [])
+    expect(validateProject(project).filter((issue) => issue.severity === 'error')).toEqual([])
+    const simulation = compileOrThrow(project)
+    simulation.advance(1)
+    expect(simulation.blocks[0].outputValues[0]).toBeCloseTo(6)
+  })
+
+  it('既未连接也未设定值的必需输入提示用户二选一', () => {
+    const issues = validateProject(projectWith([block('gain', 'gain', { k: 3 })], []))
+    const error = issues.find(
+      (issue) => issue.severity === 'error' && issue.message.includes('必需输入 u 未连接'),
+    )
+    expect(error?.message).toContain('设定值')
+  })
+
+  it('端口接线后设定值自动停用，始终使用输入信号', () => {
+    const project = projectWith(
+      [
+        block('src', 'variable', { initial: 5, writable: false }),
+        block('sum', 'sum', { signs: [1, 1, 0, 0] }, { a: 100, b: 1 }),
+      ],
+      [connection('c1', ['src', 'v'], ['sum', 'a'])],
+    )
+    const simulation = compileOrThrow(project)
+    simulation.advance(1)
+    expect(simulation.blocks[1].outputValues[0]).toBeCloseTo(6)
+    simulation.updateInputValues('sum', { a: 200, b: 4 })
+    simulation.advance(1)
+    expect(simulation.blocks[1].outputValues[0]).toBeCloseTo(9)
+  })
+
+  it('运行中可更新未连接输入的设定值', () => {
+    const project = projectWith([block('sum', 'sum', { signs: [1, 1, 0, 0] }, { a: 2, b: 3 })], [])
+    const simulation = compileOrThrow(project)
+    simulation.advance(1)
+    expect(simulation.blocks[0].outputValues[0]).toBeCloseTo(5)
+    simulation.updateInputValues('sum', { a: 10, b: 3 })
+    simulation.advance(1)
+    expect(simulation.blocks[0].outputValues[0]).toBeCloseTo(13)
+    simulation.updateInputValues('sum', { a: 10 })
+    simulation.advance(1)
+    expect(simulation.blocks[0].outputValues[0]).toBeCloseTo(10)
+  })
+
+  it('组件实例输入和组件内部块都支持直接设定值', () => {
+    const component: ComponentDefinition = {
+      id: 'add-one',
+      name: '加一',
+      description: '',
+      inputs: [{ id: 'in1', label: '输入' }],
+      outputs: [{ id: 'out1', label: '输出' }],
+      params: [],
+      blocks: [
+        block('in', 'componentInput', { portId: 'in1' }),
+        block('sum', 'sum', { signs: [1, 1, 0, 0] }, { b: 1 }),
+        block('out', 'componentOutput', { portId: 'out1' }),
+      ],
+      connections: [
+        connection('c1', ['in', 'y'], ['sum', 'a']),
+        connection('c2', ['sum', 'y'], ['out', 'u']),
+      ],
+    }
+    const project = projectWith(
+      [
+        block('inst', 'component', { componentId: 'add-one' }, { in1: 3 }),
+        block('scope', 'scope', { bufferSize: 1000, timeWindow: 1 }),
+      ],
+      [connection('c1', ['inst', 'out1'], ['scope', 'ch1'])],
+      [component],
+    )
+    expect(validateProject(project).filter((issue) => issue.severity === 'error')).toEqual([])
+    const simulation = compileOrThrow(project)
+    simulation.advance(1)
+    expect(simulation.getScopeFrames()[0].channels[0].data[0]).toBeCloseTo(4)
+    simulation.updateInputValues('inst', { in1: 10 })
+    simulation.advance(1)
+    expect(simulation.getScopeFrames()[0].channels[0].data[1]).toBeCloseTo(11)
+  })
+})

@@ -1533,6 +1533,27 @@ button.status-chip.status-error:hover {
   grid-column: span 2;
 }
 
+.input-value-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.field-required {
+  margin-left: auto;
+  color: var(--warn-text);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.field-required.is-connected {
+  color: var(--text-faint);
+}
+
+.field-warn-text {
+  color: var(--warn-text);
+}
+
 .field-help {
   margin: 0;
   color: var(--text-faint);

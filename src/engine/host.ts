@@ -139,6 +139,14 @@ export class EngineHost {
     }
   }
 
+  async updateInputValues(blockId: string, inputValues: Record<string, number>): Promise<void> {
+    try {
+      this.simulation?.updateInputValues(blockId, inputValues)
+    } catch (error) {
+      this.handleSimulationError(error)
+    }
+  }
+
   async subscribeStatus(callback: (status: EngineStatus) => void): Promise<void> {
     this.statusCallback = callback
     this.publishStatus(true)

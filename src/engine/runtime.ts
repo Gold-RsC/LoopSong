@@ -33,6 +33,11 @@ export interface RuntimeBlock {
   /** 反馈环回边：读取上一 tick 的输出，其余输入读取当前 tick 刚写入的值。 */
   inputDelayed: boolean[]
   inputConnected: boolean[]
+  /** 端口未真正接线时使用的直接设定常数及启用标记。 */
+  inputFallbacks: Float64Array
+  inputFallbackActive: boolean[]
+  /** 该输入端口是否允许直接设定常数（有专用参数映射或触发端口时不允许）。 */
+  inputFallbackAllowed: boolean[]
   outputValues: Float64Array
   /** 输出端口 id，用于运行时错误定位。 */
   outputPortIds: string[]
@@ -79,7 +84,10 @@ export function blockShell(ctx: BlockContext): Omit<RuntimeBlock, 'reset' | 'ste
     inputSources: new Int32Array(ctx.inputs.length).fill(-1),
     inputPortIds: ctx.inputs.map((port) => port.id),
     inputDelayed: ctx.inputs.map(() => false),
-    inputConnected: [...ctx.connected],
+    inputConnected: ctx.connected,
+    inputFallbacks: new Float64Array(ctx.inputs.length),
+    inputFallbackActive: ctx.inputs.map(() => false),
+    inputFallbackAllowed: ctx.inputs.map(() => true),
     outputValues: new Float64Array(ctx.outputs.length),
     outputPortIds: ctx.outputs.map((port) => port.id),
     outputOffsets: new Int32Array(ctx.outputs.length).fill(-1),

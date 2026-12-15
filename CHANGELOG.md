@@ -6,6 +6,7 @@
 
 ### Added
 
+- 所有元件、组件实例、函数实例及组件内部块的输入端口支持 `inputValues` 直接设定常数：仅在端口未连接时生效，接线后自动停用并改用输入信号；未连接且未填写设定值的必需输入会提示“要么连接输入，要么填写设定值”；运行中可热更新设定值。例如 `a+1` 可直接给求和块的 `b` 填写 `1`，不再需要额外常数块。
 - 新增 `builtin.diansai-spwm`（SPWM 调制器）组件：与模板 `control/ac/spwm` 逐项对齐，使用 512 点 `Sin_Lut_Get` 查表，实现 `duty = clamp(0.5 + 0.5·amp·sin(theta), 0.02, 0.98)`、相位累加与回绕、`amp` 调制比限幅、`freq` 频率更新；可选 `phase` 外部相位输入配合 `phase_sync` 参数对应 `SPWM_Set_Phase`。
 
 ### Changed

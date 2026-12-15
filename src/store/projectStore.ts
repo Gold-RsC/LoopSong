@@ -49,6 +49,7 @@ export interface ProjectState {
   duplicateBlocks: (ids: string[]) => string[]
   removeBlocks: (ids: string[]) => void
   updateBlockPosition: (id: string, position: { x: number; y: number }) => void
+  updateBlockInputValue: (id: string, portId: string, value: number | null) => void
   autoLayout: () => void
   updateBlockName: (id: string, name: string) => void
   updateBlockParams: (id: string, patch: Record<string, unknown>) => void
@@ -304,6 +305,27 @@ export const useProjectStore = create<ProjectState>()(
         if (block) {
           block.position = position
         }
+      })
+    },
+
+    updateBlockInputValue: (id, portId, value) => {
+      set((state) => {
+        const block = findBlock(state, id)
+        if (!block) {
+          return
+        }
+        pushHistory(state)
+        if (value === null || !Number.isFinite(value)) {
+          if (!block.inputValues) {
+            return
+          }
+          delete block.inputValues[portId]
+          if (Object.keys(block.inputValues).length === 0) {
+            delete block.inputValues
+          }
+          return
+        }
+        block.inputValues = { ...(block.inputValues ?? {}), [portId]: value }
       })
     },
 

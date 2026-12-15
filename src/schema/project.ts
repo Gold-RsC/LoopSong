@@ -28,6 +28,11 @@ export const blockInstanceSchema = z.object({
   trigger: triggerSchema,
   /** 常量表达式：输入满足常数条件时只在启动阶段求值一次。 */
   constexpr: z.boolean().optional(),
+  /**
+   * 未连接输入端口时使用的直接设定常数，键为输入端口 id。
+   * 端口实际连线时该值自动停用，不参与仿真。
+   */
+  inputValues: z.record(z.string(), finiteNumber).optional(),
 })
 
 export const connectionSchema = z.object({

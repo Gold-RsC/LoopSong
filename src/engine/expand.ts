@@ -27,6 +27,8 @@ export interface ExpandedBlock {
   definition: BlockDefinition
   /** 已通过自身标记与所属组件链的 constexpr 折叠候选。 */
   constexpr: boolean
+  /** 未连接输入端口的直接设定常数；组件实例的设定值会转交给内部接口别名块。 */
+  inputValues?: Record<string, number>
 }
 
 export interface ComponentBinding {
@@ -34,6 +36,8 @@ export interface ComponentBinding {
   params: Record<string, unknown>
   paramSources: Array<{ paramId: string; blockId: string }>
   boundTargets: Array<{ blockId: string; paramKey: string; paramId: string }>
+  /** 组件实例输入端口对应的内部 componentInput 别名块。 */
+  inputTargets: Array<{ portId: string; blockId: string; port: string }>
 }
 
 export interface ExpandedTriggerGroup {
@@ -130,6 +134,7 @@ function expandGraph(
         params,
         paramSources: [],
         boundTargets: [],
+        inputTargets: [],
       }
       context.bindings.push(binding)
       const triggered = connections.some(
@@ -148,6 +153,9 @@ function expandGraph(
       expandedBlocks.push(...inner.blocks)
       expandedConnections.push(...inner.connections)
       triggerGroups.push(...inner.triggerGroups)
+      for (const [portId, endpoint] of inner.inputs) {
+        binding.inputTargets.push({ portId, blockId: endpoint.blockId, port: endpoint.port })
+      }
       instanceExpansions.set(block.id, { result: inner, binding })
       if (triggered) {
         pendingTriggerGroups.set(block.id, {
@@ -175,6 +183,7 @@ function expandGraph(
       params,
       trigger: block.trigger,
       definition,
+      inputValues: block.inputValues ? { ...block.inputValues } : undefined,
       // 常量源固定折叠；组件接口随已标记的组件链折叠；
       // 普通块需要自身标记，且所在组件链均已标记。
       constexpr:
@@ -264,6 +273,36 @@ function expandGraph(
       from: { blockId: source.blockId, port: source.port },
       to: { blockId: target.blockId, port: target.port },
     })
+  }
+
+  // 组件实例的输入端口若未接线且设置了直接设定值，把它交给内部对应的
+  // componentInput 别名块；接线时该设定值自动停用。
+  const connectedPorts = new Set(
+    connections.map((connection) => `${connection.to.blockId}:${connection.to.port}`),
+  )
+  const expandedById = new Map(expandedBlocks.map((entry) => [entry.id, entry]))
+  for (const block of blocks) {
+    if (block.type !== COMPONENT_BLOCK_TYPE || !block.inputValues) {
+      continue
+    }
+    const expansion = instanceExpansions.get(block.id)
+    if (!expansion) {
+      continue
+    }
+    for (const [portId, value] of Object.entries(block.inputValues)) {
+      if (!Number.isFinite(value) || connectedPorts.has(`${block.id}:${portId}`)) {
+        continue
+      }
+      const target = expansion.result.inputs.get(portId)
+      const targetBlock = target ? expandedById.get(target.blockId) : undefined
+      if (!target || !targetBlock) {
+        continue
+      }
+      targetBlock.inputValues = {
+        ...(targetBlock.inputValues ?? {}),
+        [target.port]: value,
+      }
+    }
   }
 
   for (const pending of pendingTriggerGroups.values()) {

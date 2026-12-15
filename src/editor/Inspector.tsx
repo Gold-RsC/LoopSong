@@ -10,13 +10,14 @@ import {
   COMPONENT_INPUT_TYPE,
   COMPONENT_OUTPUT_TYPE,
   COMPONENT_PARAM_TYPE,
+  COMPONENT_TRIGGER_PORT_ID,
   getDefinitionForBlock,
   isComponentInterfaceType,
   isParamBinding,
 } from '../components/definitions'
 import { checkConstexprMark } from '../engine/constexpr'
 import type { ComponentParam } from '../schema/project'
-import { updateEngineParams } from '../engine/client'
+import { updateEngineInputValues, updateEngineParams } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
@@ -64,6 +65,61 @@ function NumberInput({
         setDraft(raw)
         const parsed = Number(raw)
         if (raw.trim() !== '' && Number.isFinite(parsed)) {
+          onCommit(parsed)
+        }
+      }}
+      onBlur={() => {
+        setFocused(false)
+        onBlur?.()
+      }}
+    />
+  )
+}
+
+interface InputConstantInputProps {
+  value: number | undefined
+  disabled?: boolean
+  ariaLabel?: string
+  onCommit: (value: number | null) => void
+  onFocus?: () => void
+  onBlur?: () => void
+}
+
+function InputConstantInput({
+  value,
+  disabled,
+  ariaLabel,
+  onCommit,
+  onFocus,
+  onBlur,
+}: InputConstantInputProps) {
+  const [focused, setFocused] = useState(false)
+  const [draft, setDraft] = useState('')
+  const display = disabled || value === undefined ? '' : String(value)
+
+  return (
+    <input
+      className="field-input"
+      type="number"
+      step="any"
+      value={focused ? draft : display}
+      aria-label={ariaLabel}
+      placeholder={disabled ? '已连接' : '未设置（0）'}
+      disabled={disabled}
+      onFocus={() => {
+        setFocused(true)
+        setDraft(display)
+        onFocus?.()
+      }}
+      onChange={(event) => {
+        const raw = event.target.value
+        setDraft(raw)
+        if (raw.trim() === '') {
+          onCommit(null)
+          return
+        }
+        const parsed = Number(raw)
+        if (Number.isFinite(parsed)) {
           onCommit(parsed)
         }
       }}
@@ -281,6 +337,7 @@ export default function Inspector() {
       : undefined
   const updateBlockName = useProjectStore((state) => state.updateBlockName)
   const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
+  const updateBlockInputValue = useProjectStore((state) => state.updateBlockInputValue)
   const updateBlockTrigger = useProjectStore((state) => state.updateBlockTrigger)
   const updateBlockConstexpr = useProjectStore((state) => state.updateBlockConstexpr)
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
@@ -447,6 +504,17 @@ export default function Inspector() {
   const accentColor = isComponentInterfaceType(definition.type)
     ? getBlockCategory('source').color
     : category.color
+  const connectedInputIds = new Set(
+    connections
+      .filter((candidate) => candidate.to.blockId === block.id)
+      .map((candidate) => candidate.to.port),
+  )
+  const inputValuePorts = definition.inputs.filter((port) => {
+    if (definition.inputParamMap?.[port.id] || port.id === COMPONENT_TRIGGER_PORT_ID) {
+      return false
+    }
+    return !(block.type === COMPONENT_INPUT_TYPE && port.id === 'in')
+  })
   const triggerLocked = running || definition.continuous === true
   const triggerHidden = definition.hideTrigger === true
   const constexprEditable =
@@ -463,6 +531,19 @@ export default function Inspector() {
     updateBlockParams(block.id, { [key]: value })
     if (running) {
       void updateEngineParams(block.id, { [key]: value })
+    }
+  }
+
+  const commitInputValue = (portId: string, value: number | null) => {
+    const next = { ...(block.inputValues ?? {}) }
+    if (value === null || !Number.isFinite(value)) {
+      delete next[portId]
+    } else {
+      next[portId] = value
+    }
+    updateBlockInputValue(block.id, portId, value)
+    if (running) {
+      void updateEngineInputValues(block.id, next)
     }
   }
 
@@ -682,6 +763,51 @@ export default function Inspector() {
             })
           )}
         </section>
+
+        {inputValuePorts.length > 0 && (
+          <section className="inspector-section-block">
+            <h3>输入设定值</h3>
+            <p className="field-help">
+              端口未连接时使用这里的常数；连接导线后设定值自动停用，改用输入信号。
+            </p>
+            <div className="input-value-grid">
+              {inputValuePorts.map((port) => {
+                const connected = connectedInputIds.has(port.id)
+                const value = block.inputValues?.[port.id]
+                const missingRequired = !port.optional && !connected && value === undefined
+                return (
+                  <label className="field-row" key={port.id}>
+                    <span className="field-label">
+                      {port.label || port.id}
+                      {port.label !== port.id && <span className="field-unit">{port.id}</span>}
+                      {port.unit && <em className="field-unit">{port.unit}</em>}
+                      {connected ? (
+                        <span className="field-required is-connected">已连接</span>
+                      ) : missingRequired ? (
+                        <span className="field-required">需输入或设定值</span>
+                      ) : null}
+                    </span>
+                    <span className="field-control">
+                      <InputConstantInput
+                        value={value}
+                        disabled={connected}
+                        ariaLabel={`${port.label || port.id} 输入设定值`}
+                        onCommit={(next) => commitInputValue(port.id, next)}
+                        onFocus={beginEdit}
+                        onBlur={endEdit}
+                      />
+                    </span>
+                    {missingRequired && (
+                      <span className="field-help field-warn-text">
+                        该输入必须连接，或在此填写设定值。
+                      </span>
+                    )}
+                  </label>
+                )
+              })}
+            </div>
+          </section>
+        )}
 
         {definition.isComponent && typeof block.params.componentId === 'string' && (
           <section className="inspector-section-block">

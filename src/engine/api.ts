@@ -13,6 +13,7 @@ export interface EngineApi {
   step(count: number): Promise<void>
   reset(): Promise<void>
   updateParams(blockId: string, patch: Record<string, unknown>): Promise<void>
+  updateInputValues(blockId: string, inputValues: Record<string, number>): Promise<void>
   subscribeStatus(callback: (status: EngineStatus) => void): Promise<void>
   subscribeScope(callback: (frames: ScopeFrame[]) => void): Promise<void>
   getScopeCsv(scopeId: string): Promise<string | null>
