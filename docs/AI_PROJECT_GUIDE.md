@@ -19,7 +19,7 @@ description: 为 LoopSong 生成可直接导入的单一 JSON 工程文件；包
 2. `version` 固定为 `1`。
 3. 不含注释、尾随逗号、`NaN`、`Infinity`、`undefined`；所有数值必须是有限的 JSON number。
 4. 所有元件、连线、组件、函数的引用都能解析。
-5. 所有必需输入都已连接；每个输入端口最多只有一条连线。
+5. 所有必需输入都已连接，或在 `inputValues` 中给出设定值；每个输入端口最多只有一条连线。
 6. 使用内置组件时，工程 `components` 数组可以省略其定义；导入器会自动补齐（见第 6 节）。
 7. 使用自定义组件时，必须把完整组件定义放进 `components`。
 8. **可读性是硬性验收项**：控制回路达到第 8.7 节的触发条件时，必须封装为组件；顶层暴露控制内部算法块的工程视为不合格，即使能运行。
@@ -152,16 +152,16 @@ ID 规则：
 }
 ```
 
-| 字段          | 必需 | 说明                                                                                                                                                                   |
-| ------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          | 是   | 图内唯一。                                                                                                                                                             |
-| `type`        | 是   | 元件类型、`"component"` 或 `"userFunction"`。                                                                                                                          |
-| `name`        | 是   | 1–120 字符显示名。                                                                                                                                                     |
-| `position`    | 是   | `{x, y}`，有限数值。                                                                                                                                                   |
-| `params`      | 是   | 类型相关参数；缺失键按元件默认值补齐。推荐显式写全。                                                                                                                   |
-| `trigger`     | 是   | `{period, offset, priority}`；见下。                                                                                                                                   |
-| `constexpr`   | 否   | 常量表达式标记；常量源强制为 `true`。一般生成工程时只给常量源写 `true`。                                                                                               |
-| `inputValues` | 否   | 未连接输入端口的直接设定常数，格式 `{"端口id": 数值}`。端口一旦接线，对应设定值自动停用；用于替代只为一个常数输入而添加的常量块（例如 `a+1` 给 `sum` 的 `b` 写 `1`）。 |
+| 字段          | 必需 | 说明                                                                                                                                                                                                           |
+| ------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | 是   | 图内唯一。                                                                                                                                                                                                     |
+| `type`        | 是   | 元件类型、`"component"` 或 `"userFunction"`。                                                                                                                                                                  |
+| `name`        | 是   | 1–120 字符显示名。                                                                                                                                                                                             |
+| `position`    | 是   | `{x, y}`，有限数值。                                                                                                                                                                                           |
+| `params`      | 是   | 类型相关参数；缺失键按元件默认值补齐。推荐显式写全。                                                                                                                                                           |
+| `trigger`     | 是   | `{period, offset, priority}`；见下。                                                                                                                                                                           |
+| `constexpr`   | 否   | 常量表达式标记；常量源强制为 `true`。一般生成工程时只给常量源写 `true`。                                                                                                                                       |
+| `inputValues` | 否   | 未连接输入端口的直接设定常数，格式 `{"端口id": 数值}`（bool / trigger 端口只能为 `0` 或 `1`）。端口一旦接线，对应设定值自动停用；用于替代只为一个常数输入而添加的常量块（例如 `a+1` 给 `sum` 的 `b` 写 `1`）。 |
 
 ### 3.1 触发配置
 
@@ -367,7 +367,7 @@ ID 规则：
 | `builtin.diansai-dc-meter`     | DC Meter 直流测量       | `in1`（采样值）                    | `out1`（average）、`out2`（ripple）、`out3`（min_value）、`out4`（max_value）、`out5`（data_ready）                                                   | `window_size=1000`；0 表示无限窗口                                                                   |
 | `builtin.diansai-mppt`         | MPPT 扰动观察法         | `v`（输入电压）、`i`（输入电流）   | `d`（占空比）                                                                                                                                         | `step=0.01`、`min_duty=0`、`max_duty=1`、`period=1000`                                               |
 
-`builtin.diansai-sin-analyzer.out7`、`power-meter.out8`、`dc-meter.out5` 是单 tick 触发脉冲，可以直接接组件 `__trigger`。
+`builtin.diansai-sin-analyzer.out7`、`power-meter.out8`、`dc-meter.out5` 是单 tick 触发脉冲，可以直接接组件 `__trigger`。内置组件已显式声明端口类型：上述触发输出为 `trigger`，`sin-analyzer.out8` / `power-meter.out9` 的 `locked` 为 `bool`，其余为 `number`；内置组件内部块的旧参数也已迁移到统一的 `inputValues`。
 
 #### 控制器
 
@@ -927,10 +927,10 @@ npm run sim -- -p project.json --audit-layout
 - [ ] `global.tickRate` 是 1–1,000,000 的整数；`global.mode` 默认必须是 `"realtime"`，只有用户明确要求离线批量 / 尽快运行时才写 `"max"`。
 - [ ] 每个块都有 `id`、`type`、`name`、`position`、`params`、`trigger`。
 - [ ] 所有 `id` 在同一张图内唯一；所有 `connection.id` 唯一。
-- [ ] 每个输入端口最多一条连线；所有必需输入已连接。
+- [ ] 每个输入端口最多一条连线；所有必需输入已连接或已通过 `inputValues` 提供设定值；bool / trigger 输入的设定值只能是 `0` / `1`。
 - [ ] 端口 id 使用定义中的 id，不是界面标签。
-- [ ] 所有组件实例都写了 `params.componentId`；自定义组件定义完整。
-- [ ] 所有组件实例输入已连接；需要门控时连接 `__trigger`。
+- [ ] 所有组件实例都写了 `params.componentId`；自定义组件定义完整；端口 `kind`（number/bool/trigger）与实际信号语义一致。
+- [ ] 所有组件实例必需输入已连接或已在 `inputValues` 中提供设定值；需要门控时连接 `__trigger`。
 - [ ] 自定义函数有 `functionDefinition` 与顶层参数；内置函数可只用 `functionId`。
 - [ ] `scope` 只出现在顶层，且至少连接一个通道。
 - [ ] 反馈环明确使用 `unitDelay` 断开需要延迟的路径。
@@ -949,7 +949,8 @@ npm run sim -- -p project.json --audit-layout
 目标：<描述控制对象、拓扑、指标、仿真时长与要观察的量>。
 要求：使用内置组件时只写 params.componentId，不需要展开内部定义；
 global.mode 默认写 "realtime"，只有用户明确要求离线批量 / 尽快运行时才写 "max"；
-使用自定义组件时完整写入 components；所有必需输入都要连接；
+使用自定义组件时完整写入 components；所有必需输入都要连接或在 inputValues 中填写设定值；
+bool / trigger 输入的设定值只能是 0 或 1；组件接口端口按需声明 kind（number/bool/trigger）；
 如果顶层块数超过 12、闭环子系统超过 2，或控制器内部算法直接出现在顶层，必须先封装为组件并重新自检；
 不得输出“能运行但扁平”的工程；
 最后按第 10 节检查清单自检；环境允许时用 npm run sim -- -p <文件> -n 100 --quiet 做一次无界面运行验证。
