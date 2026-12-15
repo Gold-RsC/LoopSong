@@ -25,6 +25,7 @@ import { useEngineStore } from './store/engineStore'
 import { downloadProject, downloadProjectReport, readFileAsText } from './store/persistence'
 import { useProjectStore } from './store/projectStore'
 import { useUiStore } from './store/uiStore'
+import { useViewStore } from './store/viewStore'
 import ScopePanel from './scope/ScopePanel'
 
 export default function App() {
@@ -66,7 +67,7 @@ export default function App() {
 
   useEffect(() => {
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!projectDirtyRef.current) {
+      if (!projectDirtyRef.current || !useViewStore.getState().warnBeforeUnload) {
         return
       }
       event.preventDefault()

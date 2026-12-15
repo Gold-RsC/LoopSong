@@ -277,6 +277,35 @@ test.describe('M6 界面与质量控制', () => {
     await expect(editPreset).toHaveAttribute('aria-pressed', 'true')
   })
 
+  test('系统设置支持滚轮缩放、刷新提醒与恢复默认', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByRole('menuitem', { name: '系统设置', exact: true }).click()
+    const zoomOption = page.getByTestId('canvas-option-zoom')
+    const unsavedOption = page.getByTestId('canvas-option-unsaved')
+    await expect(zoomOption).toHaveAttribute('aria-pressed', 'true')
+    await expect(unsavedOption).toHaveAttribute('aria-pressed', 'true')
+    await expect(zoomOption.locator('svg')).toBeVisible()
+    await expect(unsavedOption.locator('svg')).toBeVisible()
+
+    await zoomOption.click()
+    await expect(zoomOption).toHaveAttribute('aria-pressed', 'false')
+    await page.getByRole('button', { name: '应用', exact: true }).click()
+    expect(await page.evaluate(() => localStorage.getItem('loopsong.zoomOnScroll'))).toBe('false')
+
+    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByRole('menuitem', { name: '系统设置', exact: true }).click()
+    await expect(page.getByTestId('canvas-option-zoom')).toHaveAttribute('aria-pressed', 'false')
+    await page.getByRole('button', { name: '恢复默认', exact: true }).click()
+    await expect(page.getByTestId('canvas-option-zoom')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('canvas-option-unsaved')).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: '应用', exact: true }).click()
+    expect(await page.evaluate(() => localStorage.getItem('loopsong.zoomOnScroll'))).toBe('true')
+    expect(await page.evaluate(() => localStorage.getItem('loopsong.warnBeforeUnload'))).toBe(
+      'true',
+    )
+  })
+
   test('文件菜单支持新建工程确认与导出 Markdown 工程报告', async ({ page }, testInfo) => {
     await loadJson(page, 'file-actions.json', runnableProject, 2)
     await expect(page.locator('.react-flow__node')).toHaveCount(2)

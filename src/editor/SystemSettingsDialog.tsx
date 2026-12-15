@@ -17,7 +17,7 @@ interface SystemSettingsContentProps {
   onClose: () => void
 }
 
-type CanvasOptionKey = 'grid' | 'snap' | 'minimap' | 'motion'
+type CanvasOptionKey = 'grid' | 'snap' | 'minimap' | 'motion' | 'zoom' | 'unsaved'
 
 const THEME_OPTIONS: Array<{ value: Theme; label: string; description: string }> = [
   { value: 'dark', label: '暗色模式', description: '深色画布，适合长时间调试' },
@@ -176,6 +176,48 @@ function CanvasOptionPreview({ option, active }: { option: CanvasOptionKey; acti
       </div>
     )
   }
+  if (option === 'unsaved') {
+    return (
+      <div
+        className={`option-preview option-preview-unsaved${active ? ' is-on' : ''}`}
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 220 78" role="presentation">
+          <rect className="option-window" x={48} y={14} width={102} height={48} rx={6} />
+          <line className="option-window-bar" x1={48} y1={25} x2={150} y2={25} />
+          <circle className="option-window-dot" cx={56} cy={19.5} r={1.8} />
+          <circle className="option-window-dot" cx={62} cy={19.5} r={1.8} />
+          <path className="option-refresh" d="M 86 38 A 13 13 0 1 1 102 49" />
+          <path className="option-refresh-arrow" d="M 80 34 L 86 39 L 92 33" />
+          <g className="option-warning-group">
+            <path className="option-warning" d="M 158 18 L 174 45 L 142 45 Z" />
+            <line className="option-warning-mark" x1={158} y1={26} x2={158} y2={36} />
+            <circle className="option-warning-dot" cx={158} cy={40.5} r={1.6} />
+          </g>
+        </svg>
+      </div>
+    )
+  }
+  if (option === 'zoom') {
+    return (
+      <div
+        className={`option-preview option-preview-zoom${active ? ' is-on' : ''}`}
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 220 78" role="presentation">
+          <rect className="option-mouse" x={44} y={20} width={26} height={38} rx={13} />
+          <line className="option-mouse-wheel" x1={57} y1={27} x2={57} y2={36} />
+          <circle className="option-zoom-ring" cx={116} cy={38} r={15} />
+          <line className="option-zoom-handle" x1={127} y1={49} x2={140} y2={62} />
+          <g className="option-zoom-arrows">
+            <line x1={104} y1={38} x2={128} y2={38} />
+            <path d="M 109 33 L 104 38 L 109 43" />
+            <path d="M 123 33 L 128 38 L 123 43" />
+          </g>
+        </svg>
+      </div>
+    )
+  }
   return (
     <div
       className={`option-preview option-preview-motion${active ? ' is-on' : ''}`}
@@ -223,15 +265,20 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
   const snapToGrid = useViewStore((state) => state.snapToGrid)
   const showMiniMap = useViewStore((state) => state.showMiniMap)
   const reduceMotion = useViewStore((state) => state.reduceMotion)
+  const warnBeforeUnload = useViewStore((state) => state.warnBeforeUnload)
+  const zoomOnScroll = useViewStore((state) => state.zoomOnScroll)
   const setEdgeStyle = useViewStore((state) => state.setEdgeStyle)
   const setShowGrid = useViewStore((state) => state.setShowGrid)
   const setSnapToGrid = useViewStore((state) => state.setSnapToGrid)
   const setShowMiniMap = useViewStore((state) => state.setShowMiniMap)
   const setReduceMotion = useViewStore((state) => state.setReduceMotion)
+  const setWarnBeforeUnload = useViewStore((state) => state.setWarnBeforeUnload)
+  const setZoomOnScroll = useViewStore((state) => state.setZoomOnScroll)
   const libraryCollapsed = useLayoutStore((state) => state.libraryCollapsed)
   const inspectorCollapsed = useLayoutStore((state) => state.inspectorCollapsed)
   const scopeCollapsed = useLayoutStore((state) => state.scopeCollapsed)
   const applyLayoutPreset = useLayoutStore((state) => state.applyLayoutPreset)
+  const resetLayout = useLayoutStore((state) => state.resetLayout)
 
   const [nextTheme, setNextTheme] = useState<Theme>(theme)
   const [nextEdgeStyle, setNextEdgeStyle] = useState<EdgeStyle>(edgeStyle)
@@ -239,6 +286,9 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
   const [nextSnapToGrid, setNextSnapToGrid] = useState(snapToGrid)
   const [nextShowMiniMap, setNextShowMiniMap] = useState(showMiniMap)
   const [nextReduceMotion, setNextReduceMotion] = useState(reduceMotion)
+  const [nextWarnBeforeUnload, setNextWarnBeforeUnload] = useState(warnBeforeUnload)
+  const [nextZoomOnScroll, setNextZoomOnScroll] = useState(zoomOnScroll)
+  const [resetLayoutRequested, setResetLayoutRequested] = useState(false)
   const [nextLayoutPreset, setNextLayoutPreset] = useState<LayoutPreset | null>(() =>
     detectLayoutPreset({ libraryCollapsed, inspectorCollapsed, scopeCollapsed }),
   )
@@ -289,6 +339,20 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
       active: nextReduceMotion,
       onToggle: () => setNextReduceMotion((value) => !value),
     },
+    {
+      key: 'zoom',
+      label: '滚轮缩放画布',
+      description: '在画布上滚动鼠标滚轮缩放视图',
+      active: nextZoomOnScroll,
+      onToggle: () => setNextZoomOnScroll((value) => !value),
+    },
+    {
+      key: 'unsaved',
+      label: '刷新前提醒',
+      description: '有未保存修改时，刷新或关闭页面先确认',
+      active: nextWarnBeforeUnload,
+      onToggle: () => setNextWarnBeforeUnload((value) => !value),
+    },
   ]
 
   const apply = () => {
@@ -298,10 +362,28 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
     setSnapToGrid(nextSnapToGrid)
     setShowMiniMap(nextShowMiniMap)
     setReduceMotion(nextReduceMotion)
-    if (layoutPresetTouched && nextLayoutPreset) {
+    setWarnBeforeUnload(nextWarnBeforeUnload)
+    setZoomOnScroll(nextZoomOnScroll)
+    if (resetLayoutRequested) {
+      resetLayout()
+    } else if (layoutPresetTouched && nextLayoutPreset) {
       applyLayoutPreset(nextLayoutPreset)
     }
     onClose()
+  }
+
+  const restoreDefaults = () => {
+    setNextTheme('dark')
+    setNextEdgeStyle('orthogonal')
+    setNextShowGrid(true)
+    setNextSnapToGrid(true)
+    setNextShowMiniMap(true)
+    setNextReduceMotion(false)
+    setNextWarnBeforeUnload(true)
+    setNextZoomOnScroll(true)
+    setNextLayoutPreset(null)
+    setLayoutPresetTouched(false)
+    setResetLayoutRequested(true)
   }
 
   return (
@@ -419,6 +501,7 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
                     onClick={() => {
                       setNextLayoutPreset(option.value)
                       setLayoutPresetTouched(true)
+                      setResetLayoutRequested(false)
                     }}
                   >
                     <LayoutPresetPreview preset={option.value} />
@@ -432,6 +515,9 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
         </div>
 
         <footer className="modal-footer">
+          <button className="btn settings-reset-btn" type="button" onClick={restoreDefaults}>
+            恢复默认
+          </button>
           <button className="btn" type="button" onClick={onClose}>
             取消
           </button>

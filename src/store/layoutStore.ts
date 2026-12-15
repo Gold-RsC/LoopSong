@@ -72,6 +72,7 @@ interface LayoutState extends LayoutSnapshot {
   resetInspectorWidth: () => void
   resetScopeHeight: () => void
   applyLayoutPreset: (preset: LayoutPreset) => void
+  resetLayout: () => void
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -187,5 +188,6 @@ export const useLayoutStore = create<LayoutState>()((set, get) => {
     resetInspectorWidth: () => commit({ inspectorWidth: DEFAULT_INSPECTOR_WIDTH }),
     resetScopeHeight: () => commit({ scopeHeight: DEFAULT_SCOPE_HEIGHT }),
     applyLayoutPreset: (preset) => commit({ ...LAYOUT_PRESETS[preset] }),
+    resetLayout: () => commit({ ...DEFAULT_SNAPSHOT }),
   }
 })

@@ -7,6 +7,8 @@ const SHOW_GRID_KEY = 'loopsong.showGrid'
 const SNAP_TO_GRID_KEY = 'loopsong.snapToGrid'
 const SHOW_MINIMAP_KEY = 'loopsong.showMiniMap'
 const REDUCE_MOTION_KEY = 'loopsong.reduceMotion'
+const WARN_BEFORE_UNLOAD_KEY = 'loopsong.warnBeforeUnload'
+const ZOOM_ON_SCROLL_KEY = 'loopsong.zoomOnScroll'
 
 function readEdgeStyle(): EdgeStyle {
   if (typeof window === 'undefined') {
@@ -48,12 +50,16 @@ interface ViewState {
   snapToGrid: boolean
   showMiniMap: boolean
   reduceMotion: boolean
+  warnBeforeUnload: boolean
+  zoomOnScroll: boolean
   setEdgeStyle: (edgeStyle: EdgeStyle) => void
   toggleEdgeStyle: () => void
   setShowGrid: (showGrid: boolean) => void
   setSnapToGrid: (snapToGrid: boolean) => void
   setShowMiniMap: (showMiniMap: boolean) => void
   setReduceMotion: (reduceMotion: boolean) => void
+  setWarnBeforeUnload: (warnBeforeUnload: boolean) => void
+  setZoomOnScroll: (zoomOnScroll: boolean) => void
 }
 
 const initialReduceMotion = readBool(REDUCE_MOTION_KEY, false)
@@ -65,6 +71,8 @@ export const useViewStore = create<ViewState>()((set, get) => ({
   snapToGrid: readBool(SNAP_TO_GRID_KEY, true),
   showMiniMap: readBool(SHOW_MINIMAP_KEY, true),
   reduceMotion: initialReduceMotion,
+  warnBeforeUnload: readBool(WARN_BEFORE_UNLOAD_KEY, true),
+  zoomOnScroll: readBool(ZOOM_ON_SCROLL_KEY, true),
   setEdgeStyle: (edgeStyle) => {
     persist(EDGE_STYLE_KEY, edgeStyle)
     set({ edgeStyle })
@@ -90,5 +98,13 @@ export const useViewStore = create<ViewState>()((set, get) => ({
     persist(REDUCE_MOTION_KEY, String(reduceMotion))
     applyMotion(reduceMotion)
     set({ reduceMotion })
+  },
+  setWarnBeforeUnload: (warnBeforeUnload) => {
+    persist(WARN_BEFORE_UNLOAD_KEY, String(warnBeforeUnload))
+    set({ warnBeforeUnload })
+  },
+  setZoomOnScroll: (zoomOnScroll) => {
+    persist(ZOOM_ON_SCROLL_KEY, String(zoomOnScroll))
+    set({ zoomOnScroll })
   },
 }))

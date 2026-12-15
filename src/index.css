@@ -4270,6 +4270,99 @@ button.status-chip.status-error:hover {
   fill: var(--accent);
 }
 
+.option-window {
+  fill: var(--bg-panel-2);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+.option-window-bar {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.option-window-dot {
+  fill: var(--border-strong);
+}
+
+.option-refresh {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.option-refresh-arrow {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.option-warning-group {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.option-preview-unsaved.is-on .option-warning-group {
+  opacity: 1;
+}
+
+.option-warning {
+  fill: rgba(245, 177, 76, 0.18);
+  stroke: var(--warn);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.option-warning-mark,
+.option-warning-dot {
+  fill: var(--warn);
+}
+
+.option-mouse {
+  fill: var(--bg-panel-2);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+.option-mouse-wheel {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.option-zoom-ring {
+  fill: var(--bg-panel-2);
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+
+.option-zoom-handle {
+  stroke: var(--accent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.option-zoom-arrows {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.option-preview-zoom.is-on .option-zoom-arrows {
+  opacity: 1;
+}
+
+.settings-reset-btn {
+  margin-right: auto;
+}
+
 .layout-preset-options {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }

@@ -93,6 +93,7 @@ function CanvasInner() {
   const showGrid = useViewStore((state) => state.showGrid)
   const snapToGrid = useViewStore((state) => state.snapToGrid)
   const showMiniMap = useViewStore((state) => state.showMiniMap)
+  const zoomOnScroll = useViewStore((state) => state.zoomOnScroll)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const lightTheme = theme === 'light'
   const placementRef = usePlacementContext()
@@ -442,6 +443,7 @@ function CanvasInner() {
         maxZoom={2}
         snapToGrid={snapToGrid}
         snapGrid={[16, 16]}
+        zoomOnScroll={zoomOnScroll}
         deleteKeyCode={null}
         nodesDraggable={!running}
         nodesConnectable={!running}
