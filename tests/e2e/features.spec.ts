@@ -743,6 +743,17 @@ test('触发为低时节点冻结并显示不读取输入', async ({ page }) => 
   })
   const gain = page.locator('.flow-node[data-block-id="gain"]')
   await expect(gain).toBeVisible()
+  const triggerPath = page.locator('.flow-edge-trigger .react-flow__edge-path').first()
+  await expect(triggerPath).toBeAttached()
+  const triggerDash = await triggerPath.evaluate(
+    (element) => getComputedStyle(element).strokeDasharray,
+  )
+  expect(['', 'none']).toContain(triggerDash)
+  await page.locator('.flow-layer-controls').getByRole('button', { name: '数据流层' }).click()
+  await expect(page.locator('.canvas.canvas-trigger-only')).toHaveCount(1)
+  await expect(page.locator('.flow-node[data-block-id="src"]')).toHaveCSS('opacity', '1')
+  await page.locator('.flow-layer-controls').getByRole('button', { name: '数据流层' }).click()
+  await expect(page.locator('.canvas.canvas-hide-data-layer')).toHaveCount(0)
   await page.getByRole('button', { name: '单步', exact: true }).click()
   await expect(gain).toHaveClass(/flow-node-frozen/)
   await expect(gain.locator('.flow-node-frozen-badge')).toContainText('冻结 · 不读取')

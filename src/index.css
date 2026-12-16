@@ -4668,7 +4668,6 @@ button.status-chip.status-error:hover {
 .react-flow__edge.flow-edge-trigger .react-flow__edge-path {
   stroke: var(--signal-trigger, #e879f9);
   stroke-width: 1.5;
-  stroke-dasharray: 6 4;
 }
 
 .react-flow__edge.flow-edge-trigger.selected .react-flow__edge-path {
@@ -4723,7 +4722,7 @@ button.status-chip.status-error:hover {
 }
 
 .flow-layer-swatch-trigger {
-  border-top: 2px dashed var(--signal-trigger, #e879f9);
+  border-top: 2px solid var(--signal-trigger, #e879f9);
 }
 
 .canvas-hide-data-layer .flow-port:not(.flow-port-trigger) {
@@ -4851,10 +4850,6 @@ button.status-chip.status-error:hover {
   font-size: 8.5px;
   line-height: 13px;
   cursor: help;
-}
-
-.canvas-trigger-only .flow-node:not(.flow-node-has-trigger) {
-  opacity: 0.5;
 }
 
 .canvas-trigger-only .flow-node-has-trigger {
