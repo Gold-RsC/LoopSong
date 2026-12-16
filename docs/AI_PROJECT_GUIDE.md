@@ -23,8 +23,9 @@ description: 为 LoopSong 生成可直接导入的单一 JSON 工程文件；包
 6. 使用内置组件时，工程 `components` 数组可以省略其定义；导入器会自动补齐（见第 6 节）。
 7. 使用自定义组件时，必须把完整组件定义放进 `components`。
 8. 使用函数调用时，`functionCall` 的 `params.moduleId` / `params.method` 必须能解析；自定义函数对象完整定义写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐（见第 7 节）。
-9. **可读性是硬性验收项**：控制回路达到第 8.7 节的触发条件时，必须封装为组件；顶层暴露控制内部算法块的工程视为不合格，即使能运行。
-10. 生成完成后执行第 10 节检查清单；不要输出“能运行但扁平”的工程。
+9. **内置能力优先使用函数库而非组件库（性能要求）**：内置组件与内置函数对象一一对应（21 个算法均有对应 `builtin.module.*`）。能用 `functionCall` 调用内置函数对象完成的功能，优先写成 `functionCall`，不要写成组件实例 `builtin.diansai-*`；内置组件展开后每 tick 都要调度内部几十到上百个基础块，而函数对象只占一个 `functionCall` 节点并直接调用 JS 方法，运行速度明显更快、节点与连线也更少（理由见第 7 节）。
+10. **可读性是硬性验收项**：控制回路达到第 8.7 节的触发条件时，必须封装为组件（使用内置函数对象或内置组件时以单个节点出现，也视为已封装）；顶层暴露控制内部算法块的工程视为不合格，即使能运行。
+11. 生成完成后执行第 10 节检查清单；不要输出“能运行但扁平”的工程。
 
 导入路径：顶栏「文件」→「加载工程 JSON」（`Ctrl+O`）。
 
@@ -332,7 +333,7 @@ ID 规则：
 
 以下块仍能加载，但不建议在新工程中使用：
 
-- 原生控制器：`pOnly`、`pi`、`pd`、`pid`、`pr`、`qpr`。请改用组件库中的 `builtin.diansai-*` 控制器组件。
+- 原生控制器：`pOnly`、`pi`、`pd`、`pid`、`pr`、`qpr`。请改用函数库中的 `builtin.module.p/pi/pd/pid/pr/qpr` 函数对象（优先，速度快），或组件库中的 `builtin.diansai-*` 控制器组件。
 - 旧 `userFunction` 函数块：仅为兼容旧工程保留（详见 7.3）；新工程使用 `functionCall` + `functionModules`。
 - 组件接口块：`componentInput`、`componentOutput`、`componentParam`。只在组件定义的内部图中使用，详见第 6 节。
 - 旧工程中的 `clamp` 会在导入时自动迁移为 `saturation`。
@@ -340,6 +341,8 @@ ID 规则：
 ---
 
 ## 6. 组件库
+
+> **性能提示（优先函数库）**：内置组件库与内置函数库的算法一一对应。除非用户明确要求使用组件 / 展开内部图，或需要自定义内部结构，否则内置算法优先使用函数库 `functionCall` + `builtin.module.*`，不要优先使用 `builtin.diansai-*` 组件。组件编译时会把内部图展开为基础块并每 tick 调度，函数对象则只保留一个 `functionCall` 节点调用 JS 方法，运行更快。
 
 组件是封装好的子图。实例块使用 `type: "component"`，`params.componentId` 指向组件定义；组件参数直接写在实例 `params` 的顶层。
 
@@ -506,6 +509,8 @@ ID 规则：
 ---
 
 ## 7. 函数库与面向对象函数对象
+
+> **性能约定（重要）：内置能力尽量使用函数库而非组件库。** 内置组件在编译时展开为内部基础块图，每 tick 都要按拓扑序执行其中所有块（例如 SOGI 约 41 块、功率计约 99 块）；内置函数对象是单个 `functionCall` 节点，每 tick 只调用一次对应的 JS 方法，运行时块数、连线数、拓扑排序与调度开销都显著更低，仿真速度更快。因此 21 个内置算法（SOGI、软启动、滑动平均、Kalman、谐波抑制、SPLL、正弦分析器、单相功率计、DC Meter、MPPT、SPWM、P / PI / PD / PID / PR / QPR 与四种功率级）在能力等价时一律优先用 `functionCall` + `builtin.module.*`，除非用户明确要求使用组件 / 组件编辑器内部结构，或需要自定义内部图。
 
 函数库以「函数对象模块」为单位。一个模块是一段 JS 源码，导出一个方法对象：
 
@@ -723,13 +728,13 @@ module.exports = { init, bump }
 
 #### 8.7.2 强制规则
 
-1. **控制器必须封装为组件**：PI / P / QPR、误差求和、控制滤波、限幅 / 抗饱和、前馈、状态机等控制内部块，不得直接出现在顶层，必须放入组件。
+1. **控制器必须封装（内置优先函数对象）**：PI / P / QPR、误差求和、控制滤波、限幅 / 抗饱和、前馈、状态机等控制内部块，不得直接出现在顶层；优先使用内置函数对象 `functionCall`（`builtin.module.p/pi/pd/pid/pr/qpr` 等）——单节点即视为已封装且运行更快；其次使用内置组件 `builtin.diansai-*`；自定义控制逻辑才封装为组件。
 2. **反馈必须从组件输入进入**：参与闭环计算的测量量（v_out、i_L、转速、位置等）必须连接到控制组件的输入端口（例如 `r`、`y`），不得在顶层展开误差计算。控制器组件接口必须语义化：控制器用 `r` / `y` / `u`，测量或对象用 `u` / `vout` / `iL` 等，禁止用 `in1` / `out1` 掩盖含义。
 3. **每个闭环必须对应一个命名组件**：例如「电压外环 PI」「电流内环 QPR」「速度环 PI」；组件内部可以继续嵌套组件。
-4. **顶层只允许出现**：信号源、被控对象 / 功率级、控制组件 / 子系统组件、示波器、必要的常量 / 时钟，以及它们之间的连线。顶层不得出现控制器内部算法块。
+4. **顶层只允许出现**：信号源、被控对象 / 功率级、控制组件 / 子系统组件、内置函数调用节点（`functionCall`）、示波器 / 数显笔、必要的常量 / 时钟，以及它们之间的连线。顶层不得出现控制器内部算法块（单个 `functionCall` 内置控制器节点不算内部块）。
 5. **递归封装直到达标**：触发条件成立时，必须递归封装，直到每一层都满足「块数 ≤ 12、闭环子系统 ≤ 2」。仍不满足时，把整个闭环（控制器 + 对象 + 反馈）封装成子系统组件。
 6. **组件内部同样受约束**：不得把混乱从顶层转移到组件内部；组件画布也要按同一标准检查。
-7. **组件随工程交付**：自定义组件定义必须放入 `components`；内置组件用 `params.componentId` 引用并自动补齐。
+7. **组件与函数对象随工程交付**：自定义组件定义必须放入 `components`，内置组件用 `params.componentId` 引用并自动补齐；自定义函数对象必须完整写入 `functionModules`，内置函数对象用 `functionCall` 引用 `builtin.module.*` 并自动补齐。
 
 #### 8.7.3 判定示例
 
@@ -998,6 +1003,7 @@ npm run sim -- -p project.json --audit-layout
 - [ ] 端口 id 使用定义中的 id，不是界面标签。
 - [ ] 所有组件实例都写了 `params.componentId`；自定义组件定义完整；端口 `kind`（number/bool/trigger）与实际信号语义一致。
 - [ ] 所有组件实例必需输入已连接或已在 `inputValues` 中提供设定值；需要门控时连接 `__trigger`。
+- [ ] 内置算法优先使用函数库：与内置组件能力等价时使用 `functionCall` + `builtin.module.*` 而不是 `builtin.diansai-*` 组件，以减少运行时展开块并提高仿真速度。
 - [ ] 函数调用节点写 `params.{moduleId, method, instanceId}`；自定义函数对象完整写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐；`methods` 的 `inputs` / `outputs` 与源码返回结构一致；需要初始化参数时写入 `functionInstances`（按 `module.params` 顺序传 `init`）。
 - [ ] 连线类型合法：触发输出只连接触发输入或 bool 使能输入，非触发输出不连接触发输入，触发输出不连接 `number` 输入。
 - [ ] `scope` 与 `probe`（数显笔）只出现在顶层；`scope` 至少连接一个通道，`probe` 的 `u` 已连接或设定。
@@ -1015,7 +1021,7 @@ npm run sim -- -p project.json --audit-layout
 你是 LoopSong 工程生成器。只输出一个 JSON 文件，不要输出解释或 Markdown 代码围栏。
 严格遵守 docs/AI_PROJECT_GUIDE.md 的 schema、元件库、组件库和校验规则。
 目标：<描述控制对象、拓扑、指标、仿真时长与要观察的量>。
-要求：使用内置组件时只写 params.componentId，不需要展开内部定义；
+要求：内置算法优先使用函数库 functionCall（内置 builtin.module.*）而不是内置组件，运行速度更快；只有用户明确要求组件时才使用内置组件，使用内置组件时只写 params.componentId，不需要展开内部定义；
 global.mode 默认写 "realtime"，只有用户明确要求离线批量 / 尽快运行时才写 "max"；
 使用自定义组件时完整写入 components；所有必需输入都要连接或在 inputValues 中填写设定值；
 使用函数调用时写 functionCall 引用 moduleId / method / instanceId；自定义函数对象完整写入 functionModules，内置 builtin.module.* 可省略；需要初始化参数时写入 functionInstances；

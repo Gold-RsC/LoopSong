@@ -29,6 +29,7 @@ describe('AI 工程指南', () => {
     for (const module of builtinFunctionModules) {
       expect(guide).toContain(`\`${module.id}\``)
     }
+    expect(guide).toContain('内置能力优先使用函数库而非组件库')
   })
 
   it('完整工程示例可导入、校验并编译', () => {
