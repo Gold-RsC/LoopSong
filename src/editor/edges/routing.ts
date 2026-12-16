@@ -571,34 +571,6 @@ function assemblePath(
  * 只负责“导线避开元件”的正交走线：
  * 不尝试消除导线之间的交叉或重合，优先保证走线短、画布可读。
  */
-function pathMidpoint(points: Point[]): Point {
-  if (points.length === 0) {
-    return { x: 0, y: 0 }
-  }
-  let total = 0
-  for (let index = 1; index < points.length; index += 1) {
-    total += Math.hypot(
-      points[index].x - points[index - 1].x,
-      points[index].y - points[index - 1].y,
-    )
-  }
-  let remaining = total / 2
-  for (let index = 1; index < points.length; index += 1) {
-    const previous = points[index - 1]
-    const current = points[index]
-    const length = Math.hypot(current.x - previous.x, current.y - previous.y)
-    if (length >= remaining && length > 0) {
-      const ratio = remaining / length
-      return {
-        x: previous.x + (current.x - previous.x) * ratio,
-        y: previous.y + (current.y - previous.y) * ratio,
-      }
-    }
-    remaining -= length
-  }
-  return points[points.length - 1]
-}
-
 export function buildRoutedEdges(
   connections: Connection[],
   selectedConnectionId: string | null,
@@ -652,7 +624,6 @@ export function buildRoutedEdges(
     prepared.flatMap((entry) => [entry.start, entry.end]),
   )
   const paths = new Map<string, string>()
-  const midpoints = new Map<string, Point>()
   const fallbackIds = new Set<string>()
 
   for (const entry of prepared) {
@@ -675,7 +646,6 @@ export function buildRoutedEdges(
       continue
     }
     paths.set(entry.connection.id, roundedPath(points))
-    midpoints.set(entry.connection.id, pathMidpoint(points))
   }
 
   return connections.map((connection) => {
@@ -687,7 +657,6 @@ export function buildRoutedEdges(
       type: 'routed',
       data: {
         path: paths.get(connection.id),
-        midpoint: midpoints.get(connection.id),
         fallback: fallbackIds.has(connection.id),
         flowLayer: trigger ? 'trigger' : 'data',
         signalKind,

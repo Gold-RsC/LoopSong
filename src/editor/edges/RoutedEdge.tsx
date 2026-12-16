@@ -1,10 +1,4 @@
-import {
-  BaseEdge,
-  EdgeLabelRenderer,
-  getBezierPath,
-  getSmoothStepPath,
-  type EdgeProps,
-} from '@xyflow/react'
+import { BaseEdge, getBezierPath, getSmoothStepPath, type EdgeProps } from '@xyflow/react'
 
 export default function RoutedEdge({
   id,
@@ -44,11 +38,6 @@ export default function RoutedEdge({
         })[0])
   const signalKind =
     data?.signalKind === 'trigger' || data?.signalKind === 'bool' ? data.signalKind : 'number'
-  const feedback = data?.feedback === true
-  const midpoint =
-    data?.midpoint && typeof data.midpoint === 'object'
-      ? (data.midpoint as { x: number; y: number })
-      : { x: (sourceX + targetX) / 2, y: (sourceY + targetY) / 2 }
 
   return (
     <>
@@ -66,19 +55,6 @@ export default function RoutedEdge({
         fill="none"
         aria-hidden="true"
       />
-      {feedback && (
-        <EdgeLabelRenderer>
-          <div
-            className="flow-edge-badge"
-            style={{
-              transform: `translate(-50%, -50%) translate(${midpoint.x}px, ${midpoint.y}px)`,
-            }}
-            title="反馈回边：读取上一 tick 的快照（延迟 1 tick）"
-          >
-            z⁻¹
-          </div>
-        </EdgeLabelRenderer>
-      )}
     </>
   )
 }
