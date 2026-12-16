@@ -161,6 +161,11 @@ export class EngineHost {
     return this.simulation?.getScopeCsv(scopeId) ?? null
   }
 
+  async resetProbeReading(blockId: string): Promise<void> {
+    this.simulation?.resetProbeReading(blockId)
+    this.publishStatus(true)
+  }
+
   private scheduleLoop(delay: number): void {
     this.stopLoop()
     this.timer = setTimeout(this.loop, delay)

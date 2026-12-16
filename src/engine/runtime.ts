@@ -61,6 +61,7 @@ export interface RuntimeBlock {
   getScopeCsv?: () => string | null
   getLiveParams?: () => Record<string, number> | null
   getProbeReading?: () => ProbeReading | null
+  resetProbeReading?: () => void
 }
 
 export interface BlockContext {

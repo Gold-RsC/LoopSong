@@ -786,7 +786,7 @@ test('画布流图层可在数据流层与触发流层之间切换', async ({ pa
   await expect(dataBtn).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('数显笔并联显示读数、参考相减与 HOLD 保持', async ({ page }) => {
+test('数显笔并联显示读数与统计并支持归零', async ({ page }) => {
   await page.goto('/')
   const project = {
     version: 1,
@@ -806,24 +806,15 @@ test('数显笔并联显示读数、参考相减与 HOLD 保持', async ({ page 
         constexpr: true,
       },
       {
-        id: 'ref',
-        type: 'constant',
-        name: '参考 2V',
-        position: { x: 80, y: 300 },
-        params: { value: 2 },
-        constexpr: true,
-      },
-      {
         id: 'p',
         type: 'probe',
         name: '数显笔 1',
         position: { x: 360, y: 180 },
-        params: { unit: 'V', decimals: 2, showMinMax: true, hold: false },
+        params: { decimals: 2 },
       },
     ],
     connections: [
       { id: 'c1', from: { blockId: 'tip', port: 'v' }, to: { blockId: 'p', port: 'u' } },
-      { id: 'c2', from: { blockId: 'ref', port: 'v' }, to: { blockId: 'p', port: 'ref' } },
     ],
     components: [],
   }
@@ -835,38 +826,23 @@ test('数显笔并联显示读数、参考相减与 HOLD 保持', async ({ page 
   const probe = page.locator('.flow-node[data-block-id="p"]')
   await expect(probe).toBeVisible()
   await expect(probe.locator('.probe-value')).toHaveText('—')
-  await expect(probe.locator('.probe-unit')).toHaveText('V')
+  await expect(probe.locator('.probe-stats')).toContainText('最小 —')
+  await expect(probe.locator('.probe-stats')).toContainText('RMS —')
 
   await page.getByRole('button', { name: '单步', exact: true }).click()
-  await expect(probe.locator('.probe-value')).toHaveText('3.00')
-  await expect(probe.locator('.probe-ref-badge')).toHaveText('−ref')
-  await expect(probe.locator('.probe-stats')).toContainText('MIN 3.00')
-  await expect(probe.locator('.probe-stats')).toContainText('MAX 3.00')
+  await expect(probe.locator('.probe-value')).toHaveText('5.00')
+  await expect(probe.locator('.probe-stats')).toContainText('最小 5.00')
+  await expect(probe.locator('.probe-stats')).toContainText('最大 5.00')
+  await expect(probe.locator('.probe-stats')).toContainText('平均 5.00')
+  await expect(probe.locator('.probe-stats')).toContainText('RMS 5.00')
 
-  await probe.locator('.flow-node-header').click()
-  const holdRow = page.locator('.inspector-content .field-row').filter({
-    hasText: '保持读数（HOLD）',
-  })
-  await holdRow.locator('input[type="checkbox"]').check()
-
-  await page.locator('.flow-node[data-block-id="tip"] .flow-node-header').click()
-  const valueInput = page
-    .locator('.inspector-content .field-row')
-    .filter({ hasText: '数值' })
-    .locator('input[type="number"]')
-  await valueInput.fill('9')
-  await valueInput.blur()
+  await probe.locator('.probe-reset-btn').click()
+  await expect(probe.locator('.probe-value')).toHaveText('—')
+  await expect(probe.locator('.probe-stats')).toContainText('最小 —')
 
   await page.getByRole('button', { name: '单步', exact: true }).click()
-  await expect(probe.locator('.probe-value')).toHaveText('3.00')
-  await expect(probe.locator('.probe-hold-badge')).toHaveText('HOLD')
-
-  await probe.locator('.flow-node-header').click()
-  await holdRow.locator('input[type="checkbox"]').uncheck()
-  await page.getByRole('button', { name: '单步', exact: true }).click()
-  await expect(probe.locator('.probe-value')).toHaveText('7.00')
-  await expect(probe.locator('.probe-stats')).toContainText('MIN 3.00')
-  await expect(probe.locator('.probe-stats')).toContainText('MAX 7.00')
+  await expect(probe.locator('.probe-value')).toHaveText('5.00')
+  await expect(probe.locator('.probe-stats')).toContainText('RMS 5.00')
 })
 
 test('节点直接显示参数，触发源参数带 tick 单位', async ({ page }) => {

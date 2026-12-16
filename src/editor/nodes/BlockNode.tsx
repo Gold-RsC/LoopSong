@@ -14,6 +14,7 @@ import {
   isComponentInterfaceType,
 } from '../../components/definitions'
 import { inferSignalTypes } from '../../components/signalTypes'
+import { resetProbeReading } from '../../engine/client'
 import { FUNCTION_CALL_BLOCK_TYPE } from '../../functions/functionCall'
 import { useEngineStore } from '../../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../../store/projectStore'
@@ -209,10 +210,6 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     typeof block.params.decimals === 'number' && Number.isFinite(block.params.decimals)
       ? block.params.decimals
       : 3
-  const probeUnit = typeof block.params.unit === 'string' ? block.params.unit.trim() : ''
-  const probeShowMinMax =
-    typeof block.params.showMinMax === 'boolean' ? block.params.showMinMax : true
-  const probeHold = block.params.hold === true
   const probeInvalid = Boolean(probeReading && !Number.isFinite(probeReading.value))
   const probeValueText = !probeReading
     ? '—'
@@ -221,6 +218,8 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         ? '高'
         : '低'
       : formatProbeValue(probeReading.value, probeDecimals)
+  const probeStatText = (value: number | undefined): string =>
+    value === undefined ? '—' : formatProbeValue(value, probeDecimals)
 
   return (
     <div
@@ -305,27 +304,26 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
             >
               {probeValueText}
             </span>
-            {!probeIsLogic && probeUnit && <span className="probe-unit">{probeUnit}</span>}
-            {!probeIsLogic && connectedPorts.has('ref') && (
-              <span className="probe-ref-badge" title="已接入参考 / 地：读数 = 探针 − 参考">
-                −ref
-              </span>
-            )}
-            {probeHold && (
-              <span
-                className="probe-hold-badge"
-                title="HOLD：保持当前读数；在属性面板取消后可继续跟随输入"
-              >
-                HOLD
-              </span>
-            )}
+            <button
+              type="button"
+              className="probe-reset-btn"
+              title="归零：清空当前读数与最小 / 最大 / 平均 / RMS 统计，重新开始测量"
+              onPointerDown={(event) => event.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation()
+                void resetProbeReading(block.id)
+              }}
+            >
+              归零
+            </button>
           </div>
-          {probeReading && probeShowMinMax && !probeIsLogic && (
-            <div className="probe-stats">
-              <span>MIN {formatProbeValue(probeReading.min, probeDecimals)}</span>
-              <span>MAX {formatProbeValue(probeReading.max, probeDecimals)}</span>
-            </div>
-          )}
+          <div className="probe-stats">
+            <span>最小 {probeStatText(probeReading?.min)}</span>
+            <span>最大 {probeStatText(probeReading?.max)}</span>
+            <span>平均 {probeStatText(probeReading?.average)}</span>
+            <span>RMS {probeStatText(probeReading?.rms)}</span>
+          </div>
         </div>
       )}
 

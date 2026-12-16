@@ -17,4 +17,5 @@ export interface EngineApi {
   subscribeStatus(callback: (status: EngineStatus) => void): Promise<void>
   subscribeScope(callback: (frames: ScopeFrame[]) => void): Promise<void>
   getScopeCsv(scopeId: string): Promise<string | null>
+  resetProbeReading(blockId: string): Promise<void>
 }

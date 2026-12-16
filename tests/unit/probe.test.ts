@@ -44,15 +44,11 @@ function compile(project: Project) {
 }
 
 describe('数显笔（测试笔 / 探针）', () => {
-  it('高阻并联读取探针减参考值，并记录最大 / 最小值', () => {
+  it('高阻并联读取读数，并统计最小 / 最大 / 平均 / RMS', () => {
     const simulation = compile(
       projectWith(
-        [
-          block('tip', 'constant', { value: 5 }),
-          block('ref', 'constant', { value: 2 }),
-          block('p', 'probe', { unit: 'V', decimals: 2, showMinMax: true }),
-        ],
-        [connection('c1', ['tip', 'v'], ['p', 'u']), connection('c2', ['ref', 'v'], ['p', 'ref'])],
+        [block('src', 'constant', { value: 4 }), block('p', 'probe', { decimals: 2 })],
+        [connection('c1', ['src', 'v'], ['p', 'u'])],
       ),
     )
     const probe = simulation.blocks.find((entry) => entry.id === 'p')
@@ -60,39 +56,55 @@ describe('数显笔（测试笔 / 探针）', () => {
     expect(simulation.getProbeReadings()).toEqual({})
 
     simulation.advance(1)
-    expect(simulation.getProbeReadings().p).toEqual({ value: 3, min: 3, max: 3 })
+    expect(simulation.getProbeReadings().p).toEqual({
+      value: 4,
+      min: 4,
+      max: 4,
+      average: 4,
+      rms: 4,
+    })
 
-    simulation.updateParams('tip', { value: 9 })
+    simulation.updateParams('src', { value: 2 })
     simulation.advance(1)
-    expect(simulation.getProbeReadings().p).toEqual({ value: 7, min: 3, max: 7 })
+    let reading = simulation.getProbeReadings().p
+    expect(reading.value).toBe(2)
+    expect(reading.min).toBe(2)
+    expect(reading.max).toBe(4)
+    expect(reading.average).toBeCloseTo(3)
+    expect(reading.rms).toBeCloseTo(Math.sqrt(10))
 
-    simulation.reset()
-    expect(simulation.getProbeReadings()).toEqual({})
+    simulation.updateParams('src', { value: 6 })
     simulation.advance(1)
-    expect(simulation.getProbeReadings().p).toEqual({ value: 7, min: 7, max: 7 })
+    reading = simulation.getProbeReadings().p
+    expect(reading.value).toBe(6)
+    expect(reading.min).toBe(2)
+    expect(reading.max).toBe(6)
+    expect(reading.average).toBeCloseTo(4)
+    expect(reading.rms).toBeCloseTo(Math.sqrt((16 + 4 + 36) / 3))
   })
 
-  it('ref 未连接时按 0 相减，hold 冻结当前读数', () => {
+  it('归零清空当前读数与累计统计，之后重新开始统计', () => {
     const simulation = compile(
       projectWith(
-        [block('src', 'constant', { value: 4 }), block('p', 'probe', { hold: false })],
+        [block('src', 'constant', { value: 3 }), block('p', 'probe')],
         [connection('c1', ['src', 'v'], ['p', 'u'])],
       ),
     )
     simulation.advance(1)
-    expect(simulation.getProbeReadings().p.value).toBe(4)
+    simulation.resetProbeReading('p')
+    expect(simulation.getProbeReadings()).toEqual({})
 
-    simulation.updateParams('p', { hold: true })
-    simulation.updateParams('src', { value: 10 })
     simulation.advance(1)
-    expect(simulation.getProbeReadings().p).toEqual({ value: 4, min: 4, max: 4 })
-
-    simulation.updateParams('p', { hold: false })
-    simulation.advance(1)
-    expect(simulation.getProbeReadings().p).toEqual({ value: 10, min: 4, max: 10 })
+    expect(simulation.getProbeReadings().p).toEqual({
+      value: 3,
+      min: 3,
+      max: 3,
+      average: 3,
+      rms: 3,
+    })
   })
 
-  it('可并联采集触发 / 布尔信号，且不自动添加触发输入端口', () => {
+  it('可并联采集触发 / 布尔信号，且只有探针输入、不自动添加触发端口', () => {
     const project = projectWith(
       [
         block('src', 'constant', { value: 1 }),
@@ -106,7 +118,7 @@ describe('数显笔（测试笔 / 探针）', () => {
     )
     expect(validateProject(project).filter((issue) => issue.severity === 'error')).toEqual([])
     const definition = getDefinitionForBlock(block('p', 'probe'), [], [])
-    expect(definition?.inputs.map((port) => port.id)).toEqual(['u', 'ref'])
+    expect(definition?.inputs.map((port) => port.id)).toEqual(['u'])
 
     const simulation = compile(project)
     simulation.advance(1)
@@ -138,7 +150,7 @@ describe('数显笔（测试笔 / 探针）', () => {
     expect(check.reason).toContain('数显笔')
   })
 
-  it('EngineHost 状态帧包含数显笔读数', async () => {
+  it('EngineHost 状态帧包含数显笔读数，并可重置单个数显笔', async () => {
     const host = new EngineHost()
     const statuses: EngineStatus[] = []
     await host.subscribeStatus((status) => {
@@ -150,7 +162,17 @@ describe('数显笔（测试笔 / 探针）', () => {
     )
     await host.load(project)
     await host.step(1)
-    const status = statuses[statuses.length - 1]
-    expect(status.probeReadings.p).toEqual({ value: 6, min: 6, max: 6 })
+    expect(statuses[statuses.length - 1].probeReadings.p).toEqual({
+      value: 6,
+      min: 6,
+      max: 6,
+      average: 6,
+      rms: 6,
+    })
+
+    await host.resetProbeReading('p')
+    expect(statuses[statuses.length - 1].probeReadings).toEqual({})
+    await host.step(1)
+    expect(statuses[statuses.length - 1].probeReadings.p.value).toBe(6)
   })
 })

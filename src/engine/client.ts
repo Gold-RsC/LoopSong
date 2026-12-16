@@ -187,3 +187,11 @@ export async function getEngineScopeCsv(scopeId: string): Promise<string | null>
     return null
   }
 }
+
+export async function resetProbeReading(blockId: string): Promise<void> {
+  try {
+    await getApi().resetProbeReading(blockId)
+  } catch {
+    // Worker 已销毁时忽略
+  }
+}

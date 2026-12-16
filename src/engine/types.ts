@@ -25,6 +25,8 @@ export interface ProbeReading {
   value: number
   min: number
   max: number
+  average: number
+  rms: number
 }
 
 export interface ScopeChannelFrame {

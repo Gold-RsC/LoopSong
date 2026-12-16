@@ -273,6 +273,11 @@ export class Simulation {
     return block?.getScopeCsv?.() ?? null
   }
 
+  resetProbeReading(blockId: string): void {
+    const block = this.blocks.find((candidate) => candidate.id === blockId)
+    block?.resetProbeReading?.()
+  }
+
   getProbeReadings(): Record<string, ProbeReading> {
     const result: Record<string, ProbeReading> = {}
     for (const block of this.blocks) {

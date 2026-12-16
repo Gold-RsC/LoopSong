@@ -848,15 +848,11 @@ export const blockDefinitions: BlockDefinition[] = [
     label: '数显笔',
     category: 'scope',
     description:
-      '单点测试笔 / 数显笔：探针并联到被测信号即可直接显示读数，参考 / 地可选（未接按 0 相减）；高阻取样不改变原电路数据流，支持最大 / 最小值与 HOLD 保持读数。',
-    inputs: [
-      { id: 'u', label: '探针' },
-      { id: 'ref', label: '参考 / 地', optional: true },
-    ],
+      '单点测试笔 / 数显笔：探针并联到被测信号即可直接显示读数，高阻取样不改变原电路数据流；同步统计最小值、最大值、平均值与 RMS，并可一键归零。',
+    inputs: [{ id: 'u', label: '探针' }],
     outputs: [],
-    defaultParams: { unit: '', decimals: 3, showMinMax: true, hold: false },
+    defaultParams: { decimals: 3 },
     fields: [
-      { kind: 'text', key: 'unit', label: '单位', help: '显示在读数后的单位，例如 V、A、W、Hz' },
       {
         kind: 'number',
         key: 'decimals',
@@ -865,13 +861,6 @@ export const blockDefinitions: BlockDefinition[] = [
         max: 6,
         step: 1,
         help: '固定显示的小数位数（0–6）',
-      },
-      { kind: 'boolean', key: 'showMinMax', label: '显示最大 / 最小值' },
-      {
-        kind: 'boolean',
-        key: 'hold',
-        label: '保持读数（HOLD）',
-        help: '冻结当前显示值；放开后继续跟随输入',
       },
     ],
   },

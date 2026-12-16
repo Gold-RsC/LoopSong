@@ -46,24 +46,13 @@ describe('元件目录', () => {
     }
   })
 
-  it('数显笔提供探针与可选参考输入且没有输出端口', () => {
+  it('数显笔只有探针输入、没有输出端口且只保留小数位参数', () => {
     const probe = getBlockDefinition('probe')
     expect(probe?.category).toBe('scope')
-    expect(probe?.inputs.map((port) => port.id)).toEqual(['u', 'ref'])
-    expect(probe?.inputs[1]?.optional).toBe(true)
+    expect(probe?.inputs.map((port) => port.id)).toEqual(['u'])
     expect(probe?.outputs).toEqual([])
-    expect(probe?.fields.map((field) => field.key)).toEqual([
-      'unit',
-      'decimals',
-      'showMinMax',
-      'hold',
-    ])
-    expect(probe?.defaultParams).toEqual({
-      unit: '',
-      decimals: 3,
-      showMinMax: true,
-      hold: false,
-    })
+    expect(probe?.fields.map((field) => field.key)).toEqual(['decimals'])
+    expect(probe?.defaultParams).toEqual({ decimals: 3 })
   })
 
   it('逻辑输入的期望类型声明为 bool', () => {
