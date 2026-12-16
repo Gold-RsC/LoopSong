@@ -124,8 +124,10 @@ function CanvasInner() {
   const showMiniMap = useViewStore((state) => state.showMiniMap)
   const zoomOnScroll = useViewStore((state) => state.zoomOnScroll)
   const showDataLayer = useViewStore((state) => state.showDataLayer)
+  const showBoolLayer = useViewStore((state) => state.showBoolLayer)
   const showTriggerLayer = useViewStore((state) => state.showTriggerLayer)
   const toggleDataLayer = useViewStore((state) => state.toggleDataLayer)
+  const toggleBoolLayer = useViewStore((state) => state.toggleBoolLayer)
   const toggleTriggerLayer = useViewStore((state) => state.toggleTriggerLayer)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const lightTheme = theme === 'light'
@@ -278,22 +280,17 @@ function CanvasInner() {
     }
     return result
   }, [graph.blocks, graph.connections, project.components, project.functionModules, signalTypes])
-  const triggerConnectionIds = useMemo(() => {
-    const result = new Set<string>()
-    for (const [connectionId, kind] of signalKinds) {
-      if (kind === 'trigger') {
-        result.add(connectionId)
-      }
-    }
-    return result
-  }, [signalKinds])
-
   const visibleConnections = useMemo(
     () =>
-      graph.connections.filter((connection) =>
-        triggerConnectionIds.has(connection.id) ? showTriggerLayer : showDataLayer,
-      ),
-    [graph.connections, showDataLayer, showTriggerLayer, triggerConnectionIds],
+      graph.connections.filter((connection) => {
+        const kind = signalKinds.get(connection.id) ?? 'number'
+        return kind === 'trigger'
+          ? showTriggerLayer
+          : kind === 'bool'
+            ? showBoolLayer
+            : showDataLayer
+      }),
+    [graph.connections, showBoolLayer, showDataLayer, showTriggerLayer, signalKinds],
   )
 
   const edges = useMemo(() => {
@@ -418,8 +415,9 @@ function CanvasInner() {
     const sourceTrigger = sourcePort.kind === 'trigger'
     const targetTrigger = targetPort.kind === 'trigger'
     const targetBool = targetPort.kind === 'bool'
+    const acceptsAnySignal = target.type === PROBE_BLOCK_TYPE || target.type === 'scope'
     if (
-      target.type !== PROBE_BLOCK_TYPE &&
+      !acceptsAnySignal &&
       ((!sourceTrigger && targetTrigger) || (sourceTrigger && !targetTrigger && !targetBool))
     ) {
       return false
@@ -479,21 +477,21 @@ function CanvasInner() {
           .filter((connection) => connection.to.blockId === target.id)
           .map((connection) => connection.to.port),
       )
-      const freeInput =
-        target.type === PROBE_BLOCK_TYPE
-          ? targetDefinition.inputs.find((port) => !usedPorts.has(port.id))
-          : sourceTrigger
-            ? (targetDefinition.inputs.find(
-                (port) => !usedPorts.has(port.id) && port.kind === 'trigger',
-              ) ??
-              targetDefinition.inputs.find(
-                (port) => !usedPorts.has(port.id) && port.kind === 'bool',
-              ))
-            : targetDefinition.inputs.find(
-                (port) => !usedPorts.has(port.id) && port.kind !== 'trigger',
-              )
+      const acceptsAnySignal = target.type === PROBE_BLOCK_TYPE || target.type === 'scope'
+      const freeInput = acceptsAnySignal
+        ? targetDefinition.inputs.find((port) => !usedPorts.has(port.id))
+        : sourceTrigger
+          ? (targetDefinition.inputs.find(
+              (port) => !usedPorts.has(port.id) && port.kind === 'trigger',
+            ) ??
+            targetDefinition.inputs.find((port) => !usedPorts.has(port.id) && port.kind === 'bool'))
+          : targetDefinition.inputs.find(
+              (port) => !usedPorts.has(port.id) && port.kind !== 'trigger',
+            )
       if (!freeInput) {
-        if (sourceTrigger) {
+        if (acceptsAnySignal) {
+          pushNotice(`「${target.name}」没有空闲的输入端口`, 'warning')
+        } else if (sourceTrigger) {
           pushNotice(`「${target.name}」没有空闲的触发输入端口`, 'warning')
         } else {
           pushNotice(`「${target.name}」没有空闲的数据输入端口`, 'warning')
@@ -630,8 +628,10 @@ function CanvasInner() {
   return (
     <section
       className={`canvas${showDataLayer ? '' : ' canvas-hide-data-layer'}${
-        showTriggerLayer ? '' : ' canvas-hide-trigger-layer'
-      }${showTriggerLayer && !showDataLayer ? ' canvas-trigger-only' : ''}`}
+        showBoolLayer ? '' : ' canvas-hide-bool-layer'
+      }${showTriggerLayer ? '' : ' canvas-hide-trigger-layer'}${
+        showTriggerLayer && !showDataLayer && !showBoolLayer ? ' canvas-trigger-only' : ''
+      }`}
       aria-label="画布"
       ref={containerRef}
     >
@@ -668,7 +668,7 @@ function CanvasInner() {
             markerHeight="6"
             orient="auto-start-reverse"
           >
-            <path d="M9 5 L2 1 L0 5 L2 9 Z" fill="#f2b94b" />
+            <path d="M9 5 L2 1 L0 5 L2 9 Z" fill="var(--signal-number, #ffffff)" />
           </marker>
         </defs>
       </svg>
@@ -782,11 +782,21 @@ function CanvasInner() {
             type="button"
             className={`flow-layer-btn${showDataLayer ? ' is-on' : ''}`}
             aria-pressed={showDataLayer}
-            title="数据流层（数据更新触发）：显示/隐藏数据连线与端口；上游更新沿数据边触发下游重算"
+            title="数据流层（数值数据流）：显示/隐藏数值数据连线与端口；上游数值更新沿数据边触发下游重算"
             onClick={toggleDataLayer}
           >
             <span className="flow-layer-swatch flow-layer-swatch-data" aria-hidden="true" />
             数据流层
+          </button>
+          <button
+            type="button"
+            className={`flow-layer-btn${showBoolLayer ? ' is-on' : ''}`}
+            aria-pressed={showBoolLayer}
+            title="bool 流层（布尔信号）：显示/隐藏布尔连线与端口；表示逻辑 0 / 1 的比较与逻辑运算"
+            onClick={toggleBoolLayer}
+          >
+            <span className="flow-layer-swatch flow-layer-swatch-bool" aria-hidden="true" />
+            bool层
           </button>
           <button
             type="button"

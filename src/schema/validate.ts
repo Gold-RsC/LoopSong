@@ -408,7 +408,8 @@ function validateGraph(
       source.type === COMPONENT_OUTPUT_TYPE ||
       target.type === COMPONENT_INPUT_TYPE ||
       target.type === COMPONENT_OUTPUT_TYPE
-    if (sourcePort && targetPort && !interfaceAlias && target.type !== PROBE_BLOCK_TYPE) {
+    const acceptsAnySignal = target.type === PROBE_BLOCK_TYPE || target.type === 'scope'
+    if (sourcePort && targetPort && !interfaceAlias && !acceptsAnySignal) {
       const sourceTrigger = sourcePort.kind === 'trigger'
       const targetTrigger = targetPort.kind === 'trigger'
       const targetBool = targetPort.kind === 'bool'

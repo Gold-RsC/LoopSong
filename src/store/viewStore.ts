@@ -10,6 +10,7 @@ const REDUCE_MOTION_KEY = 'loopsong.reduceMotion'
 const WARN_BEFORE_UNLOAD_KEY = 'loopsong.warnBeforeUnload'
 const ZOOM_ON_SCROLL_KEY = 'loopsong.zoomOnScroll'
 const SHOW_DATA_LAYER_KEY = 'loopsong.showDataLayer'
+const SHOW_BOOL_LAYER_KEY = 'loopsong.showBoolLayer'
 const SHOW_TRIGGER_LAYER_KEY = 'loopsong.showTriggerLayer'
 
 function readEdgeStyle(): EdgeStyle {
@@ -55,6 +56,7 @@ interface ViewState {
   warnBeforeUnload: boolean
   zoomOnScroll: boolean
   showDataLayer: boolean
+  showBoolLayer: boolean
   showTriggerLayer: boolean
   libraryGroupExpanded: Record<string, boolean>
   setEdgeStyle: (edgeStyle: EdgeStyle) => void
@@ -66,6 +68,7 @@ interface ViewState {
   setWarnBeforeUnload: (warnBeforeUnload: boolean) => void
   setZoomOnScroll: (zoomOnScroll: boolean) => void
   toggleDataLayer: () => void
+  toggleBoolLayer: () => void
   toggleTriggerLayer: () => void
   setLibraryGroupExpanded: (groupId: string, expanded: boolean) => void
 }
@@ -82,6 +85,7 @@ export const useViewStore = create<ViewState>()((set, get) => ({
   warnBeforeUnload: readBool(WARN_BEFORE_UNLOAD_KEY, true),
   zoomOnScroll: readBool(ZOOM_ON_SCROLL_KEY, true),
   showDataLayer: readBool(SHOW_DATA_LAYER_KEY, true),
+  showBoolLayer: readBool(SHOW_BOOL_LAYER_KEY, true),
   showTriggerLayer: readBool(SHOW_TRIGGER_LAYER_KEY, true),
   libraryGroupExpanded: {},
   setEdgeStyle: (edgeStyle) => {
@@ -122,6 +126,11 @@ export const useViewStore = create<ViewState>()((set, get) => ({
     const next = !get().showDataLayer
     persist(SHOW_DATA_LAYER_KEY, String(next))
     set({ showDataLayer: next })
+  },
+  toggleBoolLayer: () => {
+    const next = !get().showBoolLayer
+    persist(SHOW_BOOL_LAYER_KEY, String(next))
+    set({ showBoolLayer: next })
   },
   toggleTriggerLayer: () => {
     const next = !get().showTriggerLayer

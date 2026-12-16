@@ -369,11 +369,9 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
           const feedbackKind = feedbackInputs.get(port.id)
           return (
             <div
-              className={`flow-port flow-port-input${
+              className={`flow-port flow-port-input flow-port-${inputKind ?? 'number'}${
                 fallbackValue !== undefined ? ' flow-port-has-param' : ''
-              }${inputKind ? ` flow-port-${inputKind}` : ''}${
-                fallbackValue !== undefined ? ' flow-port-constant-active' : ''
-              }`}
+              }${fallbackValue !== undefined ? ' flow-port-constant-active' : ''}`}
               key={`in-${port.id}`}
               title={
                 inputKind === 'trigger'
@@ -439,9 +437,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
           const signalType = signalTypes.get(`${block.id}:${port.id}`) ?? 'number'
           return (
             <div
-              className={`flow-port flow-port-output${
-                signalType !== 'number' ? ` flow-port-${signalType}` : ''
-              }`}
+              className={`flow-port flow-port-output flow-port-${signalType}`}
               key={`out-${port.id}`}
               title={
                 signalType === 'trigger'

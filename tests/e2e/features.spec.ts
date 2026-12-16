@@ -749,10 +749,13 @@ test('触发为低时节点冻结并显示不读取输入', async ({ page }) => 
     (element) => getComputedStyle(element).strokeDasharray,
   )
   expect(['', 'none']).toContain(triggerDash)
-  await page.locator('.flow-layer-controls').getByRole('button', { name: '数据流层' }).click()
+  const layerControls = page.locator('.flow-layer-controls')
+  await layerControls.getByRole('button', { name: '数据流层' }).click()
+  await layerControls.getByRole('button', { name: 'bool层' }).click()
   await expect(page.locator('.canvas.canvas-trigger-only')).toHaveCount(1)
   await expect(page.locator('.flow-node[data-block-id="src"]')).toHaveCSS('opacity', '1')
-  await page.locator('.flow-layer-controls').getByRole('button', { name: '数据流层' }).click()
+  await layerControls.getByRole('button', { name: 'bool层' }).click()
+  await layerControls.getByRole('button', { name: '数据流层' }).click()
   await expect(page.locator('.canvas.canvas-hide-data-layer')).toHaveCount(0)
   await page.getByRole('button', { name: '单步', exact: true }).click()
   await expect(gain).toHaveClass(/flow-node-frozen/)
@@ -760,7 +763,7 @@ test('触发为低时节点冻结并显示不读取输入', async ({ page }) => 
   await expect(page.locator('.flow-edge-blocked')).toHaveCount(2)
 })
 
-test('画布流图层可在数据流层与触发流层之间切换', async ({ page }) => {
+test('画布流图层可在数据流层、bool层与触发流层之间切换', async ({ page }) => {
   await page.goto('/')
   await loadExample(page)
   await expect(page.locator('.flow-port-delay-badge').first()).toBeVisible()
@@ -768,22 +771,105 @@ test('画布流图层可在数据流层与触发流层之间切换', async ({ pa
   const controls = page.locator('.flow-layer-controls')
   await expect(controls).toBeVisible()
   const dataBtn = controls.getByRole('button', { name: '数据流层' })
+  const boolBtn = controls.getByRole('button', { name: 'bool层' })
   const triggerBtn = controls.getByRole('button', { name: '触发流层' })
   await expect(dataBtn).toHaveAttribute('aria-pressed', 'true')
+  await expect(boolBtn).toHaveAttribute('aria-pressed', 'true')
   await expect(triggerBtn).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.canvas-hide-data-layer')).toHaveCount(0)
+  await expect(page.locator('.canvas-hide-bool-layer')).toHaveCount(0)
   await expect(page.locator('.canvas-hide-trigger-layer')).toHaveCount(0)
 
   await triggerBtn.click()
   await expect(triggerBtn).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('.canvas.canvas-hide-trigger-layer')).toHaveCount(1)
+  await boolBtn.click()
+  await expect(boolBtn).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.canvas.canvas-hide-bool-layer')).toHaveCount(1)
   await dataBtn.click()
   await expect(dataBtn).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('.canvas.canvas-hide-data-layer')).toHaveCount(1)
   await triggerBtn.click()
   await expect(triggerBtn).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.canvas.canvas-trigger-only')).toHaveCount(1)
+  await boolBtn.click()
+  await expect(boolBtn).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.canvas.canvas-trigger-only')).toHaveCount(0)
   await dataBtn.click()
   await expect(dataBtn).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.canvas-hide-data-layer')).toHaveCount(0)
+})
+
+test('bool层可独立显示隐藏，数据流为白色', async ({ page }) => {
+  await page.goto('/')
+  const project = {
+    version: 1,
+    meta: {
+      name: 'bool层示例',
+      createdAt: '2026-12-16T00:00:00.000Z',
+      updatedAt: '2026-12-16T00:00:00.000Z',
+    },
+    global: { tickRate: 20000, mode: 'max' },
+    blocks: [
+      {
+        id: 'one',
+        type: 'constant',
+        name: '1',
+        position: { x: 60, y: 100 },
+        params: { value: 1 },
+        constexpr: true,
+      },
+      {
+        id: 'zero',
+        type: 'constant',
+        name: '0',
+        position: { x: 60, y: 260 },
+        params: { value: 0 },
+        constexpr: true,
+      },
+      {
+        id: 'cmp',
+        type: 'compare',
+        name: '比较',
+        position: { x: 280, y: 160 },
+        params: { mode: 'gt' },
+      },
+      { id: 'inv', type: 'not', name: '非', position: { x: 520, y: 160 }, params: {} },
+    ],
+    connections: [
+      { id: 'c1', from: { blockId: 'one', port: 'v' }, to: { blockId: 'cmp', port: 'a' } },
+      { id: 'c2', from: { blockId: 'zero', port: 'v' }, to: { blockId: 'cmp', port: 'b' } },
+      { id: 'c3', from: { blockId: 'cmp', port: 'y' }, to: { blockId: 'inv', port: 'u' } },
+    ],
+    components: [],
+  }
+  await page.locator('[data-testid="project-file-input"]').setInputFiles({
+    name: 'bool-layer.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(project), 'utf8'),
+  })
+  await expect(page.locator('.flow-edge-number')).toHaveCount(2)
+  await expect(page.locator('.flow-edge-bool')).toHaveCount(1)
+  await expect(page.locator('.flow-edge-number .react-flow__edge-path').first()).toHaveCSS(
+    'stroke',
+    'rgb(255, 255, 255)',
+  )
+  const controls = page.locator('.flow-layer-controls')
+  const dataBtn = controls.getByRole('button', { name: '数据流层' })
+  const boolBtn = controls.getByRole('button', { name: 'bool层' })
+
+  await boolBtn.click()
+  await expect(page.locator('.canvas.canvas-hide-bool-layer')).toHaveCount(1)
+  await expect(page.locator('.flow-edge-bool')).toHaveCount(0)
+  await expect(page.locator('.flow-edge-number')).toHaveCount(2)
+  await expect(page.locator('.flow-port-bool').first()).toHaveCSS('opacity', '0.14')
+
+  await boolBtn.click()
+  await expect(page.locator('.flow-edge-bool')).toHaveCount(1)
+  await dataBtn.click()
+  await expect(page.locator('.canvas.canvas-hide-data-layer')).toHaveCount(1)
+  await expect(page.locator('.flow-edge-number')).toHaveCount(0)
+  await expect(page.locator('.flow-edge-bool')).toHaveCount(1)
 })
 
 test('数显笔并联显示读数与统计并支持归零', async ({ page }) => {

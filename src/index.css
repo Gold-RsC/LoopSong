@@ -35,7 +35,7 @@
   --node-shadow-selected: 0 14px 34px rgba(0, 0, 0, 0.45);
   --handle-ring: #0b0e13;
   --edge-color: #415066;
-  --signal-number: #f2b94b;
+  --signal-number: #ffffff;
   --signal-bool: #9bd49d;
   --signal-trigger: #e879f9;
   --minimap-bg: #10151c;
@@ -92,7 +92,7 @@
   --node-shadow-selected: 0 14px 34px rgba(31, 45, 61, 0.18);
   --handle-ring: #ffffff;
   --edge-color: #93a4b8;
-  --signal-number: #f2b94b;
+  --signal-number: #263445;
   --signal-bool: #9bd49d;
   --signal-trigger: #e879f9;
   --minimap-bg: #ffffff;
@@ -1657,7 +1657,7 @@ button:disabled {
   width: 9px;
   height: 9px;
   border: 2px solid var(--handle-ring);
-  background: var(--signal-number, #f2b94b);
+  background: var(--signal-number, #ffffff);
 }
 
 .flow-port .react-flow__handle-left {
@@ -4852,7 +4852,7 @@ button.status-chip.status-error:hover {
 }
 
 .react-flow__edge.flow-edge-number .react-flow__edge-path {
-  stroke: var(--signal-number, #f2b94b);
+  stroke: var(--signal-number, #ffffff);
 }
 
 .react-flow__edge.flow-edge-bool .react-flow__edge-path {
@@ -4912,18 +4912,31 @@ button.status-chip.status-error:hover {
 .flow-layer-swatch {
   width: 14px;
   height: 0;
-  border-top: 2px solid var(--signal-number, #f2b94b);
+  border-top: 2px solid var(--signal-number, #ffffff);
+}
+
+.flow-layer-swatch-bool {
+  border-top: 2px solid var(--signal-bool, #9bd49d);
 }
 
 .flow-layer-swatch-trigger {
   border-top: 2px solid var(--signal-trigger, #e879f9);
 }
 
-.canvas-hide-data-layer .flow-port:not(.flow-port-trigger) {
+.canvas-hide-data-layer .flow-port.flow-port-number {
   opacity: 0.14;
 }
 
-.canvas-hide-data-layer .flow-port:not(.flow-port-trigger) .react-flow__handle {
+.canvas-hide-data-layer .flow-port.flow-port-number .react-flow__handle {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.canvas-hide-bool-layer .flow-port.flow-port-bool {
+  opacity: 0.14;
+}
+
+.canvas-hide-bool-layer .flow-port.flow-port-bool .react-flow__handle {
   visibility: hidden;
   pointer-events: none;
 }
@@ -4993,7 +5006,7 @@ button.status-chip.status-error:hover {
 }
 
 .flow-edge-pulse-number {
-  stroke: var(--signal-number, #f2b94b);
+  stroke: var(--signal-number, #ffffff);
 }
 
 .flow-edge-pulse-bool {
