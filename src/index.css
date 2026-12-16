@@ -907,6 +907,34 @@ button:disabled {
   flex-direction: column;
 }
 
+.library-source-section + .library-source-section {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.library-source-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 5px;
+  user-select: none;
+}
+
+.library-source-label {
+  flex: none;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.library-source-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
 .component-library-group.is-collapsed,
 .function-library-group.is-collapsed {
   padding-bottom: 4px;

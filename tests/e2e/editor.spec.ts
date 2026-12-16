@@ -584,6 +584,28 @@ test('元件库隐藏非最小块，组件库展示组件预设', async ({ page 
   await expect(componentNode).toContainText('滑动平均滤波（5点）')
 })
 
+test('组件库按来源区分内置库与工程库', async ({ page }) => {
+  await page.goto('/')
+  await loadExample(page)
+  await page.getByRole('tab', { name: '组件库' }).click()
+  const library = page.locator('.component-library')
+  const builtinSection = library.locator('.library-source-section[data-library-source="builtin"]')
+  const projectSection = library.locator('.library-source-section[data-library-source="project"]')
+  await expect(builtinSection.locator('.library-source-label')).toHaveText('内置库')
+  await expect(projectSection.locator('.library-source-label')).toHaveText('工程库')
+  await expect(builtinSection.getByRole('heading', { name: '基础', exact: true })).toBeVisible()
+  await expect(builtinSection.getByRole('heading', { name: '示例对象', exact: true })).toHaveCount(
+    0,
+  )
+  await expect(projectSection.getByRole('heading', { name: '示例对象', exact: true })).toBeVisible()
+  await expect(
+    projectSection.locator('.palette-item').filter({ hasText: 'LC 滤波器' }),
+  ).toBeVisible()
+  await expect(library.locator('.library-source-section[data-library-source="local"]')).toHaveCount(
+    0,
+  )
+})
+
 test('控制器以组件形式分门别类，元件库不再提供控制器块', async ({ page }) => {
   await page.goto('/')
   const palette = page.locator('.palette')

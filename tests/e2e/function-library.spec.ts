@@ -139,3 +139,56 @@ test('内置函数对象可放置并另存为本地副本', async ({ page }) => 
     page.getByRole('button', { name: '编辑函数对象 PID 控制器', exact: true }),
   ).toBeVisible()
 })
+
+test('函数库按来源区分内置库与工程库', async ({ page }) => {
+  await page.goto('/')
+  const project = {
+    version: 1,
+    meta: {
+      name: '工程函数库测试',
+      createdAt: '2026-12-16T00:00:00.000Z',
+      updatedAt: '2026-12-16T00:00:00.000Z',
+    },
+    global: { tickRate: 20000, mode: 'max' },
+    blocks: [],
+    connections: [],
+    components: [],
+    functionModules: [
+      {
+        id: 'proj-mod',
+        name: '工程函数',
+        description: '',
+        libraryId: 'proj-lib',
+        libraryName: '工程算法',
+        source: `function init() {
+  this.x = 0
+}
+
+function step() {
+  this.x += 1
+  return { y: this.x }
+}
+
+module.exports = { init, step }`,
+        params: [],
+        methods: [{ name: 'step', label: '步进', inputs: [], outputs: [{ id: 'y', label: 'y' }] }],
+      },
+    ],
+  }
+  await page.locator('[data-testid="project-file-input"]').setInputFiles({
+    name: 'project-functions.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(project), 'utf8'),
+  })
+  await page.getByRole('tab', { name: '函数库' }).click()
+  const library = page.locator('.function-library')
+  const builtinSection = library.locator('.library-source-section[data-library-source="builtin"]')
+  const projectSection = library.locator('.library-source-section[data-library-source="project"]')
+  await expect(builtinSection.locator('.library-source-label')).toHaveText('内置库')
+  await expect(projectSection.locator('.library-source-label')).toHaveText('工程库')
+  await expect(projectSection.getByRole('heading', { name: '工程算法', exact: true })).toBeVisible()
+  await expect(projectSection.getByText('工程函数', { exact: true })).toBeVisible()
+  await expect(library.locator('.library-source-section[data-library-source="local"]')).toHaveCount(
+    0,
+  )
+})

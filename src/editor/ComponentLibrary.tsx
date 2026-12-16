@@ -16,11 +16,13 @@ import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { useViewStore } from '../store/viewStore'
+import { LIBRARY_SOURCE_SECTIONS, mergeLibrarySource, type LibrarySource } from './librarySources'
 import { usePlacementContext } from './placement'
 
 interface ComponentGroup {
   id: string
   name: string
+  source: LibrarySource
   components: ComponentDefinition[]
 }
 
@@ -73,8 +75,9 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
   }, [])
 
   const groups = useMemo<ComponentGroup[]>(() => {
-    const all = new Map<string, ComponentDefinition>()
+    const entries = new Map<string, { component: ComponentDefinition; source: LibrarySource }>()
     const builtinById = new Map(builtinComponents.map((component) => [component.id, component]))
+    const isBuiltinId = (id: string): boolean => builtinById.has(id) || id.startsWith('builtin.')
     const withBuiltinLibrary = (component: ComponentDefinition): ComponentDefinition => {
       const builtin = builtinById.get(component.id)
       return builtin
@@ -86,17 +89,23 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
         : component
     }
     for (const component of builtinComponents) {
-      all.set(component.id, component)
+      entries.set(component.id, { component, source: 'builtin' })
     }
     for (const component of localComponents) {
-      all.set(component.id, withBuiltinLibrary(component))
+      entries.set(component.id, {
+        component: withBuiltinLibrary(component),
+        source: isBuiltinId(component.id) ? 'builtin' : 'local',
+      })
     }
     for (const component of project.components) {
-      all.set(component.id, withBuiltinLibrary(component))
+      entries.set(component.id, {
+        component: withBuiltinLibrary(component),
+        source: isBuiltinId(component.id) ? 'builtin' : 'project',
+      })
     }
 
     const byLibrary = new Map<string, ComponentGroup>()
-    for (const component of all.values()) {
+    for (const { component, source } of entries.values()) {
       if (component.id === currentComponentId || component.id.startsWith('__inline.')) {
         continue
       }
@@ -106,10 +115,15 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
         continue
       }
       const name = libraryName(component)
-      const group = byLibrary.get(key) ?? {
+      const existing = byLibrary.get(key)
+      const group: ComponentGroup = existing ?? {
         id: key,
         name,
+        source: isBuiltinLibraryGroup(key) ? 'builtin' : source,
         components: [],
+      }
+      if (!isBuiltinLibraryGroup(key)) {
+        group.source = mergeLibrarySource(group.source, source)
       }
       group.components.push(component)
       byLibrary.set(key, group)
@@ -375,103 +389,122 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
       </div>
 
       <div className="palette-body component-library-body">
-        {groups.map((group) => {
-          const key = groupExpansionKey(group.id)
-          const expanded =
-            query.trim() !== '' || (libraryGroupExpanded[key] ?? !isBuiltinLibraryGroup(group.id))
-          const bodyId = `component-group-${group.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+        {LIBRARY_SOURCE_SECTIONS.map((section) => {
+          const sectionGroups = groups.filter((group) => group.source === section.source)
+          if (sectionGroups.length === 0) {
+            return null
+          }
           return (
             <section
-              className={`palette-category component-library-group${expanded ? '' : ' is-collapsed'}`}
-              key={group.id}
-              style={{ '--cat-color': COMPONENT_COLOR } as CSSProperties}
+              className="library-source-section"
+              key={section.source}
+              data-library-source={section.source}
+              aria-label={section.label}
             >
-              <header className="palette-category-header">
-                <h3 className="library-group-heading">
-                  <button
-                    type="button"
-                    className="library-group-toggle"
-                    aria-expanded={expanded}
-                    aria-controls={bodyId}
-                    title={expanded ? `收起 ${group.name}` : `展开 ${group.name}`}
-                    onClick={() => setLibraryGroupExpanded(key, !expanded)}
-                  >
-                    <svg
-                      className={`library-group-chevron${expanded ? ' is-open' : ''}`}
-                      viewBox="0 0 16 16"
-                      aria-hidden="true"
-                      focusable="false"
-                    >
-                      <path
-                        d="M5.75 3.5 10.25 8l-4.5 4.5"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <span className="cat-dot" aria-hidden="true" />
-                    <span className="library-group-title">{group.name}</span>
-                  </button>
-                </h3>
-                <span className="cat-count">{group.components.length}</span>
-                {group.id !== 'builtin' &&
-                  !group.id.startsWith('diansai-') &&
-                  localComponents.some(
-                    (component) => (component.libraryId ?? 'local') === group.id,
-                  ) && (
-                    <button
-                      className="component-delete-btn"
-                      type="button"
-                      disabled={running}
-                      aria-label={`删除组件库 ${group.name}`}
-                      title="删除组件库"
-                      onClick={() => handleDeleteLibrary(group)}
-                    >
-                      ×
-                    </button>
-                  )}
+              <header className="library-source-heading" title={section.hint}>
+                <span className="library-source-label">{section.label}</span>
+                <span className="library-source-rule" aria-hidden="true" />
               </header>
-              {expanded && (
-                <div className="library-group-body" id={bodyId}>
-                  <ul className="palette-items">
-                    {group.components.map((component) => (
-                      <li className="component-item-row" key={component.id}>
+              {sectionGroups.map((group) => {
+                const key = groupExpansionKey(group.id)
+                const expanded =
+                  query.trim() !== '' || (libraryGroupExpanded[key] ?? group.source !== 'builtin')
+                const bodyId = `component-group-${group.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+                return (
+                  <section
+                    className={`palette-category component-library-group${expanded ? '' : ' is-collapsed'}`}
+                    key={group.id}
+                    style={{ '--cat-color': COMPONENT_COLOR } as CSSProperties}
+                  >
+                    <header className="palette-category-header">
+                      <h3 className="library-group-heading">
                         <button
-                          className="palette-item"
                           type="button"
-                          draggable={!running}
-                          disabled={running}
-                          title={
-                            running
-                              ? '运行中不可修改拓扑'
-                              : `${component.description}（拖拽或单击添加）`
-                          }
-                          onClick={() => handleAdd(component)}
-                          onDragStart={(event) => handleDragStart(event, component)}
+                          className="library-group-toggle"
+                          aria-expanded={expanded}
+                          aria-controls={bodyId}
+                          title={expanded ? `收起 ${group.name}` : `展开 ${group.name}`}
+                          onClick={() => setLibraryGroupExpanded(key, !expanded)}
                         >
-                          <span className="item-grip" aria-hidden="true" />
-                          <span className="item-label">{component.name}</span>
-                          <span className="item-type">组件</span>
+                          <svg
+                            className={`library-group-chevron${expanded ? ' is-open' : ''}`}
+                            viewBox="0 0 16 16"
+                            aria-hidden="true"
+                            focusable="false"
+                          >
+                            <path
+                              d="M5.75 3.5 10.25 8l-4.5 4.5"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.6"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span className="cat-dot" aria-hidden="true" />
+                          <span className="library-group-title">{group.name}</span>
                         </button>
-                        {!component.id.startsWith('builtin.') && (
+                      </h3>
+                      <span className="cat-count">{group.components.length}</span>
+                      {group.id !== 'builtin' &&
+                        !group.id.startsWith('diansai-') &&
+                        localComponents.some(
+                          (component) => (component.libraryId ?? 'local') === group.id,
+                        ) && (
                           <button
                             className="component-delete-btn"
                             type="button"
                             disabled={running}
-                            aria-label={`删除组件 ${component.name}`}
-                            title="删除组件"
-                            onClick={() => handleDeleteComponent(component)}
+                            aria-label={`删除组件库 ${group.name}`}
+                            title="删除组件库"
+                            onClick={() => handleDeleteLibrary(group)}
                           >
                             ×
                           </button>
                         )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+                    </header>
+                    {expanded && (
+                      <div className="library-group-body" id={bodyId}>
+                        <ul className="palette-items">
+                          {group.components.map((component) => (
+                            <li className="component-item-row" key={component.id}>
+                              <button
+                                className="palette-item"
+                                type="button"
+                                draggable={!running}
+                                disabled={running}
+                                title={
+                                  running
+                                    ? '运行中不可修改拓扑'
+                                    : `${component.description}（拖拽或单击添加）`
+                                }
+                                onClick={() => handleAdd(component)}
+                                onDragStart={(event) => handleDragStart(event, component)}
+                              >
+                                <span className="item-grip" aria-hidden="true" />
+                                <span className="item-label">{component.name}</span>
+                                <span className="item-type">组件</span>
+                              </button>
+                              {!component.id.startsWith('builtin.') && (
+                                <button
+                                  className="component-delete-btn"
+                                  type="button"
+                                  disabled={running}
+                                  aria-label={`删除组件 ${component.name}`}
+                                  title="删除组件"
+                                  onClick={() => handleDeleteComponent(component)}
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </section>
+                )
+              })}
             </section>
           )
         })}

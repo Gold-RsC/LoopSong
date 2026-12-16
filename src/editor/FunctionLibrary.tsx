@@ -18,12 +18,14 @@ import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { useViewStore } from '../store/viewStore'
+import { LIBRARY_SOURCE_SECTIONS, mergeLibrarySource, type LibrarySource } from './librarySources'
 import { usePlacementContext } from './placement'
 import FunctionModuleDialog from './FunctionModuleDialog'
 
 interface FunctionLibraryGroup {
   id: string
   name: string
+  source: LibrarySource
   modules: FunctionModuleDefinition[]
 }
 
@@ -51,6 +53,7 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
   const [dialogInitial, setDialogInitial] = useState<FunctionModuleDefinition | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const placementRef = usePlacementContext()
+  const project = useProjectStore((state) => state.project)
   const addFunctionCallInstance = useProjectStore((state) => state.addFunctionCallInstance)
   const running = useEngineStore((state) => state.status.running)
   const pushNotice = useUiStore((state) => state.pushNotice)
@@ -63,18 +66,57 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
     return () => window.removeEventListener(FUNCTION_MODULES_CHANGED_EVENT, refresh)
   }, [])
 
-  const allModules = useMemo<FunctionModuleDefinition[]>(
-    () => [...builtinFunctionModules, ...localModules.filter((entry) => !isBuiltinModule(entry))],
+  const moduleEntries = useMemo<
+    Array<{ module: FunctionModuleDefinition; source: LibrarySource }>
+  >(() => {
+    const entries = new Map<string, { module: FunctionModuleDefinition; source: LibrarySource }>()
+    for (const module of builtinFunctionModules) {
+      entries.set(module.id, { module, source: 'builtin' })
+    }
+    for (const module of localModules) {
+      if (isBuiltinModule(module)) {
+        continue
+      }
+      entries.set(module.id, { module, source: 'local' })
+    }
+    for (const module of project.functionModules ?? []) {
+      if (
+        isBuiltinModule(module) ||
+        builtinFunctionModules.some((entry) => entry.id === module.id)
+      ) {
+        continue
+      }
+      entries.set(module.id, { module, source: 'project' })
+    }
+    return [...entries.values()]
+  }, [localModules, project.functionModules])
+
+  const moduleSources = useMemo(
+    () => new Map(moduleEntries.map((entry) => [entry.module.id, entry.source])),
+    [moduleEntries],
+  )
+  const localModuleIds = useMemo(
+    () => new Set(localModules.filter((entry) => !isBuiltinModule(entry)).map((entry) => entry.id)),
     [localModules],
   )
 
   const groups = useMemo<FunctionLibraryGroup[]>(() => {
     const needle = query.trim().toLowerCase()
     const byLibrary = new Map<string, FunctionLibraryGroup>()
-    for (const module of allModules) {
+    for (const entry of moduleEntries) {
+      const module = entry.module
       const key = module.libraryId ?? 'local'
       const name = module.libraryName ?? (key === 'local' ? '本地函数' : '导入函数')
-      const group = byLibrary.get(key) ?? { id: key, name, modules: [] }
+      const existing = byLibrary.get(key)
+      const group: FunctionLibraryGroup = existing ?? {
+        id: key,
+        name,
+        source: isBuiltinLibraryGroup(key) ? 'builtin' : entry.source,
+        modules: [],
+      }
+      if (!isBuiltinLibraryGroup(key)) {
+        group.source = mergeLibrarySource(group.source, entry.source)
+      }
       const matchesModule =
         !needle ||
         module.name.toLowerCase().includes(needle) ||
@@ -110,7 +152,7 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
         }
         return left.name.localeCompare(right.name, 'zh-CN')
       })
-  }, [allModules, query])
+  }, [moduleEntries, query])
 
   const count = groups.reduce(
     (sum, group) =>
@@ -215,7 +257,9 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
   }
 
   const handleExport = (group: FunctionLibraryGroup) => {
-    const libraryModules = allModules.filter((entry) => (entry.libraryId ?? 'local') === group.id)
+    const libraryModules = moduleEntries
+      .filter((entry) => (entry.module.libraryId ?? 'local') === group.id)
+      .map((entry) => entry.module)
     const pkg = {
       format: 'loopsong-function-module-library' as const,
       version: 1 as const,
@@ -241,6 +285,7 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
     const existingIds = new Set([
       ...builtinFunctionModules.map((entry) => entry.id),
       ...existing.map((entry) => entry.id),
+      ...(useProjectStore.getState().project.functionModules ?? []).map((entry) => entry.id),
     ])
     const existingLibraryIds = new Set([
       'builtin-base',
@@ -356,135 +401,169 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
       </div>
 
       <div className="palette-body component-library-body">
-        {groups.map((group) => {
-          const key = groupExpansionKey(group.id)
-          const expanded =
-            query.trim() !== '' || (libraryGroupExpanded[key] ?? !isBuiltinLibraryGroup(group.id))
-          const bodyId = `function-group-${group.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+        {LIBRARY_SOURCE_SECTIONS.map((section) => {
+          const sectionGroups = groups.filter((group) => group.source === section.source)
+          if (sectionGroups.length === 0) {
+            return null
+          }
           return (
             <section
-              className={`palette-category function-library-group${expanded ? '' : ' is-collapsed'}`}
-              key={group.id}
-              style={{ '--cat-color': FUNCTION_COLOR } as CSSProperties}
+              className="library-source-section"
+              key={section.source}
+              data-library-source={section.source}
+              aria-label={section.label}
             >
-              <header className="palette-category-header">
-                <h3 className="library-group-heading">
-                  <button
-                    type="button"
-                    className="library-group-toggle"
-                    aria-expanded={expanded}
-                    aria-controls={bodyId}
-                    title={expanded ? `收起 ${group.name}` : `展开 ${group.name}`}
-                    onClick={() => setLibraryGroupExpanded(key, !expanded)}
-                  >
-                    <svg
-                      className={`library-group-chevron${expanded ? ' is-open' : ''}`}
-                      viewBox="0 0 16 16"
-                      aria-hidden="true"
-                      focusable="false"
-                    >
-                      <path
-                        d="M5.75 3.5 10.25 8l-4.5 4.5"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <span className="cat-dot" aria-hidden="true" />
-                    <span className="library-group-title">{group.name}</span>
-                  </button>
-                </h3>
-                <span className="cat-count">
-                  {group.modules.reduce((sum, module) => sum + module.methods.length, 0)}
-                </span>
-                <button
-                  className="function-export-btn"
-                  type="button"
-                  aria-label={`导出函数库 ${group.name}`}
-                  title="导出函数库"
-                  onClick={() => handleExport(group)}
-                >
-                  ⤓
-                </button>
-                {!group.id.startsWith('builtin') && (
-                  <button
-                    className="component-delete-btn"
-                    type="button"
-                    disabled={running}
-                    aria-label={`删除函数库 ${group.name}`}
-                    title="删除函数库"
-                    onClick={() => handleDeleteGroup(group)}
-                  >
-                    ×
-                  </button>
-                )}
+              <header className="library-source-heading" title={section.hint}>
+                <span className="library-source-label">{section.label}</span>
+                <span className="library-source-rule" aria-hidden="true" />
               </header>
-              {expanded && (
-                <div className="library-group-body" id={bodyId}>
-                  {group.modules.map((module) => (
-                    <div className="function-module-card" key={module.id}>
-                      <div className="function-module-header">
-                        <span className="function-module-name" title={module.description}>
-                          {module.name}
-                        </span>
+              {sectionGroups.map((group) => {
+                const key = groupExpansionKey(group.id)
+                const expanded =
+                  query.trim() !== '' || (libraryGroupExpanded[key] ?? group.source !== 'builtin')
+                const bodyId = `function-group-${group.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+                const hasLocalModules = localModules.some(
+                  (entry) => (entry.libraryId ?? 'local') === group.id,
+                )
+                return (
+                  <section
+                    className={`palette-category function-library-group${expanded ? '' : ' is-collapsed'}`}
+                    key={group.id}
+                    style={{ '--cat-color': FUNCTION_COLOR } as CSSProperties}
+                  >
+                    <header className="palette-category-header">
+                      <h3 className="library-group-heading">
                         <button
-                          className="function-edit-btn"
+                          type="button"
+                          className="library-group-toggle"
+                          aria-expanded={expanded}
+                          aria-controls={bodyId}
+                          title={expanded ? `收起 ${group.name}` : `展开 ${group.name}`}
+                          onClick={() => setLibraryGroupExpanded(key, !expanded)}
+                        >
+                          <svg
+                            className={`library-group-chevron${expanded ? ' is-open' : ''}`}
+                            viewBox="0 0 16 16"
+                            aria-hidden="true"
+                            focusable="false"
+                          >
+                            <path
+                              d="M5.75 3.5 10.25 8l-4.5 4.5"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.6"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span className="cat-dot" aria-hidden="true" />
+                          <span className="library-group-title">{group.name}</span>
+                        </button>
+                      </h3>
+                      <span className="cat-count">
+                        {group.modules.reduce((sum, module) => sum + module.methods.length, 0)}
+                      </span>
+                      <button
+                        className="function-export-btn"
+                        type="button"
+                        aria-label={`导出函数库 ${group.name}`}
+                        title="导出函数库"
+                        onClick={() => handleExport(group)}
+                      >
+                        ⤓
+                      </button>
+                      {!group.id.startsWith('builtin') && hasLocalModules && (
+                        <button
+                          className="component-delete-btn"
                           type="button"
                           disabled={running}
-                          aria-label={`编辑函数对象 ${module.name}`}
-                          title={
-                            isBuiltinModule(module)
-                              ? '查看内置函数对象；保存时创建本地副本'
-                              : '编辑函数对象'
-                          }
-                          onClick={() => setDialogInitial(structuredClone(module))}
+                          aria-label={`删除函数库 ${group.name}`}
+                          title="删除函数库"
+                          onClick={() => handleDeleteGroup(group)}
                         >
-                          ✎
+                          ×
                         </button>
-                        {!isBuiltinModule(module) && (
-                          <button
-                            className="component-delete-btn"
-                            type="button"
-                            disabled={running}
-                            aria-label={`删除函数对象 ${module.name}`}
-                            title="删除函数对象"
-                            onClick={() => handleDeleteModule(module)}
-                          >
-                            ×
-                          </button>
-                        )}
+                      )}
+                    </header>
+                    {expanded && (
+                      <div className="library-group-body" id={bodyId}>
+                        {group.modules.map((module) => {
+                          const source = moduleSources.get(module.id)
+                          return (
+                            <div className="function-module-card" key={module.id}>
+                              <div className="function-module-header">
+                                <span className="function-module-name" title={module.description}>
+                                  {module.name}
+                                </span>
+                                <button
+                                  className="function-edit-btn"
+                                  type="button"
+                                  disabled={running}
+                                  aria-label={`编辑函数对象 ${module.name}`}
+                                  title={
+                                    isBuiltinModule(module)
+                                      ? '查看内置函数对象；保存时创建本地副本'
+                                      : '编辑函数对象'
+                                  }
+                                  onClick={() => setDialogInitial(structuredClone(module))}
+                                >
+                                  ✎
+                                </button>
+                                {!isBuiltinModule(module) &&
+                                  source === 'local' &&
+                                  localModuleIds.has(module.id) && (
+                                    <button
+                                      className="component-delete-btn"
+                                      type="button"
+                                      disabled={running}
+                                      aria-label={`删除函数对象 ${module.name}`}
+                                      title="删除函数对象"
+                                      onClick={() => handleDeleteModule(module)}
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+                              </div>
+                              <ul className="palette-items">
+                                {module.methods.map((method) => (
+                                  <li
+                                    className="component-item-row function-item-row"
+                                    key={method.name}
+                                  >
+                                    <button
+                                      className="palette-item"
+                                      type="button"
+                                      draggable={!running}
+                                      disabled={running}
+                                      title={
+                                        running
+                                          ? '运行中不可修改拓扑'
+                                          : `${module.name} · ${method.description || method.label || method.name}（拖拽或单击添加）`
+                                      }
+                                      onClick={() => handleAdd(module, method.name)}
+                                      onDragStart={(event) =>
+                                        handleDragStart(event, module, method.name)
+                                      }
+                                    >
+                                      <span className="item-grip" aria-hidden="true" />
+                                      <span className="item-label">
+                                        {method.label ?? method.name}
+                                      </span>
+                                      <span className="item-type">
+                                        {method.inputs.length}→{method.outputs.length}
+                                      </span>
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )
+                        })}
                       </div>
-                      <ul className="palette-items">
-                        {module.methods.map((method) => (
-                          <li className="component-item-row function-item-row" key={method.name}>
-                            <button
-                              className="palette-item"
-                              type="button"
-                              draggable={!running}
-                              disabled={running}
-                              title={
-                                running
-                                  ? '运行中不可修改拓扑'
-                                  : `${module.name} · ${method.description || method.label || method.name}（拖拽或单击添加）`
-                              }
-                              onClick={() => handleAdd(module, method.name)}
-                              onDragStart={(event) => handleDragStart(event, module, method.name)}
-                            >
-                              <span className="item-grip" aria-hidden="true" />
-                              <span className="item-label">{method.label ?? method.name}</span>
-                              <span className="item-type">
-                                {method.inputs.length}→{method.outputs.length}
-                              </span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    )}
+                  </section>
+                )
+              })}
             </section>
           )
         })}
