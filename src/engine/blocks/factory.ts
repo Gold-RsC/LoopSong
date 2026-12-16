@@ -8,7 +8,11 @@ import {
   createSumBlock,
   createVariableBlock,
 } from './basic'
-import { createComponentAliasBlock, createComponentParamBlock } from './components'
+import {
+  createComponentAliasBlock,
+  createComponentDoneBlock,
+  createComponentParamBlock,
+} from './components'
 import { createControllerBlock } from './controllers'
 import { createFunctionCallBlock } from './functionCall'
 import { createUserFunctionBlock } from './functions'
@@ -19,6 +23,7 @@ import {
   createTriggerClockBlock,
   createTriggerOutBlock,
   createTriggerStartBlock,
+  createTriggerToDataBlock,
   createXorBlock,
 } from './logic'
 import {
@@ -71,6 +76,8 @@ export function createRuntimeBlock(ctx: BlockContext): RuntimeBlock {
       return createComponentAliasBlock(ctx)
     case 'componentParam':
       return createComponentParamBlock(ctx)
+    case 'componentDone':
+      return createComponentDoneBlock(ctx)
     case 'pOnly':
     case 'pi':
     case 'pd':
@@ -130,6 +137,8 @@ export function createRuntimeBlock(ctx: BlockContext): RuntimeBlock {
       return createTriggerClockBlock(ctx)
     case 'triggerStart':
       return createTriggerStartBlock(ctx)
+    case 'triggerToData':
+      return createTriggerToDataBlock(ctx)
     case 'accumulator':
       return createAccumulatorBlock(ctx)
     case 'sampleHold':

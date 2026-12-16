@@ -205,6 +205,15 @@ export function checkConstexprMark(
   if (META_TYPES.has(block.type)) {
     return { ok: false, reason: '组件接口与参数源由组件结构自动管理' }
   }
+  if (hasTriggerConnection(block.id, connections)) {
+    return {
+      ok: false,
+      reason:
+        block.type === COMPONENT_BLOCK_TYPE
+          ? '组件已由触发输入门控，不能折叠为常量表达式'
+          : '元件已接入触发输入，按触发作用域执行，不能折叠为常量表达式',
+    }
+  }
   if (isForcedConstexprType(block.type)) {
     return { ok: true, forced: true }
   }
@@ -220,9 +229,6 @@ export function checkConstexprMark(
   }
 
   if (block.type === COMPONENT_BLOCK_TYPE) {
-    if (hasTriggerConnection(block.id, connections)) {
-      return { ok: false, reason: '组件已由触发输入门控，不能折叠为常量表达式' }
-    }
     const component = nestedComponent(block, components)
     if (!component) {
       return { ok: false, reason: '引用的组件定义不存在' }

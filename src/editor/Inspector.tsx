@@ -407,6 +407,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
   const updateFunctionInstanceInitArg = useProjectStore(
     (state) => state.updateFunctionInstanceInitArg,
   )
+  const updateGetterOutputs = useProjectStore((state) => state.updateGetterOutputs)
   const updateBlockConstexpr = useProjectStore((state) => state.updateBlockConstexpr)
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
   const removeConnections = useProjectStore((state) => state.removeConnections)
@@ -555,7 +556,17 @@ export default function Inspector({ onCollapse }: InspectorProps) {
     )
   }
 
-  const definition = getDefinitionForBlock(block, project.components, project.functionModules ?? [])
+  const definition = getDefinitionForBlock(
+    block,
+    project.components,
+    project.functionModules ?? [],
+    {
+      includeDone: connections.some(
+        (candidate) =>
+          candidate.to.blockId === block.id && candidate.to.port === COMPONENT_TRIGGER_PORT_ID,
+      ),
+    },
+  )
   if (!definition) {
     return null
   }
@@ -706,11 +717,24 @@ export default function Inspector({ onCollapse }: InspectorProps) {
         </label>
 
         {block.type === FUNCTION_CALL_BLOCK_TYPE && functionCallInfo && (
-          <section className="inspector-section-block">
-            <h3>函数对象</h3>
+          <section
+            className={`inspector-section-block${
+              functionCallInfo.isGetter ? ' inspector-getter-section' : ''
+            }`}
+          >
+            <h3>
+              函数对象
+              {functionCallInfo.isGetter && (
+                <span className="badge getter-badge" title="特殊固定钩子 getter：只读快照">
+                  getter
+                </span>
+              )}
+            </h3>
             <p className="field-help">
               {functionCallInfo.module.name} ·{' '}
-              {functionCallInfo.method.label ?? functionCallInfo.method.name}
+              {functionCallInfo.isGetter
+                ? (functionCallInfo.getter?.label ?? functionCallInfo.getter?.name ?? 'getter')
+                : (functionCallInfo.method?.label ?? functionCallInfo.method?.name ?? '')}
             </p>
             <label className="field-row">
               <span className="field-label">实例 id</span>
@@ -725,6 +749,58 @@ export default function Inspector({ onCollapse }: InspectorProps) {
                 />
               </span>
             </label>
+            {functionCallInfo.isGetter && functionCallInfo.getter && (
+              <>
+                <h4 className="inspector-subtitle">
+                  输出字段（{functionCallInfo.selectedGetterFields.length}）
+                </h4>
+                <div className="getter-field-list" role="group" aria-label="getter 输出字段">
+                  {functionCallInfo.getter.fields.map((field) => {
+                    const checked = functionCallInfo.selectedGetterFields.some(
+                      (entry) => entry.id === field.id,
+                    )
+                    return (
+                      <label
+                        className="field-checkbox getter-field-option"
+                        key={field.id}
+                        title={`字段 ${field.id}（${field.kind ?? 'number'}）`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={running}
+                          onChange={(event) => {
+                            const current = functionCallInfo.selectedGetterFields.map(
+                              (entry) => entry.id,
+                            )
+                            const next = event.target.checked
+                              ? [...current, field.id]
+                              : current.filter((id) => id !== field.id)
+                            updateGetterOutputs(block.id, next)
+                          }}
+                        />
+                        <span>{field.label ?? field.id}</span>
+                        <span className="getter-field-id">{field.id}</span>
+                        {(field.kind ?? 'number') !== 'number' && (
+                          <span
+                            className={`field-kind-tag is-${
+                              field.kind === 'trigger' ? 'trigger' : 'bool'
+                            }`}
+                          >
+                            {field.kind}
+                          </span>
+                        )}
+                      </label>
+                    )
+                  })}
+                </div>
+                <p className="field-help">
+                  getter
+                  为特殊固定钩子：只读返回内部状态快照，不改变实例状态。仅勾选字段生成输出端口；
+                  取消已连接字段会自动断开其连线。
+                </p>
+              </>
+            )}
             {sameInstanceBlocks.length > 0 && (
               <>
                 <h4 className="inspector-subtitle">同实例函数（{sameInstanceBlocks.length}）</h4>
@@ -732,7 +808,9 @@ export default function Inspector({ onCollapse }: InspectorProps) {
                   {sameInstanceBlocks.map((candidate) => {
                     const resolved = resolveFunctionCall(candidate, project.functionModules ?? [])
                     const memberLabel = resolved
-                      ? (resolved.method.label ?? resolved.method.name)
+                      ? resolved.isGetter
+                        ? (resolved.getter?.label ?? resolved.getter?.name ?? 'getter')
+                        : (resolved.method?.label ?? resolved.method?.name ?? '')
                       : String(candidate.params.method ?? candidate.name)
                     return (
                       <button
@@ -988,8 +1066,9 @@ export default function Inspector({ onCollapse }: InspectorProps) {
             <h3>组件</h3>
             <p className="field-help">点击组件标题或下方按钮可进入内部编辑；组件可继续嵌套。</p>
             <p className="field-help">
-              触发输入「触发」可选：连接 data_ready、逻辑 bool 或触发输出后，组件只在触发时执行，
-              其余 tick 保持内部状态和输出。
+              触发输入「触发」可选：未连接时组件位于根作用域、每 tick 执行；接入触发源或上游 __done
+              后成为触发作用域节点。触发为低时整个组件冻结、不读取输入，__done 无效；可用本组件的
+              __done 连接下游 __trigger 延续作用域。
             </p>
             <button
               className="btn"

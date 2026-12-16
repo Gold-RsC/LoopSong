@@ -3,6 +3,7 @@ import {
   PROBE_BLOCK_TYPE,
   type BlockDefinition,
   type ParamField,
+  type PortDef,
 } from '../blocks/catalog'
 import {
   FUNCTION_CALL_BLOCK_TYPE,
@@ -14,7 +15,7 @@ import {
   functionToBlockDefinition,
   getFunctionDefinitionFromBlock,
 } from '../functions/definitions'
-import { COMPONENT_TRIGGER_PORT_ID } from '../schema/ports'
+import { COMPONENT_DONE_PORT_ID, COMPONENT_TRIGGER_PORT_ID } from '../schema/ports'
 import type {
   BlockInstance,
   ComponentDefinition,
@@ -26,7 +27,7 @@ export const COMPONENT_BLOCK_TYPE = 'component'
 export const COMPONENT_INPUT_TYPE = 'componentInput'
 export const COMPONENT_OUTPUT_TYPE = 'componentOutput'
 export const COMPONENT_PARAM_TYPE = 'componentParam'
-export { COMPONENT_TRIGGER_PORT_ID } from '../schema/ports'
+export { COMPONENT_DONE_PORT_ID, COMPONENT_TRIGGER_PORT_ID } from '../schema/ports'
 
 /** 组件内部的输入 / 输出接口本质上是变量，使用与「变量」元件一致的颜色。 */
 export function isComponentInterfaceType(type: string): boolean {
@@ -131,67 +132,106 @@ export function componentToBlockDefinition(component: ComponentDefinition): Bloc
   }
 }
 
-const triggerPortWrapped = new WeakMap<BlockDefinition, BlockDefinition>()
+const triggerPortWrapped = new WeakMap<
+  BlockDefinition,
+  { withoutDone: BlockDefinition; withDone: BlockDefinition }
+>()
 
-/** 给可执行元件追加统一的触发输入控制端口；所有元件都因此可以充当触发体。 */
-function withTriggerPort(definition: BlockDefinition): BlockDefinition {
-  if (definition.inputs.some((port) => port.id === COMPONENT_TRIGGER_PORT_ID)) {
-    return definition
-  }
-  if (
+function isExecutableDefinition(definition: BlockDefinition): boolean {
+  return !(
     definition.type === COMPONENT_INPUT_TYPE ||
     definition.type === COMPONENT_OUTPUT_TYPE ||
     definition.type === COMPONENT_PARAM_TYPE ||
     definition.type === 'scope' ||
     definition.type === PROBE_BLOCK_TYPE
-  ) {
+  )
+}
+
+const TRIGGER_INPUT_PORT: PortDef = {
+  id: COMPONENT_TRIGGER_PORT_ID,
+  label: '触发',
+  unit: '可选',
+  optional: true,
+  kind: 'trigger',
+}
+
+const DONE_OUTPUT_PORT: PortDef = {
+  id: COMPONENT_DONE_PORT_ID,
+  label: '完成',
+  unit: '可选',
+  kind: 'trigger',
+}
+
+/**
+ * 给可执行元件追加统一的系统端口：
+ * - `__trigger` 输入始终存在（用于接入触发作用域）；
+ * - `__done` 输出只在节点已接入 `__trigger` 时存在（includeDone），
+ *   本 tick 实际执行时为触发高电平，冻结时无效（0）。
+ */
+function withSystemPorts(definition: BlockDefinition, includeDone: boolean): BlockDefinition {
+  if (!isExecutableDefinition(definition)) {
     return definition
   }
-  const cached = triggerPortWrapped.get(definition)
-  if (cached) {
-    return cached
+  let cached = triggerPortWrapped.get(definition)
+  if (!cached) {
+    const baseInputs = definition.inputs.some((port) => port.id === COMPONENT_TRIGGER_PORT_ID)
+      ? definition.inputs
+      : [...definition.inputs, TRIGGER_INPUT_PORT]
+    const baseOutputs = definition.outputs.filter((port) => port.id !== COMPONENT_DONE_PORT_ID)
+    const withoutDone: BlockDefinition =
+      baseInputs === definition.inputs && baseOutputs === definition.outputs
+        ? definition
+        : { ...definition, inputs: baseInputs, outputs: baseOutputs }
+    const withDone: BlockDefinition = {
+      ...withoutDone,
+      outputs: [
+        ...withoutDone.outputs,
+        ...(withoutDone.outputs.some((port) => port.id === COMPONENT_DONE_PORT_ID)
+          ? []
+          : [DONE_OUTPUT_PORT]),
+      ],
+    }
+    cached = { withoutDone, withDone }
+    triggerPortWrapped.set(definition, cached)
   }
-  const wrapped: BlockDefinition = {
-    ...definition,
-    inputs: [
-      ...definition.inputs,
-      {
-        id: COMPONENT_TRIGGER_PORT_ID,
-        label: '触发',
-        unit: '可选',
-        optional: true,
-        kind: 'trigger',
-      },
-    ],
-  }
-  triggerPortWrapped.set(definition, wrapped)
-  return wrapped
+  return includeDone ? cached.withDone : cached.withoutDone
+}
+
+export interface BlockDefinitionOptions {
+  /** 节点已接入 `__trigger`：追加系统输出 `__done`。 */
+  includeDone?: boolean
 }
 
 export function getDefinitionForBlock(
   block: BlockInstance,
   components: ComponentDefinition[],
   functionModules: FunctionModuleDefinition[] = [],
+  options: BlockDefinitionOptions = {},
 ): BlockDefinition | undefined {
+  const includeDone = options.includeDone ?? false
   if (block.type === FUNCTION_BLOCK_TYPE) {
     const definition = getFunctionDefinitionFromBlock(block)
-    return definition ? withTriggerPort(functionToBlockDefinition(definition)) : undefined
+    return definition
+      ? withSystemPorts(functionToBlockDefinition(definition), includeDone)
+      : undefined
   }
   if (block.type === COMPONENT_BLOCK_TYPE) {
     const component = findComponentDefinition(
       components,
       typeof block.params.componentId === 'string' ? block.params.componentId : undefined,
     )
-    return component ? withTriggerPort(componentToBlockDefinition(component)) : undefined
+    return component
+      ? withSystemPorts(componentToBlockDefinition(component), includeDone)
+      : undefined
   }
   if (block.type === FUNCTION_CALL_BLOCK_TYPE) {
     const resolved = resolveFunctionCall(block, functionModules)
     return resolved
-      ? withTriggerPort(functionCallToBlockDefinition(resolved.module, resolved.method))
+      ? withSystemPorts(functionCallToBlockDefinition(resolved), includeDone)
       : undefined
   }
   const definition = getBlockDefinition(block.type)
-  return definition ? withTriggerPort(definition) : undefined
+  return definition ? withSystemPorts(definition, includeDone) : undefined
 }
 
 export function getResolvedComponentParams(

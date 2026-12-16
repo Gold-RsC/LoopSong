@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type DragEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+} from 'react'
 import {
   Background,
   BackgroundVariant,
@@ -18,7 +26,7 @@ import {
 } from '@xyflow/react'
 import { PROBE_BLOCK_TYPE } from '../blocks/catalog'
 import { COMPONENT_TRIGGER_PORT_ID, getDefinitionForBlock } from '../components/definitions'
-import { inferSignalTypes } from '../components/signalTypes'
+import { inferConnectionSignalKinds, inferSignalTypes } from '../components/signalTypes'
 import { loadLocalComponents } from '../components/library'
 import { builtinComponents } from '../components/presets'
 import { loadLocalFunctions } from '../functions/library'
@@ -27,6 +35,8 @@ import { loadLocalFunctionModules } from '../functions/moduleLibrary'
 import { builtinFunctions } from '../functions/presets'
 import { createId } from '../lib/id'
 import type { BlockInstance, Connection as ProjectConnection } from '../schema/project'
+import { hasTriggerConnection } from '../schema/ports'
+import { wouldCreateTriggerCycle } from '../schema/triggerCycles'
 import { useEngineStore } from '../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
@@ -41,26 +51,157 @@ import { usePlacementContext } from './placement'
 const nodeTypes = { block: BlockNode }
 const edgeTypes = { routed: RoutedEdge, flowDefault: RoutedEdge }
 
+const SCOPE_COLORS = [
+  '#e879f9',
+  '#c084fc',
+  '#f472b6',
+  '#a78bfa',
+  '#fb923c',
+  '#38bdf8',
+  '#34d399',
+  '#facc15',
+]
+
+function hashString(value: string): number {
+  let hash = 2166136261
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
+interface ScopeInfo {
+  key: string
+  color: string
+  sourceLabel: string
+  nodeIds: Set<string>
+  edgeIds: Set<string>
+}
+
+interface ScopeAnalysis {
+  scopeByNode: Map<string, ScopeInfo>
+  scopeByEdge: Map<string, ScopeInfo>
+}
+
+/**
+ * 按触发语义连线（触发源 / __done → __trigger 等）求无向连通分量，
+ * 得到每条触发链 / 树（作用域）的成员节点与连线；不使用遮挡性的包围框。
+ */
+function analyzeTriggerScopes(
+  blocks: BlockInstance[],
+  connections: ProjectConnection[],
+  triggerEdgeIds: ReadonlySet<string>,
+  triggerConnectedIds: ReadonlySet<string>,
+): ScopeAnalysis {
+  const blockById = new Map(blocks.map((block) => [block.id, block]))
+  const adjacency = new Map<string, Array<{ otherId: string; connectionId: string }>>()
+  const triggerEdges = connections.filter((connection) => triggerEdgeIds.has(connection.id))
+  for (const connection of triggerEdges) {
+    const fromId = connection.from.blockId
+    const toId = connection.to.blockId
+    if (!blockById.has(fromId) || !blockById.has(toId)) {
+      continue
+    }
+    const fromList = adjacency.get(fromId) ?? []
+    fromList.push({ otherId: toId, connectionId: connection.id })
+    adjacency.set(fromId, fromList)
+    const toList = adjacency.get(toId) ?? []
+    toList.push({ otherId: fromId, connectionId: connection.id })
+    adjacency.set(toId, toList)
+  }
+
+  const scopeByNode = new Map<string, ScopeInfo>()
+  const scopeByEdge = new Map<string, ScopeInfo>()
+  const visited = new Set<string>()
+  for (const block of blocks) {
+    if (visited.has(block.id)) {
+      continue
+    }
+    const neighbors = adjacency.get(block.id)
+    if (!neighbors || neighbors.length === 0) {
+      continue
+    }
+    const nodeIds = new Set<string>()
+    const edgeIds = new Set<string>()
+    const stack = [block.id]
+    while (stack.length > 0) {
+      const current = stack.pop() as string
+      if (nodeIds.has(current)) {
+        continue
+      }
+      nodeIds.add(current)
+      visited.add(current)
+      for (const edge of adjacency.get(current) ?? []) {
+        edgeIds.add(edge.connectionId)
+        if (!nodeIds.has(edge.otherId)) {
+          stack.push(edge.otherId)
+        }
+      }
+    }
+    const sortedIds = [...nodeIds].sort()
+    const key = sortedIds[0] ?? block.id
+    const sourceNames = sortedIds
+      .map((id) => blockById.get(id))
+      .filter(
+        (entry): entry is BlockInstance =>
+          Boolean(entry) && !triggerConnectedIds.has((entry as BlockInstance).id),
+      )
+      .map((entry) => entry.name)
+    const hasTriggeredMember = sortedIds.some((id) => triggerConnectedIds.has(id))
+    if (!hasTriggeredMember) {
+      continue
+    }
+    const info: ScopeInfo = {
+      key,
+      color: SCOPE_COLORS[hashString(key) % SCOPE_COLORS.length] ?? SCOPE_COLORS[0],
+      sourceLabel: sourceNames.length > 0 ? sourceNames.join(' / ') : '触发作用域',
+      nodeIds,
+      edgeIds,
+    }
+    for (const id of nodeIds) {
+      scopeByNode.set(id, info)
+    }
+    for (const id of edgeIds) {
+      scopeByEdge.set(id, info)
+    }
+  }
+  return { scopeByNode, scopeByEdge }
+}
+
 function buildNodes(
   blocks: BlockInstance[],
   selectedBlockIds: string[],
   connectingSourceId: string | null,
-  feedbackInputsByBlock?: ReadonlyMap<string, FeedbackInput[]>,
-  frozenBlockIds: ReadonlySet<string> = new Set(),
+  feedbackInputsByBlock: ReadonlyMap<string, FeedbackInput[]> | undefined,
+  frozenBlockIds: ReadonlySet<string>,
+  scopeByNode: ReadonlyMap<string, ScopeInfo>,
+  triggerConnectedIds: ReadonlySet<string>,
+  showTriggerLayer: boolean,
+  highlightedNodeIds: ReadonlySet<string> | undefined,
 ): BlockFlowNode[] {
   const selected = new Set(selectedBlockIds)
-  return blocks.map((block) => ({
-    id: block.id,
-    type: 'block',
-    position: block.position,
-    data: {
-      blockId: block.id,
-      connecting: block.id === connectingSourceId,
-      feedbackInputs: feedbackInputsByBlock?.get(block.id),
-      frozen: frozenBlockIds.has(block.id),
-    },
-    selected: selected.has(block.id),
-  }))
+  return blocks.map((block) => {
+    const scope = showTriggerLayer ? scopeByNode.get(block.id) : undefined
+    const showScopeBar = Boolean(scope && triggerConnectedIds.has(block.id))
+    return {
+      id: block.id,
+      type: 'block',
+      position: block.position,
+      data: {
+        blockId: block.id,
+        connecting: block.id === connectingSourceId,
+        feedbackInputs: feedbackInputsByBlock?.get(block.id),
+        frozen: frozenBlockIds.has(block.id),
+        scopeColor: showScopeBar ? scope?.color : undefined,
+        scopeTitle: showScopeBar
+          ? `触发作用域 · 触发源：${scope?.sourceLabel ?? '触发链'}（悬停可高亮整条作用域）`
+          : undefined,
+        scopeHighlight: highlightedNodeIds?.has(block.id) ?? false,
+      },
+      selected: selected.has(block.id),
+    }
+  })
 }
 
 function buildDefaultEdges(
@@ -134,6 +275,9 @@ function CanvasInner() {
   const placementRef = usePlacementContext()
   const containerRef = useRef<HTMLElement | null>(null)
   const lastComponentClick = useRef<{ id: string; time: number } | null>(null)
+  const [hoveredScope, setHoveredScope] = useState<{ kind: 'node' | 'edge'; id: string } | null>(
+    null,
+  )
   const connectionState = useConnection()
   const dragConnectingSourceId = connectionState.inProgress
     ? (connectionState.fromNode?.id ?? null)
@@ -214,22 +358,26 @@ function CanvasInner() {
     return result
   }, [editStack.length, frozenBlocksRaw, graph.blocks])
 
-  const nodes = useMemo(
+  const triggerConnectedIds = useMemo(
     () =>
-      buildNodes(
-        graph.blocks,
-        selectedBlockIds,
-        connectingSourceId,
-        feedbackInputsByBlock,
-        frozenBlockIds,
+      new Set(
+        graph.connections
+          .filter((connection) => connection.to.port === COMPONENT_TRIGGER_PORT_ID)
+          .map((connection) => connection.to.blockId),
       ),
-    [connectingSourceId, feedbackInputsByBlock, frozenBlockIds, graph.blocks, selectedBlockIds],
+    [graph.connections],
   )
-  const nodeIds = useMemo(() => graph.blocks.map((block) => block.id), [graph.blocks])
-  const internalNodes = useInternalNodes(nodeIds)
-  const nodeLookup = useMemo(
-    () => new Map(internalNodes.map((node) => [node.id, node])),
-    [internalNodes],
+  const blockDefinitions = useMemo(
+    () =>
+      new Map(
+        graph.blocks.map((block) => [
+          block.id,
+          getDefinitionForBlock(block, project.components, project.functionModules ?? [], {
+            includeDone: triggerConnectedIds.has(block.id),
+          }),
+        ]),
+      ),
+    [graph.blocks, project.components, project.functionModules, triggerConnectedIds],
   )
   const declaredInputKinds = useMemo(
     () =>
@@ -256,16 +404,10 @@ function CanvasInner() {
     ],
   )
   const signalKinds = useMemo(() => {
-    const definitions = new Map(
-      graph.blocks.map((block) => [
-        block.id,
-        getDefinitionForBlock(block, project.components, project.functionModules ?? []),
-      ]),
-    )
     const result = new Map<string, 'number' | 'bool' | 'trigger'>()
     for (const connection of graph.connections) {
       const sourceType = signalTypes.get(`${connection.from.blockId}:${connection.from.port}`)
-      const targetDefinition = definitions.get(connection.to.blockId)
+      const targetDefinition = blockDefinitions.get(connection.to.blockId)
       const targetPort =
         connection.to.port === COMPONENT_TRIGGER_PORT_ID
           ? { kind: 'trigger' as const }
@@ -279,7 +421,67 @@ function CanvasInner() {
       result.set(connection.id, kind)
     }
     return result
-  }, [graph.blocks, graph.connections, project.components, project.functionModules, signalTypes])
+  }, [blockDefinitions, graph.connections, signalTypes])
+  const triggerEdgeIds = useMemo(
+    () =>
+      new Set(
+        [...signalKinds.entries()]
+          .filter(([, kind]) => kind === 'trigger')
+          .map(([connectionId]) => connectionId),
+      ),
+    [signalKinds],
+  )
+  const scopeAnalysis = useMemo(
+    () =>
+      analyzeTriggerScopes(graph.blocks, graph.connections, triggerEdgeIds, triggerConnectedIds),
+    [graph.blocks, graph.connections, triggerConnectedIds, triggerEdgeIds],
+  )
+  const hoveredScopeInfo = useMemo(() => {
+    if (!hoveredScope || !showTriggerLayer) {
+      return null
+    }
+    if (hoveredScope.kind === 'node') {
+      return scopeAnalysis.scopeByNode.get(hoveredScope.id) ?? null
+    }
+    const scope = scopeAnalysis.scopeByEdge.get(hoveredScope.id)
+    if (scope) {
+      return scope
+    }
+    const connection = graph.connections.find((entry) => entry.id === hoveredScope.id)
+    return connection ? (scopeAnalysis.scopeByNode.get(connection.from.blockId) ?? null) : null
+  }, [graph.connections, hoveredScope, scopeAnalysis, showTriggerLayer])
+
+  const nodes = useMemo(
+    () =>
+      buildNodes(
+        graph.blocks,
+        selectedBlockIds,
+        connectingSourceId,
+        feedbackInputsByBlock,
+        frozenBlockIds,
+        scopeAnalysis.scopeByNode,
+        triggerConnectedIds,
+        showTriggerLayer,
+        hoveredScopeInfo?.nodeIds,
+      ),
+    [
+      connectingSourceId,
+      feedbackInputsByBlock,
+      frozenBlockIds,
+      graph.blocks,
+      hoveredScopeInfo,
+      scopeAnalysis,
+      selectedBlockIds,
+      showTriggerLayer,
+      triggerConnectedIds,
+    ],
+  )
+  const nodeIds = useMemo(() => graph.blocks.map((block) => block.id), [graph.blocks])
+  const internalNodes = useInternalNodes(nodeIds)
+  const nodeLookup = useMemo(
+    () => new Map(internalNodes.map((node) => [node.id, node])),
+    [internalNodes],
+  )
   const visibleConnections = useMemo(
     () =>
       graph.connections.filter((connection) => {
@@ -309,6 +511,7 @@ function CanvasInner() {
             signalKinds,
             feedbackConnectionIds,
           )
+    const highlightedEdgeIds = showTriggerLayer ? hoveredScopeInfo?.edgeIds : undefined
     return built.map((edge) => {
       const signalKind = signalKinds.get(edge.id) ?? 'number'
       const markerEnd =
@@ -318,10 +521,13 @@ function CanvasInner() {
             ? 'url(#flow-bool-arrow)'
             : 'url(#flow-number-arrow)'
       const blocked = frozenBlockIds.has(String(edge.target))
+      const scopeHighlighted = highlightedEdgeIds?.has(edge.id) ?? false
       return {
         ...edge,
         markerEnd,
-        className: `${edge.className ?? 'flow-edge'}${blocked ? ' flow-edge-blocked' : ''}`,
+        className: `${edge.className ?? 'flow-edge'}${blocked ? ' flow-edge-blocked' : ''}${
+          scopeHighlighted ? ' flow-edge-scope-highlight' : ''
+        }`,
         data: {
           ...(typeof edge.data === 'object' && edge.data !== null ? edge.data : {}),
           blocked,
@@ -332,6 +538,8 @@ function CanvasInner() {
     edgeStyle,
     feedbackConnectionIds,
     frozenBlockIds,
+    hoveredScopeInfo,
+    showTriggerLayer,
     signalKinds,
     visibleConnections,
     nodeLookup,
@@ -398,11 +606,13 @@ function CanvasInner() {
       source,
       state.project.components,
       state.project.functionModules ?? [],
+      { includeDone: hasTriggerConnection(source.id, current.connections) },
     )
     const targetDefinition = getDefinitionForBlock(
       target,
       state.project.components,
       state.project.functionModules ?? [],
+      { includeDone: hasTriggerConnection(target.id, current.connections) },
     )
     if (!sourceDefinition || !targetDefinition) {
       return false
@@ -422,9 +632,47 @@ function CanvasInner() {
     ) {
       return false
     }
-    return !current.connections.some(
-      (edge) => edge.to.blockId === connection.target && edge.to.port === connection.targetHandle,
-    )
+    if (
+      current.connections.some(
+        (edge) => edge.to.blockId === connection.target && edge.to.port === connection.targetHandle,
+      )
+    ) {
+      return false
+    }
+    const candidateIsTrigger =
+      connection.targetHandle === COMPONENT_TRIGGER_PORT_ID ||
+      connection.sourceHandle === '__done' ||
+      sourceTrigger ||
+      targetTrigger
+    if (candidateIsTrigger) {
+      const kinds = inferConnectionSignalKinds(
+        current.blocks,
+        current.connections,
+        state.project.components,
+        undefined,
+        state.project.functionModules ?? [],
+      )
+      const triggerIds = new Set(
+        [...kinds.entries()].filter(([, kind]) => kind === 'trigger').map(([id]) => id),
+      )
+      const candidate: ProjectConnection = {
+        id: '__candidate__',
+        from: {
+          blockId: connection.source,
+          port: connection.sourceHandle,
+        },
+        to: {
+          blockId: connection.target,
+          port: connection.targetHandle,
+        },
+      }
+      if (
+        wouldCreateTriggerCycle(current.blocks, current.connections, triggerIds, candidate, true)
+      ) {
+        return false
+      }
+    }
+    return true
   }, [])
 
   const onConnect = useCallback(
@@ -457,11 +705,13 @@ function CanvasInner() {
         source,
         state.project.components,
         state.project.functionModules ?? [],
+        { includeDone: hasTriggerConnection(source.id, current.connections) },
       )
       const targetDefinition = getDefinitionForBlock(
         target,
         state.project.components,
         state.project.functionModules ?? [],
+        { includeDone: hasTriggerConnection(target.id, current.connections) },
       )
       if (!sourceDefinition || !targetDefinition) {
         return false
@@ -682,6 +932,26 @@ function CanvasInner() {
         onConnect={onConnect}
         onConnectEnd={handleConnectEnd}
         onEdgeClick={(_event, edge) => selectConnection(edge.id)}
+        onNodeMouseEnter={(_event, node) => {
+          if (showTriggerLayer && scopeAnalysis.scopeByNode.has(node.id)) {
+            setHoveredScope({ kind: 'node', id: node.id })
+          }
+        }}
+        onNodeMouseLeave={(_event, node) => {
+          setHoveredScope((current) =>
+            current?.kind === 'node' && current.id === node.id ? null : current,
+          )
+        }}
+        onEdgeMouseEnter={(_event, edge) => {
+          if (showTriggerLayer && scopeAnalysis.scopeByEdge.has(edge.id)) {
+            setHoveredScope({ kind: 'edge', id: edge.id })
+          }
+        }}
+        onEdgeMouseLeave={(_event, edge) => {
+          setHoveredScope((current) =>
+            current?.kind === 'edge' && current.id === edge.id ? null : current,
+          )
+        }}
         onNodeClick={(event, node) => {
           if (pendingConnection) {
             if (pendingConnection.blockId === node.id) {

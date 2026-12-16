@@ -763,6 +763,89 @@ test('触发为低时节点冻结并显示不读取输入', async ({ page }) => 
   await expect(page.locator('.flow-edge-blocked')).toHaveCount(2)
 })
 
+test('触发作用域：仅接入 __trigger 的节点显示 __done，悬停高亮整条触发链且无包围框', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const project = {
+    version: 1,
+    meta: {
+      name: '作用域高亮示例',
+      createdAt: '2026-12-17T00:00:00.000Z',
+      updatedAt: '2026-12-17T00:00:00.000Z',
+    },
+    global: { tickRate: 20000, mode: 'max' },
+    blocks: [
+      {
+        id: 'src',
+        type: 'constant',
+        name: '源',
+        position: { x: 60, y: 120 },
+        params: { value: 5 },
+      },
+      {
+        id: 'gate',
+        type: 'constant',
+        name: '门控',
+        position: { x: 60, y: 280 },
+        params: { value: 1 },
+      },
+      {
+        id: 'trig',
+        type: 'triggerOut',
+        name: '电平触发',
+        position: { x: 240, y: 280 },
+        params: { mode: 'level' },
+      },
+      { id: 'A', type: 'gain', name: 'A', position: { x: 420, y: 120 }, params: { k: 2 } },
+      { id: 'B', type: 'gain', name: 'B', position: { x: 680, y: 120 }, params: { k: 3 } },
+      { id: 'C', type: 'gain', name: '根作用域 C', position: { x: 680, y: 320 }, params: { k: 4 } },
+    ],
+    connections: [
+      { id: 'c0', from: { blockId: 'gate', port: 'v' }, to: { blockId: 'trig', port: 'u' } },
+      { id: 'c1', from: { blockId: 'src', port: 'v' }, to: { blockId: 'A', port: 'u' } },
+      {
+        id: 'c2',
+        from: { blockId: 'trig', port: 'trig' },
+        to: { blockId: 'A', port: '__trigger' },
+      },
+      { id: 'c3', from: { blockId: 'A', port: 'y' }, to: { blockId: 'B', port: 'u' } },
+      { id: 'c4', from: { blockId: 'A', port: '__done' }, to: { blockId: 'B', port: '__trigger' } },
+      { id: 'c5', from: { blockId: 'src', port: 'v' }, to: { blockId: 'C', port: 'u' } },
+    ],
+    components: [],
+  }
+  await loadJson(page, 'scope.json', project, 6)
+  const nodeA = page.locator('.flow-node[data-block-id="A"]')
+  const nodeB = page.locator('.flow-node[data-block-id="B"]')
+  const nodeC = page.locator('.flow-node[data-block-id="C"]')
+  const nodeTrig = page.locator('.flow-node[data-block-id="trig"]')
+  await expect(nodeA.locator('.flow-port-system-done')).toHaveCount(1)
+  await expect(nodeB.locator('.flow-port-system-done')).toHaveCount(1)
+  await expect(nodeC.locator('.flow-port-system-done')).toHaveCount(0)
+  await expect(page.locator('.flow-node-scope-bar')).toHaveCount(2)
+  await expect(nodeA.locator('.flow-node-scope-bar')).toHaveCount(1)
+  await expect(nodeC.locator('.flow-node-scope-bar')).toHaveCount(0)
+
+  await nodeB.hover()
+  await expect(nodeA).toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeB).toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeTrig).toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeC).not.toHaveClass(/flow-node-scope-highlight/)
+  await expect(page.locator('.flow-edge-scope-highlight')).toHaveCount(2)
+  await expect(page.locator('.flow-node-scope-frame, .flow-scope-frame')).toHaveCount(0)
+
+  await nodeC.hover()
+  await expect(page.locator('.flow-node-scope-highlight')).toHaveCount(0)
+  await expect(page.locator('.flow-edge-scope-highlight')).toHaveCount(0)
+
+  const layerControls = page.locator('.flow-layer-controls')
+  await layerControls.getByRole('button', { name: '触发流层' }).click()
+  await expect(page.locator('.flow-node-scope-bar')).toHaveCount(0)
+  await layerControls.getByRole('button', { name: '触发流层' }).click()
+  await expect(page.locator('.flow-node-scope-bar')).toHaveCount(2)
+})
+
 test('画布流图层可在数据流层、bool层与触发流层之间切换', async ({ page }) => {
   await page.goto('/')
   await loadExample(page)

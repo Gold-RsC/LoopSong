@@ -1,5 +1,6 @@
 import { getFunctionDefinitionFromBlock, FUNCTION_BLOCK_TYPE } from '../../functions/definitions'
 import type { FunctionDefinition } from '../../functions/types'
+import { COMPONENT_DONE_PORT_ID } from '../../schema/ports'
 import { blockShell, type BlockContext, type RuntimeBlock, type StepArgs } from '../runtime'
 
 type UserFunction = (context: Record<string, unknown>) => unknown
@@ -97,10 +98,14 @@ export function createUserFunctionBlock(ctx: BlockContext): RuntimeBlock {
   }
 
   const inputIds = ctx.inputs.map((port) => port.id)
-  const outputIds = ctx.outputs.map((port) => port.id)
-  const triggerOutputIndices = ctx.outputs
-    .map((port, index) => (port.kind === 'trigger' ? index : -1))
-    .filter((index) => index >= 0)
+  // 系统输出 __done 由 Simulation 统一写入，不计入用户函数返回值映射。
+  const dataOutputs = ctx.outputs
+    .map((port, index) => ({ port, index }))
+    .filter((entry) => entry.port.id !== COMPONENT_DONE_PORT_ID)
+  const outputIds = dataOutputs.map((entry) => entry.port.id)
+  const triggerOutputIndices = dataOutputs
+    .filter((entry) => entry.port.kind === 'trigger')
+    .map((entry) => entry.index)
   let state: Record<string, unknown> = {}
   let initialized = false
 

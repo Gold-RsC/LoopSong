@@ -33,11 +33,11 @@ function reset(initial) {
   return this.out
 }
 
-function getOutput() {
-  return this.out
+function get() {
+  return { out: this.out }
 }
 
-module.exports = { init, step, reset, getOutput }`
+module.exports = { init, step, reset, get }`
 
 const PID_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -78,21 +78,11 @@ function reset(initialOutput) {
   return this.output
 }
 
-function setOutput(value) {
-  this.output = clamp(value, this.outMin, this.outMax)
-  return this.output
+function get() {
+  return { output: this.output, previousError: this.previousError }
 }
 
-function getOutput() {
-  return this.output
-}
-
-function setGains(kp, ki) {
-  this.kp = kp
-  this.ki = ki
-}
-
-module.exports = { init, update, reset, setOutput, getOutput, setGains }`
+module.exports = { init, update, reset, get }`
 
 const QPR_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -148,18 +138,11 @@ function reset(initialOutput) {
   return this.output
 }
 
-function setOutput(value) {
-  this.output = clamp(value, this.outMin, this.outMax)
-  return this.output
+function get() {
+  return { output: this.output, error: this.e1, resonance: this.r1 }
 }
 
-function setFrequency(f0, wc) {
-  this.f0 = f0
-  this.wc = wc
-  syncCoefficients.call(this)
-}
-
-module.exports = { init, update, reset, setOutput, setFrequency }`
+module.exports = { init, update, reset, get }`
 
 const SOGI_SOURCE = `function init() {
   this.u1 = 0
@@ -196,7 +179,11 @@ function reset() {
   init.call(this)
 }
 
-module.exports = { init, update, reset }`
+function get() {
+  return { alpha: this.alpha1, beta: this.beta1 }
+}
+
+module.exports = { init, update, reset, get }`
 
 const SIN_ANALYZER_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -250,7 +237,7 @@ function reset() {
   this.rmsTotal = 0
   this.dcOffset = 0
   this.locked = 0
-  this.dataReady = 0
+  this.dataReadyFlag = 0
 }
 
 function update(sample) {
@@ -280,7 +267,6 @@ function update(sample) {
     this.theta = theta
   }
 
-  this.dataReady = 0
   const zc = this.alphaPrev < 0 && alpha > 0
   this.alphaPrev = alpha
   if (zc && this.sampleCount > 0) {
@@ -309,7 +295,7 @@ function update(sample) {
         this.freq = this.freqAvg
         this.rmsTotal = Math.sqrt(this.sqSum / n)
         this.dcOffset = this.dcSum / n
-        this.dataReady = 1
+        this.dataReadyFlag = 1
       }
     }
     this.ampSqSum = 0
@@ -329,19 +315,39 @@ function update(sample) {
     theta: this.theta,
     rms_total: this.rmsTotal,
     dc_offset: this.dcOffset,
-    data_ready: this.dataReady,
     locked: this.locked,
   }
 }
 
-module.exports = { init, update, reset }`
+function dataReady() {
+  if (this.dataReadyFlag) {
+    this.dataReadyFlag = 0
+    return 1
+  }
+  return 0
+}
+
+function get() {
+  return {
+    rms: this.rms,
+    freq: this.freq,
+    amplitude: this.amplitude,
+    theta: this.theta,
+    rms_total: this.rmsTotal,
+    dc_offset: this.dcOffset,
+    data_ready: this.dataReadyFlag,
+    locked: this.locked,
+  }
+}
+
+module.exports = { init, update, reset, dataReady, get }`
 
 const baseFunctionModules: FunctionModuleDefinition[] = [
   {
     id: 'builtin.module.sogi',
     name: 'SOGI 正交信号发生器',
     description:
-      '面向对象模块：init 在创建实例时自动调用；update(u, freq) 返回同相 alpha 与正交 beta。',
+      '面向对象模块：init 在创建实例时自动调用；update(u, freq) 返回同相 alpha 与正交 beta；特殊 getter 读取内部状态 alpha / beta。',
     libraryId: 'builtin-base',
     libraryName: '基础',
     source: SOGI_SOURCE,
@@ -366,12 +372,20 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
         outputs: [],
       },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [
+        { id: 'alpha', label: 'α 同相分量', kind: 'number' },
+        { id: 'beta', label: 'β 正交分量', kind: 'number' },
+      ],
+    },
   },
   {
     id: 'builtin.module.sliding',
     name: '滑动平均滤波（5点）',
     description:
-      '面向对象模块：init 自动创建 5 点窗口；step(x) 返回滑动平均，reset(initial) 复位窗口。',
+      '面向对象模块：init 自动创建 5 点窗口；step(x) 返回滑动平均，reset(initial) 复位窗口；特殊 getter 读取内部输出。',
     libraryId: 'builtin-filter',
     libraryName: '滤波',
     source: SLIDING_SOURCE,
@@ -393,19 +407,18 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
         inputs: [{ id: 'initial', label: '初始值' }],
         outputs: [{ id: 'y', label: 'y', kind: 'number' }],
       },
-      {
-        name: 'getOutput',
-        label: '读取输出',
-        inputs: [],
-        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
-      },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [{ id: 'out', label: '输出', kind: 'number' }],
+    },
   },
   {
     id: 'builtin.module.sin-analyzer',
     name: '正弦分析器',
     description:
-      '面向对象模块：init(gridFreq, minFreq, maxFreq, zcdThreshold) 自动调用；update(sample) 返回基波测量值及 data_ready 触发输出。',
+      '面向对象模块：init(gridFreq, minFreq, maxFreq, zcdThreshold) 自动调用；update(sample) 返回基波测量值（无 data_ready 输出）；特殊 template 方法 dataReady() 读取并清除就绪标志，输出 trigger；特殊 getter 读取内部状态。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: SIN_ANALYZER_SOURCE,
@@ -427,7 +440,6 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
           { id: 'theta', label: 'theta', unit: 'rad', kind: 'number' },
           { id: 'rms_total', label: 'rms_total', unit: 'V', kind: 'number' },
           { id: 'dc_offset', label: 'dc_offset', unit: 'V', kind: 'number' },
-          { id: 'data_ready', label: 'data_ready', kind: 'trigger' },
           { id: 'locked', label: 'locked', kind: 'bool' },
         ],
       },
@@ -437,13 +449,34 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
         inputs: [],
         outputs: [],
       },
+      {
+        name: 'dataReady',
+        label: '数据就绪',
+        description: '按 template 语义读取并清除就绪标志；读取到新数据时本 tick 输出触发。',
+        inputs: [],
+        outputs: [{ id: 'data_ready', label: 'data_ready', kind: 'trigger' }],
+      },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [
+        { id: 'rms', label: '基波有效值 rms', unit: 'V', kind: 'number' },
+        { id: 'freq', label: '频率 freq', unit: 'Hz', kind: 'number' },
+        { id: 'amplitude', label: '幅值 amplitude', unit: 'V', kind: 'number' },
+        { id: 'theta', label: '相位 theta', unit: 'rad', kind: 'number' },
+        { id: 'rms_total', label: '真有效值 rms_total', unit: 'V', kind: 'number' },
+        { id: 'dc_offset', label: '直流偏置 dc_offset', unit: 'V', kind: 'number' },
+        { id: 'data_ready', label: '就绪标志（只读）', kind: 'trigger' },
+        { id: 'locked', label: '锁定 locked', kind: 'bool' },
+      ],
+    },
   },
   {
     id: 'builtin.module.pid',
     name: 'PID 控制器',
     description:
-      '面向对象模块：init(kp, ki, kd, outMin, outMax, initialOutput) 自动调用；update(now, target) 输出增量式 PID，另提供 reset / setOutput / getOutput / setGains。',
+      '面向对象模块：init(kp, ki, kd, outMin, outMax, initialOutput) 自动调用；update(now, target) 输出增量式 PID，reset(initialOutput) 复位；初始化配置只在创建/复位时传入，特殊 getter 读取内部输出与上次误差。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: PID_SOURCE,
@@ -471,34 +504,21 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
         inputs: [{ id: 'initial_output', label: '初始输出' }],
         outputs: [{ id: 'u', label: 'u', kind: 'number' }],
       },
-      {
-        name: 'setOutput',
-        label: '设置输出',
-        inputs: [{ id: 'value', label: '输出值' }],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
-      },
-      {
-        name: 'getOutput',
-        label: '读取输出',
-        inputs: [],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
-      },
-      {
-        name: 'setGains',
-        label: '设置增益',
-        inputs: [
-          { id: 'kp', label: 'Kp' },
-          { id: 'ki', label: 'Ki' },
-        ],
-        outputs: [],
-      },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [
+        { id: 'output', label: '输出', kind: 'number' },
+        { id: 'previousError', label: '上次误差', kind: 'number' },
+      ],
+    },
   },
   {
     id: 'builtin.module.qpr',
     name: 'QPR 控制器',
     description:
-      '面向对象模块：init(kp, kr, f0, wc, outMin, outMax, initialOutput) 自动调用并计算 Tustin 系数；update(now, target) 输出控制量。',
+      '面向对象模块：init(kp, kr, f0, wc, outMin, outMax, initialOutput) 自动调用并计算 Tustin 系数（f0 / wc 仅初始化时固定）；update(now, target) 输出控制量；特殊 getter 读取内部输出、误差与谐振项。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: QPR_SOURCE,
@@ -527,22 +547,16 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
         inputs: [{ id: 'initial_output', label: '初始输出' }],
         outputs: [{ id: 'u', label: 'u', kind: 'number' }],
       },
-      {
-        name: 'setOutput',
-        label: '设置输出',
-        inputs: [{ id: 'value', label: '输出值' }],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
-      },
-      {
-        name: 'setFrequency',
-        label: '设置频率',
-        inputs: [
-          { id: 'f0', label: 'f0', unit: 'Hz' },
-          { id: 'wc', label: 'wc', unit: 'Hz' },
-        ],
-        outputs: [],
-      },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [
+        { id: 'output', label: '输出', kind: 'number' },
+        { id: 'error', label: '上次误差', kind: 'number' },
+        { id: 'resonance', label: '谐振项', kind: 'number' },
+      ],
+    },
   },
 ]
 

@@ -1,16 +1,30 @@
-import { COMPONENT_TRIGGER_PORT_ID } from '../../schema/ports'
+import { COMPONENT_DONE_PORT_ID, COMPONENT_TRIGGER_PORT_ID } from '../../schema/ports'
 import { blockShell, type BlockContext, type RuntimeBlock } from '../runtime'
 
-function applyResult(outputValues: Float64Array, outputIds: string[], result: unknown): void {
+function applyResult(
+  outputValues: Float64Array,
+  outputIds: string[],
+  result: unknown,
+  zeroMissing = false,
+): void {
+  const write = (index: number, value: unknown): void => {
+    if (value !== undefined && value !== null) {
+      outputValues[index] = Number(value)
+    } else if (zeroMissing) {
+      outputValues[index] = 0
+    }
+  }
   if (result === undefined || result === null) {
+    if (zeroMissing) {
+      for (let index = 0; index < outputIds.length; index += 1) {
+        outputValues[index] = 0
+      }
+    }
     return
   }
   if (Array.isArray(result)) {
     for (let index = 0; index < outputIds.length; index += 1) {
-      const value = result[index]
-      if (value !== undefined && value !== null) {
-        outputValues[index] = Number(value)
-      }
+      write(index, result[index])
     }
     return
   }
@@ -18,17 +32,13 @@ function applyResult(outputValues: Float64Array, outputIds: string[], result: un
     const values = result as Record<string, unknown>
     for (let index = 0; index < outputIds.length; index += 1) {
       const id = outputIds[index]
-      if (Object.prototype.hasOwnProperty.call(values, id)) {
-        const value = values[id]
-        if (value !== undefined && value !== null) {
-          outputValues[index] = Number(value)
-        }
-      }
+      const hasValue = Object.prototype.hasOwnProperty.call(values, id)
+      write(index, hasValue ? values[id] : undefined)
     }
     return
   }
   if (outputIds.length === 1) {
-    outputValues[0] = Number(result)
+    write(0, result)
   }
 }
 
@@ -55,7 +65,11 @@ export function createFunctionCallBlock(ctx: BlockContext): RuntimeBlock {
       argIndices.push(index)
     }
   })
-  const outputIds = ctx.outputs.map((port) => port.id)
+  // 系统输出 __done 由 Simulation 按是否执行统一写入，不参与方法返回值映射。
+  const outputIds = ctx.outputs
+    .filter((port) => port.id !== COMPONENT_DONE_PORT_ID)
+    .map((port) => port.id)
+  const isGetter = host.isGetterMethod(moduleId, methodName)
 
   const blockImpl: RuntimeBlock = {
     ...block,
@@ -67,7 +81,7 @@ export function createFunctionCallBlock(ctx: BlockContext): RuntimeBlock {
     step: ({ inputs }) => {
       const args = argIndices.map((index) => inputs[index] ?? 0)
       const result = host.callMethod(instanceKey, moduleId, instanceId, methodName, args)
-      applyResult(blockImpl.outputValues, outputIds, result)
+      applyResult(blockImpl.outputValues, outputIds, result, isGetter)
     },
   }
 

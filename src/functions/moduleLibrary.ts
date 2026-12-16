@@ -32,15 +32,22 @@ export interface FunctionModuleLibraryPackage {
 }
 
 export const DEFAULT_FUNCTION_MODULE_SOURCE = `function init() {
-  // 实例创建或仿真复位时自动调用，可读取 this.tickRate / this.dt
+  // 特殊固定钩子：实例创建或仿真复位时自动调用，可读取 this.tickRate / this.dt
+  this.output = 0
 }
 
 function update(u) {
-  // 普通方法：通过 this 读写实例状态，返回值映射到节点输出
-  return { y: u }
+  // 普通 template 方法：通过 this 读写实例状态，返回值映射到节点输出；无返回则无输出
+  this.output = u
+  return { y: this.output }
 }
 
-module.exports = { init, update }`
+function get() {
+  // 特殊固定钩子 getter：只读返回内部状态快照，不改变实例状态
+  return { output: this.output }
+}
+
+module.exports = { init, update, get }`
 
 export function isBuiltinFunctionModuleId(id: string): boolean {
   return id.startsWith('builtin.')
@@ -63,6 +70,11 @@ export function createEmptyFunctionModule(): FunctionModuleDefinition {
         outputs: [{ id: 'y', label: 'y', kind: 'number' }],
       },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [{ id: 'output', label: '输出', kind: 'number' }],
+    },
   }
 }
 
@@ -103,9 +115,19 @@ export function createFunctionModuleFromSource(
     }
   }
   const hasExports = /module\.exports|exports\.[A-Za-z_$]/.test(source)
-  let finalSource = source
   const fnNames = [...methodParams.keys()]
-  if (!hasExports && fnNames.length > 0) {
+  const hasGetter = methodParams.has('get')
+  let finalSource = source
+  if (!hasGetter) {
+    finalSource = `${finalSource.trimEnd()}\n\nfunction get() {\n  return {}\n}\n`
+    if (/module\.exports\s*=\s*\{/.test(finalSource)) {
+      finalSource = finalSource.replace(/module\.exports\s*=\s*\{/, 'module.exports = { get,')
+    } else if (/exports\.[A-Za-z_$]/.test(finalSource)) {
+      finalSource = `${finalSource.trimEnd()}\nmodule.exports.get = get\n`
+    } else {
+      finalSource = `${finalSource.trimEnd()}\nmodule.exports = { ${[...fnNames, 'get'].join(', ')} }\n`
+    }
+  } else if (!hasExports && fnNames.length > 0) {
     finalSource = `${source.trimEnd()}\n\nmodule.exports = { ${fnNames.join(', ')} }\n`
   }
   const params: ComponentParam[] = (methodParams.get('init') ?? []).map((paramName) => ({
@@ -115,7 +137,7 @@ export function createFunctionModuleFromSource(
     defaultValue: 0,
   }))
   const methods: FunctionMethodDefinition[] = fnNames
-    .filter((fnName) => fnName !== 'init')
+    .filter((fnName) => fnName !== 'init' && fnName !== 'get')
     .map((fnName) => ({
       name: fnName,
       label: fnName,
@@ -142,6 +164,11 @@ export function createFunctionModuleFromSource(
     source: finalSource,
     params,
     methods,
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [],
+    },
   }
 }
 

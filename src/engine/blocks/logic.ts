@@ -123,6 +123,21 @@ export function createTriggerClockBlock(ctx: BlockContext): RuntimeBlock {
   }
 }
 
+/** 触发转数据：显式把触发语义 0/1 转为数值数据；被 __trigger 门控冻结时保持上一拍数值。 */
+export function createTriggerToDataBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+  return {
+    ...block,
+    reset: () => {
+      block.outputValues[0] = 0
+      block.initialOutputs[0] = 0
+    },
+    step: ({ inputs }) => {
+      block.outputValues[0] = truth(inputs[0]) ? 1 : 0
+    },
+  }
+}
+
 /** 启动触发：复位后首个 tick 输出一次触发脉冲。 */
 export function createTriggerStartBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)

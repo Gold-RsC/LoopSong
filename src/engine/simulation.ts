@@ -1,5 +1,5 @@
 import type { ProbeReading, ScopeFrame } from './types'
-import type { RuntimeBlock, StepArgs, TriggerGroupRuntime } from './runtime'
+import type { RuntimeBlock, StepArgs } from './runtime'
 
 export type SimulationErrorPhase = 'update' | 'constexpr' | 'reset' | 'endTick' | 'params'
 
@@ -112,9 +112,12 @@ function summarizeParams(params: Record<string, unknown>): {
 
 /**
  * 单 tick 执行模型：
- * - 所有非 constexpr 块按拓扑序每 tick 执行一次；
- * - 触发体内部块只有在触发输入有效（电平 ≥ 0.5）时执行，否则冻结并保持输出；
- * - 无环连线在同一 tick 内即时传播，反馈环与触发环的回边读取上一 tick 的值。
+ * - 根作用域（未接 __trigger）的块按拓扑序每 tick 执行一次；
+ * - 接入 __trigger 的块按触发作用域门控：所有门控触发信号（含外层组件作用域与
+ *   自身触发来源）有效（≥ 0.5）时执行，否则冻结并保持数据输出；
+ * - 实际执行的块输出 __done=1，冻结块 __done=0，供下游作用域继续传递；
+ * - 冻结块不执行 step、不读取输入，触发语义输出清零，数据 / bool 输出保留上一拍；
+ * - 无环连线在同一 tick 内即时传播，纯数据反馈回边读取上一 tick 的值。
  */
 export class Simulation {
   readonly blocks: RuntimeBlock[]
@@ -127,21 +130,18 @@ export class Simulation {
   private executionOrder: RuntimeBlock[]
   private paramHandlers: Map<string, (patch: Record<string, unknown>) => void>
   private inputValueHandlers: Map<string, (inputValues: Record<string, number>) => void>
-  private triggerGroups: Map<string, TriggerGroupRuntime>
   private executed: RuntimeBlock[] = []
-  private activeGroups = new Map<string, boolean>()
   /** 按拓扑序排列的 constexpr 块；启动时求值一次。 */
   private constexprOrder: RuntimeBlock[]
   /** 上游参数变化后，下一 tick 重新折叠一次。 */
   private constexprDirty = false
-  /** 最近一个 tick 因触发输入为低而冻结（不执行、不读取输入）的运行时块 id。 */
+  /** 最近一个 tick 因触发门控为低而冻结（不执行、不读取输入）的运行时块 id。 */
   private lastFrozenBlockIds: string[] = []
 
   constructor(
     blocks: RuntimeBlock[],
     tickRate: number,
     paramHandlers = new Map<string, (patch: Record<string, unknown>) => void>(),
-    triggerGroups: TriggerGroupRuntime[] = [],
     inputValueHandlers = new Map<string, (inputValues: Record<string, number>) => void>(),
     private readonly onRuntimeReset?: () => void,
   ) {
@@ -149,7 +149,6 @@ export class Simulation {
     this.tickRate = tickRate
     this.paramHandlers = paramHandlers
     this.inputValueHandlers = inputValueHandlers
-    this.triggerGroups = new Map(triggerGroups.map((group) => [group.id, group]))
     const signalCount = blocks.reduce((sum, block) => sum + block.outputValues.length, 0)
     this.values = new Float64Array(signalCount)
     this.delayed = new Float64Array(signalCount)
@@ -169,7 +168,6 @@ export class Simulation {
     this.tick = 0
     this.values.fill(0)
     this.delayed.fill(0)
-    this.activeGroups.clear()
     this.executed.length = 0
     this.constexprDirty = false
     for (const block of this.blocks) {
@@ -464,30 +462,27 @@ export class Simulation {
     }
   }
 
-  private isTriggerGroupActive(groupId: string): boolean {
-    const cached = this.activeGroups.get(groupId)
-    if (cached !== undefined) {
-      return cached
-    }
-    const group = this.triggerGroups.get(groupId)
-    let active = false
-    if (group && group.sourceOffset >= 0) {
-      const value = group.delayed
-        ? this.delayed[group.sourceOffset]
-        : this.values[group.sourceOffset]
-      active = value >= 0.5
-    }
-    this.activeGroups.set(groupId, active)
-    return active
-  }
-
   private isBlockTriggered(block: RuntimeBlock): boolean {
-    for (const groupId of block.triggerGroups) {
-      if (!this.isTriggerGroupActive(groupId)) {
+    for (const gateOffset of block.scopeGates) {
+      if (gateOffset < 0 || this.values[gateOffset] < 0.5) {
         return false
       }
     }
     return true
+  }
+
+  /**
+   * 冻结块：不执行、不读取输入；数据 / bool 输出保留上一拍，
+   * 触发语义输出（含 __done）清零，避免残留高电平继续驱动下游作用域。
+   */
+  private freezeBlockOutputs(block: RuntimeBlock): void {
+    for (const index of block.triggerOutputIndices) {
+      block.outputValues[index] = 0
+      const offset = block.outputOffsets[index]
+      if (offset >= 0) {
+        this.values[offset] = 0
+      }
+    }
   }
 
   private stepOnce(): void {
@@ -496,19 +491,22 @@ export class Simulation {
       this.evaluateConstexpr()
     }
     const time = this.tick / this.tickRate
-    this.activeGroups.clear()
     this.executed.length = 0
     this.lastFrozenBlockIds = []
     for (const block of this.executionOrder) {
       if (block.constexpr) {
         continue
       }
-      if (block.triggerGroups.length > 0 && !this.isBlockTriggered(block)) {
+      if (block.scopeGates.length > 0 && !this.isBlockTriggered(block)) {
         this.lastFrozenBlockIds.push(block.id)
+        this.freezeBlockOutputs(block)
         continue
       }
       this.readInputs(block)
       this.runBlockStep(block, this.createStepArgs(block, time), 'update')
+      if (block.doneOutputIndex >= 0) {
+        block.outputValues[block.doneOutputIndex] = 1
+      }
       this.checkAndWriteOutputs(block)
       this.executed.push(block)
     }

@@ -3,9 +3,11 @@ import { useDialogFocus } from '../lib/useDialogFocus'
 import { functionModuleSchema } from '../schema/project'
 import type {
   ComponentParam,
+  FunctionGetterField,
   FunctionMethodDefinition,
   FunctionModuleDefinition,
 } from '../schema/project'
+import { isSystemPortId } from '../schema/ports'
 import FunctionInterfaceEditor from './FunctionInterfaceEditor'
 
 const FunctionCodeEditor = lazy(() => import('./FunctionCodeEditor'))
@@ -41,6 +43,11 @@ export default function FunctionModuleDialog({
   const [source, setSource] = useState(initial.source)
   const [params, setParams] = useState<ComponentParam[]>(initial.params)
   const [methods, setMethods] = useState<FunctionMethodDefinition[]>(initial.methods)
+  const [getterName, setGetterName] = useState(initial.getter?.name ?? 'get')
+  const [getterLabel, setGetterLabel] = useState(initial.getter?.label ?? '读取状态')
+  const [getterFields, setGetterFields] = useState<FunctionGetterField[]>(
+    initial.getter?.fields ?? [],
+  )
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
@@ -88,6 +95,29 @@ export default function FunctionModuleDialog({
     })
   }
 
+  const updateGetterField = (index: number, patch: Partial<FunctionGetterField>) => {
+    setGetterFields((current) =>
+      current.map((entry, currentIndex) =>
+        currentIndex === index ? { ...entry, ...patch } : entry,
+      ),
+    )
+  }
+
+  const addGetterField = () => {
+    const ids = new Set(getterFields.map((field) => field.id))
+    let index = getterFields.length + 1
+    let id = `field${index}`
+    while (ids.has(id)) {
+      index += 1
+      id = `field${index}`
+    }
+    setGetterFields((current) => [...current, { id, label: `字段 ${index}`, kind: 'number' }])
+  }
+
+  const removeGetterField = (index: number) => {
+    setGetterFields((current) => current.filter((_, currentIndex) => currentIndex !== index))
+  }
+
   const handleSave = () => {
     const candidate: FunctionModuleDefinition = {
       ...structuredClone(initial),
@@ -97,6 +127,12 @@ export default function FunctionModuleDialog({
       source,
       params: structuredClone(params),
       methods: structuredClone(methods),
+      getter: {
+        name: getterName.trim() || 'get',
+        label: getterLabel.trim() || '读取状态',
+        description: initial.getter?.description,
+        fields: structuredClone(getterFields),
+      },
     }
     const parsed = functionModuleSchema.safeParse(candidate)
     if (!parsed.success) {
@@ -115,6 +151,10 @@ export default function FunctionModuleDialog({
         setError(`方法名「${method.name}」必须是合法的 JS 标识符`)
         return
       }
+      if (method.name === 'init') {
+        setError('init 是自动调用的特殊固定钩子，不能定义为普通方法')
+        return
+      }
       if (methodNames.has(method.name)) {
         setError(`方法名重复：${method.name}`)
         return
@@ -122,8 +162,8 @@ export default function FunctionModuleDialog({
       methodNames.add(method.name)
       const portIds = new Set<string>()
       for (const port of [...method.inputs, ...method.outputs]) {
-        if (port.id === '__trigger') {
-          setError(`方法 ${method.name} 不能使用保留端口名 __trigger`)
+        if (isSystemPortId(port.id)) {
+          setError(`方法 ${method.name} 不能使用保留系统端口名 ${port.id}`)
           return
         }
         if (portIds.has(port.id)) {
@@ -132,6 +172,31 @@ export default function FunctionModuleDialog({
         }
         portIds.add(port.id)
       }
+    }
+    const getter = parsed.data.getter
+    if (!getter || !/^[A-Za-z_$][\w$]*$/.test(getter.name)) {
+      setError(`getter 方法名「${getterName}」必须是合法的 JS 标识符`)
+      return
+    }
+    if (getter.name === 'init') {
+      setError('getter 不能命名为 init')
+      return
+    }
+    if (methodNames.has(getter.name)) {
+      setError(`getter 名称「${getter.name}」与普通方法重名`)
+      return
+    }
+    const fieldIds = new Set<string>()
+    for (const field of getter.fields) {
+      if (isSystemPortId(field.id)) {
+        setError(`getter 字段不能使用保留系统端口名 ${field.id}`)
+        return
+      }
+      if (fieldIds.has(field.id)) {
+        setError(`getter 字段 id 重复：${field.id}`)
+        return
+      }
+      fieldIds.add(field.id)
     }
     setError(null)
     onSave(parsed.data)
@@ -164,10 +229,11 @@ export default function FunctionModuleDialog({
         <div className="modal-body function-binding-body">
           <p className="field-help">
             源码导出一个 JS 方法对象（<code>module.exports = {'{ ... }'}</code>
-            ）。实例创建或仿真复位时自动调用 <code>init(...)</code>
-            ；其他导出函数是普通方法，由画布上的函数调用节点在触发有效时调用，方法内通过{' '}
-            <code>this</code> 读写实例状态，并可读取 <code>this.tickRate</code> /{' '}
-            <code>this.dt</code>。
+            ）。必须提供两个特殊固定钩子：<code>init(...)</code> 在实例创建或仿真复位时自动调用，
+            接收下方初始化参数；<code>{getterName || 'get'}()</code>{' '}
+            只读返回内部状态快照，不改变实例状态。其他导出函数是与 template 一一对应的普通方法，
+            方法内通过 <code>this</code> 读写实例状态，并可读取 <code>this.tickRate</code> /{' '}
+            <code>this.dt</code>（初始化配置只在 init 时固定，不提供运行中动态 setter）。
           </p>
           {isBuiltin && (
             <p className="function-binding-note">
@@ -219,6 +285,93 @@ export default function FunctionModuleDialog({
               showOutputs={false}
               helpText=""
             />
+          </section>
+
+          <section
+            className="function-interface-editor function-special-hooks-editor"
+            aria-label="特殊固定钩子"
+          >
+            <div className="function-interface-heading">
+              <h4>特殊固定钩子</h4>
+              <span className="badge getter-badge">必选</span>
+            </div>
+            <p className="field-help">
+              <code>init</code> 与 getter 是框架级特殊固定函数，在函数库与画布上使用特殊样式；
+              它们不是普通 template 方法，也不计入普通方法列表。
+            </p>
+            <div className="function-binding-grid">
+              <label className="field-row">
+                <span>getter 导出方法名</span>
+                <input
+                  className="field-input"
+                  value={getterName}
+                  aria-label="getter 导出方法名"
+                  onChange={(event) => setGetterName(event.target.value.trim())}
+                />
+              </label>
+              <label className="field-row">
+                <span>getter 显示名称</span>
+                <input
+                  className="field-input"
+                  value={getterLabel}
+                  aria-label="getter 显示名称"
+                  onChange={(event) => setGetterLabel(event.target.value)}
+                />
+              </label>
+            </div>
+            <div className="getter-field-editor-heading">
+              <span className="field-help">可读取字段（getter 节点按需勾选输出）</span>
+              <button className="btn btn-small" type="button" onClick={addGetterField}>
+                + 字段
+              </button>
+            </div>
+            <div className="getter-field-editor">
+              {getterFields.length === 0 && (
+                <p className="field-help">尚未声明字段；getter 节点将没有可选输出。</p>
+              )}
+              {getterFields.map((field, index) => (
+                <div className="getter-field-row" key={index}>
+                  <input
+                    className="field-input"
+                    value={field.id}
+                    placeholder="字段 id"
+                    aria-label={`getter 字段 ${index + 1} id`}
+                    onChange={(event) =>
+                      updateGetterField(index, { id: event.target.value.trim() })
+                    }
+                  />
+                  <input
+                    className="field-input"
+                    value={field.label ?? ''}
+                    placeholder="显示名称"
+                    aria-label={`getter 字段 ${index + 1} 显示名称`}
+                    onChange={(event) => updateGetterField(index, { label: event.target.value })}
+                  />
+                  <select
+                    className="field-input"
+                    value={field.kind ?? 'number'}
+                    aria-label={`getter 字段 ${index + 1} 类型`}
+                    onChange={(event) =>
+                      updateGetterField(index, {
+                        kind: event.target.value as FunctionGetterField['kind'],
+                      })
+                    }
+                  >
+                    <option value="number">number</option>
+                    <option value="bool">bool</option>
+                    <option value="trigger">trigger</option>
+                  </select>
+                  <button
+                    className="icon-btn"
+                    type="button"
+                    aria-label={`删除 getter 字段 ${field.id}`}
+                    onClick={() => removeGetterField(index)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
           </section>
 
           <section className="function-interface-editor" aria-label="对象方法">

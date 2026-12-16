@@ -60,6 +60,8 @@ export interface BlockDefinition {
   isComponent?: boolean
   /** 用户函数实例的动态定义。 */
   isFunction?: boolean
+  /** 函数对象特殊固定钩子 getter 调用节点（只读快照，字段可配置）。 */
+  isGetter?: boolean
 }
 
 /** 常量源天然是常量表达式，必须固定启用 constexpr，不能关闭。 */
@@ -734,6 +736,17 @@ export const blockDefinitions: BlockDefinition[] = [
     description: '仿真开始或复位后的第一个 tick 输出一次触发脉冲。',
     inputs: [],
     outputs: [{ id: 'trig', label: '触发', kind: 'trigger' }],
+    defaultParams: {},
+    fields: [],
+  },
+  {
+    type: 'triggerToData',
+    label: '触发转数据',
+    category: 'trigger',
+    description:
+      '把触发信号显式转换为数值数据 0 / 1，供算术运算或函数数值输入使用。示波器与数显笔可直接接收触发信号，无需转换；反向转换使用「边沿 / 电平触发」triggerOut。',
+    inputs: [{ id: 'trig', label: '触发', kind: 'trigger' }],
+    outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
     defaultParams: {},
     fields: [],
   },

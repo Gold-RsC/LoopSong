@@ -36,7 +36,11 @@ function reset() {
   return this.value
 }
 
-module.exports = { init, update, reset }`
+function get() {
+  return { out: this.value }
+}
+
+module.exports = { init, update, reset, get }`
 
 const KALMAN_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -67,11 +71,11 @@ function reset() {
   return this.out
 }
 
-function getOutput() {
-  return this.out
+function get() {
+  return { out: this.out, p: this.p }
 }
 
-module.exports = { init, update, reset, getOutput }`
+module.exports = { init, update, reset, get }`
 
 const HARMONIC_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -147,7 +151,11 @@ function reset() {
   return this.out
 }
 
-module.exports = { init, update, reset }`
+function get() {
+  return { out: this.out }
+}
+
+module.exports = { init, update, reset, get }`
 
 const SPLL_SOURCE = `const TEMPLATE_PI = 3.1415926
 const TEMPLATE_TWO_PI = TEMPLATE_PI * 2
@@ -203,6 +211,9 @@ function reset() {
   this.theta = 0
   this.sine = 0
   this.cosine = 0
+  this.fo = this.gridFreq ?? 0
+  this.u_Q = 0
+  this.u_D = 0
 }
 
 function update(u) {
@@ -231,10 +242,24 @@ function update(u) {
   this.osgU1 = osgU0
   this.osgQ2 = this.osgQ1
   this.osgQ1 = osgQ0
+  this.fo = fo
+  this.u_Q = uQ
+  this.u_D = uD
   return { fo, theta, sin: this.sine, cos: this.cosine, u_Q: uQ, u_D: uD }
 }
 
-module.exports = { init, reset, update }`
+function get() {
+  return {
+    fo: this.fo,
+    theta: this.theta,
+    sin: this.sine,
+    cos: this.cosine,
+    u_Q: this.u_Q,
+    u_D: this.u_D,
+  }
+}
+
+module.exports = { init, reset, update, get }`
 
 const POWER_METER_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -291,6 +316,7 @@ function reset() {
   this.irms = 0
   this.freq = 0
   this.locked = 0
+  this.dataReadyFlag = 0
 }
 
 function update(v, i) {
@@ -313,7 +339,6 @@ function update(v, i) {
   const qInst = vBeta * iAlpha - vAlpha * iBeta
   const zc = this.alphaPrev < 0 && vAlpha > 0
   this.alphaPrev = vAlpha
-  let dataReady = 0
   if (zc && this.sampleCount > 0) {
     const n = this.sampleCount
     if (this.cycleCount < SETTLE_CYCLES) {
@@ -347,7 +372,7 @@ function update(v, i) {
         this.vrms = vRms
         this.irms = iRms
         this.freq = this.freqAvg
-        dataReady = 1
+        this.dataReadyFlag = 1
       }
     }
     this.pSum = 0
@@ -369,12 +394,33 @@ function update(v, i) {
     Vrms: this.vrms,
     Irms: this.irms,
     freq: this.freq,
-    data_ready: dataReady,
     locked: this.locked,
   }
 }
 
-module.exports = { init, reset, update }`
+function dataReady() {
+  if (this.dataReadyFlag) {
+    this.dataReadyFlag = 0
+    return 1
+  }
+  return 0
+}
+
+function get() {
+  return {
+    P: this.p,
+    Q: this.q,
+    S: this.s,
+    PF: this.pf,
+    Vrms: this.vrms,
+    Irms: this.irms,
+    freq: this.freq,
+    data_ready: this.dataReadyFlag,
+    locked: this.locked,
+  }
+}
+
+module.exports = { init, reset, update, dataReady, get }`
 
 const DC_METER_SOURCE = `function init(windowSize) {
   this.windowSize = windowSize
@@ -390,6 +436,7 @@ function reset() {
   this.outRipple = 0
   this.outMin = 0
   this.outMax = 0
+  this.dataReadyFlag = 0
 }
 
 function update(sample) {
@@ -402,19 +449,18 @@ function update(sample) {
   }
   this.count += 1
   this.average += (sample - this.average) / this.count
-  let dataReady = 0
   if (this.windowSize === 0) {
     this.outAverage = this.average
     this.outMin = this.min
     this.outMax = this.max
     this.outRipple = this.max - this.min
-    dataReady = 1
+    this.dataReadyFlag = 1
   } else if (this.count >= this.windowSize) {
     this.outAverage = this.average
     this.outMin = this.min
     this.outMax = this.max
     this.outRipple = this.max - this.min
-    dataReady = 1
+    this.dataReadyFlag = 1
     this.average = 0
     this.min = 0
     this.max = 0
@@ -425,11 +471,28 @@ function update(sample) {
     ripple: this.outRipple,
     min_value: this.outMin,
     max_value: this.outMax,
-    data_ready: dataReady,
   }
 }
 
-module.exports = { init, reset, update }`
+function dataReady() {
+  if (this.dataReadyFlag) {
+    this.dataReadyFlag = 0
+    return 1
+  }
+  return 0
+}
+
+function get() {
+  return {
+    average: this.outAverage,
+    ripple: this.outRipple,
+    min_value: this.outMin,
+    max_value: this.outMax,
+    data_ready: this.dataReadyFlag,
+  }
+}
+
+module.exports = { init, reset, update, dataReady, get }`
 
 const MPPT_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -465,7 +528,11 @@ function update(v, i) {
   return this.duty
 }
 
-module.exports = { init, reset, update }`
+function get() {
+  return { duty: this.duty }
+}
+
+module.exports = { init, reset, update, get }`
 
 const SPWM_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -496,10 +563,12 @@ function init(pwmFreq, phaseSync) {
   this.pwmFreq = pwmFreq
   this.phaseSync = phaseSync
   this.theta = 0
+  this.duty = 0
 }
 
 function reset() {
   this.theta = 0
+  this.duty = 0
 }
 
 function update(amp, freq, phase) {
@@ -516,6 +585,7 @@ function update(amp, freq, phase) {
   }
   const duty = clamp(0.5 + 0.5 * amplitude * sinLut(theta), 0.02, 0.98)
   const outTheta = theta
+  this.duty = duty
   let nextTheta = theta + delta
   if (nextTheta >= TEMPLATE_TWO_PI) {
     nextTheta -= TEMPLATE_TWO_PI
@@ -524,7 +594,11 @@ function update(amp, freq, phase) {
   return { duty, theta: outTheta }
 }
 
-module.exports = { init, reset, update }`
+function get() {
+  return { duty: this.duty, theta: this.theta }
+}
+
+module.exports = { init, reset, update, get }`
 
 const P_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -534,13 +608,19 @@ function init(kp, outMin, outMax) {
   this.kp = kp
   this.outMin = outMin
   this.outMax = outMax
+  this.output = 0
 }
 
 function update(now, target) {
-  return clamp(this.kp * (target - now), this.outMin, this.outMax)
+  this.output = clamp(this.kp * (target - now), this.outMin, this.outMax)
+  return this.output
 }
 
-module.exports = { init, update }`
+function get() {
+  return { output: this.output }
+}
+
+module.exports = { init, update, get }`
 
 const PI_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -569,17 +649,11 @@ function reset(initialOutput) {
   return this.output
 }
 
-function setOutput(value) {
-  this.output = clamp(value, this.outMin, this.outMax)
-  return this.output
+function get() {
+  return { output: this.output, previousError: this.previousError }
 }
 
-function setGains(kp, ki) {
-  this.kp = kp
-  this.ki = ki
-}
-
-module.exports = { init, update, reset, setOutput, setGains }`
+module.exports = { init, update, reset, get }`
 
 const PD_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -619,7 +693,11 @@ function reset(initialOutput) {
   return this.output
 }
 
-module.exports = { init, update, reset }`
+function get() {
+  return { output: this.output, previousError: this.previousError }
+}
+
+module.exports = { init, update, reset, get }`
 
 const PR_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -651,6 +729,7 @@ function init(kp, kr, f0, outMin, outMax) {
   this.e2 = 0
   this.r1 = 0
   this.r2 = 0
+  this.output = 0
 }
 
 function update(now, target) {
@@ -661,7 +740,8 @@ function update(now, target) {
   this.e1 = error
   this.r2 = this.r1
   this.r1 = resonance
-  return clamp(this.kp * error + resonance, this.outMin, this.outMax)
+  this.output = clamp(this.kp * error + resonance, this.outMin, this.outMax)
+  return this.output
 }
 
 function reset() {
@@ -669,9 +749,14 @@ function reset() {
   this.e2 = 0
   this.r1 = 0
   this.r2 = 0
+  this.output = 0
 }
 
-module.exports = { init, update, reset }`
+function get() {
+  return { output: this.output }
+}
+
+module.exports = { init, update, reset, get }`
 
 function powerStageSource(kind: 'buck' | 'boost' | 'buckboost' | 'inverter'): string {
   const specific =
@@ -783,7 +868,16 @@ function update(d, vin) {
 ${specific}
 }
 
-module.exports = { init, reset, update }`
+function get() {
+  return {
+    v_out: this.vOut,
+    i_L: this.iL,
+    i_load: this.iLoadSelect,
+    loss: this.loss,
+  }
+}
+
+module.exports = { init, reset, update, get }`
 }
 
 function powerParams(L: number, C: number, R: number): ComponentParam[] {
@@ -813,6 +907,17 @@ function powerOutputs(includeBridge = false) {
   return outputs
 }
 
+const powerGetter = {
+  name: 'get',
+  label: '读取状态',
+  fields: [
+    { id: 'v_out', label: '输出电压', unit: 'V', kind: 'number' as const },
+    { id: 'i_L', label: '电感电流', unit: 'A', kind: 'number' as const },
+    { id: 'i_load', label: '负载电流', unit: 'A', kind: 'number' as const },
+    { id: 'loss', label: '死区压降', unit: 'V', kind: 'number' as const },
+  ],
+}
+
 const powerInputs = [
   { id: 'd', label: '占空比 d' },
   { id: 'vin', label: '输入电压 Vin', unit: 'V' },
@@ -823,7 +928,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
     id: 'builtin.module.soft-start',
     name: '软启动',
     description:
-      '面向对象模块：init(step, start) 自动调用；update(target) 每次最多向目标移动 step。',
+      '面向对象模块：init(step, start) 自动调用；update(target) 每次最多向目标移动 step；特殊 getter 读取内部输出。',
     libraryId: 'builtin-base',
     libraryName: '基础',
     source: SOFT_START_SOURCE,
@@ -845,12 +950,17 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         outputs: [{ id: 'out', label: '软启动输出', kind: 'number' }],
       },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [{ id: 'out', label: '软启动输出', kind: 'number' }],
+    },
   },
   {
     id: 'builtin.module.kalman',
     name: 'Kalman 滤波',
     description:
-      '面向对象模块：init(Q, R, out_min, out_max, initial_value) 自动调用；update(x) 执行一维 Kalman 滤波。',
+      '面向对象模块：init(Q, R, out_min, out_max, initial_value) 自动调用；update(x) 执行一维 Kalman 滤波；特殊 getter 读取内部输出与协方差。',
     libraryId: 'builtin-filter',
     libraryName: '滤波',
     source: KALMAN_SOURCE,
@@ -874,19 +984,21 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         inputs: [],
         outputs: [{ id: 'y', label: '滤波值', kind: 'number' }],
       },
-      {
-        name: 'getOutput',
-        label: '读取输出',
-        inputs: [],
-        outputs: [{ id: 'y', label: '滤波值', kind: 'number' }],
-      },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [
+        { id: 'out', label: '滤波输出', kind: 'number' },
+        { id: 'p', label: '估计协方差 p', kind: 'number' },
+      ],
+    },
   },
   {
     id: 'builtin.module.harmonic',
     name: '谐波抑制滤波（2/3/5次）',
     description:
-      '面向对象模块：init(gain_2, gain_3, gain_5, grid_freq, out_min, out_max, initial_value) 自动调用；update(x) 输出抑制后信号。',
+      '面向对象模块：init(gain_2, gain_3, gain_5, grid_freq, out_min, out_max, initial_value) 自动调用；update(x) 输出抑制后信号；特殊 getter 读取内部输出。',
     libraryId: 'builtin-filter',
     libraryName: '滤波',
     source: HARMONIC_SOURCE,
@@ -913,12 +1025,17 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         outputs: [{ id: 'y', label: 'y', kind: 'number' }],
       },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [{ id: 'out', label: '滤波输出', kind: 'number' }],
+    },
   },
   {
     id: 'builtin.module.spll',
     name: 'SOGI 单相锁相环',
     description:
-      '面向对象模块：init(grid_freq, omega_n, zeta) 自动调用；update(u) 输出频率、相位与正余弦。',
+      '面向对象模块：init(grid_freq, omega_n, zeta) 自动调用；update(u) 输出频率、相位与正余弦；特殊 getter 读取内部频率 / 相位 / 正余弦。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: SPLL_SOURCE,
@@ -943,12 +1060,24 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [
+        { id: 'fo', label: '输出频率 fo', unit: 'Hz', kind: 'number' },
+        { id: 'theta', label: '相位 θ', unit: 'rad', kind: 'number' },
+        { id: 'sin', label: 'sin', kind: 'number' },
+        { id: 'cos', label: 'cos', kind: 'number' },
+        { id: 'u_Q', label: 'u_Q', unit: 'V', kind: 'number' },
+        { id: 'u_D', label: 'u_D', unit: 'V', kind: 'number' },
+      ],
+    },
   },
   {
     id: 'builtin.module.power-meter',
     name: '单相功率计',
     description:
-      '面向对象模块：init(grid_freq, min_freq, max_freq) 自动调用；update(v, i) 输出功率、RMS 与 data_ready 触发。',
+      '面向对象模块：init(grid_freq, min_freq, max_freq) 自动调用；update(v, i) 输出功率、RMS 与锁定状态（无 data_ready 输出）；特殊 template 方法 dataReady() 读取并清除就绪标志，输出 trigger；特殊 getter 读取内部状态。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: POWER_METER_SOURCE,
@@ -973,18 +1102,39 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
           { id: 'Vrms', label: 'Vrms', unit: 'V', kind: 'number' },
           { id: 'Irms', label: 'Irms', unit: 'A', kind: 'number' },
           { id: 'freq', label: 'freq', unit: 'Hz', kind: 'number' },
-          { id: 'data_ready', label: 'data_ready', kind: 'trigger' },
           { id: 'locked', label: 'locked', kind: 'bool' },
         ],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
+      {
+        name: 'dataReady',
+        label: '数据就绪',
+        description: '按 template 语义读取并清除就绪标志；读取到新数据时本 tick 输出触发。',
+        inputs: [],
+        outputs: [{ id: 'data_ready', label: 'data_ready', kind: 'trigger' }],
+      },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [
+        { id: 'P', label: '有功 P', unit: 'W', kind: 'number' },
+        { id: 'Q', label: '无功 Q', unit: 'var', kind: 'number' },
+        { id: 'S', label: '视在 S', unit: 'VA', kind: 'number' },
+        { id: 'PF', label: '功率因数 PF', kind: 'number' },
+        { id: 'Vrms', label: '电压有效值 Vrms', unit: 'V', kind: 'number' },
+        { id: 'Irms', label: '电流有效值 Irms', unit: 'A', kind: 'number' },
+        { id: 'freq', label: '频率 freq', unit: 'Hz', kind: 'number' },
+        { id: 'data_ready', label: '就绪标志（只读）', kind: 'trigger' },
+        { id: 'locked', label: '锁定 locked', kind: 'bool' },
+      ],
+    },
   },
   {
     id: 'builtin.module.dc-meter',
     name: 'DC Meter 直流测量',
     description:
-      '面向对象模块：init(window_size) 自动调用；update(sample) 输出窗口平均值、纹波与极值。',
+      '面向对象模块：init(window_size) 自动调用；update(sample) 输出窗口平均值、纹波与极值（无 data_ready 输出）；特殊 template 方法 dataReady() 读取并清除就绪标志，输出 trigger；特殊 getter 读取内部状态。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: DC_METER_SOURCE,
@@ -999,17 +1149,34 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
           { id: 'ripple', label: 'ripple', kind: 'number' },
           { id: 'min_value', label: 'min_value', kind: 'number' },
           { id: 'max_value', label: 'max_value', kind: 'number' },
-          { id: 'data_ready', label: 'data_ready', kind: 'trigger' },
         ],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
+      {
+        name: 'dataReady',
+        label: '数据就绪',
+        description: '按 template 语义读取并清除就绪标志；读取到新数据时本 tick 输出触发。',
+        inputs: [],
+        outputs: [{ id: 'data_ready', label: 'data_ready', kind: 'trigger' }],
+      },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [
+        { id: 'average', label: 'average', kind: 'number' },
+        { id: 'ripple', label: 'ripple', kind: 'number' },
+        { id: 'min_value', label: 'min_value', kind: 'number' },
+        { id: 'max_value', label: 'max_value', kind: 'number' },
+        { id: 'data_ready', label: '就绪标志（只读）', kind: 'trigger' },
+      ],
+    },
   },
   {
     id: 'builtin.module.mppt',
     name: 'MPPT 扰动观察法',
     description:
-      '面向对象模块：init(step, min_duty, max_duty, period) 自动调用；update(v, i) 输出占空比。',
+      '面向对象模块：init(step, min_duty, max_duty, period) 自动调用；update(v, i) 输出占空比；特殊 getter 读取占空比。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: MPPT_SOURCE,
@@ -1036,12 +1203,17 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         outputs: [{ id: 'd', label: '占空比', kind: 'number' }],
       },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [{ id: 'duty', label: '占空比', kind: 'number' }],
+    },
   },
   {
     id: 'builtin.module.spwm',
     name: 'SPWM 调制器',
     description:
-      '面向对象模块：init(pwm_freq, phase_sync) 自动调用；update(amp, freq, phase) 输出 duty 与本拍相位。',
+      '面向对象模块：init(pwm_freq, phase_sync) 自动调用；update(amp, freq, phase) 输出 duty 与本拍相位；特殊 getter 读取上次占空比与相位。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: SPWM_SOURCE,
@@ -1065,6 +1237,14 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [
+        { id: 'duty', label: '上次占空比', kind: 'number' },
+        { id: 'theta', label: '下一拍相位', unit: 'rad', kind: 'number' },
+      ],
+    },
   },
   {
     id: 'builtin.module.p',
@@ -1090,12 +1270,17 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         outputs: [{ id: 'u', label: 'u', kind: 'number' }],
       },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [{ id: 'output', label: '输出', kind: 'number' }],
+    },
   },
   {
     id: 'builtin.module.pi',
     name: 'PI 控制器',
     description:
-      '面向对象模块：init(kp, ki, out_min, out_max, initial_output) 自动调用；update(now, target) 输出增量式 PI。',
+      '面向对象模块：init(kp, ki, out_min, out_max, initial_output) 自动调用（增益仅初始化固定）；update(now, target) 输出增量式 PI，reset(initial_output) 复位；特殊 getter 读取内部输出与上次误差。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: PI_SOURCE,
@@ -1122,28 +1307,21 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         inputs: [{ id: 'initial_output', label: '初始输出' }],
         outputs: [{ id: 'u', label: 'u', kind: 'number' }],
       },
-      {
-        name: 'setOutput',
-        label: '设置输出',
-        inputs: [{ id: 'value', label: '输出值' }],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
-      },
-      {
-        name: 'setGains',
-        label: '设置增益',
-        inputs: [
-          { id: 'kp', label: 'Kp' },
-          { id: 'ki', label: 'Ki' },
-        ],
-        outputs: [],
-      },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [
+        { id: 'output', label: '输出', kind: 'number' },
+        { id: 'previousError', label: '上次误差', kind: 'number' },
+      ],
+    },
   },
   {
     id: 'builtin.module.pd',
     name: 'PD 控制器',
     description:
-      '面向对象模块：init(kp, kd, out_min, out_max, initial_output) 自动调用；update(now, target) 输出增量式 PD。',
+      '面向对象模块：init(kp, kd, out_min, out_max, initial_output) 自动调用；update(now, target) 输出增量式 PD；特殊 getter 读取内部输出与上次误差。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: PD_SOURCE,
@@ -1171,12 +1349,20 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         outputs: [{ id: 'u', label: 'u', kind: 'number' }],
       },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [
+        { id: 'output', label: '输出', kind: 'number' },
+        { id: 'previousError', label: '上次误差', kind: 'number' },
+      ],
+    },
   },
   {
     id: 'builtin.module.pr',
     name: 'PR 控制器',
     description:
-      '面向对象模块：init(kp, kr, f0, out_min, out_max) 自动调用；update(now, target) 输出理想比例谐振控制量。',
+      '面向对象模块：init(kp, kr, f0, out_min, out_max) 自动调用；update(now, target) 输出理想比例谐振控制量；特殊 getter 读取内部输出。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: PR_SOURCE,
@@ -1199,6 +1385,11 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [{ id: 'output', label: '输出', kind: 'number' }],
+    },
   },
   {
     id: 'builtin.module.half-bridge-buck',
@@ -1213,6 +1404,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       { name: 'update', label: '更新', inputs: powerInputs, outputs: powerOutputs() },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
+    getter: powerGetter,
   },
   {
     id: 'builtin.module.half-bridge-boost',
@@ -1227,6 +1419,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       { name: 'update', label: '更新', inputs: powerInputs, outputs: powerOutputs() },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
+    getter: powerGetter,
   },
   {
     id: 'builtin.module.four-switch-buck-boost',
@@ -1241,6 +1434,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       { name: 'update', label: '更新', inputs: powerInputs, outputs: powerOutputs() },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
+    getter: powerGetter,
   },
   {
     id: 'builtin.module.full-bridge-inverter',
@@ -1263,5 +1457,6 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
+    getter: powerGetter,
   },
 ]

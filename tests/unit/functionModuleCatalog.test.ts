@@ -149,17 +149,32 @@ describe('内置函数对象目录', () => {
     expect(outputOf(simulation, 'call')).toBeCloseTo(1, 9)
   })
 
-  it('DC Meter 对象模块按窗口返回平均值与 data_ready 脉冲', () => {
+  it('DC Meter 对象模块按窗口返回平均值，dataReady() 读取并清除就绪标志', () => {
     const simulation = compile(
       projectWith(
         [
+          block('clk', 'triggerClock', { period: 1, offset: 0 }),
           block('sample', 'constant', { value: 3 }),
           block('call', 'functionCall', {
             moduleId: 'builtin.module.dc-meter',
             method: 'update',
           }),
+          block('ready', 'functionCall', {
+            moduleId: 'builtin.module.dc-meter',
+            method: 'dataReady',
+          }),
+          block('get', 'functionCall', {
+            moduleId: 'builtin.module.dc-meter',
+            method: 'get',
+            outputs: ['average', 'data_ready'],
+          }),
         ],
-        [connection('c1', ['sample', 'v'], ['call', 'sample'])],
+        [
+          connection('c0', ['clk', 'trig'], ['call', '__trigger']),
+          connection('c1', ['sample', 'v'], ['call', 'sample']),
+          connection('c2', ['call', '__done'], ['ready', '__trigger']),
+          connection('c3', ['ready', '__done'], ['get', '__trigger']),
+        ],
         {
           functionInstances: [
             { id: 'default', moduleId: 'builtin.module.dc-meter', initArgs: { window_size: 2 } },
@@ -168,12 +183,39 @@ describe('内置函数对象目录', () => {
       ),
     )
     simulation.advance(1)
-    expect(outputOf(simulation, 'call', 4)).toBe(0)
+    expect(outputOf(simulation, 'ready')).toBe(0)
     simulation.advance(1)
     expect(outputOf(simulation, 'call', 0)).toBeCloseTo(3, 9)
-    expect(outputOf(simulation, 'call', 4)).toBe(1)
+    // ready 先读取并清除标志，随后 get 读到的 data_ready 已归零，average 仍是窗口结果。
+    expect(outputOf(simulation, 'ready')).toBe(1)
+    expect(outputOf(simulation, 'get', 0)).toBeCloseTo(3, 9)
+    expect(outputOf(simulation, 'get', 1)).toBe(0)
     simulation.advance(1)
-    expect(outputOf(simulation, 'call', 4)).toBe(0)
+    expect(outputOf(simulation, 'ready')).toBe(0)
+  })
+
+  it('所有内置函数对象模块都提供特殊 getter 且不再暴露动态 setter', () => {
+    const removedSetters = ['setGains', 'setOutput', 'setFrequency', 'getOutput']
+    for (const module of builtinFunctionModules) {
+      expect(module.getter, module.id).toBeDefined()
+      expect(module.getter?.name, module.id).toBe('get')
+      const getterFields = module.getter?.fields ?? []
+      expect(getterFields.length, module.id).toBeGreaterThan(0)
+      expect(
+        module.methods.some((method) => removedSetters.includes(method.name)),
+        module.id,
+      ).toBe(false)
+      const host = new FunctionModuleHost([], [], TICK_RATE)
+      const entry = host.ensureInstance('getter-key', module.id, 'default')
+      expect(typeof entry.instance.get, module.id).toBe('function')
+    }
+  })
+
+  it('所有内置函数对象模块通过工程校验（getter 元数据与源码匹配）', () => {
+    const { issues } = compileProject(
+      projectWith([], [], { functionModules: builtinFunctionModules }),
+    )
+    expect(issues.filter((issue) => issue.severity === 'error')).toEqual([])
   })
 
   it('SPWM 对象模块输出占空比与本拍相位', () => {

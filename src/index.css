@@ -5097,3 +5097,238 @@ button.status-chip.status-error:hover {
   white-space: nowrap;
   cursor: help;
 }
+
+/* ── 触发作用域提示（悬停高亮 / 极简作用域色条）───────────── */
+
+.flow-node-scope-bar {
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: -4px;
+  z-index: 3;
+  width: 3px;
+  border-radius: 999px;
+  pointer-events: auto;
+  cursor: help;
+}
+
+.flow-node-scope-highlight {
+  border-color: var(--signal-trigger, #e879f9);
+  box-shadow:
+    0 0 0 2px rgba(232, 121, 249, 0.34),
+    0 0 18px rgba(232, 121, 249, 0.26),
+    var(--node-shadow);
+}
+
+.react-flow__edge.flow-edge-scope-highlight .react-flow__edge-path {
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 4px rgba(232, 121, 249, 0.65));
+}
+
+.react-flow__edge.flow-edge-scope-highlight .flow-edge-pulse-trigger {
+  stroke-width: 3;
+}
+
+/* ── 特殊固定钩子 getter 与系统完成端口 ───────────── */
+
+.flow-node-getter {
+  border-color: rgba(177, 140, 255, 0.7);
+  background: linear-gradient(180deg, rgba(143, 124, 255, 0.1), transparent 44%), var(--bg-panel);
+}
+
+.flow-node-getter .flow-node-header {
+  background: linear-gradient(90deg, rgba(143, 124, 255, 0.18), transparent 65%), var(--bg-panel-2);
+}
+
+.flow-node-getter .flow-node-dot {
+  background: #b18cff;
+  box-shadow: 0 0 8px rgba(177, 140, 255, 0.85);
+}
+
+.flow-node-special-badge {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid rgba(177, 140, 255, 0.55);
+  border-radius: 999px;
+  background: rgba(143, 124, 255, 0.16);
+  color: #d8c7ff;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.flow-port-output.flow-port-system-done {
+  margin-top: 3px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border);
+}
+
+.inspector-getter-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.getter-badge {
+  border-color: rgba(177, 140, 255, 0.55);
+  background: rgba(143, 124, 255, 0.16);
+  color: #d8c7ff;
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.getter-field-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 4px 0 6px;
+  padding: 5px 6px;
+  border: 1px solid rgba(177, 140, 255, 0.3);
+  border-radius: 6px;
+  background: rgba(143, 124, 255, 0.06);
+}
+
+.getter-field-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.getter-field-option > span:nth-of-type(1) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.getter-field-id {
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 9.5px;
+}
+
+.function-special-hooks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 5px;
+  border: 1px dashed rgba(177, 140, 255, 0.35);
+  border-radius: 6px;
+  background: rgba(143, 124, 255, 0.06);
+}
+
+.function-hook {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 24px;
+  padding: 3px 6px;
+  border: 1px solid rgba(177, 140, 255, 0.36);
+  border-radius: 5px;
+  background: rgba(143, 124, 255, 0.08);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+}
+
+button.function-hook {
+  cursor: pointer;
+}
+
+button.function-hook:hover {
+  border-color: rgba(177, 140, 255, 0.75);
+  background: rgba(143, 124, 255, 0.16);
+}
+
+button.function-hook:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.function-hook-init {
+  border-style: dashed;
+  cursor: default;
+}
+
+.function-hook-badge {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 159, 107, 0.16);
+  color: #ff9f6b;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.function-hook-badge.is-getter {
+  background: rgba(177, 140, 255, 0.2);
+  color: #d8c7ff;
+}
+
+.function-hook-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+.function-hook-meta {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.function-hook-getter .item-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.function-method-label {
+  margin: 0 2px 3px;
+  color: var(--text-faint);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+}
+
+.function-special-hooks-editor {
+  border-color: rgba(177, 140, 255, 0.35);
+}
+
+.getter-field-editor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 4px;
+}
+
+.getter-field-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.getter-field-row {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) minmax(100px, 1.2fr) 92px 28px;
+  gap: 4px;
+  align-items: center;
+}
+
+.getter-field-row .field-input {
+  min-width: 0;
+}

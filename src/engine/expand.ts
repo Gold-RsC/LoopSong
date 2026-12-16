@@ -1,6 +1,7 @@
 import { isForcedConstexprType, PROBE_BLOCK_TYPE, type BlockDefinition } from '../blocks/catalog'
 import {
   COMPONENT_BLOCK_TYPE,
+  COMPONENT_DONE_PORT_ID,
   COMPONENT_INPUT_TYPE,
   COMPONENT_OUTPUT_TYPE,
   COMPONENT_PARAM_TYPE,
@@ -29,6 +30,23 @@ export interface ExpandedBlock {
   constexpr: boolean
   /** 未连接输入端口的直接设定常数；组件实例的设定值会转交给内部接口别名块。 */
   inputValues?: Record<string, number>
+  /**
+   * 本节点自身 `__trigger` 的触发来源端点（已展开坐标）。
+   * 组件内部块还会通过 scopeOwners 继承外层组件实例的作用域门控。
+   */
+  triggerGates: Endpoint[]
+  /** 所属组件实例祖先链（全局展开 id，外层在前），用于继承触发作用域。 */
+  scopeOwners: string[]
+}
+
+export interface ExpandedComponentTrigger {
+  instanceId: string
+  source: Endpoint
+}
+
+export interface ExpandedOrderingDep {
+  sourceId: string
+  targetId: string
 }
 
 export interface ComponentBinding {
@@ -40,20 +58,17 @@ export interface ComponentBinding {
   inputTargets: Array<{ portId: string; blockId: string; port: string }>
 }
 
-export interface ExpandedTriggerGroup {
-  id: string
-  source: { blockId: string; port: string }
-  members: string[]
-}
-
 export interface ExpandedProject {
   blocks: ExpandedBlock[]
   connections: Connection[]
   bindings: ComponentBinding[]
-  triggerGroups: ExpandedTriggerGroup[]
+  /** 已接入 `__trigger` 的组件实例 → 其触发来源。 */
+  componentTriggers: ExpandedComponentTrigger[]
+  /** 组件作用域完成节点必须排在其内部全部块之后。 */
+  orderingDeps: ExpandedOrderingDep[]
 }
 
-interface Endpoint {
+export interface Endpoint {
   blockId: string
   port: string
 }
@@ -63,7 +78,17 @@ interface ExpansionResult {
   connections: Connection[]
   inputs: Map<string, Endpoint>
   outputs: Map<string, Endpoint>
-  triggerGroups: ExpandedTriggerGroup[]
+  componentTriggers: ExpandedComponentTrigger[]
+  orderingDeps: ExpandedOrderingDep[]
+}
+
+interface ComponentInstanceInfo {
+  localBlockId: string
+  instanceId: string
+  name: string
+  triggered: boolean
+  inner: ExpansionResult
+  triggerSource?: Endpoint
 }
 
 interface ExpandContext {
@@ -76,11 +101,22 @@ interface ExpandContext {
   bindings: ComponentBinding[]
   /** 所属组件实例链是否全部标记为 constexpr；顶层为 true。 */
   constexprParent: boolean
+  /** 当前正在展开的组件定义（顶层为空）。 */
+  componentDef?: ComponentDefinition
+  /** 外层组件实例祖先链（全局展开 id，外层在前）。 */
+  scopeOwners: string[]
 }
 
-interface InstanceExpansion {
-  result: ExpansionResult
-  binding: ComponentBinding
+const COMPONENT_DONE_DEFINITION: BlockDefinition = {
+  type: 'componentDone',
+  label: '组件作用域完成',
+  category: 'component',
+  description: '内部系统块：表示组件实例本 tick 实际执行完成（__done）。',
+  inputs: [],
+  outputs: [{ id: COMPONENT_DONE_PORT_ID, label: '完成', unit: '可选', kind: 'trigger' }],
+  defaultParams: {},
+  fields: [],
+  hidden: true,
 }
 
 export function expandProject(project: Project): ExpandedProject {
@@ -93,13 +129,15 @@ export function expandProject(project: Project): ExpandedProject {
     stack: [],
     bindings,
     constexprParent: true,
+    scopeOwners: [],
   }
   const result = expandGraph(project.blocks, project.connections, context)
   return {
     blocks: result.blocks,
     connections: result.connections,
     bindings,
-    triggerGroups: result.triggerGroups,
+    componentTriggers: result.componentTriggers,
+    orderingDeps: result.orderingDeps,
   }
 }
 
@@ -110,13 +148,15 @@ function expandGraph(
 ): ExpansionResult {
   const expandedBlocks: ExpandedBlock[] = []
   const expandedConnections: Connection[] = []
-  const instanceExpansions = new Map<string, InstanceExpansion>()
-  const triggerGroups: ExpandedTriggerGroup[] = []
+  const componentInstances = new Map<string, ComponentInstanceInfo>()
+  const componentTriggers: ExpandedComponentTrigger[] = []
+  const orderingDeps: ExpandedOrderingDep[] = []
   const componentList = Array.from(context.components.values())
-  const pendingTriggerGroups = new Map<
-    string,
-    { id: string; members: string[]; source?: Endpoint }
-  >()
+  const triggeredIds = new Set(
+    connections
+      .filter((connection) => connection.to.port === COMPONENT_TRIGGER_PORT_ID)
+      .map((connection) => connection.to.blockId),
+  )
 
   for (const block of blocks) {
     if (block.type === COMPONENT_BLOCK_TYPE) {
@@ -139,10 +179,7 @@ function expandGraph(
         inputTargets: [],
       }
       context.bindings.push(binding)
-      const triggered = connections.some(
-        (connection) =>
-          connection.to.blockId === block.id && connection.to.port === COMPONENT_TRIGGER_PORT_ID,
-      )
+      const triggered = triggeredIds.has(block.id)
       const inner = expandGraph(component.blocks, component.connections, {
         ...context,
         prefix: `${instanceId}::`,
@@ -151,24 +188,30 @@ function expandGraph(
         stack: [...context.stack, component.id],
         // 触发门控优先于 constexpr：被触发的组件只能在触发时运行，不能折叠。
         constexprParent: context.constexprParent && block.constexpr === true && !triggered,
+        componentDef: component,
+        scopeOwners: [...context.scopeOwners, instanceId],
       })
       expandedBlocks.push(...inner.blocks)
       expandedConnections.push(...inner.connections)
-      triggerGroups.push(...inner.triggerGroups)
+      componentTriggers.push(...inner.componentTriggers)
+      orderingDeps.push(...inner.orderingDeps)
       for (const [portId, endpoint] of inner.inputs) {
         binding.inputTargets.push({ portId, blockId: endpoint.blockId, port: endpoint.port })
       }
-      instanceExpansions.set(block.id, { result: inner, binding })
-      if (triggered) {
-        pendingTriggerGroups.set(block.id, {
-          id: `${instanceId}::trigger`,
-          members: inner.blocks.map((entry) => entry.id),
-        })
-      }
+      componentInstances.set(block.id, {
+        localBlockId: block.id,
+        instanceId,
+        name: component.name,
+        triggered,
+        inner,
+      })
       continue
     }
 
-    const definition = getDefinitionForBlock(block, componentList, context.functionModules)
+    const triggered = triggeredIds.has(block.id)
+    let definition = getDefinitionForBlock(block, componentList, context.functionModules, {
+      includeDone: triggered,
+    })
     if (!definition) {
       throw new Error(`元件类型「${block.type}」不存在`)
     }
@@ -178,10 +221,27 @@ function expandGraph(
       params.value = context.graphParams?.[paramId] ?? 0
     }
     const expandedId = `${context.prefix}${block.id}`
-    const triggered = connections.some(
-      (connection) =>
-        connection.to.blockId === block.id && connection.to.port === COMPONENT_TRIGGER_PORT_ID,
-    )
+    // 组件接口别名块沿用组件接口声明的信号语义（尤其是 trigger），
+    // 这样冻结时引擎能识别并清空触发输出，避免残留高电平误触发下游。
+    if (
+      context.componentDef &&
+      (block.type === COMPONENT_INPUT_TYPE || block.type === COMPONENT_OUTPUT_TYPE)
+    ) {
+      const portId = typeof params.portId === 'string' ? params.portId : ''
+      const interfacePort =
+        block.type === COMPONENT_INPUT_TYPE
+          ? context.componentDef.inputs.find((port) => port.id === portId)
+          : context.componentDef.outputs.find((port) => port.id === portId)
+      const kind = interfacePort?.kind
+      if (kind) {
+        const inputId = block.type === COMPONENT_INPUT_TYPE ? 'in' : 'u'
+        definition = {
+          ...definition,
+          inputs: definition.inputs.map((port) => (port.id === inputId ? { ...port, kind } : port)),
+          outputs: definition.outputs.map((port) => (port.id === 'y' ? { ...port, kind } : port)),
+        }
+      }
+    }
     expandedBlocks.push({
       id: expandedId,
       type: block.type,
@@ -191,22 +251,20 @@ function expandGraph(
       inputValues: block.inputValues ? { ...block.inputValues } : undefined,
       // 常量源固定折叠；组件接口随已标记的组件链折叠；
       // 普通块需要自身标记，且所在组件链均已标记；被触发的块不能折叠。
+      // 接入 __trigger 的块必须留在作用域调度中（即使本身是常量源），否则
+      // 无法正确输出 __done 与遵守冻结语义。
       constexpr:
-        isForcedConstexprType(block.type) ||
-        (!triggered &&
-          block.type !== FUNCTION_CALL_BLOCK_TYPE &&
-          block.type !== PROBE_BLOCK_TYPE &&
-          context.constexprParent &&
-          (block.type === COMPONENT_INPUT_TYPE ||
-            block.type === COMPONENT_OUTPUT_TYPE ||
-            block.constexpr === true)),
+        !triggered &&
+        (isForcedConstexprType(block.type) ||
+          (block.type !== FUNCTION_CALL_BLOCK_TYPE &&
+            block.type !== PROBE_BLOCK_TYPE &&
+            context.constexprParent &&
+            (block.type === COMPONENT_INPUT_TYPE ||
+              block.type === COMPONENT_OUTPUT_TYPE ||
+              block.constexpr === true))),
+      triggerGates: [],
+      scopeOwners: [...context.scopeOwners],
     })
-    if (triggered) {
-      pendingTriggerGroups.set(block.id, {
-        id: `${expandedId}::trigger`,
-        members: [expandedId],
-      })
-    }
 
     if (context.binding) {
       if (block.type === COMPONENT_PARAM_TYPE) {
@@ -241,34 +299,54 @@ function expandGraph(
     }
   }
 
+  const blocksById = new Map(blocks.map((block) => [block.id, block]))
+  const expandedById = new Map(expandedBlocks.map((block) => [block.id, block]))
+
+  const resolveSourceEndpoint = (
+    sourceBlock: BlockInstance,
+    port: string,
+  ): Endpoint | undefined => {
+    if (sourceBlock.type === COMPONENT_BLOCK_TYPE) {
+      const instance = componentInstances.get(sourceBlock.id)
+      if (!instance) {
+        return undefined
+      }
+      if (port === COMPONENT_DONE_PORT_ID) {
+        return { blockId: instance.instanceId, port: COMPONENT_DONE_PORT_ID }
+      }
+      return instance.inner.outputs.get(port)
+    }
+    return { blockId: `${context.prefix}${sourceBlock.id}`, port }
+  }
+
   for (const connection of connections) {
-    const sourceBlock = blocks.find((block) => block.id === connection.from.blockId)
-    const targetBlock = blocks.find((block) => block.id === connection.to.blockId)
+    const sourceBlock = blocksById.get(connection.from.blockId)
+    const targetBlock = blocksById.get(connection.to.blockId)
     if (!sourceBlock || !targetBlock) {
       continue
     }
 
-    let source: Endpoint | undefined
-    if (sourceBlock.type === COMPONENT_BLOCK_TYPE) {
-      source = instanceExpansions.get(sourceBlock.id)?.result.outputs.get(connection.from.port)
-    } else {
-      source = {
-        blockId: `${context.prefix}${sourceBlock.id}`,
-        port: connection.from.port,
-      }
-    }
+    const source = resolveSourceEndpoint(sourceBlock, connection.from.port)
 
     if (connection.to.port === COMPONENT_TRIGGER_PORT_ID) {
-      const pending = pendingTriggerGroups.get(targetBlock.id)
-      if (source && pending) {
-        pending.source = source
+      if (!source) {
+        continue
+      }
+      if (targetBlock.type === COMPONENT_BLOCK_TYPE) {
+        const instance = componentInstances.get(targetBlock.id)
+        if (instance) {
+          instance.triggerSource = source
+        }
+      } else {
+        const targetExpanded = expandedById.get(`${context.prefix}${targetBlock.id}`)
+        targetExpanded?.triggerGates.push(source)
       }
       continue
     }
 
     let target: Endpoint | undefined
     if (targetBlock.type === COMPONENT_BLOCK_TYPE) {
-      target = instanceExpansions.get(targetBlock.id)?.result.inputs.get(connection.to.port)
+      target = componentInstances.get(targetBlock.id)?.inner.inputs.get(connection.to.port)
     } else {
       target = {
         blockId: `${context.prefix}${targetBlock.id}`,
@@ -286,17 +364,42 @@ function expandGraph(
     })
   }
 
+  // 被触发的组件实例生成一个系统完成节点（__done）：继承外层作用域并受自身
+  // __trigger 门控；内部全部块执行完成后才轮到完成节点，随后才驱动下游作用域。
+  for (const instance of componentInstances.values()) {
+    if (!instance.triggered) {
+      continue
+    }
+    const triggerSource = instance.triggerSource
+    const doneBlock: ExpandedBlock = {
+      id: instance.instanceId,
+      type: 'componentDone',
+      name: `${instance.name} · 完成`,
+      params: { componentId: instance.localBlockId },
+      definition: COMPONENT_DONE_DEFINITION,
+      constexpr: false,
+      triggerGates: triggerSource ? [triggerSource] : [],
+      scopeOwners: [...context.scopeOwners],
+    }
+    expandedBlocks.push(doneBlock)
+    if (triggerSource) {
+      componentTriggers.push({ instanceId: instance.instanceId, source: triggerSource })
+    }
+    for (const innerBlock of instance.inner.blocks) {
+      orderingDeps.push({ sourceId: innerBlock.id, targetId: instance.instanceId })
+    }
+  }
+
   // 组件实例的输入端口若未接线且设置了直接设定值，把它交给内部对应的
   // componentInput 别名块；接线时该设定值自动停用。
   const connectedPorts = new Set(
     connections.map((connection) => `${connection.to.blockId}:${connection.to.port}`),
   )
-  const expandedById = new Map(expandedBlocks.map((entry) => [entry.id, entry]))
   for (const block of blocks) {
     if (block.type !== COMPONENT_BLOCK_TYPE || !block.inputValues) {
       continue
     }
-    const expansion = instanceExpansions.get(block.id)
+    const expansion = componentInstances.get(block.id)
     if (!expansion) {
       continue
     }
@@ -304,7 +407,7 @@ function expandGraph(
       if (!Number.isFinite(value) || connectedPorts.has(`${block.id}:${portId}`)) {
         continue
       }
-      const target = expansion.result.inputs.get(portId)
+      const target = expansion.inner.inputs.get(portId)
       const targetBlock = target ? expandedById.get(target.blockId) : undefined
       if (!target || !targetBlock) {
         continue
@@ -316,22 +419,12 @@ function expandGraph(
     }
   }
 
-  for (const pending of pendingTriggerGroups.values()) {
-    if (!pending.source) {
-      continue
-    }
-    triggerGroups.push({
-      id: pending.id,
-      source: pending.source,
-      members: pending.members,
-    })
-  }
-
   return {
     blocks: expandedBlocks,
     connections: expandedConnections,
     inputs: inputMap,
     outputs: outputMap,
-    triggerGroups,
+    componentTriggers,
+    orderingDeps,
   }
 }

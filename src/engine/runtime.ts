@@ -13,14 +13,6 @@ export interface StepArgs {
   functionHost?: FunctionModuleHost
 }
 
-export interface TriggerGroupRuntime {
-  id: string
-  /** 触发源输出在全局信号数组中的下标；-1 表示无效。 */
-  sourceOffset: number
-  /** 触发源存在反馈环时，读取上一 tick 的值。 */
-  delayed: boolean
-}
-
 export interface RuntimeBlock {
   id: string
   type: string
@@ -48,8 +40,15 @@ export interface RuntimeBlock {
   initialOutputs: Float64Array
   /** 拓扑执行序号；同一 tick 内按此顺序执行。 */
   topoIndex: number
-  /** 该块所属的触发组；为空表示按周期调度。支持嵌套门控。 */
-  triggerGroups: string[]
+  /**
+   * 触发作用域门控：每个元素是上游触发信号在全局信号数组中的下标。
+   * 为空表示根作用域（每个系统 tick 执行）；全部 ≥ 0.5 时本节点才实际执行。
+   */
+  scopeGates: number[]
+  /** 触发语义输出在 outputValues 中的下标：冻结时这些输出清零（数据输出保留）。 */
+  triggerOutputIndices: number[]
+  /** 系统完成输出 `__done` 的 outputValues 下标；-1 表示没有 __done。 */
+  doneOutputIndex: number
   /** 常量表达式：启动时求值一次，之后不再进入调度队列。 */
   constexpr: boolean
   reset: () => void
@@ -98,7 +97,9 @@ export function blockShell(ctx: BlockContext): Omit<RuntimeBlock, 'reset' | 'ste
     outputOffsets: new Int32Array(ctx.outputs.length).fill(-1),
     initialOutputs: new Float64Array(ctx.outputs.length),
     topoIndex: 0,
-    triggerGroups: [],
+    scopeGates: [],
+    triggerOutputIndices: [],
+    doneOutputIndex: -1,
     constexpr: false,
   }
 }

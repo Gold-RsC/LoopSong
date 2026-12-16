@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compileProject } from '../../src/engine/compile'
 import type { Simulation } from '../../src/engine/simulation'
+import { decodeProject, encodeProject } from '../../src/schema/project'
 import type { Project, FunctionModuleDefinition } from '../../src/schema/project'
 
 const TICK_RATE = 20000
@@ -225,30 +226,44 @@ describe('面向对象函数对象模块', () => {
     expect(values).toEqual([0, 1, 1, 1, 2, 2, 2, 3])
   })
 
-  it('同一实例的多个方法节点共享 this 状态；不同实例互相隔离', () => {
+  it('同一实例的多个调用节点共享 this 状态；不同实例互相隔离，getter 只读快照共享实例', () => {
     const simulation = compile(
       projectWith(
         [
-          block('value', 'constant', { value: 7 }),
-          block('set', 'functionCall', {
+          block('clk', 'triggerClock', { period: 1, offset: 0 }),
+          block('now', 'constant', { value: 0 }),
+          block('target', 'constant', { value: 1 }),
+          block('updateA', 'functionCall', {
             moduleId: 'builtin.module.pid',
-            method: 'setOutput',
+            method: 'update',
             instanceId: 'a',
           }),
           block('getA', 'functionCall', {
             moduleId: 'builtin.module.pid',
-            method: 'getOutput',
+            method: 'get',
             instanceId: 'a',
+            outputs: ['output', 'previousError'],
           }),
           block('getB', 'functionCall', {
             moduleId: 'builtin.module.pid',
-            method: 'getOutput',
+            method: 'get',
             instanceId: 'b',
+            outputs: ['output'],
           }),
         ],
-        [connection('c1', ['value', 'v'], ['set', 'value'])],
+        [
+          connection('c0', ['clk', 'trig'], ['updateA', '__trigger']),
+          connection('c1', ['now', 'v'], ['updateA', 'now']),
+          connection('c2', ['target', 'v'], ['updateA', 'target']),
+          connection('c3', ['updateA', '__done'], ['getA', '__trigger']),
+        ],
         {
           functionInstances: [
+            {
+              id: 'a',
+              moduleId: 'builtin.module.pid',
+              initArgs: { kp: 0, ki: 1, out_min: -100, out_max: 100, initial_output: 0 },
+            },
             {
               id: 'b',
               moduleId: 'builtin.module.pid',
@@ -259,9 +274,120 @@ describe('面向对象函数对象模块', () => {
       ),
     )
     simulation.advance(2)
-    expect(outputOf(simulation, 'set')).toBe(7)
-    expect(outputOf(simulation, 'getA')).toBe(7)
+    expect(outputOf(simulation, 'updateA')).toBe(2)
+    // getA 与 updateA 同实例、经 updateA.__done 同 tick 更新后读取；仅映射选中字段。
+    expect(outputOf(simulation, 'getA', 0)).toBe(2)
+    expect(outputOf(simulation, 'getA', 1)).toBeCloseTo(1, 9)
     expect(outputOf(simulation, 'getB')).toBe(3)
+  })
+
+  it('getter 字段缺失 / 返回 undefined 时输出 0，且工程 JSON 保留节点字段选择', () => {
+    const sparseGetter: FunctionModuleDefinition = {
+      id: 'module.sparse',
+      name: '稀疏快照',
+      description: '',
+      source: `function init() {}
+function touch() { return 1 }
+function get() { return { present: 7 } }
+module.exports = { init, touch, get }`,
+      params: [],
+      methods: [
+        {
+          name: 'touch',
+          label: 'touch',
+          inputs: [],
+          outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+        },
+      ],
+      getter: {
+        name: 'get',
+        label: '读取状态',
+        fields: [
+          { id: 'present', label: 'present', kind: 'number' },
+          { id: 'missing', label: 'missing', kind: 'number' },
+        ],
+      },
+    }
+    const project = projectWith(
+      [
+        block('get', 'functionCall', {
+          moduleId: 'module.sparse',
+          method: 'get',
+          instanceId: 'default',
+          outputs: ['present', 'missing'],
+        }),
+      ],
+      [],
+      { functionModules: [sparseGetter] },
+    )
+    const simulation = compile(project)
+    simulation.advance(2)
+    expect(outputOf(simulation, 'get', 0)).toBe(7)
+    expect(outputOf(simulation, 'get', 1)).toBe(0)
+    project.meta = {
+      name: 'getter-json',
+      createdAt: '2026-12-17T00:00:00.000Z',
+      updatedAt: '2026-12-17T00:00:00.000Z',
+    }
+    const encoded = encodeProject(project)
+    const decoded = decodeProject(encoded)
+    const saved = decoded.blocks.find((entry) => entry.id === 'get')
+    expect(saved?.params.outputs).toEqual(['present', 'missing'])
+  })
+
+  it('移除的动态 setter 在校验阶段明确报错，初始化参数仅在实例配置中生效', () => {
+    const { simulation, issues } = compileProject(
+      projectWith(
+        [
+          block('call', 'functionCall', {
+            moduleId: 'builtin.module.pid',
+            method: 'setGains',
+            instanceId: 'default',
+          }),
+        ],
+        [],
+      ),
+    )
+    expect(simulation).toBeNull()
+    expect(issues.some((issue) => issue.message.includes('setGains'))).toBe(true)
+  })
+
+  it('特殊 getter 只生成选中字段的输出端口，并支持 bool / trigger 字段语义', () => {
+    const { simulation, issues } = compileProject(
+      projectWith(
+        [
+          block('clk', 'triggerClock', { period: 1, offset: 0 }),
+          block('src', 'function', {
+            waveform: 'sine',
+            amplitude: 10,
+            frequency: 50,
+            phase: 0,
+            offset: 0,
+          }),
+          block('update', 'functionCall', {
+            moduleId: 'builtin.module.sin-analyzer',
+            method: 'update',
+          }),
+          block('get', 'functionCall', {
+            moduleId: 'builtin.module.sin-analyzer',
+            method: 'get',
+            outputs: ['locked', 'rms'],
+          }),
+        ],
+        [
+          connection('c0', ['clk', 'trig'], ['update', '__trigger']),
+          connection('c1', ['src', 'y'], ['update', 'sample']),
+          connection('c2', ['update', '__done'], ['get', '__trigger']),
+        ],
+      ),
+    )
+    expect(issues.filter((issue) => issue.severity === 'error')).toEqual([])
+    expect(simulation).not.toBeNull()
+    const getBlock = simulation?.blocks.find((entry) => entry.id === 'get')
+    expect(getBlock?.outputPortIds).toEqual(['rms', 'locked', '__done'])
+    simulation?.advance(TICK_RATE * 2)
+    expect(outputOf(simulation!, 'get', 0)).toBeCloseTo(10 / Math.SQRT2, 1)
+    expect(outputOf(simulation!, 'get', 1)).toBe(1)
   })
 
   it('方法内递归调用按普通 JS 语义在同一 tick 完成', () => {
@@ -298,10 +424,11 @@ module.exports = { init, fact }`,
     expect(outputOf(simulation, 'call')).toBe(120)
   })
 
-  it('正弦分析器对象返回多输出，其中 data_ready 为 trigger 类型', () => {
+  it('正弦分析器 update 输出测量值，dataReady() 按 template 读取并清除就绪标志并输出 trigger', () => {
     const simulation = compile(
       projectWith(
         [
+          block('clk', 'triggerClock', { period: 1, offset: 0 }),
           block('src', 'function', {
             waveform: 'sine',
             amplitude: 10,
@@ -313,14 +440,43 @@ module.exports = { init, fact }`,
             moduleId: 'builtin.module.sin-analyzer',
             method: 'update',
           }),
+          block('ready', 'functionCall', {
+            moduleId: 'builtin.module.sin-analyzer',
+            method: 'dataReady',
+          }),
         ],
-        [connection('c1', ['src', 'y'], ['call', 'sample'])],
+        [
+          connection('c0', ['clk', 'trig'], ['call', '__trigger']),
+          connection('c1', ['src', 'y'], ['call', 'sample']),
+          connection('c2', ['call', '__done'], ['ready', '__trigger']),
+        ],
       ),
     )
-    simulation.advance(TICK_RATE * 2)
+    const updateBlock = simulation.blocks.find((entry) => entry.id === 'call')
+    const readyBlock = simulation.blocks.find((entry) => entry.id === 'ready')
+    expect(updateBlock?.outputPortIds).toEqual([
+      'rms',
+      'freq',
+      'amplitude',
+      'theta',
+      'rms_total',
+      'dc_offset',
+      'locked',
+      '__done',
+    ])
+    expect(readyBlock?.outputPortIds).toEqual(['data_ready', '__done'])
+    let readyPulses = 0
+    for (let tick = 0; tick < TICK_RATE * 2; tick += 1) {
+      simulation.advance(1)
+      if (outputOf(simulation, 'ready') === 1) {
+        readyPulses += 1
+        // 读取后标志被清除：同一 tick 内 getter 读到的 data_ready 已回 0。
+      }
+    }
+    expect(readyPulses).toBeGreaterThanOrEqual(1)
     expect(outputOf(simulation, 'call', 0)).toBeCloseTo(10 / Math.SQRT2, 1)
     expect(outputOf(simulation, 'call', 1)).toBeCloseTo(50, 1)
-    expect(outputOf(simulation, 'call', 7)).toBe(1)
+    expect(outputOf(simulation, 'call', 6)).toBe(1)
   })
 })
 

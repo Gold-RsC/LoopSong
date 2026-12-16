@@ -1,6 +1,7 @@
 import { PROBE_BLOCK_TYPE, resolveParams, type ParamField } from '../blocks/catalog'
 import {
   COMPONENT_BLOCK_TYPE,
+  COMPONENT_DONE_PORT_ID,
   COMPONENT_INPUT_TYPE,
   COMPONENT_OUTPUT_TYPE,
   COMPONENT_PARAM_TYPE,
@@ -9,8 +10,17 @@ import {
   isParamBinding,
 } from '../components/definitions'
 import { FUNCTION_BLOCK_TYPE } from '../functions/definitions'
+import {
+  FUNCTION_CALL_BLOCK_TYPE,
+  findFunctionModule,
+  moduleGetter,
+  resolveFunctionCall,
+  validateGetterSelection,
+} from '../functions/functionCall'
 import { functionDefinitionSchema, type FunctionDefinition } from '../functions/types'
 import { checkConstexprMark } from '../engine/constexpr'
+import { isSystemPortId } from './ports'
+import { findTriggerDependencyCycles } from './triggerCycles'
 import type {
   BlockInstance,
   ComponentDefinition,
@@ -167,6 +177,11 @@ function validateGraph(
   const variableNames = new Map<string, string>()
   const targetPorts = new Map<string, string>()
   const blocksById = new Map<string, BlockInstance>()
+  const triggerConnected = new Set(
+    connections
+      .filter((connection) => connection.to.port === COMPONENT_TRIGGER_PORT_ID)
+      .map((connection) => connection.to.blockId),
+  )
 
   for (const block of blocks) {
     if (blockIds.has(block.id)) {
@@ -211,7 +226,38 @@ function validateGraph(
       validateFunctionDefinition(parsed.data, block, issues)
     }
 
-    const definition = getDefinitionForBlock(block, options.components, options.functionModules)
+    if (block.type === FUNCTION_CALL_BLOCK_TYPE) {
+      const moduleId = typeof block.params.moduleId === 'string' ? block.params.moduleId : ''
+      const methodName = typeof block.params.method === 'string' ? block.params.method : ''
+      const resolved = resolveFunctionCall(block, options.functionModules)
+      if (!resolved) {
+        const module = findFunctionModule(moduleId, options.functionModules)
+        issues.push({
+          severity: 'error',
+          message: module
+            ? methodName === 'init'
+              ? `「${block.name}」不能把特殊钩子 init 作为画布调用；请在实例初始化参数中配置，或复位/重新创建实例`
+              : `「${block.name}」调用的函数对象「${module.name}」没有方法「${methodName}」；动态 setter 已移除，初始化配置请在实例初始化参数中修改`
+            : `「${block.name}」引用的函数对象模块「${moduleId || '未填写'}」不存在`,
+          blockId: block.id,
+        })
+        continue
+      }
+      if (resolved.isGetter) {
+        const selection = validateGetterSelection(block, resolved.module)
+        if (!selection.ok) {
+          issues.push({
+            severity: 'error',
+            message: `「${block.name}」${selection.reason}`,
+            blockId: block.id,
+          })
+        }
+      }
+    }
+
+    const definition = getDefinitionForBlock(block, options.components, options.functionModules, {
+      includeDone: triggerConnected.has(block.id),
+    })
     if (!definition) {
       issues.push({
         severity: 'error',
@@ -377,11 +423,13 @@ function validateGraph(
       source,
       options.components,
       options.functionModules,
+      { includeDone: triggerConnected.has(source.id) },
     )
     const targetDefinition = getDefinitionForBlock(
       target,
       options.components,
       options.functionModules,
+      { includeDone: triggerConnected.has(target.id) },
     )
     if (!sourceDefinition || !targetDefinition) {
       continue
@@ -390,11 +438,19 @@ function validateGraph(
     const sourcePort = sourceDefinition.outputs.find((port) => port.id === connection.from.port)
     const targetPort = targetDefinition.inputs.find((port) => port.id === connection.to.port)
     if (!sourcePort) {
-      issues.push({
-        severity: 'error',
-        message: `连线 ${connection.id} 的源端口「${connection.from.port}」不存在`,
-        connectionId: connection.id,
-      })
+      if (connection.from.port === COMPONENT_DONE_PORT_ID && !triggerConnected.has(source.id)) {
+        issues.push({
+          severity: 'error',
+          message: `连线 ${connection.id} 无效：只有接入 __trigger 的节点才提供 __done 输出；请先为「${source.name}」接入触发或删除该连线`,
+          connectionId: connection.id,
+        })
+      } else {
+        issues.push({
+          severity: 'error',
+          message: `连线 ${connection.id} 的源端口「${connection.from.port}」不存在`,
+          connectionId: connection.id,
+        })
+      }
     }
     if (!targetPort) {
       issues.push({
@@ -428,7 +484,10 @@ function validateGraph(
     if (targetPorts.has(targetKey)) {
       issues.push({
         severity: 'error',
-        message: `「${target.name}」的端口 ${connection.to.port} 被重复连接`,
+        message:
+          connection.to.port === COMPONENT_TRIGGER_PORT_ID
+            ? `「${target.name}」的触发输入 __trigger 只能连接一个触发来源（不允许作用域汇合）`
+            : `「${target.name}」的端口 ${connection.to.port} 被重复连接`,
         connectionId: connection.id,
       })
     } else {
@@ -436,8 +495,59 @@ function validateGraph(
     }
   }
 
+  // 触发依赖不允许成环：任何包含触发语义连线的环都拒绝；纯数据反馈环除外。
+  const triggerConnectionIds = new Set<string>()
+  for (const connection of connections) {
+    if (connection.to.port === COMPONENT_TRIGGER_PORT_ID) {
+      triggerConnectionIds.add(connection.id)
+      continue
+    }
+    const source = blocksById.get(connection.from.blockId)
+    const target = blocksById.get(connection.to.blockId)
+    if (!source || !target) {
+      continue
+    }
+    const sourceDefinition = getDefinitionForBlock(
+      source,
+      options.components,
+      options.functionModules,
+      { includeDone: triggerConnected.has(source.id) },
+    )
+    const targetDefinition = getDefinitionForBlock(
+      target,
+      options.components,
+      options.functionModules,
+      { includeDone: triggerConnected.has(target.id) },
+    )
+    const sourcePort = sourceDefinition?.outputs.find((port) => port.id === connection.from.port)
+    const targetPort = targetDefinition?.inputs.find((port) => port.id === connection.to.port)
+    if (
+      sourcePort?.kind === 'trigger' ||
+      targetPort?.kind === 'trigger' ||
+      connection.from.port === COMPONENT_DONE_PORT_ID
+    ) {
+      triggerConnectionIds.add(connection.id)
+    }
+  }
+  for (const cycle of findTriggerDependencyCycles(blocks, connections, triggerConnectionIds)) {
+    const triggerConnection = connections.find(
+      (connection) => connection.id === cycle.triggerConnectionId,
+    )
+    issues.push({
+      severity: 'error',
+      message: `触发依赖不能形成环路（触发不是数据，不允许触发回边与延迟）：连线 ${cycle.triggerConnectionId} 参与了触发依赖环${
+        triggerConnection
+          ? `（${triggerConnection.from.blockId} → ${triggerConnection.to.blockId}）`
+          : ''
+      }；请用 bool 标志解耦或改为数据反馈`,
+      connectionId: cycle.triggerConnectionId,
+    })
+  }
+
   for (const block of blocks) {
-    const definition = getDefinitionForBlock(block, options.components, options.functionModules)
+    const definition = getDefinitionForBlock(block, options.components, options.functionModules, {
+      includeDone: triggerConnected.has(block.id),
+    })
     if (!definition) {
       continue
     }
@@ -454,6 +564,7 @@ function validateGraph(
     for (const portId of Object.keys(inputValues)) {
       if (
         portId === COMPONENT_TRIGGER_PORT_ID ||
+        portId === COMPONENT_DONE_PORT_ID ||
         !definition.inputs.some((input) => input.id === portId)
       ) {
         issues.push({
@@ -512,10 +623,10 @@ function validateComponentDefinition(
 ): void {
   const portIds = new Set<string>()
   for (const port of [...component.inputs, ...component.outputs]) {
-    if (port.id === COMPONENT_TRIGGER_PORT_ID) {
+    if (isSystemPortId(port.id)) {
       issues.push({
         severity: 'error',
-        message: `组件「${component.name}」不能使用保留端口名 ${COMPONENT_TRIGGER_PORT_ID}`,
+        message: `组件「${component.name}」不能使用保留的系统端口名 ${port.id}`,
       })
     }
     if (portIds.has(port.id)) {
@@ -702,13 +813,19 @@ function validateFunctionModules(
           message: `函数对象模块「${module.name}」方法名重复：${method.name}`,
         })
       }
+      if (method.name === 'init') {
+        issues.push({
+          severity: 'error',
+          message: `函数对象模块「${module.name}」不能把 init 定义为普通方法；init 是自动调用的特殊钩子`,
+        })
+      }
       methodNames.add(method.name)
       const portIds = new Set<string>()
       for (const port of [...method.inputs, ...method.outputs]) {
-        if (port.id === COMPONENT_TRIGGER_PORT_ID) {
+        if (isSystemPortId(port.id)) {
           issues.push({
             severity: 'error',
-            message: `函数对象模块「${module.name}」方法「${method.name}」不能使用保留端口名 ${COMPONENT_TRIGGER_PORT_ID}`,
+            message: `函数对象模块「${module.name}」方法「${method.name}」不能使用保留系统端口名 ${port.id}`,
           })
         }
         if (portIds.has(port.id)) {
@@ -718,6 +835,58 @@ function validateFunctionModules(
           })
         }
         portIds.add(port.id)
+      }
+    }
+    const getter = moduleGetter(module)
+    if (!getter) {
+      issues.push({
+        severity: 'warning',
+        message: `函数对象模块「${module.name}」缺少特殊固定钩子 getter（建议名 get）；旧工程仍可调用普通方法，但无法使用 getter 节点`,
+      })
+    } else {
+      if (!/^[A-Za-z_$][\w$]*$/.test(getter.name)) {
+        issues.push({
+          severity: 'error',
+          message: `函数对象模块「${module.name}」getter 名称「${getter.name}」不是合法的 JS 标识符`,
+        })
+      }
+      if (getter.name === 'init') {
+        issues.push({
+          severity: 'error',
+          message: `函数对象模块「${module.name}」getter 不能命名为 init`,
+        })
+      }
+      if (methodNames.has(getter.name)) {
+        issues.push({
+          severity: 'error',
+          message: `函数对象模块「${module.name}」的 getter 名称「${getter.name}」与普通方法重名`,
+        })
+      }
+      const fieldIds = new Set<string>()
+      for (const field of getter.fields) {
+        if (isSystemPortId(field.id)) {
+          issues.push({
+            severity: 'error',
+            message: `函数对象模块「${module.name}」getter 字段不能使用保留系统端口名 ${field.id}`,
+          })
+        }
+        if (fieldIds.has(field.id)) {
+          issues.push({
+            severity: 'error',
+            message: `函数对象模块「${module.name}」getter 字段 id 重复：${field.id}`,
+          })
+        }
+        fieldIds.add(field.id)
+      }
+      const escaped = getter.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const hasGetterFunction = new RegExp(
+        `(?:function\\s+${escaped}\\s*\\(|(?:const|let|var)\\s+${escaped}\\s*=)`,
+      ).test(module.source)
+      if (!hasGetterFunction) {
+        issues.push({
+          severity: 'warning',
+          message: `函数对象模块「${module.name}」源码中未找到 getter 函数「${getter.name}」`,
+        })
       }
     }
   }

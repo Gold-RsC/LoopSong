@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { FUNCTION_COLOR } from '../functions/definitions'
 import { builtinFunctionModules } from '../functions/builtinModules'
+import { moduleGetter } from '../functions/functionCall'
 import {
   createEmptyFunctionModule,
   createFunctionModuleFromSource,
@@ -128,8 +129,24 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
           (method.label ?? method.name).toLowerCase().includes(needle) ||
           method.name.toLowerCase().includes(needle),
       )
-      if (matchesModule || matchingMethods.length > 0) {
-        group.modules.push({ ...module, methods: matchingMethods })
+      const getter = moduleGetter(module)
+      const matchesGetter =
+        !needle ||
+        matchesModule ||
+        (getter &&
+          (getter.name.toLowerCase().includes(needle) ||
+            (getter.label ?? '').toLowerCase().includes(needle) ||
+            'getter'.includes(needle) ||
+            getter.fields.some(
+              (field) =>
+                field.id.toLowerCase().includes(needle) ||
+                (field.label ?? '').toLowerCase().includes(needle),
+            )))
+      if (matchesModule || matchingMethods.length > 0 || matchesGetter) {
+        group.modules.push({
+          ...module,
+          methods: matchingMethods,
+        })
       }
       byLibrary.set(key, group)
     }
@@ -156,7 +173,11 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
 
   const count = groups.reduce(
     (sum, group) =>
-      sum + group.modules.reduce((moduleSum, module) => moduleSum + module.methods.length, 0),
+      sum +
+      group.modules.reduce(
+        (moduleSum, module) => moduleSum + module.methods.length + (moduleGetter(module) ? 1 : 0),
+        0,
+      ),
     0,
   )
 
@@ -489,6 +510,7 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
                       <div className="library-group-body" id={bodyId}>
                         {group.modules.map((module) => {
                           const source = moduleSources.get(module.id)
+                          const getter = moduleGetter(module)
                           return (
                             <div className="function-module-card" key={module.id}>
                               <div className="function-module-header">
@@ -524,6 +546,46 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
                                     </button>
                                   )}
                               </div>
+                              <div className="function-special-hooks" aria-label="特殊固定钩子">
+                                <div
+                                  className="function-hook function-hook-init"
+                                  data-function-hook="init"
+                                  title="特殊固定钩子 init：实例创建 / 仿真复位时自动调用，接收初始化参数；不作为画布调用节点"
+                                >
+                                  <span className="function-hook-badge">init</span>
+                                  <span className="function-hook-label">初始化钩子</span>
+                                  <span className="function-hook-meta">
+                                    自动 · {module.params.length} 参数
+                                  </span>
+                                </div>
+                                {getter && (
+                                  <button
+                                    className="palette-item function-hook function-hook-getter"
+                                    data-function-hook="getter"
+                                    type="button"
+                                    draggable={!running}
+                                    disabled={running}
+                                    title={
+                                      running
+                                        ? '运行中不可修改拓扑'
+                                        : `${module.name} · 特殊 getter ${getter.label ?? getter.name}（只读快照；拖拽或单击添加，可在属性面板勾选输出字段）`
+                                    }
+                                    onClick={() => handleAdd(module, getter.name)}
+                                    onDragStart={(event) =>
+                                      handleDragStart(event, module, getter.name)
+                                    }
+                                  >
+                                    <span className="function-hook-badge is-getter">getter</span>
+                                    <span className="item-label">
+                                      {getter.label ?? getter.name}
+                                    </span>
+                                    <span className="item-type">{getter.fields.length} 字段</span>
+                                  </button>
+                                )}
+                              </div>
+                              {module.methods.length > 0 && (
+                                <div className="function-method-label">普通方法</div>
+                              )}
                               <ul className="palette-items">
                                 {module.methods.map((method) => (
                                   <li

@@ -134,4 +134,13 @@ export class FunctionModuleHost {
   methodsOf(module: FunctionModuleDefinition): FunctionMethodDefinition[] {
     return module.methods
   }
+
+  isGetterMethod(moduleId: string, methodName: string): boolean {
+    const module = this.resolveModule(moduleId)
+    const getter = module.getter
+    if (!getter) {
+      return false
+    }
+    return (getter.name || 'get') === methodName
+  }
 }

@@ -1,10 +1,10 @@
 import { resolveParams } from '../blocks/catalog'
-import { COMPONENT_TRIGGER_PORT_ID } from '../components/definitions'
+import { COMPONENT_DONE_PORT_ID, COMPONENT_TRIGGER_PORT_ID } from '../components/definitions'
 import type { Connection, Project } from '../schema/project'
 import { hasErrors, validateProject, type ValidationIssue } from '../schema/validate'
 import { createRuntimeBlock } from './blocks/factory'
 import { expandProject } from './expand'
-import type { RuntimeBlock, TriggerGroupRuntime } from './runtime'
+import type { RuntimeBlock } from './runtime'
 import { Simulation } from './simulation'
 import { FunctionModuleHost } from './functionRuntime'
 
@@ -125,6 +125,12 @@ export function compileProject(project: Project): Compilation {
     for (let index = 0; index < definition.outputs.length; index += 1) {
       const port = definition.outputs[index]
       runtime.outputOffsets[index] = outputIndex.get(`${block.id}:${port.id}`) ?? -1
+      if (port.kind === 'trigger' || port.id === COMPONENT_DONE_PORT_ID) {
+        runtime.triggerOutputIndices.push(index)
+      }
+      if (port.id === COMPONENT_DONE_PORT_ID) {
+        runtime.doneOutputIndex = index
+      }
     }
 
     runtimeBlocks.push(runtime)
@@ -172,45 +178,52 @@ export function compileProject(project: Project): Compilation {
   }
 
   const runtimeById = new Map(runtimeBlocks.map((block) => [block.id, block]))
-  const triggerGroupRuntimes = new Map<string, TriggerGroupRuntime>()
-  for (const group of expanded.triggerGroups) {
-    const sourceOffset = outputIndex.get(`${group.source.blockId}:${group.source.port}`)
-    if (sourceOffset === undefined) {
-      continue
-    }
-    triggerGroupRuntimes.set(group.id, {
-      id: group.id,
-      sourceOffset,
-      delayed: false,
-    })
-  }
+  const componentTriggerSource = new Map(
+    expanded.componentTriggers.map((entry) => [entry.instanceId, entry.source]),
+  )
+  const orderDeps: Array<{ sourceId: string; targetId: string }> = []
 
-  const triggerDeps: Array<{ sourceId: string; targetId: string; groupId: string }> = []
-  for (const group of expanded.triggerGroups) {
-    if (!triggerGroupRuntimes.has(group.id)) {
+  for (const expandedBlock of expanded.blocks) {
+    const runtime = runtimeById.get(expandedBlock.id)
+    if (!runtime) {
       continue
     }
-    for (const memberId of group.members) {
-      const member = runtimeById.get(memberId)
-      if (!member) {
+    const gates = [...expandedBlock.triggerGates]
+    for (const ownerId of expandedBlock.scopeOwners) {
+      const source = componentTriggerSource.get(ownerId)
+      if (source) {
+        gates.push(source)
+      }
+    }
+    const seen = new Set<number>()
+    for (const gate of gates) {
+      const offset = outputIndex.get(`${gate.blockId}:${gate.port}`)
+      if (offset === undefined || seen.has(offset)) {
         continue
       }
-      member.triggerGroups.push(group.id)
-      triggerDeps.push({
-        sourceId: group.source.blockId,
-        targetId: memberId,
-        groupId: group.id,
-      })
+      seen.add(offset)
+      runtime.scopeGates.push(offset)
+      const owner = signalOwner[offset]
+      if (owner && owner !== runtime.id) {
+        orderDeps.push({ sourceId: owner, targetId: runtime.id })
+      }
+    }
+  }
+  for (const dep of expanded.orderingDeps) {
+    if (dep.sourceId !== dep.targetId) {
+      orderDeps.push(dep)
     }
   }
 
-  markTopology(
-    runtimeBlocks,
-    expanded.connections,
-    inputPortIndex,
-    triggerDeps,
-    triggerGroupRuntimes,
-  )
+  try {
+    markTopology(runtimeBlocks, expanded.connections, inputPortIndex, orderDeps)
+  } catch (error) {
+    issues.push({
+      severity: 'error',
+      message: error instanceof Error ? error.message : '拓扑排序失败',
+    })
+    return { simulation: null, issues }
+  }
 
   const paramHandlers = new Map<string, (patch: Record<string, unknown>) => void>()
   const inputValueHandlers = new Map<string, (inputValues: Record<string, number>) => void>()
@@ -269,7 +282,6 @@ export function compileProject(project: Project): Compilation {
       runtimeBlocks,
       project.global.tickRate,
       paramHandlers,
-      Array.from(triggerGroupRuntimes.values()),
       inputValueHandlers,
       () => functionHost.clear(),
     ),
@@ -279,20 +291,20 @@ export function compileProject(project: Project): Compilation {
 
 /**
  * 对运行时块做拓扑排序：无环连线在同 tick 即时传播；
- * DFS 遇到回边时把该输入标记为“上一 tick”，用于反馈环。
- * 触发源到触发组内部块的控制边也参与排序；若形成环，该组退化为上一 tick 触发。
+ * DFS 遇到数据回边时把该输入标记为“上一 tick”，用于纯数据反馈环。
+ * 触发门控边与组件作用域完成顺序边不参与延迟：若它们成环，直接报错
+ * （触发不是数据，不允许回边）。
  */
 export function markTopology(
   runtimeBlocks: RuntimeBlock[],
   connections: Connection[],
   inputPortIndex: Map<string, number>,
-  triggerDeps: Array<{ sourceId: string; targetId: string; groupId: string }> = [],
-  triggerGroups: Map<string, TriggerGroupRuntime> = new Map(),
+  orderDeps: Array<{ sourceId: string; targetId: string }> = [],
 ): void {
   const byId = new Map(runtimeBlocks.map((block) => [block.id, block]))
   const outgoing = new Map<
     string,
-    Array<{ target: RuntimeBlock; inputIndex: number; groupId?: string }>
+    Array<{ target: RuntimeBlock; inputIndex: number; order: boolean }>
   >()
 
   for (const connection of connections) {
@@ -310,22 +322,23 @@ export function markTopology(
       continue
     }
     const edges = outgoing.get(source.id) ?? []
-    edges.push({ target, inputIndex })
+    edges.push({ target, inputIndex, order: false })
     outgoing.set(source.id, edges)
   }
 
-  for (const dependency of triggerDeps) {
+  for (const dependency of orderDeps) {
     const source = byId.get(dependency.sourceId)
     const target = byId.get(dependency.targetId)
     if (!source || !target) {
       continue
     }
     const edges = outgoing.get(source.id) ?? []
-    edges.push({ target, inputIndex: -1, groupId: dependency.groupId })
+    edges.push({ target, inputIndex: -1, order: true })
     outgoing.set(source.id, edges)
   }
 
   const state = new Map<string, 0 | 1 | 2>()
+  const stack: string[] = []
   const order: RuntimeBlock[] = []
   const visit = (block: RuntimeBlock): void => {
     const current = state.get(block.id) ?? 0
@@ -336,14 +349,14 @@ export function markTopology(
       return
     }
     state.set(block.id, 1)
+    stack.push(block.id)
     for (const edge of outgoing.get(block.id) ?? []) {
       const targetState = state.get(edge.target.id) ?? 0
-      if (edge.groupId) {
+      if (edge.order) {
         if (targetState === 1) {
-          const group = triggerGroups.get(edge.groupId)
-          if (group) {
-            group.delayed = true
-          }
+          const start = stack.indexOf(edge.target.id)
+          const path = [...stack.slice(Math.max(0, start)), edge.target.id].join(' → ')
+          throw new Error(`触发依赖形成环路，无法确定执行顺序：${path}`)
         } else if (targetState === 0) {
           visit(edge.target)
         }
@@ -355,6 +368,7 @@ export function markTopology(
         visit(edge.target)
       }
     }
+    stack.pop()
     state.set(block.id, 2)
     order.push(block)
   }

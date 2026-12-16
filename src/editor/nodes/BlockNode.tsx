@@ -21,7 +21,15 @@ import { currentGraphOf, useProjectStore } from '../../store/projectStore'
 import type { FeedbackInput } from '../feedbackEdges'
 
 export type BlockFlowNode = Node<
-  { blockId: string; connecting?: boolean; feedbackInputs?: FeedbackInput[]; frozen?: boolean },
+  {
+    blockId: string
+    connecting?: boolean
+    feedbackInputs?: FeedbackInput[]
+    frozen?: boolean
+    scopeColor?: string
+    scopeTitle?: string
+    scopeHighlight?: boolean
+  },
   'block'
 >
 
@@ -180,7 +188,16 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     return null
   }
 
-  const definition = getDefinitionForBlock(block, project.components, project.functionModules ?? [])
+  const hasTriggerConnection = graph.connections.some(
+    (connection) =>
+      connection.to.blockId === id && connection.to.port === COMPONENT_TRIGGER_PORT_ID,
+  )
+  const definition = getDefinitionForBlock(
+    block,
+    project.components,
+    project.functionModules ?? [],
+    { includeDone: hasTriggerConnection },
+  )
   if (!definition) {
     return null
   }
@@ -192,7 +209,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   const style = { '--node-color': nodeColor } as CSSProperties
   const constexpr = isForcedConstexprType(block.type) || block.constexpr === true
   const connectedPorts = new Set(connectedPortKey ? connectedPortKey.split('|') : [])
-  const hasTriggerConnection = connectedPorts.has(COMPONENT_TRIGGER_PORT_ID)
+  const isGetter = definition.isGetter === true
   const feedbackInputs = new Map(
     (data.feedbackInputs ?? []).map((entry) => [entry.portId, entry.kind]),
   )
@@ -225,17 +242,28 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     <div
       className={`flow-node${block.type === 'component' ? ' flow-node-component' : ''}${
         isProbe ? ' flow-node-probe' : ''
-      }${constexpr ? ' flow-node-constexpr' : ''}${selected ? ' flow-node-selected' : ''}${
-        data.connecting ? ' flow-node-connecting' : ''
-      }${hasTriggerConnection ? ' flow-node-has-trigger' : ''}${
-        data.frozen ? ' flow-node-frozen' : ''
+      }${isGetter ? ' flow-node-getter' : ''}${constexpr ? ' flow-node-constexpr' : ''}${
+        selected ? ' flow-node-selected' : ''
+      }${data.connecting ? ' flow-node-connecting' : ''}${
+        hasTriggerConnection ? ' flow-node-has-trigger' : ''
+      }${data.frozen ? ' flow-node-frozen' : ''}${
+        data.scopeHighlight ? ' flow-node-scope-highlight' : ''
       }${issueLevel ? ` flow-node-${issueLevel}` : ''}`}
       style={style}
       data-testid="block-node"
       data-block-id={block.id}
       data-block-type={block.type}
+      data-getter={isGetter ? 'true' : undefined}
       data-constexpr={constexpr ? 'true' : undefined}
     >
+      {data.scopeColor && (
+        <span
+          className="flow-node-scope-bar"
+          style={{ background: data.scopeColor }}
+          title={data.scopeTitle}
+          aria-hidden="true"
+        />
+      )}
       {constexpr && (
         <span
           className="flow-node-constexpr-badge"
@@ -265,6 +293,14 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
             {typeof block.params.instanceId === 'string' && block.params.instanceId.trim() !== ''
               ? block.params.instanceId
               : 'default'}
+          </span>
+        )}
+        {isGetter && (
+          <span
+            className="flow-node-special-badge"
+            title="特殊固定钩子 getter：只读返回内部状态快照，不改变实例状态；在属性面板勾选要输出的字段"
+          >
+            getter
           </span>
         )}
         {issueLevel && (
@@ -435,16 +471,21 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
             return null
           }
           const signalType = signalTypes.get(`${block.id}:${port.id}`) ?? 'number'
+          const isDonePort = port.id === '__done'
           return (
             <div
-              className={`flow-port flow-port-output flow-port-${signalType}`}
+              className={`flow-port flow-port-output flow-port-${signalType}${
+                isDonePort ? ' flow-port-system-done' : ''
+              }`}
               key={`out-${port.id}`}
               title={
-                signalType === 'trigger'
-                  ? '触发源：可连接到组件触发输入'
-                  : signalType === 'bool'
-                    ? '布尔信号：由逻辑运算、保 0/1 的运算或函数接口声明'
-                    : undefined
+                isDonePort
+                  ? '完成输出 __done：本 tick 实际执行时有效，冻结时无效；连接下游 __trigger 可延续触发作用域'
+                  : signalType === 'trigger'
+                    ? '触发源：可连接到组件触发输入或下游 __trigger'
+                    : signalType === 'bool'
+                      ? '布尔信号：由逻辑运算、保 0/1 的运算或函数接口声明'
+                      : undefined
               }
             >
               {port.unit && <span className="flow-port-unit">{port.unit}</span>}

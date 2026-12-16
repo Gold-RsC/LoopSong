@@ -125,6 +125,10 @@ function inferBlockOutputs(
     return result
   }
 
+  if (block.type === 'component' || block.type === 'scope') {
+    return outputMap(definition, 'unknown')
+  }
+
   switch (block.type) {
     case 'compare':
     case 'and':
@@ -168,8 +172,17 @@ function inferBlockOutputs(
         : outputMap(definition, 'number')
     }
 
-    default:
-      return outputMap(definition, 'number')
+    default: {
+      const result = new Map<string, InferredType>()
+      for (const port of definition.outputs) {
+        if (port.id === '__done') {
+          result.set(port.id, 'trigger')
+        } else {
+          result.set(port.id, port.kind ?? 'number')
+        }
+      }
+      return result
+    }
   }
 }
 
@@ -231,8 +244,16 @@ function inferGraph(
     incoming.set(`${connection.to.blockId}:${connection.to.port}`, connection.from)
   }
 
+  const triggerConnected = new Set(
+    connections
+      .filter((connection) => connection.to.port === COMPONENT_TRIGGER_PORT_ID)
+      .map((connection) => connection.to.blockId),
+  )
+
   for (const block of blocks) {
-    const definition = getDefinitionForBlock(block, components, functionModules)
+    const definition = getDefinitionForBlock(block, components, functionModules, {
+      includeDone: triggerConnected.has(block.id),
+    })
     definitions.set(block.id, definition)
     for (const port of definition?.outputs ?? []) {
       types.set(`${block.id}:${port.id}`, 'unknown')
@@ -336,6 +357,56 @@ export function inferSignalTypes(
 
   if (byComponents) {
     byComponents.set(components, result)
+  }
+  return result
+}
+
+/**
+ * 推导每条连线承载的信号语义（用于流图层、触发环校验与作用域分析）。
+ * 触发输出或触发输入角色均归为 trigger。
+ */
+export function inferConnectionSignalKinds(
+  blocks: BlockInstance[],
+  connections: Connection[],
+  components: ComponentDefinition[],
+  graphInputKinds?: Map<string, SignalType>,
+  functionModules: FunctionModuleDefinition[] = [],
+): Map<string, SignalType> {
+  const signalTypes = inferSignalTypes(
+    blocks,
+    connections,
+    components,
+    graphInputKinds,
+    functionModules,
+  )
+  const triggerConnected = new Set(
+    connections
+      .filter((connection) => connection.to.port === COMPONENT_TRIGGER_PORT_ID)
+      .map((connection) => connection.to.blockId),
+  )
+  const definitions = new Map(
+    blocks.map((block) => [
+      block.id,
+      getDefinitionForBlock(block, components, functionModules, {
+        includeDone: triggerConnected.has(block.id),
+      }),
+    ]),
+  )
+  const result = new Map<string, SignalType>()
+  for (const connection of connections) {
+    const sourceType = signalTypes.get(`${connection.from.blockId}:${connection.from.port}`)
+    const targetDefinition = definitions.get(connection.to.blockId)
+    const targetPort =
+      connection.to.port === COMPONENT_TRIGGER_PORT_ID
+        ? { kind: 'trigger' as const }
+        : targetDefinition?.inputs.find((port) => port.id === connection.to.port)
+    let kind: SignalType = 'number'
+    if (sourceType === 'trigger' || targetPort?.kind === 'trigger') {
+      kind = 'trigger'
+    } else if (sourceType === 'bool' || targetPort?.kind === 'bool') {
+      kind = 'bool'
+    }
+    result.set(connection.id, kind)
   }
   return result
 }

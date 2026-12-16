@@ -1,6 +1,21 @@
 import { paramNumber } from '../params'
 import { blockShell, type BlockContext, type RuntimeBlock, type StepArgs } from '../runtime'
 
+/** 内部系统块：组件实例作用域的完成节点；__done 输出值由 Simulation 按是否执行统一写入。 */
+export function createComponentDoneBlock(ctx: BlockContext): RuntimeBlock {
+  const block = blockShell(ctx)
+  return {
+    ...block,
+    reset: () => {
+      block.outputValues.fill(0)
+      block.initialOutputs.fill(0)
+    },
+    step: () => {
+      // 实际执行时由 Simulation 写入 __done = 1；冻结时由 Simulation 清零。
+    },
+  }
+}
+
 /** 组件输入/输出接口：同 tick 原样传递，不引入额外延迟。 */
 export function createComponentAliasBlock(ctx: BlockContext): RuntimeBlock {
   const block = blockShell(ctx)

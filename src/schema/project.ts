@@ -79,17 +79,39 @@ export const functionMethodSchema = z.object({
   outputs: z.array(componentPortSchema).default([]),
 })
 
+/** getter 可读取的内部状态字段：只读快照，由 getter 调用节点按需选择。 */
+export const functionGetterFieldSchema = z.object({
+  id: z.string().min(1).max(120),
+  label: z.string().max(120).optional(),
+  unit: z.string().max(40).optional(),
+  /** 字段信号语义；缺省按 number 处理。 */
+  kind: z.enum(['number', 'bool', 'trigger']).optional(),
+})
+
+/**
+ * 特殊固定钩子 getter：每个函数对象模块必须提供。
+ * 源码导出同名只读方法，返回内部状态快照对象；不改变实例状态。
+ */
+export const functionGetterSchema = z.object({
+  name: z.string().min(1).max(120).default('get'),
+  label: z.string().max(120).optional(),
+  description: z.string().max(1000).optional(),
+  fields: z.array(functionGetterFieldSchema).default([]),
+})
+
 export const functionModuleSchema = z.object({
   id: z.string().min(1).max(120),
   name: z.string().min(1).max(120),
   description: z.string().max(1000).default(''),
   libraryId: z.string().min(1).max(100).optional(),
   libraryName: z.string().min(1).max(120).optional(),
-  /** 对象模块的 JS 源码：导出 init 与普通方法，创建实例时自动调用 init。 */
+  /** 对象模块的 JS 源码：导出 init、普通方法与特殊 getter，创建实例时自动调用 init。 */
   source: z.string(),
   /** init 的构造参数描述；对应实例 functionInstances 中的 initArgs。 */
   params: z.array(componentParamSchema).default([]),
   methods: z.array(functionMethodSchema).default([]),
+  /** 强制特殊固定钩子：getter 元数据（可读取字段声明）。 */
+  getter: functionGetterSchema.optional(),
 })
 
 export const functionInstanceConfigSchema = z.object({
@@ -128,6 +150,8 @@ export type ComponentPort = z.infer<typeof componentPortSchema>
 export type ComponentParam = z.infer<typeof componentParamSchema>
 export type ComponentDefinition = z.infer<typeof componentDefinitionSchema>
 export type FunctionMethodDefinition = z.infer<typeof functionMethodSchema>
+export type FunctionGetterField = z.infer<typeof functionGetterFieldSchema>
+export type FunctionGetterDefinition = z.infer<typeof functionGetterSchema>
 export type FunctionModuleDefinition = z.infer<typeof functionModuleSchema>
 export type FunctionInstanceConfig = z.infer<typeof functionInstanceConfigSchema>
 export type ProjectMeta = z.infer<typeof projectMetaSchema>

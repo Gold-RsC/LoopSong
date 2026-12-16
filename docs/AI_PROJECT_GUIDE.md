@@ -137,8 +137,8 @@ ID 规则：
 - 同一张图内 `block.id` 唯一；`connection.id` 唯一；`variable` 元件的 `name` 也在同一张图内查重，必须唯一。
 - 组件 ID 在整个工程中唯一。
 - 组件的接口 ID、参数 ID 在组件内唯一。
-- 组件参数 ID 不能叫 `componentId`；组件接口 ID 不能叫 `__trigger`。
-- 函数对象模块 ID 在 `functionModules` 中唯一，自定义模块不要以 `builtin.` 开头；同一模块内方法名唯一；同一方法内端口 ID 唯一且不能叫 `__trigger`；模块 `params` 的 ID 唯一且不能叫 `componentId` / `functionDefinition`。
+- 组件参数 ID 不能叫 `componentId`；组件接口 ID 不能使用保留系统端口名 `__trigger` / `__done`。
+- 函数对象模块 ID 在 `functionModules` 中唯一，自定义模块不要以 `builtin.` 开头；同一模块内方法名唯一；同一方法内端口 ID 唯一且不能使用保留系统端口名 `__trigger` / `__done`；getter 字段 ID 唯一且不能使用这两个保留名；模块 `params` 的 ID 唯一且不能叫 `componentId` / `functionDefinition`。
 - 推荐使用可读 ID：`src`、`err`、`pi`、`plant`、`scope`、`c-vout`。
 
 ---
@@ -166,22 +166,36 @@ ID 规则：
 | `constexpr`   | 否   | 常量表达式标记；常量源强制为 `true`。一般生成工程时只给常量源写 `true`。                                                                                                                                       |
 | `inputValues` | 否   | 未连接输入端口的直接设定常数，格式 `{"端口id": 数值}`（bool / trigger 端口只能为 `0` 或 `1`）。端口一旦接线，对应设定值自动停用；用于替代只为一个常数输入而添加的常量块（例如 `a+1` 给 `sum` 的 `b` 写 `1`）。 |
 
-### 3.1 触发与执行模型（电平门控）
+### 3.1 触发作用域、`__done` 与冻结语义
 
 - 所有元件不再自带 `period / offset / priority` 触发调度字段；旧工程的块 `trigger` 字段会被忽略。
-- 非 constexpr 块每 tick 按拓扑序执行一次，`dt = 1 / tickRate`。
-- **触发体**采用统一电平语义：触发输入 `>= 0.5` 时每个 tick 执行一次；`< 0.5` 时该块不执行，状态冻结，输出保持上次值。
-  - 触发体不是带数据输入输出的容器或组件：**除示波器、数显笔与组件内部接口块外**，所有元件、组件实例、旧 `userFunction`、`functionCall` 节点都自动带一个独立的可选控制端口 `__trigger`（`kind: "trigger"`；组件定义本身不能声明 `__trigger`，由组件实例自动带）。接入触发线即可原位门控该元件，数据连线完全不需要改道。
-  - 未连接 `__trigger` 时视为常高，元件每 tick 执行。
-  - 一个触发源可通过连线扇出到多个元件的 `__trigger`；同一元件每 tick 最多执行一次。
-- 触发输入不能直接设定常数；触发源必须来自 `kind: "trigger"` 输出或触发源元件。`__trigger` 连线不参与普通数据输入映射，也不属于 `inputValues`。
-- 连线类型约束（校验层）：触发输出可以连接触发输入或布尔使能输入（`kind: "bool"`，例如采样保持 `enable`）；触发输出不能连接 `number` 输入；`number` / `bool` 等非触发输出不能连接触发输入。需要把 bool / 数值变成触发时，先经过 `triggerOut`（边沿 / 电平触发）。例外：示波器（`scope`）通道与数显笔（`probe`）探针是测量输入，可接收任意信号（number / bool / trigger）。
+- **根作用域（系统级 tick）**：没有接入 `__trigger` 的节点处于根作用域，每个 tick 按拓扑序执行一次；根作用域节点**不拥有也不显示 `__done`**。
+- **触发作用域节点**：`__trigger` 被连接的节点离开根作用域，成为触发作用域节点，并自动获得系统输出 `__done`（`kind: "trigger"`）：
+  - `__done` 是系统端口，不写入组件接口 / 方法接口，组件定义不能声明 `__trigger` 或 `__done`；
+  - 本 tick **实际执行**时 `__done = 1`；被触发门控为低而冻结时 `__done = 0`；
+  - 触发作用域节点自动带可选输入 `__trigger`（除示波器、数显笔与组件内部接口块外，所有元件、组件实例、旧 `userFunction`、`functionCall`（含 getter）节点均适用）。
+- **用 `__done → __trigger` 延续作用域**：
+  - `triggerClock.trig → A.__trigger`、`A.__done → B.__trigger`、`B.__done → C.__trigger` 表示同 tick 内先 A、再 B、再 C；由拓扑排序保证顺序；
+  - 上游冻结时 `__done` 无效（0），下游随之冻结，整条链不读取输入、不执行、数据 / bool 输出保留上一拍；数据输出“保留旧值”不代表下游还能被执行；
+  - 冻结时节点的触发语义输出（触发源输出、`__done`、函数 trigger 输出）清零，避免残留高电平误触发下游；
+  - 同一节点的 `__done` 可扇出到多个下游 `__trigger`：本节点每 tick 只执行一次，多个下游全部排在其后执行；若下游之间还要顺序，继续用下游的 `__done` 串链。
+- **单父作用域，不允许汇合**：每个 `__trigger` 只允许一个触发来源；多个触发源 / `__done` 连接同一个 `__trigger` 会被校验拒绝（重复连线错误）。需要跨作用域组合条件时，用 **bool 标志解耦**：条件输出 `bool` → 逻辑运算（`and/or/not/xor`）→ `triggerOut`（或显式触发转换）→ 唯一 `__trigger`；不要在触发层直接汇合。
+- **触发不是数据，不允许触发回边 / 触发环**：任何包含触发语义连线（尤其是 `__trigger` 或 `__done` 边）的有向环都会被校验拒绝，也不会像数据反馈那样自动延迟。纯数据反馈环仍允许并自动延迟一拍。
+- **组件作用域继承**：
+  - 组件实例接入 `__trigger` 后，整个组件内部图（含嵌套组件）继承外层作用域：外层触发为高时内部执行，为低时内部全部冻结且不读取输入；
+  - 组件实例自身拥有系统输出 `__done`（表示组件本 tick 实际执行完成）；
+  - 组件内部未单独接 `__trigger` 的块继承组件作用域，不单独显示 `__done`；内部若再连接自己的触发源或上游 `__done` 建立触发链，则形成嵌套子作用域，外层冻结时内部全部冻结；
+  - 组件输出接口若声明 `kind: "trigger"`，触发语义会传入内部接口块；组件被冻结时组件输出接口的触发输出也会清零。
+- **触发源被门控**：`triggerClock` / `triggerStart` / `triggerOut` 默认在根作用域产生触发；若它们自身接入 `__trigger`，同样成为作用域节点并获得 `__done`，冻结时其触发输出清零。
+- 触发输入不能直接设定常数；`__trigger` / `__done` 连线不属于普通数据输入映射，也不属于 `inputValues`。
+- 连线类型约束（校验层）：触发输出可以连接触发输入或布尔使能输入（`kind: "bool"`，例如采样保持 `enable`）；触发输出不能连接 `number` 输入；`number` / `bool` 等非触发输出不能连接触发输入。需要把 bool / 数值变成触发时，用 `triggerOut`；需要把触发用于数值运算时，用 `triggerToData` 显式转换为 `0 / 1` 数据。例外：示波器（`scope`）通道与数显笔（`probe`）探针是测量输入，可接收任意信号（number / bool / trigger）。
 - 触发源元件：
   - `triggerClock`：`params.period`（默认 100）、`params.offset`（默认 0），在 `tick >= offset && (tick - offset) % period === 0` 时输出单 tick 脉冲；可选 `enable` 输入（未连接视为使能）。
   - `triggerStart`：复位后首个 tick 输出一次单 tick 脉冲。
   - `triggerOut`：把数值 / bool 转换为触发；`mode` 支持 `rising`（默认）、`falling`、`change`、`level`（输入为真时持续输出高电平）。
-- 数据边是无条件的数据触发依赖：上游值更新后下游在同一 tick 内按拓扑序重算；`__trigger` 是显式执行触发门控。
-- 触发环与数据反馈环一样按上一 tick 快照延迟至少一拍，每 tick 每个块最多执行一次。成环回边会被引擎自动识别为延迟边（UI 以目标输入端口 `z⁻¹` 与点划线标记），`unitDelay` 作为显式 z⁻¹ 元件断开组合回边；若 `unitDelay` 位于反馈环中，进入它的连线会以显式 z⁻¹ 回边标记，但延迟只由该元件承担一次。
+  - `triggerToData`：把触发信号显式转换为 `0 / 1` 数值数据，供算术 / 函数数值输入使用。
+- 数据边是无条件的数据触发依赖：上游值更新后下游在同一 tick 内按拓扑序重算；`__trigger` / `__done` 是显式执行作用域依赖。
+- 纯数据反馈环：成环回边由引擎自动识别为延迟边并读取上一 tick 快照（UI 以目标输入端口 `z⁻¹` 与点划线标记），`unitDelay` 作为显式 z⁻¹ 元件断开组合回边；若 `unitDelay` 位于数据反馈环中，进入它的连线会以显式 z⁻¹ 回边标记，延迟只由该元件承担一次。触发回边不允许。
 
 ### 3.2 constexpr
 
@@ -237,11 +251,13 @@ ID 规则：
 
 执行顺序：
 
-- 引擎每个 tick 按**数据流拓扑序**执行所有非 constexpr 块，不按 JSON 数组顺序或画布位置；无环路径在同一 tick 内立即传播，下游能读到上游刚写入的值。
-- 触发体（组件实例 / 函数调用节点 / 触发体元件）只在触发输入 `>= 0.5` 的 tick 执行内部逻辑，其余 tick 冻结内部状态与输出；未被 `__trigger` 门控的触发源元件每个 tick 计算自身输出（触发源本身也带可选 `__trigger`，接入后同样按电平门控）。
-- `constexpr` 块启动时求值，不参与每 tick 调度。
-- **反馈环允许直接连线**：闭环中无法在同一 tick 内定序的回边会被引擎自动标记为延迟边，读取上一 tick 的快照，不会形成代数环。控制环的测量反馈直接接回控制器输入即可，**不需要为了断开反馈环而额外插入 `unitDelay`**。
-- **`unitDelay` 只用于算法明确需要一拍状态时**（如保存 `e[n−1]`、上一次输出、滤波器历史状态、显式一拍延迟线）。它在 tick 末采样输入、下一 tick 输出。普通反馈环上额外串 `unitDelay` 会多出一拍延迟（等效多一个 `z⁻¹`），改变闭环相位和稳定性，AI 不要用它“修”反馈连接。
+- 引擎每个 tick 按**数据流与触发作用域拓扑序**执行所有非 constexpr 块，不按 JSON 数组顺序或画布位置；无环路径在同一 tick 内立即传播，下游能读到上游刚写入的值。
+- 触发作用域节点只在所有门控（自身 `__trigger` 以及外层组件作用域）为 `>= 0.5` 的 tick 执行内部逻辑；冻结时跳过输入读取与方法调用，数据 / bool 输出保持，触发语义输出（含 `__done`）清 0。未接入 `__trigger` 的根作用域节点与触发源每个系统 tick 执行（触发源本身接入 `__trigger` 后同样受门控）。
+- 组件实例的 `__done` 在其内部全部块执行完成后才设为有效并驱动下游作用域；组件内部嵌套触发链额外叠加内层门控。
+- `constexpr` 块启动时求值，不参与每 tick 调度；被 `__trigger` 门控的块、函数调用节点与数显笔不能标记 constexpr。
+- **纯数据反馈环允许直接连线**：闭环中无法在同一 tick 内定序的数据回边会被引擎自动标记为延迟边，读取上一 tick 的快照，不会形成代数环。控制环的测量反馈直接接回控制器输入即可，**不需要为了断开反馈环而额外插入 `unitDelay`**。
+- **触发依赖不能成环**：包含 `__trigger` / `__done` / 触发信号连线的环在校验与连线阶段被拒绝；需要状态反馈时通过数据 / bool 标志跨作用域解耦，而不是让触发边回环。
+- **`unitDelay` 只用于算法明确需要一拍状态时**（如保存 `e[n−1]`、上一次输出、滤波器历史状态、显式一拍延迟线）。它在 tick 末采样输入、下一 tick 输出。普通数据反馈环上额外串 `unitDelay` 会多出一拍延迟（等效多一个 `z⁻¹`），改变闭环相位和稳定性，AI 不要用它“修”反馈连接。
 - 已内置的 PI / PID / PR / QPR、SOGI、SPLL、滤波器等组件内部已经包含各自需要的 `unitDelay` 状态，在顶层再次包裹反馈时不要再重复添加。
 
 ---
@@ -261,13 +277,16 @@ ID 规则：
 
 ### 5.2 触发
 
-触发源元件如下；除示波器、数显笔与组件内部接口块外，任意元件 / 组件 / 函数调用节点只要连接 `__trigger` 触发输入就作为触发体原位执行（无需额外的数据 I/O 包装元件）。
+触发源与转换元件如下；除示波器、数显笔与组件内部接口块外，任意元件 / 组件 / 函数调用节点（含 getter）连接 `__trigger` 后进入触发作用域并获得系统输出 `__done`（仅接入 `__trigger` 时存在，不写入组件 / 方法接口定义）。
 
-| type           | 输入                         | 输出   | 参数 / 说明                                                                                                                               |
-| -------------- | ---------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `triggerClock` | `enable?`（bool，未接=使能） | `trig` | `period=100`、`offset=0`（tick）；到期 tick 输出单 tick 触发脉冲。                                                                        |
-| `triggerStart` | —                            | `trig` | 复位 / 启动后首个 tick 输出一次脉冲。                                                                                                     |
-| `triggerOut`   | `u`（bool / 数值）           | `trig` | `mode="rising"`，可选 `rising/falling/change/level`；边沿模式输出单 tick 脉冲，`level` 在输入为真时持续输出高电平（触发体每 tick 执行）。 |
+| type            | 输入                           | 输出     | 参数 / 说明                                                                                                                                                                |
+| --------------- | ------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `triggerClock`  | `enable?`（bool，未接=使能）   | `trig`   | `period=100`、`offset=0`（tick）；到期 tick 输出单 tick 触发脉冲。                                                                                                         |
+| `triggerStart`  | —                              | `trig`   | 复位 / 启动后首个 tick 输出一次脉冲。                                                                                                                                      |
+| `triggerOut`    | `u`（bool / 数值）             | `trig`   | `mode="rising"`，可选 `rising/falling/change/level`；边沿模式输出单 tick 脉冲，`level` 在输入为真时持续输出高电平（触发体每 tick 执行）；用于 bool / 数据 → 触发转换。     |
+| `triggerToData` | `trig`（trigger）              | `y`      | 显式触发 → 数据转换：输出数值 `0 / 1`，可参与算术 / 函数数值输入；示波器与数显笔无需转换即可直接接收触发信号。                                                             |
+| `__trigger`     | 任意可执行节点自动带的系统输入 | —        | 可选；每个 `__trigger` 只允许一个触发来源，不允许把多个 `__done` / 触发源汇合到同一 `__trigger`；接入后节点拥有系统输出 `__done`。                                         |
+| `__done`        | —                              | 系统输出 | 仅当节点已接入 `__trigger` 时存在（`kind: "trigger"`）：本 tick 实际执行时为 1，冻结时为 0；可连接下游 `__trigger` 延续作用域或扇出到多个下游。不写入组件 / 函数接口定义。 |
 
 ### 5.3 数学 / 对象
 
@@ -365,10 +384,10 @@ ID 规则：
 
 注意：
 
-- 组件的输入端口默认都是必需的，必须逐条连接（或在实例 `inputValues` 中提供设定值）；组件定义中显式标了 `optional: true` 的输入可以省略（例如 SPWM 的 `phase` 外部相位输入，仅在 `phase_sync=true` 时需要连接）。实例上的 `__trigger` 是可选触发输入。
+- 组件的输入端口默认都是必需的，必须逐条连接（或在实例 `inputValues` 中提供设定值）；组件定义中显式标了 `optional: true` 的输入可以省略（例如 SPWM 的 `phase` 外部相位输入，仅在 `phase_sync=true` 时需要连接）。实例上的 `__trigger` 是可选触发输入；接入后实例成为触发作用域节点并获得系统输出 `__done`，内部全部块继承该作用域，外层冻结时内部全部冻结且不读取输入。
 - 输出端口用组件定义中的 id，例如 `out1`、`out2`；不要用显示标签当端口 id。
 - `params.componentId` 不能省略；其余参数可以省略并使用组件默认值，但推荐写全。
-- 组件实例不再有 `trigger` 配置；内部所有块每 tick 按拓扑序执行，实例的 `__trigger` 输入以电平门控整体执行（高电平时每 tick 执行，低电平时冻结），未连接时每 tick 执行。
+- 组件实例不再有 `trigger` 配置；未连接 `__trigger` 时位于根作用域、内部所有块每 tick 按拓扑序执行；实例接入 `__trigger` 后整个内部图受触发作用域门控，并可通过实例的 `__done → 下游.__trigger` 延续作用域。组件内部可再建立嵌套触发链（内部触发源 / 上游 `__done` → 内部节点 `__trigger`），外层冻结时内部全部冻结。
 
 ### 6.1 组件随工程导入
 
@@ -502,7 +521,7 @@ ID 规则：
 - 内部元件参数绑定组件参数用 `{ "$param": "参数id" }`；该写法只能出现在组件定义内部。
 - 组件内部不支持 `scope` 与 `probe`（示波器 / 数显笔只能在顶层）。
 - 嵌套组件必须在同一工程的 `components` 中，或使用可自动补齐的内置组件。
-- 组件定义不能直接声明 `__trigger`；触发输入只存在于组件实例上。
+- 组件定义不能直接声明保留系统端口名 `__trigger` / `__done`；触发输入 `__trigger`、条件性完成输出 `__done` 只存在于组件实例上，由引擎自动附加。
 - 组件实例必须连接所有必需输入，或在实例 `inputValues` 中提供设定值；定义中标记 `optional: true` 的输入可以省略，未连接时内部读到 0。
 - `componentInput` 接口块的 `in` 输入由外部实例连线在展开时自动接入，不需要也不应在组件定义内部连接；`componentOutput` 接口块的 `u` 输入必须在组件内部连接。
 
@@ -512,48 +531,63 @@ ID 规则：
 
 > **性能约定（重要）：内置能力尽量使用函数库而非组件库。** 内置组件在编译时展开为内部基础块图，每 tick 都要按拓扑序执行其中所有块（例如 SOGI 约 41 块、功率计约 99 块）；内置函数对象是单个 `functionCall` 节点，每 tick 只调用一次对应的 JS 方法，运行时块数、连线数、拓扑排序与调度开销都显著更低，仿真速度更快。因此 21 个内置算法（SOGI、软启动、滑动平均、Kalman、谐波抑制、SPLL、正弦分析器、单相功率计、DC Meter、MPPT、SPWM、P / PI / PD / PID / PR / QPR 与四种功率级）在能力等价时一律优先用 `functionCall` + `builtin.module.*`，除非用户明确要求使用组件 / 组件编辑器内部结构，或需要自定义内部图。
 
-函数库以「函数对象模块」为单位。一个模块是一段 JS 源码，导出一个方法对象：
+函数库以「函数对象模块」为单位。一个模块是一段 JS 源码，导出一个方法对象；**每个模块必须提供特殊固定钩子 `init` 与 getter（默认名 `get`）**，其余导出函数是与 template 一一对应的普通方法：
 
 ```js
-function init() {
+function init(step) {
+  this.step = step
   this.count = 0
-} // 对象实例创建/仿真复位时自动调用
-function bump(step) {
-  this.count += step
+} // 特殊固定钩子：对象实例创建 / 仿真复位时自动调用
+
+function bump() {
+  this.count += this.step
   return { y: this.count }
-}
-module.exports = { init, bump }
+} // 普通 template 方法：签名与返回语义与 template 一致
+
+function get() {
+  return { count: this.count }
+} // 特殊固定钩子 getter：只读返回内部状态快照
+
+module.exports = { init, bump, get }
 ```
 
-画布上的 `functionCall` 节点只调用一个导出方法。其 `params` 写 `moduleId`、`method`、`instanceId`；`instanceId` 缺省或为空字符串时按 `default` 处理。模块实例由 `moduleId + instanceId`（在同一图作用域内）标识，同一实例的多个调用节点通过 `this` / 闭包共享状态；每个组件实例内部会创建独立的模块实例。对象创建或仿真复位时自动调用一次 `init(...)`，参数按 `module.params` 顺序从 `functionInstances.initArgs` 读取，缺失时使用参数默认值。源码中可读取运行环境注入的 `this.tickRate` 与 `this.dt`。
+画布上的 `functionCall` 节点只调用一个导出方法或特殊 getter。其 `params` 写 `moduleId`、`method`、`instanceId`；`instanceId` 缺省或为空字符串时按 `default` 处理。模块实例由 `moduleId + instanceId`（在同一图作用域内）标识，同一实例的多个调用节点通过 `this` / 闭包共享状态；每个组件实例内部会创建独立的模块实例。对象创建或仿真复位时自动调用一次 `init(...)`，参数按 `module.params` 顺序从 `functionInstances.initArgs` 读取，缺失时使用参数默认值。源码中可读取运行环境注入的 `this.tickRate` 与 `this.dt`。
+
+- **普通方法严格对齐 template**：`method` 的输入参数、行为与是否返回值都应与 template 函数一致；template 的 `update(...)` 无返回值时，其输出端口应为空（不要为了暴露内部变量擅自给它加返回值）。
+- **参数只在 init 时固定**：初始化配置（`kp`、`ki`、`kd`、`out_min`、`out_max`、`f0`、`wc`、初始值等）只通过 `functionInstances.initArgs` / `module.params` 传给 `init`，修改后需复位或重新创建实例生效。**不提供运行中动态 setter**（`setGains`、`setOutput`、`setFrequency` 等已从内置模块移除；旧工程调用会报方法不存在并提示在实例初始化参数中修改）。运行时输入仅限 template 算法实际接收的输入端口。
+- **特殊固定钩子**：`init` 不进入 `methods`、不作为画布节点；getter 也不放进普通 `methods`，而由模块的 `getter` 元数据声明，画布上使用带 `getter` 标记的特殊样式节点。每一调用节点放置一次；同 tick 需要“更新后读取”时，用触发作用域连线保证顺序（见下文）。
+- **触发作用域**：`functionCall` 节点与所有可执行节点一致——未接 `__trigger` 时位于根作用域、每 tick 执行且没有 `__done`；接入 `__trigger` 后成为触发作用域节点并获得 `__done`（本 tick 实际执行时为 1，冻结时为 0）。`update.__done → getter.__trigger` 可保证同 tick 更新后读取（此时 `update` 自身必须已接入 `__trigger`，例如由 `triggerClock` 或上游 `__done` 触发；根作用域节点不提供 `__done`）。冻结时不调用方法、不读取输入，实例状态与数据输出保持，`dataReady` 等 trigger 输出清零。
+- **template 的 dataReady 类函数**：按 template 对应函数行为实现（例如读取并清除内部就绪标志），作为普通 `methods` 项声明，但输出端口 `kind: "trigger"`（即使 JS 返回 `0/1` 或布尔）。一个调用节点的输出扇出到多个下游时只执行一次（下游共享同一触发脉冲）；需要多次调用就放置多个调用节点。示例：`sin-analyzer` / `power-meter` / `dc-meter` 的 `update` 不再返回 `data_ready`，而是提供单独的 `dataReady()` 方法读取并清零标志。
 
 ### 7.1 内置函数对象
 
 内置模块 `moduleId` 以 `builtin.module.` 开头，引用时 `functionModules` 可省略（导入时自动补齐）：
 
-| moduleId                                | 名称                     | 库     | init 参数                                                                                            | 方法（输入 → 输出）                                                                                                                    |
-| --------------------------------------- | ------------------------ | ------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `builtin.module.sogi`                   | SOGI 正交信号发生器      | 基础   | 无                                                                                                   | `update(u, freq)` → `alpha`、`beta`；`reset()`                                                                                         |
-| `builtin.module.soft-start`             | 软启动                   | 基础   | `step=0.01`、`start=0`                                                                               | `update(target)` → `out`；`reset()` → `out`                                                                                            |
-| `builtin.module.sliding`                | 滑动平均滤波（5点）      | 滤波   | `initial=0`、`out_min=-1e6`、`out_max=1e6`                                                           | `step(x)` → `y`；`reset(initial)` → `y`；`getOutput()` → `y`                                                                           |
-| `builtin.module.kalman`                 | Kalman 滤波              | 滤波   | `Q=1e-4`、`R=0.01`、`out_min=-1e6`、`out_max=1e6`、`initial_value=0`                                 | `update(x)` → `y`；`reset()` → `y`；`getOutput()` → `y`                                                                                |
-| `builtin.module.harmonic`               | 谐波抑制滤波（2/3/5次）  | 滤波   | `gain_2=1`、`gain_3=1`、`gain_5=1`、`grid_freq=50`、`out_min=-1e6`、`out_max=1e6`、`initial_value=0` | `update(x)` → `y`；`reset()` → `y`                                                                                                     |
-| `builtin.module.spll`                   | SOGI 单相锁相环          | 测量   | `grid_freq=50`、`omega_n=125.663704`、`zeta=0.707`                                                   | `update(u)` → `fo`、`theta`、`sin`、`cos`、`u_Q`、`u_D`；`reset()`                                                                     |
-| `builtin.module.sin-analyzer`           | 正弦分析器               | 测量   | `grid_freq=50`、`min_freq=45`、`max_freq=55`、`zcd_threshold=0.01`                                   | `update(sample)` → `rms`、`freq`、`amplitude`、`theta`、`rms_total`、`dc_offset`、`data_ready`（trigger）、`locked`（bool）；`reset()` |
-| `builtin.module.power-meter`            | 单相功率计               | 测量   | `grid_freq=50`、`min_freq=45`、`max_freq=55`                                                         | `update(v, i)` → `P`、`Q`、`S`、`PF`、`Vrms`、`Irms`、`freq`、`data_ready`（trigger）、`locked`（bool）；`reset()`                     |
-| `builtin.module.dc-meter`               | DC Meter 直流测量        | 测量   | `window_size=1000`（0 表示无限窗口）                                                                 | `update(sample)` → `average`、`ripple`、`min_value`、`max_value`、`data_ready`（trigger）；`reset()`                                   |
-| `builtin.module.mppt`                   | MPPT 扰动观察法          | 控制器 | `step=0.01`、`min_duty=0`、`max_duty=1`、`period=1000`                                               | `update(v, i)` → `d`；`reset()` → `d`                                                                                                  |
-| `builtin.module.spwm`                   | SPWM 调制器              | 控制器 | `pwm_freq=20000`、`phase_sync=false`                                                                 | `update(amp, freq, phase?)` → `duty`、`theta`；`reset()`                                                                               |
-| `builtin.module.p`                      | P 控制器                 | 控制器 | `kp=1`、`out_min=-10`、`out_max=10`                                                                  | `update(now, target)` → `u`                                                                                                            |
-| `builtin.module.pi`                     | PI 控制器                | 控制器 | `kp=1`、`ki=50`、`out_min=-10`、`out_max=10`、`initial_output=0`                                     | `update(now, target)` → `u`；`reset(initial_output)` → `u`；`setOutput(value)` → `u`；`setGains(kp, ki)`                               |
-| `builtin.module.pd`                     | PD 控制器                | 控制器 | `kp=1`、`kd=0.001`、`out_min=-10`、`out_max=10`、`initial_output=0`                                  | `update(now, target)` → `u`；`reset(initial_output)` → `u`                                                                             |
-| `builtin.module.pid`                    | PID 控制器               | 控制器 | `kp=1`、`ki=50`、`kd=0.001`、`out_min=-10`、`out_max=10`、`initial_output=0`                         | `update(now, target)` → `u`；`reset(initial_output)` → `u`；`setOutput(value)` → `u`；`getOutput()` → `u`；`setGains(kp, ki)`          |
-| `builtin.module.pr`                     | PR 控制器                | 控制器 | `kp=1`、`kr=100`、`f0=50`、`out_min=-10`、`out_max=10`                                               | `update(now, target)` → `u`；`reset()`                                                                                                 |
-| `builtin.module.qpr`                    | QPR 控制器               | 控制器 | `kp=1`、`kr=100`、`f0=50`、`wc=5`、`out_min=-10`、`out_max=10`、`initial_output=0`                   | `update(now, target)` → `u`；`reset(initial_output)` → `u`；`setOutput(value)` → `u`；`setFrequency(f0, wc)`                           |
-| `builtin.module.half-bridge-buck`       | 半桥 Buck 开关电路       | 功率级 | `L=1e-4`、`C=4.7e-4`、`dead_time=0.5`、`fsw=20000`、`R=10`、`no_load=false`、`iL0=0`、`vout0=0`      | `update(d, vin)` → `v_out`、`i_L`、`i_C`、`i_load`、`i_in`；`reset()`                                                                  |
-| `builtin.module.half-bridge-boost`      | 半桥 Boost 开关电路      | 功率级 | `L=2.2e-4`、`C=4.7e-4`、`dead_time=0.5`、`fsw=20000`、`R=50`、`no_load=false`、`iL0=0`、`vout0=0`    | `update(d, vin)` → `v_out`、`i_L`、`i_C`、`i_load`、`i_in`；`reset()`                                                                  |
-| `builtin.module.four-switch-buck-boost` | 四管 Buck-Boost 开关电路 | 功率级 | `L=2.2e-4`、`C=4.7e-4`、`dead_time=0.5`、`fsw=20000`、`R=50`、`no_load=false`、`iL0=0`、`vout0=0`    | `update(d, vin)` → `v_out`、`i_L`、`i_C`、`i_load`、`i_in`；`reset()`                                                                  |
-| `builtin.module.full-bridge-inverter`   | 全桥单相逆变开关电路     | 功率级 | `L=2e-3`、`C=1e-5`、`dead_time=0.5`、`fsw=20000`、`R=12`、`no_load=false`、`iL0=0`、`vout0=0`        | `update(d, vin)` → `v_out`、`i_L`、`i_C`、`i_load`、`i_in`、`v_bridge`；`reset()`                                                      |
+| moduleId                                | 名称                     | 库     | init 参数                                                                                            | 普通 template 方法（输入 → 输出）                                                                                                                                      | 特殊 getter 字段（`get()`）                                                                              |
+| --------------------------------------- | ------------------------ | ------ | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `builtin.module.sogi`                   | SOGI 正交信号发生器      | 基础   | 无                                                                                                   | `update(u, freq)` → `alpha`、`beta`；`reset()`                                                                                                                         | `alpha`、`beta`                                                                                          |
+| `builtin.module.soft-start`             | 软启动                   | 基础   | `step=0.01`、`start=0`                                                                               | `update(target)` → `out`；`reset()` → `out`                                                                                                                            | `out`                                                                                                    |
+| `builtin.module.sliding`                | 滑动平均滤波（5点）      | 滤波   | `initial=0`、`out_min=-1e6`、`out_max=1e6`                                                           | `step(x)` → `y`；`reset(initial)` → `y`                                                                                                                                | `out`                                                                                                    |
+| `builtin.module.kalman`                 | Kalman 滤波              | 滤波   | `Q=1e-4`、`R=0.01`、`out_min=-1e6`、`out_max=1e6`、`initial_value=0`                                 | `update(x)` → `y`；`reset()` → `y`                                                                                                                                     | `out`、`p`                                                                                               |
+| `builtin.module.harmonic`               | 谐波抑制滤波（2/3/5次）  | 滤波   | `gain_2=1`、`gain_3=1`、`gain_5=1`、`grid_freq=50`、`out_min=-1e6`、`out_max=1e6`、`initial_value=0` | `update(x)` → `y`；`reset()` → `y`                                                                                                                                     | `out`                                                                                                    |
+| `builtin.module.spll`                   | SOGI 单相锁相环          | 测量   | `grid_freq=50`、`omega_n=125.663704`、`zeta=0.707`                                                   | `update(u)` → `fo`、`theta`、`sin`、`cos`、`u_Q`、`u_D`；`reset()`                                                                                                     | `fo`、`theta`、`sin`、`cos`、`u_Q`、`u_D`                                                                |
+| `builtin.module.sin-analyzer`           | 正弦分析器               | 测量   | `grid_freq=50`、`min_freq=45`、`max_freq=55`、`zcd_threshold=0.01`                                   | `update(sample)` → `rms`、`freq`、`amplitude`、`theta`、`rms_total`、`dc_offset`、`locked`（bool）；`reset()`；`dataReady()` → `data_ready`（trigger，读取并清除标志） | `rms`、`freq`、`amplitude`、`theta`、`rms_total`、`dc_offset`、`data_ready`（trigger）、`locked`（bool） |
+| `builtin.module.power-meter`            | 单相功率计               | 测量   | `grid_freq=50`、`min_freq=45`、`max_freq=55`                                                         | `update(v, i)` → `P`、`Q`、`S`、`PF`、`Vrms`、`Irms`、`freq`、`locked`（bool）；`reset()`；`dataReady()` → `data_ready`（trigger，读取并清除标志）                     | `P`、`Q`、`S`、`PF`、`Vrms`、`Irms`、`freq`、`data_ready`（trigger）、`locked`（bool）                   |
+| `builtin.module.dc-meter`               | DC Meter 直流测量        | 测量   | `window_size=1000`（0 表示无限窗口）                                                                 | `update(sample)` → `average`、`ripple`、`min_value`、`max_value`；`reset()`；`dataReady()` → `data_ready`（trigger，读取并清除标志）                                   | `average`、`ripple`、`min_value`、`max_value`、`data_ready`（trigger）                                   |
+| `builtin.module.mppt`                   | MPPT 扰动观察法          | 控制器 | `step=0.01`、`min_duty=0`、`max_duty=1`、`period=1000`                                               | `update(v, i)` → `d`；`reset()` → `d`                                                                                                                                  | `duty`                                                                                                   |
+| `builtin.module.spwm`                   | SPWM 调制器              | 控制器 | `pwm_freq=20000`、`phase_sync=false`                                                                 | `update(amp, freq, phase?)` → `duty`、`theta`；`reset()`                                                                                                               | `duty`、`theta`                                                                                          |
+| `builtin.module.p`                      | P 控制器                 | 控制器 | `kp=1`、`out_min=-10`、`out_max=10`                                                                  | `update(now, target)` → `u`                                                                                                                                            | `output`                                                                                                 |
+| `builtin.module.pi`                     | PI 控制器                | 控制器 | `kp=1`、`ki=50`、`out_min=-10`、`out_max=10`、`initial_output=0`                                     | `update(now, target)` → `u`；`reset(initial_output)` → `u`                                                                                                             | `output`、`previousError`                                                                                |
+| `builtin.module.pd`                     | PD 控制器                | 控制器 | `kp=1`、`kd=0.001`、`out_min=-10`、`out_max=10`、`initial_output=0`                                  | `update(now, target)` → `u`；`reset(initial_output)` → `u`                                                                                                             | `output`、`previousError`                                                                                |
+| `builtin.module.pid`                    | PID 控制器               | 控制器 | `kp=1`、`ki=50`、`kd=0.001`、`out_min=-10`、`out_max=10`、`initial_output=0`                         | `update(now, target)` → `u`；`reset(initial_output)` → `u`                                                                                                             | `output`、`previousError`                                                                                |
+| `builtin.module.pr`                     | PR 控制器                | 控制器 | `kp=1`、`kr=100`、`f0=50`、`out_min=-10`、`out_max=10`                                               | `update(now, target)` → `u`；`reset()`                                                                                                                                 | `output`                                                                                                 |
+| `builtin.module.qpr`                    | QPR 控制器               | 控制器 | `kp=1`、`kr=100`、`f0=50`、`wc=5`、`out_min=-10`、`out_max=10`、`initial_output=0`                   | `update(now, target)` → `u`；`reset(initial_output)` → `u`                                                                                                             | `output`、`error`、`resonance`                                                                           |
+| `builtin.module.half-bridge-buck`       | 半桥 Buck 开关电路       | 功率级 | `L=1e-4`、`C=4.7e-4`、`dead_time=0.5`、`fsw=20000`、`R=10`、`no_load=false`、`iL0=0`、`vout0=0`      | `update(d, vin)` → `v_out`、`i_L`、`i_C`、`i_load`、`i_in`；`reset()`                                                                                                  | `v_out`、`i_L`、`i_load`、`loss`                                                                         |
+| `builtin.module.half-bridge-boost`      | 半桥 Boost 开关电路      | 功率级 | `L=2.2e-4`、`C=4.7e-4`、`dead_time=0.5`、`fsw=20000`、`R=50`、`no_load=false`、`iL0=0`、`vout0=0`    | `update(d, vin)` → `v_out`、`i_L`、`i_C`、`i_load`、`i_in`；`reset()`                                                                                                  | `v_out`、`i_L`、`i_load`、`loss`                                                                         |
+| `builtin.module.four-switch-buck-boost` | 四管 Buck-Boost 开关电路 | 功率级 | `L=2.2e-4`、`C=4.7e-4`、`dead_time=0.5`、`fsw=20000`、`R=50`、`no_load=false`、`iL0=0`、`vout0=0`    | `update(d, vin)` → `v_out`、`i_L`、`i_C`、`i_load`、`i_in`；`reset()`                                                                                                  | `v_out`、`i_L`、`i_load`、`loss`                                                                         |
+| `builtin.module.full-bridge-inverter`   | 全桥单相逆变开关电路     | 功率级 | `L=2e-3`、`C=1e-5`、`dead_time=0.5`、`fsw=20000`、`R=12`、`no_load=false`、`iL0=0`、`vout0=0`        | `update(d, vin)` → `v_out`、`i_L`、`i_C`、`i_load`、`i_in`、`v_bridge`；`reset()`                                                                                      | `v_out`、`i_L`、`i_load`、`loss`                                                                         |
+
+> 内置模块不再提供 `setGains`、`setOutput`、`setFrequency`、`getOutput` 等 template 中不存在的动态 setter / getter；初始化参数请在 `functionInstances.initArgs` 中配置，读取内部状态请使用特殊 getter 调用节点。
 
 函数调用块形状（输入端口 id 等于方法输入 id，按 `inputs` 顺序映射为实参；输出 id 等于返回值对象键）：
 
@@ -572,10 +606,13 @@ module.exports = { init, bump }
 ```
 
 - 方法输入未连接时可用 `inputValues` 设定常数；所有非可选输入必须连接或提供设定值；声明为 `optional: true` 的输入未连接时实参按 0 传入。
-- 返回值可为对象（按输出 id 写端口，未返回的键保持上次值）、数组（按输出顺序）、标量（仅单输出）或 `undefined`（纯副作用调用，输出保持）。
-- 函数调用节点自动带一个可选触发输入 `__trigger`：触发为高时每 tick 调用一次方法，为低时冻结实例状态并保持输出；未连接时每 tick 调用。`data_ready` 等 `kind: "trigger"` 输出可直接接任意元件 / 组件 / 函数调用节点的 `__trigger` 或布尔使能输入。
-- 一个节点只有一个函数体；需要多个方法时放置多个调用节点，共享同一 `instanceId` 即可共享同一个对象实例；同 tick 调用顺序由数据/触发连线决定，没有依赖时保持确定性拓扑序，需要严格先后请显式连触发或数据边。
-- 方法内部递归、互递归按普通 JS 调用栈完成，不推进 tick；画布上的回环读取上一 tick 快照，至少延迟一拍。JS 方法执行期间不会同步重入组件调度器。
+- 返回值可为对象（按输出 id 写端口，未返回的键保持上次值）、数组（按输出顺序）、标量（仅单输出）或 `undefined`（纯副作用调用，输出保持）。普通方法的 `outputs` 必须与 template 实际返回一致：无返回值的 `update` 不声明输出端口。
+- **getter 调用节点（特殊固定钩子）**：`params.method` 写模块 `getter.name`（默认 `get`），`params.outputs` 是选中的字段 id 数组（缺省时默认选择第一个字段；保存工程 JSON 时保留选择）。只有选中字段生成输出端口，并按模块 `getter.fields` 定义顺序排列；支持的字段 `kind` 为 `number` / `bool` / `trigger`。getter 返回内部状态快照，不改变实例状态；字段缺失或为 `null` 时输出 0。取消已连接字段时界面会自动断开其输出连线。
+- 函数调用节点自动带可选触发输入 `__trigger`，并遵循 3.1 节作用域规则：未连接时位于根作用域、每 tick 调用且没有 `__done`；连接后成为触发作用域节点并获得系统输出 `__done`（本 tick 实际执行时为 1，冻结时为 0）。冻结时不调用方法、不读取输入，实例状态与数据输出保持，`kind: "trigger"` 输出清零。
+- `dataReady()` 等方法按 template 语义读取并清除标志，其 `kind: "trigger"` 输出可直接接任意元件 / 组件 / 函数调用节点的 `__trigger` 或布尔使能输入；一个调用节点的输出扇出到多个下游时只执行一次，需要多次调用请放置多个节点。
+- 同一实例的 update 与 getter 需要“更新后同 tick 读取”时：让 update 接入 `__trigger`（例如 `triggerClock.trig → update.__trigger`，period=1 可每 tick 执行），再连 `update.__done → getter.__trigger`；根作用域节点没有 `__done`，不能直接作为作用域上游。多个 getter 节点共享 `instanceId` 时读取同一对象实例，不同 `instanceId` 相互隔离。
+- 一个节点只有一个函数体；需要多个方法时放置多个调用节点，共享同一 `instanceId` 即可共享同一个对象实例；同 tick 调用顺序由触发作用域链（`__done → __trigger`）或数据依赖决定，没有依赖时保持确定性拓扑序。
+- 方法内部递归、互递归按普通 JS 调用栈完成，不推进 tick；画布上的纯数据回环读取上一 tick 快照，至少延迟一拍；触发回边不允许。JS 方法执行期间不会同步重入组件调度器。
 
 ### 7.2 自定义函数对象定义
 
@@ -600,6 +637,13 @@ module.exports = { init, bump }
       "constexpr": true
     },
     {
+      "id": "clk",
+      "type": "triggerClock",
+      "name": "每 tick 触发",
+      "position": { "x": 80, "y": 280 },
+      "params": { "period": 1, "offset": 0 }
+    },
+    {
       "id": "call",
       "type": "functionCall",
       "name": "计数器 · 累加",
@@ -607,14 +651,31 @@ module.exports = { init, bump }
       "params": { "moduleId": "module.counter", "method": "step", "instanceId": "default" }
     },
     {
+      "id": "get",
+      "type": "functionCall",
+      "name": "计数器 · 读取状态",
+      "position": { "x": 320, "y": 360 },
+      "params": {
+        "moduleId": "module.counter",
+        "method": "get",
+        "instanceId": "default",
+        "outputs": ["count"]
+      }
+    },
+    {
       "id": "scope",
       "type": "scope",
       "name": "示波器",
-      "position": { "x": 580, "y": 160 },
+      "position": { "x": 620, "y": 160 },
       "params": { "bufferSize": 100000, "timeWindow": 0.02 }
     }
   ],
   "connections": [
+    {
+      "id": "c0",
+      "from": { "blockId": "clk", "port": "trig" },
+      "to": { "blockId": "call", "port": "__trigger" }
+    },
     {
       "id": "c1",
       "from": { "blockId": "src", "port": "v" },
@@ -624,6 +685,16 @@ module.exports = { init, bump }
       "id": "c2",
       "from": { "blockId": "call", "port": "y" },
       "to": { "blockId": "scope", "port": "ch1" }
+    },
+    {
+      "id": "c3",
+      "from": { "blockId": "call", "port": "__done" },
+      "to": { "blockId": "get", "port": "__trigger" }
+    },
+    {
+      "id": "c4",
+      "from": { "blockId": "get", "port": "count" },
+      "to": { "blockId": "scope", "port": "ch2" }
     }
   ],
   "components": [],
@@ -634,7 +705,7 @@ module.exports = { init, bump }
       "description": "每次触发累加",
       "libraryId": "local",
       "libraryName": "本地函数",
-      "source": "function init() { this.count = 0 }\nfunction step(x) { this.count += x; return { y: this.count } }\nmodule.exports = { init, step }",
+      "source": "function init() { this.count = 0 }\nfunction step(x) { this.count += x; return { y: this.count } }\nfunction get() { return { count: this.count } }\nmodule.exports = { init, step, get }",
       "params": [],
       "methods": [
         {
@@ -643,7 +714,12 @@ module.exports = { init, bump }
           "inputs": [{ "id": "x", "label": "x" }],
           "outputs": [{ "id": "y", "label": "y", "kind": "number" }]
         }
-      ]
+      ],
+      "getter": {
+        "name": "get",
+        "label": "读取状态",
+        "fields": [{ "id": "count", "label": "计数", "kind": "number" }]
+      }
     }
   ],
   "functionInstances": []
@@ -652,14 +728,15 @@ module.exports = { init, bump }
 
 字段规则：
 
-| 字段 / 结构                                            | 规则                                                                                                                                                                                                                                                                                            |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `functionModules[].id`                                 | 在 `functionModules` 中唯一；自定义不要以 `builtin.` 开头；源码不能为空。                                                                                                                                                                                                                       |
-| `functionModules[].source`                             | JS 源码；通过 `module.exports`（或直接 `return` 对象）导出方法对象。不能使用 `import` / `require` / DOM；可使用 `Math` 等内置对象。`init(...)` 自动调用，其余函数为普通方法；`this` 绑定到对象实例，可使用注入的 `this.tickRate` / `this.dt`。                                                  |
-| `functionModules[].params`                             | `init` 参数描述数组，元素同组件参数 `{id,label,kind,defaultValue,unit?,min?,max?,step?}`；顺序即传给 `init` 的实参顺序；参数 `id` 唯一且不能叫 `componentId` / `functionDefinition`。                                                                                                           |
-| `functionModules[].methods[]`                          | `{name,label?,description?,inputs,outputs}`；`name` 是导出函数名且模块内唯一；`inputs` 按顺序映射为实参并按端口 id 接线（可设 `optional: true`，未连接时实参为 0）；`outputs` 按 id 映射返回值，`kind` 可选 `number/bool/trigger`。同一方法内端口 id 唯一，接口不能使用保留端口名 `__trigger`。 |
-| `functionModules[].methods[]` 未列出但源码中存在的函数 | 仍可在 JS 内部通过 `this.other()` 或闭包调用，只是不能在画布上直接放置调用节点。                                                                                                                                                                                                                |
-| `functionInstances[]`                                  | `{id, moduleId, initArgs}`；`id` 对应 `functionCall.params.instanceId`，`moduleId` 对应 `params.moduleId`；`initArgs` 按模块参数 id 覆盖默认值，用于创建 / 复位实例时自动调用 `init`，未提供的参数使用默认值。                                                                                  |
+| 字段 / 结构                                            | 规则                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `functionModules[].id`                                 | 在 `functionModules` 中唯一；自定义不要以 `builtin.` 开头；源码不能为空。                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `functionModules[].source`                             | JS 源码；通过 `module.exports`（或直接 `return` 对象）导出方法对象。不能使用 `import` / `require` / DOM；可使用 `Math` 等内置对象。**必须导出 `init(...)` 和 getter 同名函数**（默认 `get`）：`init` 自动调用，getter 只读返回内部状态快照，其余导出函数是与 template 对齐的普通方法。`this` 绑定到对象实例，可使用注入的 `this.tickRate` / `this.dt`。                                                                                                                        |
+| `functionModules[].params`                             | `init` 参数描述数组，元素同组件参数 `{id,label,kind,defaultValue,unit?,min?,max?,step?}`；顺序即传给 `init` 的实参顺序；参数 `id` 唯一且不能叫 `componentId` / `functionDefinition`。初始化参数只在创建 / 复位时固定，不提供动态 setter。                                                                                                                                                                                                                                      |
+| `functionModules[].methods[]`                          | `{name,label?,description?,inputs,outputs}`；`name` 是普通 template 导出函数名，不能是 `init` 或 getter 名，模块内唯一；签名与返回语义需与 template 一致（无返回值则 `outputs` 为空）；`inputs` 按顺序映射为实参并按端口 id 接线（可设 `optional: true`，未连接时实参为 0）；`outputs` 按 id 映射返回值，`kind` 可选 `number/bool/trigger`（`dataReady` 等返回 0/1 的触发方法必须声明 `trigger`）。同一方法内端口 id 唯一，接口不能使用保留系统端口名 `__trigger` / `__done`。 |
+| `functionModules[].getter`                             | 强制特殊固定钩子元数据：`{name,label?,description?,fields:[{id,label?,unit?,kind?}]}`。`name` 默认 `"get"`，必须是合法 JS 标识符且对应源码导出的 getter 函数；`fields` 声明可读取内部状态字段，`id` 唯一且不能用保留系统端口名，`kind` 可为 `number`（缺省）/`bool`/`trigger`。旧工程缺少 `getter` 时校验给出警告且该模块没有可用 getter 节点；新工程必须提供。                                                                                                                |
+| `functionModules[].methods[]` 未列出但源码中存在的函数 | 仍可在 JS 内部通过 `this.other()` 或闭包调用，只是不能在画布上直接放置调用节点。                                                                                                                                                                                                                                                                                                                                                                                               |
+| `functionInstances[]`                                  | `{id, moduleId, initArgs}`；`id` 对应 `functionCall.params.instanceId`，`moduleId` 对应 `params.moduleId`；`initArgs` 按模块参数 id 覆盖默认值，用于创建 / 复位实例时自动调用 `init`，未提供的参数使用默认值。修改初始化参数后需重新编译或复位生效。                                                                                                                                                                                                                           |
 
 ### 7.3 旧 `userFunction` 兼容
 
@@ -693,7 +770,7 @@ module.exports = { init, bump }
 ### 8.4 级联 / 离散控制
 
 - 外环输出作为内环参考。
-- 需要固定采样周期时，用 `triggerClock`（或组件 / 函数的 `data_ready` 输出）接组件 `__trigger`，让整个控制子系统按触发执行。
+- 需要固定采样周期时，用 `triggerClock`（或组件 `data_ready` 输出 / 函数 `dataReady()` 方法的 trigger 输出）接组件 / 元件的 `__trigger`，让整个控制子系统按触发执行；需要多个节点同 tick 顺序执行时，用 `A.__done → B.__trigger` 串链。
 - 调参或验证中间量时，可在关键信号（如 `v_out`、误差、占空比）上并联数显笔 `probe`，直接读取实时值与最小 / 最大 / 平均 / RMS；数显笔高阻只读，不影响控制环或数据流。
 - 触发信号为 `>= 0.5` 时有效；周期脉冲由 `triggerClock` 产生，单 tick 边沿脉冲由 `triggerOut(mode="rising")` 产生，启动脉冲由 `triggerStart` 产生。
 
@@ -970,26 +1047,31 @@ npm run sim -- -p project.json --audit-layout
 
 常见错误：
 
-| 现象 / 诊断                                                            | 原因与修复                                                                                                                            |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `未知元件类型「xxx」`                                                  | `type` 拼写错误；参考第 5 节。                                                                                                        |
-| `引用的组件不存在`                                                     | 自定义组件的完整定义没有放进 `components`。                                                                                           |
-| `必需输入 xx 未连接`                                                   | 补齐连线或在 `inputValues` 中填写设定值；组件实例的所有必需输入都必须连接或设定（`__trigger` 除外）。                                 |
-| `端口 xx 被重复连接`                                                   | 一个输入端口只能接一条线；用 `sum` 汇合。                                                                                             |
-| `连线 ... 源端口不存在` / `目标端口不存在`                             | 端口 id 拼写错误；组件窗口用 `out1` 而不是标签。                                                                                      |
-| `重复的元件 id` / `重复的连线 id`                                      | ID 在同一张图内必须唯一。                                                                                                             |
-| `组件接口 ... 没有接口块`                                              | 组件定义缺少 `componentInput` / `componentOutput` 别名块。                                                                            |
-| `组件接口 id 重复` / `参数 id 重复或保留`                              | 组件接口或参数 id 冲突；组件接口不能叫 `__trigger`，组件参数不能叫 `componentId`。                                                    |
-| `组件存在循环引用`                                                     | 组件嵌套不能形成环。                                                                                                                  |
-| `组件内部暂不支持示波器 / 数显笔`                                      | 把 `scope` 或 `probe` 移到顶层；组件内部只能放可执行的数据处理 / 控制块。                                                             |
-| `函数定义无效` / `必须绑定 Update`                                     | 旧 `userFunction` 需补齐 `functionDefinition`、`implementation` 与 `bindings.update`；新工程改用 `functionCall` + `functionModules`。 |
-| `未知元件类型「functionCall」` / 方法不存在                            | 检查 `params.moduleId`、`params.method` 是否存在于工程 `functionModules` 或内置 `builtin.module.*`，并补齐 `methods` 描述。           |
-| `函数对象模块 ...`（重复 id / 方法名 / 参数 id / 缺少源码 / 保留端口） | 按第 7.2 节规则修正：模块 id、方法名、参数 id 唯一；`source` 非空；方法与参数 id 不能使用保留名。                                     |
-| `连线 ... 类型不匹配`                                                  | 触发输出只能连接触发输入或 bool 使能输入；`number` / `bool` 等非触发输出不能连接触发输入；触发输出不能连接 `number` 输入。            |
-| `输入设定值端口 ... 不存在或不支持设定值`                              | `inputValues` 的键必须是有效的普通输入端口 id，且不能包含 `__trigger`；端口接线后对应设定值自动停用。                                 |
-| 输出非有限数值（NaN / Inf）                                            | 检查除零、发热 / 指数溢出、短路负载；引擎会在运行时中断并报错。                                                                       |
-| `constexpr ... 将按普通元件运行`                                       | 标记但输入不是常数 / 组件内部未全部标记；去掉标记或补齐常数条件。                                                                     |
-| 波形不动 / 一直是 0                                                    | 检查参考源参数、必需输入是否连接、组件是否被 `__trigger` 门控。                                                                       |
+| 现象 / 诊断                                                            | 原因与修复                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `未知元件类型「xxx」`                                                  | `type` 拼写错误；参考第 5 节。                                                                                                                                                                                                                          |
+| `引用的组件不存在`                                                     | 自定义组件的完整定义没有放进 `components`。                                                                                                                                                                                                             |
+| `必需输入 xx 未连接`                                                   | 补齐连线或在 `inputValues` 中填写设定值；组件实例的所有必需输入都必须连接或设定（`__trigger` 除外）。                                                                                                                                                   |
+| `端口 xx 被重复连接`                                                   | 一个输入端口只能接一条线；用 `sum` 汇合。                                                                                                                                                                                                               |
+| `触发输入 __trigger 只能连接一个触发来源` / `作用域汇合`               | 每个 `__trigger` 只允许一个来源；多条触发链汇合被拒绝，请用 bool 标志 + 逻辑运算 + `triggerOut` 解耦后接唯一 `__trigger`。                                                                                                                              |
+| `触发依赖不能形成环路`                                                 | 触发不是数据，不允许触发回边/触发环；改用 bool / 数据标志跨作用域，或把反馈改为纯数据环。                                                                                                                                                               |
+| `只有接入 __trigger 的节点才提供 __done 输出`                          | 根作用域节点没有 `__done`；先为该节点接入触发源 / 上游 `__done`，或删除失效的 `__done` 连线。                                                                                                                                                           |
+| `连线 ... 源端口不存在` / `目标端口不存在`                             | 端口 id 拼写错误；组件窗口用 `out1` 而不是标签；getter 输出端口必须已在其 `params.outputs` 中选择。                                                                                                                                                     |
+| `重复的元件 id` / `重复的连线 id`                                      | ID 在同一张图内必须唯一。                                                                                                                                                                                                                               |
+| `组件接口 ... 没有接口块`                                              | 组件定义缺少 `componentInput` / `componentOutput` 别名块。                                                                                                                                                                                              |
+| `组件接口 id 重复` / `参数 id 重复或保留`                              | 组件接口或参数 id 冲突；组件接口不能使用保留系统端口名 `__trigger` / `__done`，组件参数不能叫 `componentId`。                                                                                                                                           |
+| `组件存在循环引用`                                                     | 组件嵌套不能形成环。                                                                                                                                                                                                                                    |
+| `组件内部暂不支持示波器 / 数显笔`                                      | 把 `scope` 或 `probe` 移到顶层；组件内部只能放可执行的数据处理 / 控制块。                                                                                                                                                                               |
+| `函数定义无效` / `必须绑定 Update`                                     | 旧 `userFunction` 需补齐 `functionDefinition`、`implementation` 与 `bindings.update`；新工程改用 `functionCall` + `functionModules`。                                                                                                                   |
+| `函数对象「...」没有方法「xxx」`                                       | 检查 `params.moduleId`、`params.method` 是否存在于工程 `functionModules` 或内置 `builtin.module.*`；`setGains` / `setOutput` / `setFrequency` / `getOutput` 等动态 setter 已移除，初始化配置改走 `functionInstances.initArgs`，读状态改用 getter 节点。 |
+| `函数对象模块 ...`（重复 id / 方法名 / 参数 id / 缺少源码 / 保留端口） | 按第 7.2 节规则修正：模块 id、方法名、参数 id 唯一；`source` 非空；方法、getter 字段与参数 id 不能使用保留系统端口名。                                                                                                                                  |
+| 函数对象模块缺少 getter 警告 / 源码中未找到 getter 函数                | 每个函数对象模块必须提供特殊固定钩子 getter（默认 `get`），并在 `getter.fields` 声明可选输出字段；新工程请补齐。                                                                                                                                        |
+| `getter 字段「xxx」不存在` / getter 输出字段选择无效                   | `functionCall.params.outputs` 必须是模块 `getter.fields` 中 id 的数组（无重复）；getter 节点只生成已选字段的输出端口。                                                                                                                                  |
+| `连线 ... 类型不匹配`                                                  | 触发输出只能连接触发输入或 bool 使能输入；`number` / `bool` 等非触发输出不能连接触发输入；触发输出不能连接 `number` 输入。触发转数据用 `triggerToData`，数据/bool 转触发用 `triggerOut`。                                                               |
+| `输入设定值端口 ... 不存在或不支持设定值`                              | `inputValues` 的键必须是有效的普通输入端口 id，且不能包含 `__trigger` / `__done`；端口接线后对应设定值自动停用。                                                                                                                                        |
+| 输出非有限数值（NaN / Inf）                                            | 检查除零、发热 / 指数溢出、短路负载；引擎会在运行时中断并报错。                                                                                                                                                                                         |
+| `constexpr ... 将按普通元件运行`                                       | 标记但输入不是常数 / 组件内部未全部标记；去掉标记或补齐常数条件。                                                                                                                                                                                       |
+| 波形不动 / 一直是 0                                                    | 检查参考源参数、必需输入是否连接、组件是否被 `__trigger` 门控；作用域节点被冻结时不读取输入。                                                                                                                                                           |
 
 ---
 
@@ -1002,14 +1084,16 @@ npm run sim -- -p project.json --audit-layout
 - [ ] 每个输入端口最多一条连线；所有必需输入已连接或已通过 `inputValues` 提供设定值；bool / trigger 输入的设定值只能是 `0` / `1`。
 - [ ] 端口 id 使用定义中的 id，不是界面标签。
 - [ ] 所有组件实例都写了 `params.componentId`；自定义组件定义完整；端口 `kind`（number/bool/trigger）与实际信号语义一致。
-- [ ] 所有组件实例必需输入已连接或已在 `inputValues` 中提供设定值；需要门控时连接 `__trigger`。
+- [ ] 所有组件实例必需输入已连接或已在 `inputValues` 中提供设定值；需要门控时连接 `__trigger`；每个 `__trigger` 只有一个来源，触发链用 `__done → __trigger` 串联或扇出，不存在触发环。
+- [ ] 根作用域节点（未接 `__trigger`）没有也不使用 `__done`；接入 `__trigger` 的节点才通过系统输出 `__done` 延续作用域；组件定义不声明 `__trigger` / `__done`。
 - [ ] 内置算法优先使用函数库：与内置组件能力等价时使用 `functionCall` + `builtin.module.*` 而不是 `builtin.diansai-*` 组件，以减少运行时展开块并提高仿真速度。
-- [ ] 函数调用节点写 `params.{moduleId, method, instanceId}`；自定义函数对象完整写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐；`methods` 的 `inputs` / `outputs` 与源码返回结构一致；需要初始化参数时写入 `functionInstances`（按 `module.params` 顺序传 `init`）。
-- [ ] 连线类型合法：触发输出只连接触发输入或 bool 使能输入，非触发输出不连接触发输入，触发输出不连接 `number` 输入。
+- [ ] 函数调用节点写 `params.{moduleId, method, instanceId}`；自定义函数对象完整写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐；`methods` 的 `inputs` / `outputs` 与 template 源码行为严格一致（无返回值则无输出端口，`dataReady` 等触发方法输出声明 `kind: "trigger"`）；不调用已移除的动态 setter；需要初始化参数时写入 `functionInstances`（按 `module.params` 顺序传 `init`，运行中不动态改）。
+- [ ] 自定义函数对象必须导出 `init` 与特殊 getter（默认 `get`），JSON 写入 `getter: {name,label?,fields:[...]}`；getter 调用节点写 `params.method` 为 getter 名并写 `params.outputs` 选中字段；同 tick 更新后读取用 `update.__done → getter.__trigger`（此时 update 已接入 `__trigger`）。
+- [ ] 连线类型合法：触发输出只连接触发输入或 bool 使能输入，非触发输出不连接触发输入，触发输出不连接 `number` 输入；触发用于数值计算时经 `triggerToData` 显式转 0/1。
 - [ ] `scope` 与 `probe`（数显笔）只出现在顶层；`scope` 至少连接一个通道，`probe` 的 `u` 已连接或设定。
-- [ ] 反馈环直接连接即可；没有为了“断开反馈环”而滥用 `unitDelay`，只有算法明确需要一拍状态（历史值 / 延迟线）时才使用。
+- [ ] 纯数据反馈环直接连接即可；没有为了“断开反馈环”而滥用 `unitDelay`，只有算法明确需要一拍状态（历史值 / 延迟线）时才使用；触发边不构成反馈环。
 - [ ] 可读性硬性检查：顶层没有 PI / QPR / 误差求和 / 控制滤波 / 限幅等控制内部块；所有反馈通过组件输入接入；任一层块数 ≤ 12 且闭环子系统 ≤ 2；否则必须重写，不得输出扁平工程。
-- [ ] 常量源之外没有随意标记 constexpr；被 `__trigger` 门控的块、`functionCall` 与 `probe` 不标记 constexpr。
+- [ ] 常量源之外没有随意标记 constexpr；被 `__trigger` 门控的块、`functionCall`（含 getter）与 `probe` 不标记 constexpr。
 - [ ] 文件可被 JSON 解析，没有注释、尾逗号、NaN、Infinity。
 - [ ] 每个块的 `position` 明确，节点不重叠、间距合理，组件输入接口在左、输出接口在右。
 - [ ] 已用 `npm run sim -- -p <工程.json> --audit-layout --quiet` 通过布局检查。
@@ -1024,8 +1108,9 @@ npm run sim -- -p project.json --audit-layout
 要求：内置算法优先使用函数库 functionCall（内置 builtin.module.*）而不是内置组件，运行速度更快；只有用户明确要求组件时才使用内置组件，使用内置组件时只写 params.componentId，不需要展开内部定义；
 global.mode 默认写 "realtime"，只有用户明确要求离线批量 / 尽快运行时才写 "max"；
 使用自定义组件时完整写入 components；所有必需输入都要连接或在 inputValues 中填写设定值；
-使用函数调用时写 functionCall 引用 moduleId / method / instanceId；自定义函数对象完整写入 functionModules，内置 builtin.module.* 可省略；需要初始化参数时写入 functionInstances；
-bool / trigger 输入的设定值只能是 0 或 1；组件接口端口按需声明 kind（number/bool/trigger）；
+使用函数调用时写 functionCall 引用 moduleId / method / instanceId；自定义函数对象完整写入 functionModules（必须提供 init 与 getter 元数据及源码 getter），内置 builtin.module.* 可省略；需要初始化参数时写入 functionInstances；getter 节点在 params.outputs 写选中字段；
+bool / trigger 输入的设定值只能是 0 或 1；组件接口端口按需声明 kind（number/bool/trigger），不使用保留系统端口名 __trigger / __done；
+触发作用域：未接 __trigger 的节点处于根作用域且没有 __done；接入 __trigger 后获得 __done，用 __done → 下游.__trigger 延续作用域，不允许多个来源汇合、不允许触发回边成环；跨作用域条件用 bool 标志 + 逻辑运算 + triggerOut 解耦；触发转数值用 triggerToData；
 反馈环直接连线即可，不要为了“断开反馈环”添加 unitDelay；只有算法明确需要一拍延迟或历史状态时才使用 unitDelay；
 如果顶层块数超过 12、闭环子系统超过 2，或控制器内部算法直接出现在顶层，必须先封装为组件并重新自检；
 不得输出“能运行但扁平”的工程；

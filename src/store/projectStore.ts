@@ -29,7 +29,13 @@ import {
   componentDefaultParams,
 } from '../components/definitions'
 import { hydrateBuiltinProject } from '../components/hydrate'
-import { FUNCTION_CALL_BLOCK_TYPE } from '../functions/functionCall'
+import {
+  FUNCTION_CALL_BLOCK_TYPE,
+  defaultGetterOutputs,
+  moduleGetter,
+  resolveFunctionCall,
+} from '../functions/functionCall'
+import { COMPONENT_TRIGGER_PORT_ID } from '../schema/ports'
 import { loadLocalComponents } from '../components/library'
 import {
   FUNCTION_BLOCK_TYPE,
@@ -99,6 +105,8 @@ export interface ProjectState {
     position: { x: number; y: number },
   ) => string | null
   syncFunctionModule: (module: FunctionModuleDefinition) => number
+  /** getter 调用节点选择输出字段；取消已连接字段时自动断开其输出连线。 */
+  updateGetterOutputs: (id: string, outputs: string[]) => void
   updateFunctionInstanceInitArg: (
     moduleId: string,
     instanceId: string,
@@ -431,7 +439,48 @@ export const useProjectStore = create<ProjectState>()(
       set((state) => {
         pushHistory(state)
         const graph = currentGraph(state)
-        graph.connections = graph.connections.filter((connection) => !removing.has(connection.id))
+        const removedTriggerTargets: string[] = []
+        let remaining = graph.connections.filter((connection) => {
+          if (!removing.has(connection.id)) {
+            return true
+          }
+          if (connection.to.port === COMPONENT_TRIGGER_PORT_ID) {
+            removedTriggerTargets.push(connection.to.blockId)
+          }
+          return false
+        })
+        // 断开 __trigger 后节点回到根作用域，其 __done 已不存在：自动清理下游连线；
+        // 若清理使下游也失去触发来源，继续连锁清理其 __done 下游。
+        const queue = [...removedTriggerTargets]
+        const processed = new Set<string>()
+        while (queue.length > 0) {
+          const owner = queue.shift() as string
+          if (processed.has(owner)) {
+            continue
+          }
+          processed.add(owner)
+          if (
+            remaining.some(
+              (connection) =>
+                connection.to.blockId === owner && connection.to.port === COMPONENT_TRIGGER_PORT_ID,
+            )
+          ) {
+            continue
+          }
+          const next: typeof remaining = []
+          for (const connection of remaining) {
+            if (connection.from.blockId === owner && connection.from.port === '__done') {
+              removing.add(connection.id)
+              if (connection.to.port === COMPONENT_TRIGGER_PORT_ID) {
+                queue.push(connection.to.blockId)
+              }
+            } else {
+              next.push(connection)
+            }
+          }
+          remaining = next
+        }
+        graph.connections = remaining
         if (state.selectedConnectionId && removing.has(state.selectedConnectionId)) {
           state.selectedConnectionId = null
         }
@@ -769,8 +818,12 @@ export const useProjectStore = create<ProjectState>()(
     },
 
     addFunctionCallInstance: (module, methodName, position) => {
-      const method = module.methods.find((entry) => entry.name === methodName)
-      if (!method) {
+      const getter = moduleGetter(module)
+      const isGetter = Boolean(getter && getter.name === methodName)
+      const method = isGetter
+        ? undefined
+        : module.methods.find((entry) => entry.name === methodName)
+      if (!isGetter && !method) {
         return null
       }
       const id = createId('b')
@@ -785,7 +838,10 @@ export const useProjectStore = create<ProjectState>()(
         } else {
           modules.push(snapshot)
         }
-        const name = `${module.name} · ${method.label ?? method.name}`
+        const methodLabel = isGetter
+          ? (getter?.label ?? getter?.name ?? 'getter')
+          : (method?.label ?? method?.name ?? '')
+        const name = `${module.name} · ${methodLabel}`
         const count =
           graph.blocks.filter((block) => block.type === FUNCTION_CALL_BLOCK_TYPE).length + 1
         graph.blocks.push({
@@ -793,12 +849,58 @@ export const useProjectStore = create<ProjectState>()(
           type: FUNCTION_CALL_BLOCK_TYPE,
           name: count > 1 ? `${name} ${count}` : name,
           position,
-          params: { moduleId: module.id, method: methodName, instanceId: 'default' },
+          params: {
+            moduleId: module.id,
+            method: methodName,
+            instanceId: 'default',
+            ...(isGetter ? { outputs: defaultGetterOutputs(module) } : {}),
+          },
         })
         state.selectedBlockIds = [id]
         state.selectedConnectionId = null
       })
       return id
+    },
+
+    updateGetterOutputs: (id, outputs) => {
+      set((state) => {
+        const graph = currentGraph(state)
+        const block = graph.blocks.find((entry) => entry.id === id)
+        if (!block || block.type !== FUNCTION_CALL_BLOCK_TYPE) {
+          return
+        }
+        const resolved = resolveFunctionCall(block, state.project.functionModules ?? [])
+        if (!resolved?.isGetter) {
+          return
+        }
+        const next = [...new Set(outputs)]
+        const previousIds = new Set(resolved.selectedGetterFields.map((field) => field.id))
+        const nextIds = new Set(next)
+        const removedPorts = new Set([...previousIds].filter((fieldId) => !nextIds.has(fieldId)))
+        pushHistory(state)
+        block.params = { ...block.params, outputs: next }
+        if (removedPorts.size > 0) {
+          const removedConnectionIds = new Set(
+            graph.connections
+              .filter(
+                (connection) =>
+                  connection.from.blockId === id && removedPorts.has(connection.from.port),
+              )
+              .map((connection) => connection.id),
+          )
+          if (removedConnectionIds.size > 0) {
+            graph.connections = graph.connections.filter(
+              (connection) => !removedConnectionIds.has(connection.id),
+            )
+            if (
+              state.selectedConnectionId &&
+              removedConnectionIds.has(state.selectedConnectionId)
+            ) {
+              state.selectedConnectionId = null
+            }
+          }
+        }
+      })
     },
 
     syncFunctionModule: (module) => {
