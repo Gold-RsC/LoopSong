@@ -12,9 +12,10 @@ import { inferSignalTypes } from '../../components/signalTypes'
 import { FUNCTION_CALL_BLOCK_TYPE } from '../../functions/functionCall'
 import { useEngineStore } from '../../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../../store/projectStore'
+import type { FeedbackInput } from '../feedbackEdges'
 
 export type BlockFlowNode = Node<
-  { blockId: string; connecting?: boolean; feedbackInputs?: string[]; frozen?: boolean },
+  { blockId: string; connecting?: boolean; feedbackInputs?: FeedbackInput[]; frozen?: boolean },
   'block'
 >
 
@@ -169,7 +170,9 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   const constexpr = isForcedConstexprType(block.type) || block.constexpr === true
   const connectedPorts = new Set(connectedPortKey ? connectedPortKey.split('|') : [])
   const hasTriggerConnection = connectedPorts.has(COMPONENT_TRIGGER_PORT_ID)
-  const feedbackInputs = new Set(data.feedbackInputs ?? [])
+  const feedbackInputs = new Map(
+    (data.feedbackInputs ?? []).map((entry) => [entry.portId, entry.kind]),
+  )
   const nodeFields = (definition.nodeFields ?? [])
     .map((key) => ({ key, field: definition.fields.find((candidate) => candidate.key === key) }))
     .filter((entry): entry is { key: string; field: ParamField } => Boolean(entry.field))
@@ -282,6 +285,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
             port.kind ??
             (port.id === COMPONENT_TRIGGER_PORT_ID ? 'trigger' : undefined) ??
             (sourceKind && sourceKind !== 'number' ? sourceKind : undefined)
+          const feedbackKind = feedbackInputs.get(port.id)
           return (
             <div
               className={`flow-port flow-port-input${
@@ -309,10 +313,14 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                 <span className="flow-port-constant-x" aria-hidden="true" />
               )}
               <span className="flow-port-label">{port.label}</span>
-              {feedbackInputs.has(port.id) && (
+              {feedbackKind && (
                 <span
-                  className="flow-port-delay-badge"
-                  title="反馈回边：该输入读取上一 tick 的快照（延迟 1 tick）"
+                  className={`flow-port-delay-badge flow-port-delay-badge-${feedbackKind}`}
+                  title={
+                    feedbackKind === 'explicit'
+                      ? '反馈回边（经显式 z⁻¹ 元件断开）：本 tick 末采样输入，下一 tick 输出（延迟 1 tick）'
+                      : '反馈回边：该输入读取上一 tick 的快照（延迟 1 tick）'
+                  }
                 >
                   z⁻¹
                 </span>

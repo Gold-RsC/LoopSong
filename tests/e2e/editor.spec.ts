@@ -614,6 +614,8 @@ test('组件库提供锁相环等组件并展示内部实现', async ({ page }) 
   ).toHaveCount(1)
   await expect(editor.locator('.flow-node[data-block-type="sinCos"]')).toHaveCount(1)
   expect(await editor.locator('.flow-node[data-block-type="unitDelay"]').count()).toBeGreaterThan(2)
+  await expect(editor.locator('.flow-edge-feedback').first()).toBeAttached()
+  await expect(editor.locator('.flow-port-delay-badge-explicit').first()).toBeVisible()
 })
 
 test('正弦分析器内部直接嵌套 SOGI 组件，不展开为底层块', async ({ page }) => {

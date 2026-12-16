@@ -33,7 +33,7 @@ import { useUiStore } from '../store/uiStore'
 import { useViewStore } from '../store/viewStore'
 import RoutedEdge from './edges/RoutedEdge'
 import { buildRoutedEdges, type RoutingNode } from './edges/routing'
-import { detectFeedbackConnectionIds } from './feedbackEdges'
+import { detectFeedbackEdges, type FeedbackInput } from './feedbackEdges'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
 import { usePlacementContext } from './placement'
 
@@ -44,7 +44,7 @@ function buildNodes(
   blocks: BlockInstance[],
   selectedBlockIds: string[],
   connectingSourceId: string | null,
-  feedbackInputsByBlock?: ReadonlyMap<string, string[]>,
+  feedbackInputsByBlock?: ReadonlyMap<string, FeedbackInput[]>,
   frozenBlockIds: ReadonlySet<string> = new Set(),
 ): BlockFlowNode[] {
   const selected = new Set(selectedBlockIds)
@@ -172,22 +172,27 @@ function CanvasInner() {
     return () => timers.forEach((timer) => window.clearTimeout(timer))
   }, [fitView, fitViewRequest])
 
-  const feedbackConnectionIds = useMemo(
-    () => detectFeedbackConnectionIds(graph.blocks, graph.connections),
+  const feedbackEdgeKinds = useMemo(
+    () => detectFeedbackEdges(graph.blocks, graph.connections),
     [graph.blocks, graph.connections],
   )
+  const feedbackConnectionIds = useMemo(
+    () => new Set(feedbackEdgeKinds.keys()),
+    [feedbackEdgeKinds],
+  )
   const feedbackInputsByBlock = useMemo(() => {
-    const result = new Map<string, string[]>()
+    const result = new Map<string, FeedbackInput[]>()
     for (const connection of graph.connections) {
-      if (!feedbackConnectionIds.has(connection.id)) {
+      const kind = feedbackEdgeKinds.get(connection.id)
+      if (!kind) {
         continue
       }
       const inputs = result.get(connection.to.blockId) ?? []
-      inputs.push(connection.to.port)
+      inputs.push({ portId: connection.to.port, kind })
       result.set(connection.to.blockId, inputs)
     }
     return result
-  }, [feedbackConnectionIds, graph.connections])
+  }, [feedbackEdgeKinds, graph.connections])
 
   const frozenBlockIds = useMemo(() => {
     const result = new Set<string>()
