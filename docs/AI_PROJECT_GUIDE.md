@@ -22,8 +22,9 @@ description: 为 LoopSong 生成可直接导入的单一 JSON 工程文件；包
 5. 所有必需输入都已连接，或在 `inputValues` 中给出设定值；每个输入端口最多只有一条连线。
 6. 使用内置组件时，工程 `components` 数组可以省略其定义；导入器会自动补齐（见第 6 节）。
 7. 使用自定义组件时，必须把完整组件定义放进 `components`。
-8. **可读性是硬性验收项**：控制回路达到第 8.7 节的触发条件时，必须封装为组件；顶层暴露控制内部算法块的工程视为不合格，即使能运行。
-9. 生成完成后执行第 10 节检查清单；不要输出“能运行但扁平”的工程。
+8. 使用函数调用时，`functionCall` 的 `params.moduleId` / `params.method` 必须能解析；自定义函数对象完整定义写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐（见第 7 节）。
+9. **可读性是硬性验收项**：控制回路达到第 8.7 节的触发条件时，必须封装为组件；顶层暴露控制内部算法块的工程视为不合格，即使能运行。
+10. 生成完成后执行第 10 节检查清单；不要输出“能运行但扁平”的工程。
 
 导入路径：顶栏「文件」→「加载工程 JSON」（`Ctrl+O`）。
 
@@ -188,6 +189,7 @@ ID 规则：
 - 组件只有在所有输入为常数、且内部元件 / 组件 / 函数全部标记 constexpr 时才能标记。
 - `constant` 常量源必须且只能启用 constexpr，不能关闭。
 - 生成仿真时**不要**给时钟、积分器、延迟、滤波器、控制器等含状态或时间相关的块标记 constexpr。
+- `functionCall` 函数调用节点不支持 constexpr，不要标记；函数调用由 `__trigger` 电平门控执行。
 
 ### 3.3 输入直接设定值 inputValues
 
@@ -944,9 +946,10 @@ npm run sim -- -p project.json --audit-layout
 内置解析：
 
 - 组件实例的 `componentId` 是 `builtin.*` 时，自动补定义；
-- 函数块 `params.functionId` 是内置 id 时，自动展开；
-- 自定义组件 / 自定义函数不会被猜测，必须完整提供；
-- 导入后再次「保存工程 JSON」会把补齐的内置定义一并写出；如需保持精简，可以手工删除 `components` 中 id 以 `builtin.` 开头的项，下次导入仍会自动补齐。
+- `functionCall` 节点的 `params.moduleId` 是 `builtin.module.*` 时，自动补齐对应内置函数对象模块定义；
+- 旧 `userFunction` 块的 `params.functionId` 是内置旧函数 id 时，按兼容路径自动展开；
+- 自定义组件 / 自定义函数对象不会被猜测，必须完整提供（组件写入 `components`，函数对象写入 `functionModules`）；
+- 导入后再次「保存工程 JSON」会把补齐的内置定义一并写出；如需保持精简，可以手工删除 `components` 中 id 以 `builtin.` 开头的项，以及 `functionModules` 中 id 以 `builtin.` 开头的内置函数对象；下次导入仍会自动补齐。
 
 常见错误：
 
@@ -974,13 +977,13 @@ npm run sim -- -p project.json --audit-layout
 
 - [ ] 根对象 `version` 为 `1`，`meta.name`、`meta.createdAt`、`meta.updatedAt` 非空。
 - [ ] `global.tickRate` 是 1–1,000,000 的整数；`global.mode` 默认必须是 `"realtime"`，只有用户明确要求离线批量 / 尽快运行时才写 `"max"`。
-- [ ] 每个块都有 `id`、`type`、`name`、`position`、`params`、`trigger`。
+- [ ] 每个块都有 `id`、`type`、`name`、`position`、`params`（旧的块级 `trigger` 字段已废弃，不要再写）。
 - [ ] 所有 `id` 在同一张图内唯一；所有 `connection.id` 唯一。
 - [ ] 每个输入端口最多一条连线；所有必需输入已连接或已通过 `inputValues` 提供设定值；bool / trigger 输入的设定值只能是 `0` / `1`。
 - [ ] 端口 id 使用定义中的 id，不是界面标签。
 - [ ] 所有组件实例都写了 `params.componentId`；自定义组件定义完整；端口 `kind`（number/bool/trigger）与实际信号语义一致。
 - [ ] 所有组件实例必需输入已连接或已在 `inputValues` 中提供设定值；需要门控时连接 `__trigger`。
-- [ ] 自定义函数有 `functionDefinition` 与顶层参数；内置函数可只用 `functionId`。
+- [ ] 函数调用节点写 `params.{moduleId, method, instanceId}`；自定义函数对象完整写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐；`methods` 的 `inputs` / `outputs` 与源码返回结构一致；需要初始化参数时写入 `functionInstances`（按 `module.params` 顺序传 `init`）。
 - [ ] `scope` 只出现在顶层，且至少连接一个通道。
 - [ ] 反馈环直接连接即可；没有为了“断开反馈环”而滥用 `unitDelay`，只有算法明确需要一拍状态（历史值 / 延迟线）时才使用。
 - [ ] 可读性硬性检查：顶层没有 PI / QPR / 误差求和 / 控制滤波 / 限幅等控制内部块；所有反馈通过组件输入接入；任一层块数 ≤ 12 且闭环子系统 ≤ 2；否则必须重写，不得输出扁平工程。
@@ -999,6 +1002,7 @@ npm run sim -- -p project.json --audit-layout
 要求：使用内置组件时只写 params.componentId，不需要展开内部定义；
 global.mode 默认写 "realtime"，只有用户明确要求离线批量 / 尽快运行时才写 "max"；
 使用自定义组件时完整写入 components；所有必需输入都要连接或在 inputValues 中填写设定值；
+使用函数调用时写 functionCall 引用 moduleId / method / instanceId；自定义函数对象完整写入 functionModules，内置 builtin.module.* 可省略；
 bool / trigger 输入的设定值只能是 0 或 1；组件接口端口按需声明 kind（number/bool/trigger）；
 反馈环直接连线即可，不要为了“断开反馈环”添加 unitDelay；只有算法明确需要一拍延迟或历史状态时才使用 unitDelay；
 如果顶层块数超过 12、闭环子系统超过 2，或控制器内部算法直接出现在顶层，必须先封装为组件并重新自检；
@@ -1012,9 +1016,9 @@ bool / trigger 输入的设定值只能是 0 或 1；组件接口端口按需声
 
 每次修改以下内容时，必须同步更新本文件与 `CHANGELOG.md`：
 
-- `Project` / `BlockInstance` / `Connection` / `ComponentDefinition` / `FunctionDefinition` 的字段或校验规则；
+- `Project` / `BlockInstance` / `Connection` / `ComponentDefinition` / `FunctionModuleDefinition` / `FunctionInstanceConfig` 的字段或校验规则；
 - 基础元件库的 type、端口、参数、默认值、运行时行为；
 - 内置组件库的 id、输入 / 输出、参数、默认值，或新增 / 删除组件；
-- 内置函数库的 id、接口、参数、默认值；
+- 内置函数库的 id、接口、参数、默认值、方法签名，或新增 / 删除函数对象模块；
 - 触发、反馈、单位延迟、constexpr、导入解析等仿真语义；
-- 新增的便捷导入字段（如 `functionId`）或迁移规则。
+- 便捷导入字段（如 `componentId`、`moduleId`、旧 `userFunction` 的 `functionId`）或迁移规则。
