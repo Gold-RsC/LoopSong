@@ -396,10 +396,21 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
                     title={expanded ? `收起 ${group.name}` : `展开 ${group.name}`}
                     onClick={() => setLibraryGroupExpanded(key, !expanded)}
                   >
-                    <span
+                    <svg
                       className={`library-group-chevron${expanded ? ' is-open' : ''}`}
+                      viewBox="0 0 16 16"
                       aria-hidden="true"
-                    />
+                      focusable="false"
+                    >
+                      <path
+                        d="M5.75 3.5 10.25 8l-4.5 4.5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
                     <span className="cat-dot" aria-hidden="true" />
                     <span className="library-group-title">{group.name}</span>
                   </button>
