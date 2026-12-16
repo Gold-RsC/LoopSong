@@ -15,6 +15,7 @@ import { readFileAsText } from '../store/persistence'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
+import { useViewStore } from '../store/viewStore'
 import { usePlacementContext } from './placement'
 
 interface ComponentGroup {
@@ -24,6 +25,14 @@ interface ComponentGroup {
 }
 
 const COMPONENT_COLOR = '#ff9f6b'
+
+function isBuiltinLibraryGroup(groupId: string): boolean {
+  return groupId === 'builtin' || groupId.startsWith('diansai-')
+}
+
+function groupExpansionKey(groupId: string): string {
+  return `component:${groupId}`
+}
 
 function libraryKey(component: ComponentDefinition): string {
   if (component.libraryId) {
@@ -53,6 +62,8 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
   const removeComponentDefinition = useProjectStore((state) => state.removeComponentDefinition)
   const running = useEngineStore((state) => state.status.running)
   const pushNotice = useUiStore((state) => state.pushNotice)
+  const libraryGroupExpanded = useViewStore((state) => state.libraryGroupExpanded)
+  const setLibraryGroupExpanded = useViewStore((state) => state.setLibraryGroupExpanded)
   const currentComponentId = editStack[editStack.length - 1]
 
   useEffect(() => {
@@ -305,6 +316,7 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
         upsertLocalComponent(component)
       }
       setLocalComponents(loadLocalComponents())
+      setLibraryGroupExpanded(groupExpansionKey(libraryId), true)
       pushNotice(`已导入组件库「${parsed.name}」（${components.length} 个组件）`, 'info')
     } catch (error) {
       pushNotice(error instanceof Error ? error.message : '导入组件库失败', 'error')
@@ -363,68 +375,95 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
       </div>
 
       <div className="palette-body component-library-body">
-        {groups.map((group) => (
-          <section
-            className="palette-category component-library-group"
-            key={group.id}
-            style={{ '--cat-color': COMPONENT_COLOR } as CSSProperties}
-          >
-            <header className="palette-category-header">
-              <span className="cat-dot" aria-hidden="true" />
-              <h3>{group.name}</h3>
-              <span className="cat-count">{group.components.length}</span>
-              {group.id !== 'builtin' &&
-                !group.id.startsWith('diansai-') &&
-                localComponents.some(
-                  (component) => (component.libraryId ?? 'local') === group.id,
-                ) && (
+        {groups.map((group) => {
+          const key = groupExpansionKey(group.id)
+          const expanded =
+            query.trim() !== '' || (libraryGroupExpanded[key] ?? !isBuiltinLibraryGroup(group.id))
+          const bodyId = `component-group-${group.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+          return (
+            <section
+              className={`palette-category component-library-group${expanded ? '' : ' is-collapsed'}`}
+              key={group.id}
+              style={{ '--cat-color': COMPONENT_COLOR } as CSSProperties}
+            >
+              <header className="palette-category-header">
+                <h3 className="library-group-heading">
                   <button
-                    className="component-delete-btn"
                     type="button"
-                    disabled={running}
-                    aria-label={`删除组件库 ${group.name}`}
-                    title="删除组件库"
-                    onClick={() => handleDeleteLibrary(group)}
+                    className="library-group-toggle"
+                    aria-expanded={expanded}
+                    aria-controls={bodyId}
+                    title={expanded ? `收起 ${group.name}` : `展开 ${group.name}`}
+                    onClick={() => setLibraryGroupExpanded(key, !expanded)}
                   >
-                    ×
+                    <span
+                      className={`library-group-chevron${expanded ? ' is-open' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span className="cat-dot" aria-hidden="true" />
+                    <span className="library-group-title">{group.name}</span>
                   </button>
-                )}
-            </header>
-            <ul className="palette-items">
-              {group.components.map((component) => (
-                <li className="component-item-row" key={component.id}>
-                  <button
-                    className="palette-item"
-                    type="button"
-                    draggable={!running}
-                    disabled={running}
-                    title={
-                      running ? '运行中不可修改拓扑' : `${component.description}（拖拽或单击添加）`
-                    }
-                    onClick={() => handleAdd(component)}
-                    onDragStart={(event) => handleDragStart(event, component)}
-                  >
-                    <span className="item-grip" aria-hidden="true" />
-                    <span className="item-label">{component.name}</span>
-                    <span className="item-type">组件</span>
-                  </button>
-                  {!component.id.startsWith('builtin.') && (
+                </h3>
+                <span className="cat-count">{group.components.length}</span>
+                {group.id !== 'builtin' &&
+                  !group.id.startsWith('diansai-') &&
+                  localComponents.some(
+                    (component) => (component.libraryId ?? 'local') === group.id,
+                  ) && (
                     <button
                       className="component-delete-btn"
                       type="button"
                       disabled={running}
-                      aria-label={`删除组件 ${component.name}`}
-                      title="删除组件"
-                      onClick={() => handleDeleteComponent(component)}
+                      aria-label={`删除组件库 ${group.name}`}
+                      title="删除组件库"
+                      onClick={() => handleDeleteLibrary(group)}
                     >
                       ×
                     </button>
                   )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+              </header>
+              {expanded && (
+                <div className="library-group-body" id={bodyId}>
+                  <ul className="palette-items">
+                    {group.components.map((component) => (
+                      <li className="component-item-row" key={component.id}>
+                        <button
+                          className="palette-item"
+                          type="button"
+                          draggable={!running}
+                          disabled={running}
+                          title={
+                            running
+                              ? '运行中不可修改拓扑'
+                              : `${component.description}（拖拽或单击添加）`
+                          }
+                          onClick={() => handleAdd(component)}
+                          onDragStart={(event) => handleDragStart(event, component)}
+                        >
+                          <span className="item-grip" aria-hidden="true" />
+                          <span className="item-label">{component.name}</span>
+                          <span className="item-type">组件</span>
+                        </button>
+                        {!component.id.startsWith('builtin.') && (
+                          <button
+                            className="component-delete-btn"
+                            type="button"
+                            disabled={running}
+                            aria-label={`删除组件 ${component.name}`}
+                            title="删除组件"
+                            onClick={() => handleDeleteComponent(component)}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )
+        })}
         {groups.length === 0 && <p className="palette-no-result">没有匹配的组件</p>}
       </div>
     </aside>

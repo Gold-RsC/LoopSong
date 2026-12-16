@@ -833,6 +833,101 @@ button:disabled {
   letter-spacing: 0.04em;
 }
 
+.palette-category-header .library-group-heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.02em;
+}
+
+.library-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.library-group-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.library-group-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.library-group-chevron {
+  flex: none;
+  width: 0;
+  height: 0;
+  margin: 0 2px 0 1px;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  border-left: 10px solid var(--text-dim);
+  transform-origin: 35% 50%;
+  transition:
+    transform 0.15s ease,
+    border-left-color 0.15s ease;
+}
+
+.library-group-toggle:hover .library-group-chevron {
+  border-left-color: var(--text);
+}
+
+.library-group-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.library-group-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-group-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.component-library-group.is-collapsed,
+.function-library-group.is-collapsed {
+  padding-bottom: 4px;
+}
+
+.component-library-group .palette-category-header,
+.function-library-group .palette-category-header {
+  padding: 1px 2px 4px;
+}
+
+.component-library-group .cat-dot,
+.function-library-group .cat-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2.5px;
+}
+
+.component-library-group.is-collapsed .palette-category-header,
+.function-library-group.is-collapsed .palette-category-header {
+  padding-bottom: 1px;
+}
+
 .cat-count {
   margin-left: auto;
   font-family: var(--mono);

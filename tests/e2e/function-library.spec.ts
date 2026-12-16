@@ -1,5 +1,17 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+
+async function expandLibraryGroup(page: Page, library: Locator, groupName: string): Promise<void> {
+  const toggle = library
+    .locator('.palette-category')
+    .filter({ has: page.getByRole('heading', { name: groupName, exact: true }) })
+    .locator('.library-group-toggle')
+  await expect(toggle).toBeVisible()
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+    await toggle.click()
+  }
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+}
 
 const JS_SOURCE = `function init() {
   this.count = 0
@@ -15,8 +27,11 @@ module.exports = { init, bump }`
 test('导入 JS 对象、放置运行并导出函数库', async ({ page }, testInfo) => {
   await page.goto('/')
   await page.getByRole('tab', { name: '函数库' }).click()
-  await expect(page.locator('.function-library')).toContainText('PID 控制器')
-  await expect(page.locator('.function-library')).toContainText('正弦分析器')
+  const functionLibrary = page.locator('.function-library')
+  await expandLibraryGroup(page, functionLibrary, '控制器')
+  await expect(functionLibrary).toContainText('PID 控制器')
+  await expandLibraryGroup(page, functionLibrary, '测量')
+  await expect(functionLibrary).toContainText('正弦分析器')
 
   await page
     .locator('[data-testid="function-library-file-input"]')
@@ -82,7 +97,11 @@ test('内置函数对象可放置并另存为本地副本', async ({ page }) => 
       page.locator('.function-library').getByRole('heading', { name: heading, exact: true }),
     ).toBeVisible()
   }
-  await expect(page.locator('.function-library')).toContainText('Kalman 滤波')
+  const functionLibrary = page.locator('.function-library')
+  await expect(functionLibrary).not.toContainText('Kalman 滤波')
+  await expandLibraryGroup(page, functionLibrary, '滤波')
+  await expect(functionLibrary).toContainText('Kalman 滤波')
+  await expandLibraryGroup(page, functionLibrary, '控制器')
 
   const pidCard = page.locator('.function-module-card').filter({ hasText: 'PID 控制器' })
   await pidCard

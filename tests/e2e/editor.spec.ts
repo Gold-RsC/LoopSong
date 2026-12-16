@@ -8,6 +8,18 @@ async function doubleClickNode(page: Page, locator: Locator): Promise<void> {
   await locator.click()
 }
 
+async function expandLibraryGroup(page: Page, library: Locator, groupName: string): Promise<void> {
+  const toggle = library
+    .locator('.palette-category')
+    .filter({ has: page.getByRole('heading', { name: groupName, exact: true }) })
+    .locator('.library-group-toggle')
+  await expect(toggle).toBeVisible()
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+    await toggle.click()
+  }
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+}
+
 test.describe('M1 画布编辑器', () => {
   test('添加、撤销、示例、保存与加载', async ({ page }, testInfo) => {
     const pageErrors: string[] = []
@@ -385,7 +397,9 @@ test('从选区创建组件、编辑接口参数并返回上层', async ({ page 
   await expect(editor.getByLabel('组件名称')).toHaveValue('测试组件')
 
   await editor.getByRole('tab', { name: '组件库' }).click()
-  const nestedPreset = editor.getByRole('button', { name: /PI 控制器/ }).first()
+  const nestedLibrary = editor.locator('.component-library')
+  await expandLibraryGroup(page, nestedLibrary, '控制器')
+  const nestedPreset = nestedLibrary.getByRole('button', { name: /PI 控制器/ }).first()
   await nestedPreset.click()
   const nestedNode = editor.locator('.flow-node-selected')
   await expect(nestedNode).toHaveCount(1)
@@ -419,8 +433,9 @@ test('点击元件或组件放置到视口中央', async ({ page }) => {
   }
 
   await page.getByRole('tab', { name: '组件库' }).click()
-  await page
-    .locator('.component-library')
+  const componentLibrary = page.locator('.component-library')
+  await expandLibraryGroup(page, componentLibrary, '控制器')
+  await componentLibrary
     .getByRole('button', { name: /PI 控制器/ })
     .first()
     .click()
@@ -436,10 +451,9 @@ test('组件可以从组件库拖入画布，双击组件主体进入编辑', as
   await page.goto('/')
   const canvas = page.locator('.canvas')
   await page.getByRole('tab', { name: '组件库' }).click()
-  const preset = page
-    .locator('.component-library')
-    .getByRole('button', { name: /PI 控制器/ })
-    .first()
+  const componentLibrary = page.locator('.component-library')
+  await expandLibraryGroup(page, componentLibrary, '控制器')
+  const preset = componentLibrary.getByRole('button', { name: /PI 控制器/ }).first()
   await preset.dragTo(canvas, { targetPosition: { x: 420, y: 320 } })
   const componentNode = page.locator('.flow-node[data-block-type="component"]')
   await expect(componentNode).toHaveCount(1)
@@ -561,6 +575,7 @@ test('元件库隐藏非最小块，组件库展示组件预设', async ({ page 
   for (const name of ['基础', '滤波', '测量', '功率级', '控制器']) {
     await expect(componentLibrary.getByRole('heading', { name })).toBeVisible()
   }
+  await expandLibraryGroup(page, componentLibrary, '滤波')
   const preset = componentLibrary.getByRole('button', { name: /滑动平均滤波（5点）/ }).first()
   await expect(preset).toBeVisible()
   await preset.click()
@@ -644,10 +659,9 @@ test('正弦分析器内部直接嵌套 SOGI 组件，不展开为底层块', as
 test('点击组件外部保存并退出组件编辑器', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: '组件库' }).click()
-  const preset = page
-    .locator('.component-library')
-    .getByRole('button', { name: /PI 控制器/ })
-    .first()
+  const componentLibrary = page.locator('.component-library')
+  await expandLibraryGroup(page, componentLibrary, '控制器')
+  const preset = componentLibrary.getByRole('button', { name: /PI 控制器/ }).first()
   await preset.click()
   const componentNode = page.locator('.flow-node[data-block-type="component"]')
   await doubleClickNode(page, componentNode.locator('.flow-node-title'))

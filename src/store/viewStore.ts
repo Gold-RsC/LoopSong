@@ -56,6 +56,7 @@ interface ViewState {
   zoomOnScroll: boolean
   showDataLayer: boolean
   showTriggerLayer: boolean
+  libraryGroupExpanded: Record<string, boolean>
   setEdgeStyle: (edgeStyle: EdgeStyle) => void
   toggleEdgeStyle: () => void
   setShowGrid: (showGrid: boolean) => void
@@ -66,6 +67,7 @@ interface ViewState {
   setZoomOnScroll: (zoomOnScroll: boolean) => void
   toggleDataLayer: () => void
   toggleTriggerLayer: () => void
+  setLibraryGroupExpanded: (groupId: string, expanded: boolean) => void
 }
 
 const initialReduceMotion = readBool(REDUCE_MOTION_KEY, false)
@@ -81,6 +83,7 @@ export const useViewStore = create<ViewState>()((set, get) => ({
   zoomOnScroll: readBool(ZOOM_ON_SCROLL_KEY, true),
   showDataLayer: readBool(SHOW_DATA_LAYER_KEY, true),
   showTriggerLayer: readBool(SHOW_TRIGGER_LAYER_KEY, true),
+  libraryGroupExpanded: {},
   setEdgeStyle: (edgeStyle) => {
     persist(EDGE_STYLE_KEY, edgeStyle)
     set({ edgeStyle })
@@ -124,5 +127,13 @@ export const useViewStore = create<ViewState>()((set, get) => ({
     const next = !get().showTriggerLayer
     persist(SHOW_TRIGGER_LAYER_KEY, String(next))
     set({ showTriggerLayer: next })
+  },
+  setLibraryGroupExpanded: (groupId, expanded) => {
+    set((state) => ({
+      libraryGroupExpanded: {
+        ...state.libraryGroupExpanded,
+        [groupId]: expanded,
+      },
+    }))
   },
 }))

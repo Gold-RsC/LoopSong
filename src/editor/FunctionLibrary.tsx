@@ -17,6 +17,7 @@ import { downloadText, readFileAsText, sanitizeFileName } from '../store/persist
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
+import { useViewStore } from '../store/viewStore'
 import { usePlacementContext } from './placement'
 import FunctionModuleDialog from './FunctionModuleDialog'
 
@@ -34,6 +35,14 @@ function isBuiltinModule(module: FunctionModuleDefinition): boolean {
   return module.id.startsWith('builtin.')
 }
 
+function isBuiltinLibraryGroup(groupId: string): boolean {
+  return groupId.startsWith('builtin')
+}
+
+function groupExpansionKey(groupId: string): string {
+  return `function:${groupId}`
+}
+
 export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: boolean }) {
   const [query, setQuery] = useState('')
   const [localModules, setLocalModules] = useState<FunctionModuleDefinition[]>(() =>
@@ -45,6 +54,8 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
   const addFunctionCallInstance = useProjectStore((state) => state.addFunctionCallInstance)
   const running = useEngineStore((state) => state.status.running)
   const pushNotice = useUiStore((state) => state.pushNotice)
+  const libraryGroupExpanded = useViewStore((state) => state.libraryGroupExpanded)
+  const setLibraryGroupExpanded = useViewStore((state) => state.setLibraryGroupExpanded)
 
   useEffect(() => {
     const refresh = () => setLocalModules(loadLocalFunctionModules())
@@ -146,6 +157,7 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
     upsertLocalFunctionModule(saved)
     const synced = useProjectStore.getState().syncFunctionModule(saved)
     setLocalModules(loadLocalFunctionModules())
+    setLibraryGroupExpanded(groupExpansionKey(saved.libraryId ?? 'local'), true)
     setDialogInitial(null)
     pushNotice(
       builtin
@@ -252,6 +264,7 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
     for (const entry of modules) {
       upsertLocalFunctionModule(entry)
     }
+    setLibraryGroupExpanded(groupExpansionKey(libraryId), true)
     return modules.length
   }
 
@@ -343,102 +356,127 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
       </div>
 
       <div className="palette-body component-library-body">
-        {groups.map((group) => (
-          <section
-            className="palette-category function-library-group"
-            key={group.id}
-            style={{ '--cat-color': FUNCTION_COLOR } as CSSProperties}
-          >
-            <header className="palette-category-header">
-              <span className="cat-dot" aria-hidden="true" />
-              <h3>{group.name}</h3>
-              <span className="cat-count">
-                {group.modules.reduce((sum, module) => sum + module.methods.length, 0)}
-              </span>
-              <button
-                className="function-export-btn"
-                type="button"
-                aria-label={`导出函数库 ${group.name}`}
-                title="导出函数库"
-                onClick={() => handleExport(group)}
-              >
-                ⤓
-              </button>
-              {!group.id.startsWith('builtin') && (
-                <button
-                  className="component-delete-btn"
-                  type="button"
-                  disabled={running}
-                  aria-label={`删除函数库 ${group.name}`}
-                  title="删除函数库"
-                  onClick={() => handleDeleteGroup(group)}
-                >
-                  ×
-                </button>
-              )}
-            </header>
-            {group.modules.map((module) => (
-              <div className="function-module-card" key={module.id}>
-                <div className="function-module-header">
-                  <span className="function-module-name" title={module.description}>
-                    {module.name}
-                  </span>
+        {groups.map((group) => {
+          const key = groupExpansionKey(group.id)
+          const expanded =
+            query.trim() !== '' || (libraryGroupExpanded[key] ?? !isBuiltinLibraryGroup(group.id))
+          const bodyId = `function-group-${group.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+          return (
+            <section
+              className={`palette-category function-library-group${expanded ? '' : ' is-collapsed'}`}
+              key={group.id}
+              style={{ '--cat-color': FUNCTION_COLOR } as CSSProperties}
+            >
+              <header className="palette-category-header">
+                <h3 className="library-group-heading">
                   <button
-                    className="function-edit-btn"
+                    type="button"
+                    className="library-group-toggle"
+                    aria-expanded={expanded}
+                    aria-controls={bodyId}
+                    title={expanded ? `收起 ${group.name}` : `展开 ${group.name}`}
+                    onClick={() => setLibraryGroupExpanded(key, !expanded)}
+                  >
+                    <span
+                      className={`library-group-chevron${expanded ? ' is-open' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span className="cat-dot" aria-hidden="true" />
+                    <span className="library-group-title">{group.name}</span>
+                  </button>
+                </h3>
+                <span className="cat-count">
+                  {group.modules.reduce((sum, module) => sum + module.methods.length, 0)}
+                </span>
+                <button
+                  className="function-export-btn"
+                  type="button"
+                  aria-label={`导出函数库 ${group.name}`}
+                  title="导出函数库"
+                  onClick={() => handleExport(group)}
+                >
+                  ⤓
+                </button>
+                {!group.id.startsWith('builtin') && (
+                  <button
+                    className="component-delete-btn"
                     type="button"
                     disabled={running}
-                    aria-label={`编辑函数对象 ${module.name}`}
-                    title={
-                      isBuiltinModule(module)
-                        ? '查看内置函数对象；保存时创建本地副本'
-                        : '编辑函数对象'
-                    }
-                    onClick={() => setDialogInitial(structuredClone(module))}
+                    aria-label={`删除函数库 ${group.name}`}
+                    title="删除函数库"
+                    onClick={() => handleDeleteGroup(group)}
                   >
-                    ✎
+                    ×
                   </button>
-                  {!isBuiltinModule(module) && (
-                    <button
-                      className="component-delete-btn"
-                      type="button"
-                      disabled={running}
-                      aria-label={`删除函数对象 ${module.name}`}
-                      title="删除函数对象"
-                      onClick={() => handleDeleteModule(module)}
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-                <ul className="palette-items">
-                  {module.methods.map((method) => (
-                    <li className="component-item-row function-item-row" key={method.name}>
-                      <button
-                        className="palette-item"
-                        type="button"
-                        draggable={!running}
-                        disabled={running}
-                        title={
-                          running
-                            ? '运行中不可修改拓扑'
-                            : `${module.name} · ${method.description || method.label || method.name}（拖拽或单击添加）`
-                        }
-                        onClick={() => handleAdd(module, method.name)}
-                        onDragStart={(event) => handleDragStart(event, module, method.name)}
-                      >
-                        <span className="item-grip" aria-hidden="true" />
-                        <span className="item-label">{method.label ?? method.name}</span>
-                        <span className="item-type">
-                          {method.inputs.length}→{method.outputs.length}
+                )}
+              </header>
+              {expanded && (
+                <div className="library-group-body" id={bodyId}>
+                  {group.modules.map((module) => (
+                    <div className="function-module-card" key={module.id}>
+                      <div className="function-module-header">
+                        <span className="function-module-name" title={module.description}>
+                          {module.name}
                         </span>
-                      </button>
-                    </li>
+                        <button
+                          className="function-edit-btn"
+                          type="button"
+                          disabled={running}
+                          aria-label={`编辑函数对象 ${module.name}`}
+                          title={
+                            isBuiltinModule(module)
+                              ? '查看内置函数对象；保存时创建本地副本'
+                              : '编辑函数对象'
+                          }
+                          onClick={() => setDialogInitial(structuredClone(module))}
+                        >
+                          ✎
+                        </button>
+                        {!isBuiltinModule(module) && (
+                          <button
+                            className="component-delete-btn"
+                            type="button"
+                            disabled={running}
+                            aria-label={`删除函数对象 ${module.name}`}
+                            title="删除函数对象"
+                            onClick={() => handleDeleteModule(module)}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                      <ul className="palette-items">
+                        {module.methods.map((method) => (
+                          <li className="component-item-row function-item-row" key={method.name}>
+                            <button
+                              className="palette-item"
+                              type="button"
+                              draggable={!running}
+                              disabled={running}
+                              title={
+                                running
+                                  ? '运行中不可修改拓扑'
+                                  : `${module.name} · ${method.description || method.label || method.name}（拖拽或单击添加）`
+                              }
+                              onClick={() => handleAdd(module, method.name)}
+                              onDragStart={(event) => handleDragStart(event, module, method.name)}
+                            >
+                              <span className="item-grip" aria-hidden="true" />
+                              <span className="item-label">{method.label ?? method.name}</span>
+                              <span className="item-type">
+                                {method.inputs.length}→{method.outputs.length}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   ))}
-                </ul>
-              </div>
-            ))}
-          </section>
-        ))}
+                </div>
+              )}
+            </section>
+          )
+        })}
         {groups.length === 0 && (
           <p className="palette-no-result">
             {query.trim() ? '没有匹配的函数对象' : '还没有函数对象。导入 .js，或新建对象。'}
