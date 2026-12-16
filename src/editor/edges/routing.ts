@@ -603,7 +603,7 @@ export function buildRoutedEdges(
   connections: Connection[],
   selectedConnectionId: string | null,
   nodeLookup: ReadonlyMap<string, RoutingNode>,
-  triggerConnectionIds: ReadonlySet<string> = new Set(),
+  signalKinds: ReadonlyMap<string, 'number' | 'bool' | 'trigger'> = new Map(),
   feedbackConnectionIds: ReadonlySet<string> = new Set(),
 ): Edge[] {
   const nodes = [...nodeLookup.values()]
@@ -627,7 +627,8 @@ export function buildRoutedEdges(
   }
   if (prepared.length === 0) {
     return connections.map((connection) => {
-      const trigger = triggerConnectionIds.has(connection.id)
+      const signalKind = signalKinds.get(connection.id) ?? 'number'
+      const trigger = signalKind === 'trigger'
       const feedback = feedbackConnectionIds.has(connection.id)
       return {
         id: connection.id,
@@ -637,11 +638,10 @@ export function buildRoutedEdges(
         target: connection.to.blockId,
         targetHandle: connection.to.port,
         selected: connection.id === selectedConnectionId,
-        className: `flow-edge ${trigger ? 'flow-edge-trigger' : 'flow-edge-data'}${
-          feedback ? ' flow-edge-feedback' : ''
-        }`,
+        className: `flow-edge flow-edge-${signalKind}${feedback ? ' flow-edge-feedback' : ''}`,
         data: {
           flowLayer: trigger ? 'trigger' : 'data',
+          signalKind,
           feedback,
         },
       }
@@ -679,7 +679,8 @@ export function buildRoutedEdges(
   }
 
   return connections.map((connection) => {
-    const trigger = triggerConnectionIds.has(connection.id)
+    const signalKind = signalKinds.get(connection.id) ?? 'number'
+    const trigger = signalKind === 'trigger'
     const feedback = feedbackConnectionIds.has(connection.id)
     return {
       id: connection.id,
@@ -689,6 +690,7 @@ export function buildRoutedEdges(
         midpoint: midpoints.get(connection.id),
         fallback: fallbackIds.has(connection.id),
         flowLayer: trigger ? 'trigger' : 'data',
+        signalKind,
         feedback,
       },
       source: connection.from.blockId,
@@ -696,9 +698,7 @@ export function buildRoutedEdges(
       target: connection.to.blockId,
       targetHandle: connection.to.port,
       selected: connection.id === selectedConnectionId,
-      className: `flow-edge ${trigger ? 'flow-edge-trigger' : 'flow-edge-data'}${
-        feedback ? ' flow-edge-feedback' : ''
-      }`,
+      className: `flow-edge flow-edge-${signalKind}${feedback ? ' flow-edge-feedback' : ''}`,
     }
   })
 }

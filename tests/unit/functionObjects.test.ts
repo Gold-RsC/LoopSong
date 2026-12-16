@@ -323,3 +323,31 @@ module.exports = { init, fact }`,
     expect(outputOf(simulation, 'call', 7)).toBe(1)
   })
 })
+
+describe('触发冻结状态上报', () => {
+  it('触发为低时不执行且不读取输入，冻结块 id 被上报；恢复高电平后可继续执行', () => {
+    const simulation = compile(
+      projectWith(
+        [
+          block('src', 'constant', { value: 3 }),
+          block('gate', 'constant', { value: 0 }),
+          block('gate-trig', 'triggerOut', { mode: 'level' }),
+          block('gain', 'gain', { k: 2 }),
+        ],
+        [
+          connection('c1', ['src', 'v'], ['gain', 'u']),
+          connection('c0', ['gate', 'v'], ['gate-trig', 'u']),
+          connection('c2', ['gate-trig', 'trig'], ['gain', '__trigger']),
+        ],
+      ),
+    )
+    simulation.advance(1)
+    expect([...simulation.getFrozenBlockIds()]).toContain('gain')
+    expect(outputOf(simulation, 'gain')).toBe(0)
+    simulation.updateParams('src', { value: 5 })
+    simulation.updateParams('gate', { value: 1 })
+    simulation.advance(1)
+    expect(simulation.getFrozenBlockIds()).toHaveLength(0)
+    expect(outputOf(simulation, 'gain')).toBe(10)
+  })
+})

@@ -42,7 +42,8 @@ export default function RoutedEdge({
           targetPosition,
           borderRadius: 8,
         })[0])
-  const flowLayer = data?.flowLayer === 'trigger' ? 'trigger' : 'data'
+  const signalKind =
+    data?.signalKind === 'trigger' || data?.signalKind === 'bool' ? data.signalKind : 'number'
   const feedback = data?.feedback === true
   const midpoint =
     data?.midpoint && typeof data.midpoint === 'object'
@@ -61,7 +62,7 @@ export default function RoutedEdge({
       />
       <path
         d={path}
-        className={`flow-edge-pulse flow-edge-pulse-${flowLayer}`}
+        className={`flow-edge-pulse flow-edge-pulse-${signalKind}`}
         fill="none"
         aria-hidden="true"
       />

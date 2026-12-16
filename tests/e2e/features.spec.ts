@@ -691,6 +691,64 @@ test('未连接输入可直接设定常数，端口接线后设定值停用', as
   await expect(page.locator('.flow-node[data-block-id="sum"] .flow-port-constant-x')).toHaveCount(0)
 })
 
+test('触发为低时节点冻结并显示不读取输入', async ({ page }) => {
+  await page.goto('/')
+  const project = {
+    version: 1,
+    meta: {
+      name: '冻结示例',
+      createdAt: '2026-12-16T00:00:00.000Z',
+      updatedAt: '2026-12-16T00:00:00.000Z',
+    },
+    global: { tickRate: 20000, mode: 'max' },
+    blocks: [
+      {
+        id: 'src',
+        type: 'constant',
+        name: '源',
+        position: { x: 80, y: 120 },
+        params: { value: 3 },
+      },
+      {
+        id: 'gate',
+        type: 'constant',
+        name: '门控',
+        position: { x: 80, y: 240 },
+        params: { value: 0 },
+      },
+      {
+        id: 'trig',
+        type: 'triggerOut',
+        name: '电平触发',
+        position: { x: 240, y: 240 },
+        params: { mode: 'level' },
+      },
+      { id: 'gain', type: 'gain', name: '增益', position: { x: 420, y: 120 }, params: { k: 2 } },
+    ],
+    connections: [
+      { id: 'c1', from: { blockId: 'src', port: 'v' }, to: { blockId: 'gain', port: 'u' } },
+      { id: 'c0', from: { blockId: 'gate', port: 'v' }, to: { blockId: 'trig', port: 'u' } },
+      {
+        id: 'c2',
+        from: { blockId: 'trig', port: 'trig' },
+        to: { blockId: 'gain', port: '__trigger' },
+      },
+    ],
+    components: [],
+  }
+  await page.locator('[data-testid="project-file-input"]').setInputFiles({
+    name: 'freeze.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(project)),
+  })
+  const gain = page.locator('.flow-node[data-block-id="gain"]')
+  await expect(gain).toBeVisible()
+  await page.getByRole('button', { name: '单步', exact: true }).click()
+  await expect(gain).toHaveClass(/flow-node-frozen/)
+  await expect(gain.locator('.flow-node-frozen-badge')).toContainText('冻结 · 不读取')
+  await expect(page.locator('.flow-edge-blocked')).toHaveCount(2)
+})
+
 test('画布流图层可在数据流层与触发流层之间切换', async ({ page }) => {
   await page.goto('/')
   await loadExample(page)

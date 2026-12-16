@@ -134,6 +134,8 @@ export class Simulation {
   private constexprOrder: RuntimeBlock[]
   /** 上游参数变化后，下一 tick 重新折叠一次。 */
   private constexprDirty = false
+  /** 最近一个 tick 因触发输入为低而冻结（不执行、不读取输入）的运行时块 id。 */
+  private lastFrozenBlockIds: string[] = []
 
   constructor(
     blocks: RuntimeBlock[],
@@ -163,6 +165,7 @@ export class Simulation {
 
   reset(): void {
     this.onRuntimeReset?.()
+    this.lastFrozenBlockIds = []
     this.tick = 0
     this.values.fill(0)
     this.delayed.fill(0)
@@ -246,6 +249,10 @@ export class Simulation {
       block.inputFallbacks[index] = active ? (raw as number) : 0
       block.inputConnected[index] = wired || active
     }
+  }
+
+  getFrozenBlockIds(): readonly string[] {
+    return this.lastFrozenBlockIds
   }
 
   getScopeFrames(): ScopeFrame[] {
@@ -475,11 +482,13 @@ export class Simulation {
     const time = this.tick / this.tickRate
     this.activeGroups.clear()
     this.executed.length = 0
+    this.lastFrozenBlockIds = []
     for (const block of this.executionOrder) {
       if (block.constexpr) {
         continue
       }
       if (block.triggerGroups.length > 0 && !this.isBlockTriggered(block)) {
+        this.lastFrozenBlockIds.push(block.id)
         continue
       }
       this.readInputs(block)

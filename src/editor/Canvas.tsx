@@ -17,6 +17,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react'
 import { COMPONENT_TRIGGER_PORT_ID, getDefinitionForBlock } from '../components/definitions'
+import { inferSignalTypes } from '../components/signalTypes'
 import { loadLocalComponents } from '../components/library'
 import { builtinComponents } from '../components/presets'
 import { loadLocalFunctions } from '../functions/library'
@@ -44,6 +45,7 @@ function buildNodes(
   selectedBlockIds: string[],
   connectingSourceId: string | null,
   feedbackInputsByBlock?: ReadonlyMap<string, string[]>,
+  frozenBlockIds: ReadonlySet<string> = new Set(),
 ): BlockFlowNode[] {
   const selected = new Set(selectedBlockIds)
   return blocks.map((block) => ({
@@ -54,6 +56,7 @@ function buildNodes(
       blockId: block.id,
       connecting: block.id === connectingSourceId,
       feedbackInputs: feedbackInputsByBlock?.get(block.id),
+      frozen: frozenBlockIds.has(block.id),
     },
     selected: selected.has(block.id),
   }))
@@ -62,11 +65,12 @@ function buildNodes(
 function buildDefaultEdges(
   connections: ProjectConnection[],
   selectedConnectionId: string | null,
-  triggerConnectionIds: ReadonlySet<string> = new Set(),
+  signalKinds: ReadonlyMap<string, 'number' | 'bool' | 'trigger'> = new Map(),
   feedbackConnectionIds: ReadonlySet<string> = new Set(),
 ): Edge[] {
   return connections.map((connection) => {
-    const trigger = triggerConnectionIds.has(connection.id)
+    const signalKind = signalKinds.get(connection.id) ?? 'number'
+    const trigger = signalKind === 'trigger'
     const feedback = feedbackConnectionIds.has(connection.id)
     return {
       id: connection.id,
@@ -76,10 +80,13 @@ function buildDefaultEdges(
       target: connection.to.blockId,
       targetHandle: connection.to.port,
       selected: connection.id === selectedConnectionId,
-      className: `flow-edge ${trigger ? 'flow-edge-trigger' : 'flow-edge-data'}${
-        feedback ? ' flow-edge-feedback' : ''
-      }`,
-      data: { flowLayer: trigger ? 'trigger' : 'data', feedback, style: 'default' },
+      className: `flow-edge flow-edge-${signalKind}${feedback ? ' flow-edge-feedback' : ''}`,
+      data: {
+        flowLayer: trigger ? 'trigger' : 'data',
+        signalKind,
+        feedback,
+        style: 'default',
+      },
     }
   })
 }
@@ -107,6 +114,7 @@ function CanvasInner() {
   const beginEdit = useProjectStore((state) => state.beginEdit)
   const endEdit = useProjectStore((state) => state.endEdit)
   const running = useEngineStore((state) => state.status.running)
+  const frozenBlocksRaw = useEngineStore((state) => state.status.frozenBlocks)
   const fitViewRequest = useProjectStore((state) => state.fitViewRequest)
   const theme = useThemeStore((state) => state.theme)
   const edgeStyle = useViewStore((state) => state.edgeStyle)
@@ -181,9 +189,33 @@ function CanvasInner() {
     return result
   }, [feedbackConnectionIds, graph.connections])
 
+  const frozenBlockIds = useMemo(() => {
+    const result = new Set<string>()
+    if (editStack.length > 0) {
+      return result
+    }
+    const frozen = frozenBlocksRaw ?? []
+    if (frozen.length === 0) {
+      return result
+    }
+    for (const block of graph.blocks) {
+      if (frozen.some((id) => id === block.id || id.startsWith(`${block.id}::`))) {
+        result.add(block.id)
+      }
+    }
+    return result
+  }, [editStack.length, frozenBlocksRaw, graph.blocks])
+
   const nodes = useMemo(
-    () => buildNodes(graph.blocks, selectedBlockIds, connectingSourceId, feedbackInputsByBlock),
-    [connectingSourceId, feedbackInputsByBlock, graph.blocks, selectedBlockIds],
+    () =>
+      buildNodes(
+        graph.blocks,
+        selectedBlockIds,
+        connectingSourceId,
+        feedbackInputsByBlock,
+        frozenBlockIds,
+      ),
+    [connectingSourceId, feedbackInputsByBlock, frozenBlockIds, graph.blocks, selectedBlockIds],
   )
   const nodeIds = useMemo(() => graph.blocks.map((block) => block.id), [graph.blocks])
   const internalNodes = useInternalNodes(nodeIds)
@@ -191,28 +223,64 @@ function CanvasInner() {
     () => new Map(internalNodes.map((node) => [node.id, node])),
     [internalNodes],
   )
-  const triggerConnectionIds = useMemo(() => {
+  const declaredInputKinds = useMemo(
+    () =>
+      graph.component
+        ? new Map(graph.component.inputs.map((port) => [port.id, port.kind ?? ('number' as const)]))
+        : undefined,
+    [graph.component],
+  )
+  const signalTypes = useMemo(
+    () =>
+      inferSignalTypes(
+        graph.blocks,
+        graph.connections,
+        project.components,
+        declaredInputKinds,
+        project.functionModules ?? [],
+      ),
+    [
+      declaredInputKinds,
+      graph.blocks,
+      graph.connections,
+      project.components,
+      project.functionModules,
+    ],
+  )
+  const signalKinds = useMemo(() => {
     const definitions = new Map(
       graph.blocks.map((block) => [
         block.id,
         getDefinitionForBlock(block, project.components, project.functionModules ?? []),
       ]),
     )
-    const result = new Set<string>()
+    const result = new Map<string, 'number' | 'bool' | 'trigger'>()
     for (const connection of graph.connections) {
-      const source = definitions.get(connection.from.blockId)
-      const target = definitions.get(connection.to.blockId)
-      const sourceTrigger =
-        source?.outputs.find((port) => port.id === connection.from.port)?.kind === 'trigger'
-      const targetTrigger =
-        connection.to.port === COMPONENT_TRIGGER_PORT_ID ||
-        target?.inputs.find((port) => port.id === connection.to.port)?.kind === 'trigger'
-      if (sourceTrigger || targetTrigger) {
-        result.add(connection.id)
+      const sourceType = signalTypes.get(`${connection.from.blockId}:${connection.from.port}`)
+      const targetDefinition = definitions.get(connection.to.blockId)
+      const targetPort =
+        connection.to.port === COMPONENT_TRIGGER_PORT_ID
+          ? { kind: 'trigger' as const }
+          : targetDefinition?.inputs.find((port) => port.id === connection.to.port)
+      let kind: 'number' | 'bool' | 'trigger' = 'number'
+      if (sourceType === 'trigger' || targetPort?.kind === 'trigger') {
+        kind = 'trigger'
+      } else if (sourceType === 'bool' || targetPort?.kind === 'bool') {
+        kind = 'bool'
+      }
+      result.set(connection.id, kind)
+    }
+    return result
+  }, [graph.blocks, graph.connections, project.components, project.functionModules, signalTypes])
+  const triggerConnectionIds = useMemo(() => {
+    const result = new Set<string>()
+    for (const [connectionId, kind] of signalKinds) {
+      if (kind === 'trigger') {
+        result.add(connectionId)
       }
     }
     return result
-  }, [graph.blocks, graph.connections, project.components, project.functionModules])
+  }, [signalKinds])
 
   const visibleConnections = useMemo(
     () =>
@@ -228,26 +296,43 @@ function CanvasInner() {
         ? buildDefaultEdges(
             visibleConnections,
             selectedConnectionId,
-            triggerConnectionIds,
+            signalKinds,
             feedbackConnectionIds,
           )
         : buildRoutedEdges(
             visibleConnections,
             selectedConnectionId,
             nodeLookup as unknown as ReadonlyMap<string, RoutingNode>,
-            triggerConnectionIds,
+            signalKinds,
             feedbackConnectionIds,
           )
-    return built.map((edge) =>
-      triggerConnectionIds.has(edge.id) ? { ...edge, markerEnd: 'url(#flow-trigger-arrow)' } : edge,
-    )
+    return built.map((edge) => {
+      const signalKind = signalKinds.get(edge.id) ?? 'number'
+      const markerEnd =
+        signalKind === 'trigger'
+          ? 'url(#flow-trigger-arrow)'
+          : signalKind === 'bool'
+            ? 'url(#flow-bool-arrow)'
+            : 'url(#flow-number-arrow)'
+      const blocked = frozenBlockIds.has(String(edge.target))
+      return {
+        ...edge,
+        markerEnd,
+        className: `${edge.className ?? 'flow-edge'}${blocked ? ' flow-edge-blocked' : ''}`,
+        data: {
+          ...(typeof edge.data === 'object' && edge.data !== null ? edge.data : {}),
+          blocked,
+        },
+      }
+    })
   }, [
     edgeStyle,
     feedbackConnectionIds,
+    frozenBlockIds,
+    signalKinds,
     visibleConnections,
     nodeLookup,
     selectedConnectionId,
-    triggerConnectionIds,
   ])
 
   const onNodesChange: OnNodesChange<BlockFlowNode> = useCallback(
@@ -546,6 +631,28 @@ function CanvasInner() {
             orient="auto-start-reverse"
           >
             <path d="M9 5 L2 1 L0 5 L2 9 Z" fill="#e879f9" />
+          </marker>
+          <marker
+            id="flow-bool-arrow"
+            viewBox="0 0 10 10"
+            refX="8"
+            refY="5"
+            markerWidth="6"
+            markerHeight="6"
+            orient="auto-start-reverse"
+          >
+            <path d="M9 5 L2 1 L0 5 L2 9 Z" fill="#9bd49d" />
+          </marker>
+          <marker
+            id="flow-number-arrow"
+            viewBox="0 0 10 10"
+            refX="8"
+            refY="5"
+            markerWidth="6"
+            markerHeight="6"
+            orient="auto-start-reverse"
+          >
+            <path d="M9 5 L2 1 L0 5 L2 9 Z" fill="#f2b94b" />
           </marker>
         </defs>
       </svg>

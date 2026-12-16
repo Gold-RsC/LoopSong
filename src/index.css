@@ -35,6 +35,9 @@
   --node-shadow-selected: 0 14px 34px rgba(0, 0, 0, 0.45);
   --handle-ring: #0b0e13;
   --edge-color: #415066;
+  --signal-number: #f2b94b;
+  --signal-bool: #9bd49d;
+  --signal-trigger: #e879f9;
   --minimap-bg: #10151c;
   --minimap-mask: rgba(6, 9, 13, 0.72);
   --attribution-bg: rgba(10, 13, 18, 0.65);
@@ -89,6 +92,9 @@
   --node-shadow-selected: 0 14px 34px rgba(31, 45, 61, 0.18);
   --handle-ring: #ffffff;
   --edge-color: #93a4b8;
+  --signal-number: #f2b94b;
+  --signal-bool: #9bd49d;
+  --signal-trigger: #e879f9;
   --minimap-bg: #ffffff;
   --minimap-mask: rgba(255, 255, 255, 0.72);
   --attribution-bg: rgba(255, 255, 255, 0.7);
@@ -1432,19 +1438,19 @@ button:disabled {
 }
 
 .flow-port-bool .flow-port-label {
-  color: #9bd49d;
+  color: var(--signal-bool, #9bd49d);
 }
 
 .flow-port.flow-port-bool .react-flow__handle {
-  background: #9bd49d;
+  background: var(--signal-bool, #9bd49d);
 }
 
 .flow-port-trigger .flow-port-label {
-  color: #e879f9;
+  color: var(--signal-trigger, #e879f9);
 }
 
 .flow-port.flow-port-trigger .react-flow__handle {
-  background: #e879f9;
+  background: var(--signal-trigger, #e879f9);
 }
 
 .flow-port-input.flow-port-trigger {
@@ -1457,7 +1463,7 @@ button:disabled {
   width: 9px;
   height: 9px;
   border: 2px solid var(--handle-ring);
-  background: var(--node-color);
+  background: var(--signal-number, #f2b94b);
 }
 
 .flow-port .react-flow__handle-left {
@@ -4623,7 +4629,7 @@ button.status-chip.status-error:hover {
 }
 
 .flow-port.flow-port-trigger .react-flow__handle {
-  background: #e879f9;
+  background: var(--signal-trigger, #e879f9);
   border-radius: 1.5px;
 }
 
@@ -4651,12 +4657,16 @@ button.status-chip.status-error:hover {
   pointer-events: none;
 }
 
-.react-flow__edge.flow-edge-data .react-flow__edge-path {
-  stroke: var(--edge-color);
+.react-flow__edge.flow-edge-number .react-flow__edge-path {
+  stroke: var(--signal-number, #f2b94b);
+}
+
+.react-flow__edge.flow-edge-bool .react-flow__edge-path {
+  stroke: var(--signal-bool, #9bd49d);
 }
 
 .react-flow__edge.flow-edge-trigger .react-flow__edge-path {
-  stroke: #e879f9;
+  stroke: var(--signal-trigger, #e879f9);
   stroke-width: 1.5;
   stroke-dasharray: 6 4;
 }
@@ -4781,16 +4791,24 @@ button.status-chip.status-error:hover {
   stroke-linecap: round;
 }
 
-.flow-edge-pulse-data {
-  stroke: var(--edge-color);
+.flow-edge-pulse-number,
+.flow-edge-pulse-bool {
   stroke-width: 2.4;
   stroke-dasharray: 2 46;
   opacity: 0.85;
   animation: flow-pulse-data 2.4s linear infinite;
 }
 
+.flow-edge-pulse-number {
+  stroke: var(--signal-number, #f2b94b);
+}
+
+.flow-edge-pulse-bool {
+  stroke: var(--signal-bool, #9bd49d);
+}
+
 .flow-edge-pulse-trigger {
-  stroke: #e879f9;
+  stroke: var(--signal-trigger, #e879f9);
   stroke-width: 2.4;
   stroke-dasharray: 6 34;
   opacity: 0.95;
@@ -4814,17 +4832,11 @@ button.status-chip.status-error:hover {
   opacity: 0;
 }
 
-.react-flow__edge.flow-edge-data.flow-edge-feedback .react-flow__edge-path {
-  stroke: #ffc857;
+.react-flow__edge.flow-edge-feedback .react-flow__edge-path {
   stroke-dasharray: 10 4 2 4;
 }
 
-.react-flow__edge.flow-edge-trigger.flow-edge-feedback .react-flow__edge-path {
-  stroke-dasharray: 10 4 2 4;
-}
-
-.react-flow__edge.flow-edge-data.flow-edge-feedback .flow-edge-pulse {
-  stroke: #ffc857;
+.react-flow__edge.flow-edge-feedback .flow-edge-pulse {
   stroke-dasharray: 4 44;
 }
 
@@ -4866,4 +4878,36 @@ button.status-chip.status-error:hover {
   box-shadow:
     0 0 0 1px rgba(232, 121, 249, 0.28),
     var(--node-shadow);
+}
+
+/* ── 冻结（触发为低）与不读取数据状态 ───────────── */
+
+.react-flow__edge.flow-edge-blocked .flow-edge-pulse {
+  display: none;
+}
+
+.react-flow__edge.flow-edge-blocked .react-flow__edge-path {
+  opacity: 0.38;
+}
+
+.flow-node-frozen .flow-port-input:not(.flow-port-trigger) {
+  opacity: 0.36;
+}
+
+.flow-node-frozen .flow-port-input.flow-port-trigger .react-flow__handle {
+  background: transparent;
+  border-color: var(--signal-trigger, #e879f9);
+}
+
+.flow-node-frozen-badge {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid rgba(147, 164, 184, 0.45);
+  border-radius: 999px;
+  background: rgba(147, 164, 184, 0.12);
+  color: var(--text-dim);
+  font-size: 9px;
+  line-height: 15px;
+  white-space: nowrap;
+  cursor: help;
 }

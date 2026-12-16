@@ -15,6 +15,8 @@ export interface EngineStatus {
   /** 运行时错误的结构化诊断；编译错误仍通过 issues 传递。 */
   errorIssue: ValidationIssue | null
   liveParams: Record<string, Record<string, number>>
+  /** 最近一个 tick 因触发为低而冻结的运行时块 id（用于界面展示“不读取数据”）。 */
+  frozenBlocks: string[]
 }
 
 export interface ScopeChannelFrame {
@@ -47,5 +49,6 @@ export function idleStatus(tickRate = 20000, mode: RunMode = 'realtime'): Engine
     error: null,
     errorIssue: null,
     liveParams: {},
+    frozenBlocks: [],
   }
 }

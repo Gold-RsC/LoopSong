@@ -14,7 +14,7 @@ import { useEngineStore } from '../../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../../store/projectStore'
 
 export type BlockFlowNode = Node<
-  { blockId: string; connecting?: boolean; feedbackInputs?: string[] },
+  { blockId: string; connecting?: boolean; feedbackInputs?: string[]; frozen?: boolean },
   'block'
 >
 
@@ -181,8 +181,8 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
       }${selected ? ' flow-node-selected' : ''}${
         data.connecting ? ' flow-node-connecting' : ''
       }${hasTriggerConnection ? ' flow-node-has-trigger' : ''}${
-        issueLevel ? ` flow-node-${issueLevel}` : ''
-      }`}
+        data.frozen ? ' flow-node-frozen' : ''
+      }${issueLevel ? ` flow-node-${issueLevel}` : ''}`}
       style={style}
       data-testid="block-node"
       data-block-id={block.id}
@@ -226,6 +226,14 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
             title={issueLevel === 'error' ? '存在校验错误' : '存在校验警告'}
           >
             !
+          </span>
+        )}
+        {data.frozen && (
+          <span
+            className="flow-node-frozen-badge"
+            title="触发为低：当前 tick 不执行、不读取输入数据，状态与输出保持不变"
+          >
+            冻结 · 不读取
           </span>
         )}
         {definition.label !== block.name && (

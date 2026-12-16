@@ -270,6 +270,7 @@ export class EngineHost {
       error: this.error,
       errorIssue: this.errorIssue,
       liveParams: this.simulation?.getLiveParams() ?? {},
+      frozenBlocks: [...(this.simulation?.getFrozenBlockIds() ?? [])],
     }
   }
 
