@@ -39,6 +39,7 @@ import {
   createSinCosBlock,
   createSqrtBlock,
 } from './math'
+import { createProbeBlock } from './probe'
 import {
   createDivideBlock,
   createIntegratorBlock,
@@ -63,6 +64,8 @@ export function createRuntimeBlock(ctx: BlockContext): RuntimeBlock {
       return createGainBlock(ctx)
     case 'scope':
       return createScopeBlock(ctx)
+    case 'probe':
+      return createProbeBlock(ctx)
     case 'componentInput':
     case 'componentOutput':
       return createComponentAliasBlock(ctx)

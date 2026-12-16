@@ -1,4 +1,9 @@
-import { getBlockDefinition, type BlockDefinition, type ParamField } from '../blocks/catalog'
+import {
+  getBlockDefinition,
+  PROBE_BLOCK_TYPE,
+  type BlockDefinition,
+  type ParamField,
+} from '../blocks/catalog'
 import {
   FUNCTION_CALL_BLOCK_TYPE,
   functionCallToBlockDefinition,
@@ -137,7 +142,8 @@ function withTriggerPort(definition: BlockDefinition): BlockDefinition {
     definition.type === COMPONENT_INPUT_TYPE ||
     definition.type === COMPONENT_OUTPUT_TYPE ||
     definition.type === COMPONENT_PARAM_TYPE ||
-    definition.type === 'scope'
+    definition.type === 'scope' ||
+    definition.type === PROBE_BLOCK_TYPE
   ) {
     return definition
   }

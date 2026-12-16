@@ -1,6 +1,11 @@
 import { useMemo, type CSSProperties } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { getBlockCategory, isForcedConstexprType, type ParamField } from '../../blocks/catalog'
+import {
+  getBlockCategory,
+  isForcedConstexprType,
+  PROBE_BLOCK_TYPE,
+  type ParamField,
+} from '../../blocks/catalog'
 import {
   COMPONENT_INPUT_TYPE,
   COMPONENT_OUTPUT_TYPE,
@@ -60,6 +65,22 @@ function formatNumber(value: number): string {
     return value.toExponential(2)
   }
   return String(Number(value.toPrecision(4)))
+}
+
+function formatProbeValue(value: number, decimals: number): string {
+  if (Number.isNaN(value)) {
+    return 'NaN'
+  }
+  if (!Number.isFinite(value)) {
+    return value > 0 ? '+∞' : '−∞'
+  }
+  const normalized = Object.is(value, -0) ? 0 : value
+  const places = Math.min(6, Math.max(0, Math.round(decimals)))
+  const magnitude = Math.abs(normalized)
+  if (magnitude !== 0 && (magnitude >= 1e6 || magnitude < 1e-4)) {
+    return normalized.toExponential(Math.min(3, places))
+  }
+  return normalized.toFixed(places)
 }
 
 function formatParamValue(field: ParamField, value: unknown): string {
@@ -150,6 +171,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   })
   const issueLevel = runtimeErrorHere ? 'error' : validationIssueLevel
   const liveParams = useEngineStore((state) => state.status.liveParams[id])
+  const probeReading = useEngineStore((state) => state.status.probeReadings[id])
   const running = useEngineStore((state) => state.status.running)
   const startConnection = useProjectStore((state) => state.startConnection)
 
@@ -177,11 +199,34 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     .map((key) => ({ key, field: definition.fields.find((candidate) => candidate.key === key) }))
     .filter((entry): entry is { key: string; field: ParamField } => Boolean(entry.field))
 
+  const isProbe = block.type === PROBE_BLOCK_TYPE
+  const probeSource = isProbe ? incomingSources.get('u') : undefined
+  const probeSourceKind = probeSource
+    ? signalTypes.get(`${probeSource.blockId}:${probeSource.port}`)
+    : undefined
+  const probeIsLogic = probeSourceKind === 'bool' || probeSourceKind === 'trigger'
+  const probeDecimals =
+    typeof block.params.decimals === 'number' && Number.isFinite(block.params.decimals)
+      ? block.params.decimals
+      : 3
+  const probeUnit = typeof block.params.unit === 'string' ? block.params.unit.trim() : ''
+  const probeShowMinMax =
+    typeof block.params.showMinMax === 'boolean' ? block.params.showMinMax : true
+  const probeHold = block.params.hold === true
+  const probeInvalid = Boolean(probeReading && !Number.isFinite(probeReading.value))
+  const probeValueText = !probeReading
+    ? '—'
+    : probeIsLogic && Number.isFinite(probeReading.value)
+      ? probeReading.value >= 0.5
+        ? '高'
+        : '低'
+      : formatProbeValue(probeReading.value, probeDecimals)
+
   return (
     <div
       className={`flow-node${block.type === 'component' ? ' flow-node-component' : ''}${
-        constexpr ? ' flow-node-constexpr' : ''
-      }${selected ? ' flow-node-selected' : ''}${
+        isProbe ? ' flow-node-probe' : ''
+      }${constexpr ? ' flow-node-constexpr' : ''}${selected ? ' flow-node-selected' : ''}${
         data.connecting ? ' flow-node-connecting' : ''
       }${hasTriggerConnection ? ' flow-node-has-trigger' : ''}${
         data.frozen ? ' flow-node-frozen' : ''
@@ -245,6 +290,44 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
           </span>
         )}
       </header>
+
+      {isProbe && (
+        <div
+          className={`probe-readout${probeIsLogic ? ` probe-readout-${probeSourceKind}` : ''}${
+            probeInvalid ? ' is-invalid' : ''
+          }`}
+          data-testid="probe-readout"
+        >
+          <div className="probe-main">
+            <span
+              className="probe-value"
+              title={probeReading ? `原始值：${probeReading.value}` : '等待仿真采样'}
+            >
+              {probeValueText}
+            </span>
+            {!probeIsLogic && probeUnit && <span className="probe-unit">{probeUnit}</span>}
+            {!probeIsLogic && connectedPorts.has('ref') && (
+              <span className="probe-ref-badge" title="已接入参考 / 地：读数 = 探针 − 参考">
+                −ref
+              </span>
+            )}
+            {probeHold && (
+              <span
+                className="probe-hold-badge"
+                title="HOLD：保持当前读数；在属性面板取消后可继续跟随输入"
+              >
+                HOLD
+              </span>
+            )}
+          </div>
+          {probeReading && probeShowMinMax && !probeIsLogic && (
+            <div className="probe-stats">
+              <span>MIN {formatProbeValue(probeReading.min, probeDecimals)}</span>
+              <span>MAX {formatProbeValue(probeReading.max, probeDecimals)}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="flow-node-body">
         {definition.inputs.map((port, portIndex) => {

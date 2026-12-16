@@ -271,6 +271,7 @@ export class EngineHost {
       errorIssue: this.errorIssue,
       liveParams: this.simulation?.getLiveParams() ?? {},
       frozenBlocks: [...(this.simulation?.getFrozenBlockIds() ?? [])],
+      probeReadings: { ...(this.simulation?.getProbeReadings() ?? {}) },
     }
   }
 

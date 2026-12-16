@@ -1,4 +1,4 @@
-import { isForcedConstexprType, type BlockDefinition } from '../blocks/catalog'
+import { isForcedConstexprType, PROBE_BLOCK_TYPE, type BlockDefinition } from '../blocks/catalog'
 import {
   COMPONENT_BLOCK_TYPE,
   COMPONENT_INPUT_TYPE,
@@ -195,6 +195,7 @@ function expandGraph(
         isForcedConstexprType(block.type) ||
         (!triggered &&
           block.type !== FUNCTION_CALL_BLOCK_TYPE &&
+          block.type !== PROBE_BLOCK_TYPE &&
           context.constexprParent &&
           (block.type === COMPONENT_INPUT_TYPE ||
             block.type === COMPONENT_OUTPUT_TYPE ||

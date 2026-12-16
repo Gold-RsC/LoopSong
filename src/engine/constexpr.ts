@@ -1,4 +1,4 @@
-import { isForcedConstexprType, type BlockDefinition } from '../blocks/catalog'
+import { isForcedConstexprType, PROBE_BLOCK_TYPE, type BlockDefinition } from '../blocks/catalog'
 import {
   COMPONENT_BLOCK_TYPE,
   COMPONENT_INPUT_TYPE,
@@ -210,6 +210,9 @@ export function checkConstexprMark(
   }
   if (block.type === FUNCTION_CALL_BLOCK_TYPE) {
     return { ok: false, reason: '函数对象方法由触发驱动并可能修改实例状态，不能折叠为常量表达式' }
+  }
+  if (block.type === PROBE_BLOCK_TYPE) {
+    return { ok: false, reason: '数显笔仅用于测量显示，不能折叠为常量表达式' }
   }
   const definition = definitionOf(block, components)
   if (!definition) {

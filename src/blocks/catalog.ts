@@ -67,6 +67,8 @@ export function isForcedConstexprType(type: string): boolean {
   return type === 'constant' || type === 'componentParam'
 }
 
+export const PROBE_BLOCK_TYPE = 'probe'
+
 export const blockCategories: BlockCategory[] = [
   { id: 'source', label: '信号源', color: '#f2b94b' },
   { id: 'trigger', label: '触发', color: '#e879f9' },
@@ -838,6 +840,38 @@ export const blockDefinitions: BlockDefinition[] = [
         max: 0.99,
         step: 0.05,
         help: '触发点在显示窗口中的位置占比，默认 0.3（30%）',
+      },
+    ],
+  },
+  {
+    type: PROBE_BLOCK_TYPE,
+    label: '数显笔',
+    category: 'scope',
+    description:
+      '单点测试笔 / 数显笔：探针并联到被测信号即可直接显示读数，参考 / 地可选（未接按 0 相减）；高阻取样不改变原电路数据流，支持最大 / 最小值与 HOLD 保持读数。',
+    inputs: [
+      { id: 'u', label: '探针' },
+      { id: 'ref', label: '参考 / 地', optional: true },
+    ],
+    outputs: [],
+    defaultParams: { unit: '', decimals: 3, showMinMax: true, hold: false },
+    fields: [
+      { kind: 'text', key: 'unit', label: '单位', help: '显示在读数后的单位，例如 V、A、W、Hz' },
+      {
+        kind: 'number',
+        key: 'decimals',
+        label: '小数位',
+        min: 0,
+        max: 6,
+        step: 1,
+        help: '固定显示的小数位数（0–6）',
+      },
+      { kind: 'boolean', key: 'showMinMax', label: '显示最大 / 最小值' },
+      {
+        kind: 'boolean',
+        key: 'hold',
+        label: '保持读数（HOLD）',
+        help: '冻结当前显示值；放开后继续跟随输入',
       },
     ],
   },

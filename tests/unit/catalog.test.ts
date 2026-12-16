@@ -38,10 +38,32 @@ describe('元件目录', () => {
     for (const definition of blockDefinitions) {
       expect('defaultTrigger' in definition).toBe(false)
       expect('continuous' in definition).toBe(false)
-      expect(definition.outputs.length > 0 || definition.type === 'scope').toBe(true)
+      expect(
+        definition.outputs.length > 0 || definition.type === 'scope' || definition.type === 'probe',
+      ).toBe(true)
       const ports = [...definition.inputs, ...definition.outputs].map((port) => port.id)
       expect(new Set(ports).size).toBe(ports.length)
     }
+  })
+
+  it('数显笔提供探针与可选参考输入且没有输出端口', () => {
+    const probe = getBlockDefinition('probe')
+    expect(probe?.category).toBe('scope')
+    expect(probe?.inputs.map((port) => port.id)).toEqual(['u', 'ref'])
+    expect(probe?.inputs[1]?.optional).toBe(true)
+    expect(probe?.outputs).toEqual([])
+    expect(probe?.fields.map((field) => field.key)).toEqual([
+      'unit',
+      'decimals',
+      'showMinMax',
+      'hold',
+    ])
+    expect(probe?.defaultParams).toEqual({
+      unit: '',
+      decimals: 3,
+      showMinMax: true,
+      hold: false,
+    })
   })
 
   it('逻辑输入的期望类型声明为 bool', () => {

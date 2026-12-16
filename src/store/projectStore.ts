@@ -5,6 +5,7 @@ import {
   getBlockDefinition,
   isForcedConstexprType,
   migrateLegacyInputParams,
+  PROBE_BLOCK_TYPE,
 } from '../blocks/catalog'
 import { builtinComponents } from '../components/presets'
 import { computeAutoLayout } from '../layout/autoLayout'
@@ -944,8 +945,10 @@ export const useProjectStore = create<ProjectState>()(
       if (selectedBlocks.length === 0) {
         return { ok: false, error: '请先选择至少一个元件' }
       }
-      if (selectedBlocks.some((block) => block.type === 'scope')) {
-        return { ok: false, error: '组件内部暂不支持示波器' }
+      if (
+        selectedBlocks.some((block) => block.type === 'scope' || block.type === PROBE_BLOCK_TYPE)
+      ) {
+        return { ok: false, error: '组件内部暂不支持示波器 / 数显笔' }
       }
       if (
         selectedBlocks.some(

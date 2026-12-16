@@ -1,4 +1,4 @@
-import type { ScopeFrame } from './types'
+import type { ProbeReading, ScopeFrame } from './types'
 import type { RuntimeBlock, StepArgs, TriggerGroupRuntime } from './runtime'
 
 export type SimulationErrorPhase = 'update' | 'constexpr' | 'reset' | 'endTick' | 'params'
@@ -271,6 +271,17 @@ export class Simulation {
   getScopeCsv(scopeId: string): string | null {
     const block = this.blocks.find((candidate) => candidate.id === scopeId)
     return block?.getScopeCsv?.() ?? null
+  }
+
+  getProbeReadings(): Record<string, ProbeReading> {
+    const result: Record<string, ProbeReading> = {}
+    for (const block of this.blocks) {
+      const reading = block.getProbeReading?.()
+      if (reading) {
+        result[block.id] = reading
+      }
+    }
+    return result
   }
 
   getLiveParams(): Record<string, Record<string, number>> {

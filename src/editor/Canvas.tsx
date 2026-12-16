@@ -16,6 +16,7 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react'
+import { PROBE_BLOCK_TYPE } from '../blocks/catalog'
 import { COMPONENT_TRIGGER_PORT_ID, getDefinitionForBlock } from '../components/definitions'
 import { inferSignalTypes } from '../components/signalTypes'
 import { loadLocalComponents } from '../components/library'
@@ -417,7 +418,10 @@ function CanvasInner() {
     const sourceTrigger = sourcePort.kind === 'trigger'
     const targetTrigger = targetPort.kind === 'trigger'
     const targetBool = targetPort.kind === 'bool'
-    if ((!sourceTrigger && targetTrigger) || (sourceTrigger && !targetTrigger && !targetBool)) {
+    if (
+      target.type !== PROBE_BLOCK_TYPE &&
+      ((!sourceTrigger && targetTrigger) || (sourceTrigger && !targetTrigger && !targetBool))
+    ) {
       return false
     }
     return !current.connections.some(
@@ -475,12 +479,19 @@ function CanvasInner() {
           .filter((connection) => connection.to.blockId === target.id)
           .map((connection) => connection.to.port),
       )
-      const freeInput = sourceTrigger
-        ? (targetDefinition.inputs.find(
-            (port) => !usedPorts.has(port.id) && port.kind === 'trigger',
-          ) ??
-          targetDefinition.inputs.find((port) => !usedPorts.has(port.id) && port.kind === 'bool'))
-        : targetDefinition.inputs.find((port) => !usedPorts.has(port.id) && port.kind !== 'trigger')
+      const freeInput =
+        target.type === PROBE_BLOCK_TYPE
+          ? targetDefinition.inputs.find((port) => !usedPorts.has(port.id))
+          : sourceTrigger
+            ? (targetDefinition.inputs.find(
+                (port) => !usedPorts.has(port.id) && port.kind === 'trigger',
+              ) ??
+              targetDefinition.inputs.find(
+                (port) => !usedPorts.has(port.id) && port.kind === 'bool',
+              ))
+            : targetDefinition.inputs.find(
+                (port) => !usedPorts.has(port.id) && port.kind !== 'trigger',
+              )
       if (!freeInput) {
         if (sourceTrigger) {
           pushNotice(`「${target.name}」没有空闲的触发输入端口`, 'warning')

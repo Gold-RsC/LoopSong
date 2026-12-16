@@ -1,6 +1,6 @@
 import type { PortDef } from '../blocks/catalog'
 import type { FunctionModuleHost } from './functionRuntime'
-import type { ScopeFrame } from './types'
+import type { ProbeReading, ScopeFrame } from './types'
 
 export interface StepArgs {
   tick: number
@@ -60,6 +60,7 @@ export interface RuntimeBlock {
   getScopeFrame?: () => ScopeFrame | null
   getScopeCsv?: () => string | null
   getLiveParams?: () => Record<string, number> | null
+  getProbeReading?: () => ProbeReading | null
 }
 
 export interface BlockContext {

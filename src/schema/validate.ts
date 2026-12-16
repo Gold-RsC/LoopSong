@@ -1,4 +1,4 @@
-import { resolveParams, type ParamField } from '../blocks/catalog'
+import { PROBE_BLOCK_TYPE, resolveParams, type ParamField } from '../blocks/catalog'
 import {
   COMPONENT_BLOCK_TYPE,
   COMPONENT_INPUT_TYPE,
@@ -188,10 +188,10 @@ function validateGraph(
       })
       continue
     }
-    if (options.insideComponent && block.type === 'scope') {
+    if (options.insideComponent && (block.type === 'scope' || block.type === PROBE_BLOCK_TYPE)) {
       issues.push({
         severity: 'error',
-        message: `组件内部暂不支持示波器：${block.name}`,
+        message: `组件内部暂不支持示波器 / 数显笔：${block.name}`,
         blockId: block.id,
       })
     }
@@ -408,7 +408,7 @@ function validateGraph(
       source.type === COMPONENT_OUTPUT_TYPE ||
       target.type === COMPONENT_INPUT_TYPE ||
       target.type === COMPONENT_OUTPUT_TYPE
-    if (sourcePort && targetPort && !interfaceAlias) {
+    if (sourcePort && targetPort && !interfaceAlias && target.type !== PROBE_BLOCK_TYPE) {
       const sourceTrigger = sourcePort.kind === 'trigger'
       const targetTrigger = targetPort.kind === 'trigger'
       const targetBool = targetPort.kind === 'bool'

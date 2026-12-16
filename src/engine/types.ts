@@ -17,6 +17,14 @@ export interface EngineStatus {
   liveParams: Record<string, Record<string, number>>
   /** 最近一个 tick 因触发为低而冻结的运行时块 id（用于界面展示“不读取数据”）。 */
   frozenBlocks: string[]
+  /** 数显笔等测量元件的当前读数；键为运行时块 id。 */
+  probeReadings: Record<string, ProbeReading>
+}
+
+export interface ProbeReading {
+  value: number
+  min: number
+  max: number
 }
 
 export interface ScopeChannelFrame {
@@ -50,5 +58,6 @@ export function idleStatus(tickRate = 20000, mode: RunMode = 'realtime'): Engine
     errorIssue: null,
     liveParams: {},
     frozenBlocks: [],
+    probeReadings: {},
   }
 }

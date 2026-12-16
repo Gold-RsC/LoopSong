@@ -170,11 +170,11 @@ ID 规则：
 - 所有元件不再自带 `period / offset / priority` 触发调度字段；旧工程的块 `trigger` 字段会被忽略。
 - 非 constexpr 块每 tick 按拓扑序执行一次，`dt = 1 / tickRate`。
 - **触发体**采用统一电平语义：触发输入 `>= 0.5` 时每个 tick 执行一次；`< 0.5` 时该块不执行，状态冻结，输出保持上次值。
-  - 触发体不是带数据输入输出的容器或组件：**除示波器与组件内部接口块外**，所有元件、组件实例、旧 `userFunction`、`functionCall` 节点都自动带一个独立的可选控制端口 `__trigger`（`kind: "trigger"`；组件定义本身不能声明 `__trigger`，由组件实例自动带）。接入触发线即可原位门控该元件，数据连线完全不需要改道。
+  - 触发体不是带数据输入输出的容器或组件：**除示波器、数显笔与组件内部接口块外**，所有元件、组件实例、旧 `userFunction`、`functionCall` 节点都自动带一个独立的可选控制端口 `__trigger`（`kind: "trigger"`；组件定义本身不能声明 `__trigger`，由组件实例自动带）。接入触发线即可原位门控该元件，数据连线完全不需要改道。
   - 未连接 `__trigger` 时视为常高，元件每 tick 执行。
   - 一个触发源可通过连线扇出到多个元件的 `__trigger`；同一元件每 tick 最多执行一次。
 - 触发输入不能直接设定常数；触发源必须来自 `kind: "trigger"` 输出或触发源元件。`__trigger` 连线不参与普通数据输入映射，也不属于 `inputValues`。
-- 连线类型约束（校验层）：触发输出可以连接触发输入或布尔使能输入（`kind: "bool"`，例如采样保持 `enable`）；触发输出不能连接 `number` 输入；`number` / `bool` 等非触发输出不能连接触发输入。需要把 bool / 数值变成触发时，先经过 `triggerOut`（边沿 / 电平触发）。
+- 连线类型约束（校验层）：触发输出可以连接触发输入或布尔使能输入（`kind: "bool"`，例如采样保持 `enable`）；触发输出不能连接 `number` 输入；`number` / `bool` 等非触发输出不能连接触发输入。需要把 bool / 数值变成触发时，先经过 `triggerOut`（边沿 / 电平触发）。例外：数显笔（`probe`）是测量输入，`u` / `ref` 可并联采集任意信号（number / bool / trigger）。
 - 触发源元件：
   - `triggerClock`：`params.period`（默认 100）、`params.offset`（默认 0），在 `tick >= offset && (tick - offset) % period === 0` 时输出单 tick 脉冲；可选 `enable` 输入（未连接视为使能）。
   - `triggerStart`：复位后首个 tick 输出一次单 tick 脉冲。
@@ -189,7 +189,7 @@ ID 规则：
 - 组件只有在所有输入为常数、内部元件 / 组件 / 函数全部标记 constexpr，且组件实例未被 `__trigger` 门控时才能标记。
 - `constant` 常量源与 `componentParam` 参数源固定启用 constexpr，不能关闭。
 - 生成仿真时**不要**给时钟、积分器、延迟、滤波器、控制器等含状态或时间相关的块标记 constexpr。
-- 被 `__trigger` 门控的块与 `functionCall` 函数调用节点都不支持 constexpr，不要标记；它们由 `__trigger` 电平门控执行。
+- 被 `__trigger` 门控的块、`functionCall` 函数调用节点与数显笔（`probe`）都不支持 constexpr，不要标记；函数调用 / 触发体由 `__trigger` 电平门控执行。
 
 ### 3.3 输入直接设定值 inputValues
 
@@ -304,9 +304,9 @@ ID 规则：
 | `not`     | `u`              | `y`  | 逻辑非。                                                    |
 | `xor`     | `a`、`b`         | `y`  | 逻辑异或。                                                  |
 
-### 5.5 示波器
+### 5.5 示波器与数显笔
 
-`scope` 只能放在顶层工程，不能放进组件内部。
+`scope` 与 `probe`（数显笔）只能放在顶层工程，不能放进组件内部。
 
 | 字段 / 参数          | 说明                                                            |
 | -------------------- | --------------------------------------------------------------- |
@@ -321,6 +321,12 @@ ID 规则：
 | `triggerPreFraction` | 触发点在显示窗口中的位置占比，`0..0.99`，默认 0.3（30% 预触发） |
 
 建议至少连接一个通道；完全没有已连接或设定了 `inputValues` 的通道时校验给出警告，但不阻止编译；未连接的通道不参与显示与导出。
+
+数显笔（`probe`）是画布上的单点测试笔 / 数字读数元件：
+
+| type    | 输入                                         | 输出 | 参数 / 说明                                                                                                                                                                                                                                                                                                                                                            |
+| ------- | -------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `probe` | `u`（探针，必需）、`ref?`（参考 / 地，可选） | —    | `unit=""`、`decimals=3`、`showMinMax=true`、`hold=false`。高阻并联只读采样：读数 = `u − ref`（`ref` 未连接按 0），不改变原电路数据流；`unit` 为显示单位（如 `V`/`A`），`decimals` 为 0–6 位小数；`showMinMax` 显示运行以来的最小 / 最大值；`hold=true` 时冻结当前读数。可直接并联到 number / bool / trigger 信号；不自动附加 `__trigger`；仅限顶层，不支持 constexpr。 |
 
 ### 5.6 隐藏 / 兼容块
 
@@ -491,7 +497,7 @@ ID 规则：
 - 每个 `params` 项都必须在内部图里有一个 `componentParam` 源块，且 `paramId` 匹配。
 - 接口块的 `portId` 必须匹配组件接口 id。
 - 内部元件参数绑定组件参数用 `{ "$param": "参数id" }`；该写法只能出现在组件定义内部。
-- 组件内部不支持 `scope`。
+- 组件内部不支持 `scope` 与 `probe`（示波器 / 数显笔只能在顶层）。
 - 嵌套组件必须在同一工程的 `components` 中，或使用可自动补齐的内置组件。
 - 组件定义不能直接声明 `__trigger`；触发输入只存在于组件实例上。
 - 组件实例必须连接所有必需输入，或在实例 `inputValues` 中提供设定值；定义中标记 `optional: true` 的输入可以省略，未连接时内部读到 0。
@@ -683,6 +689,7 @@ module.exports = { init, bump }
 
 - 外环输出作为内环参考。
 - 需要固定采样周期时，用 `triggerClock`（或组件 / 函数的 `data_ready` 输出）接组件 `__trigger`，让整个控制子系统按触发执行。
+- 调参或验证中间量时，可在关键信号（如 `v_out`、误差、占空比）上并联数显笔 `probe`，直接读取实时值与最大 / 最小值；数显笔高阻只读，不影响控制环或数据流。
 - 触发信号为 `>= 0.5` 时有效；周期脉冲由 `triggerClock` 产生，单 tick 边沿脉冲由 `triggerOut(mode="rising")` 产生，启动脉冲由 `triggerStart` 产生。
 
 ### 8.5 功率级
@@ -969,7 +976,7 @@ npm run sim -- -p project.json --audit-layout
 | `组件接口 ... 没有接口块`                                              | 组件定义缺少 `componentInput` / `componentOutput` 别名块。                                                                            |
 | `组件接口 id 重复` / `参数 id 重复或保留`                              | 组件接口或参数 id 冲突；组件接口不能叫 `__trigger`，组件参数不能叫 `componentId`。                                                    |
 | `组件存在循环引用`                                                     | 组件嵌套不能形成环。                                                                                                                  |
-| `组件内部暂不支持示波器`                                               | 把 `scope` 移到顶层。                                                                                                                 |
+| `组件内部暂不支持示波器 / 数显笔`                                      | 把 `scope` 或 `probe` 移到顶层；组件内部只能放可执行的数据处理 / 控制块。                                                             |
 | `函数定义无效` / `必须绑定 Update`                                     | 旧 `userFunction` 需补齐 `functionDefinition`、`implementation` 与 `bindings.update`；新工程改用 `functionCall` + `functionModules`。 |
 | `未知元件类型「functionCall」` / 方法不存在                            | 检查 `params.moduleId`、`params.method` 是否存在于工程 `functionModules` 或内置 `builtin.module.*`，并补齐 `methods` 描述。           |
 | `函数对象模块 ...`（重复 id / 方法名 / 参数 id / 缺少源码 / 保留端口） | 按第 7.2 节规则修正：模块 id、方法名、参数 id 唯一；`source` 非空；方法与参数 id 不能使用保留名。                                     |
@@ -993,10 +1000,10 @@ npm run sim -- -p project.json --audit-layout
 - [ ] 所有组件实例必需输入已连接或已在 `inputValues` 中提供设定值；需要门控时连接 `__trigger`。
 - [ ] 函数调用节点写 `params.{moduleId, method, instanceId}`；自定义函数对象完整写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐；`methods` 的 `inputs` / `outputs` 与源码返回结构一致；需要初始化参数时写入 `functionInstances`（按 `module.params` 顺序传 `init`）。
 - [ ] 连线类型合法：触发输出只连接触发输入或 bool 使能输入，非触发输出不连接触发输入，触发输出不连接 `number` 输入。
-- [ ] `scope` 只出现在顶层，且至少连接一个通道。
+- [ ] `scope` 与 `probe`（数显笔）只出现在顶层；`scope` 至少连接一个通道，`probe` 的 `u` 已连接或设定。
 - [ ] 反馈环直接连接即可；没有为了“断开反馈环”而滥用 `unitDelay`，只有算法明确需要一拍状态（历史值 / 延迟线）时才使用。
 - [ ] 可读性硬性检查：顶层没有 PI / QPR / 误差求和 / 控制滤波 / 限幅等控制内部块；所有反馈通过组件输入接入；任一层块数 ≤ 12 且闭环子系统 ≤ 2；否则必须重写，不得输出扁平工程。
-- [ ] 常量源之外没有随意标记 constexpr；被 `__trigger` 门控的块与 `functionCall` 不标记 constexpr。
+- [ ] 常量源之外没有随意标记 constexpr；被 `__trigger` 门控的块、`functionCall` 与 `probe` 不标记 constexpr。
 - [ ] 文件可被 JSON 解析，没有注释、尾逗号、NaN、Infinity。
 - [ ] 每个块的 `position` 明确，节点不重叠、间距合理，组件输入接口在左、输出接口在右。
 - [ ] 已用 `npm run sim -- -p <工程.json> --audit-layout --quiet` 通过布局检查。

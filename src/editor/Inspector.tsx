@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import {
   getBlockCategory,
   isForcedConstexprType,
+  PROBE_BLOCK_TYPE,
   resolveParams,
   type ParamField,
 } from '../blocks/catalog'
@@ -598,6 +599,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
   }
   const constexprEditable =
     definition.type !== FUNCTION_CALL_BLOCK_TYPE &&
+    definition.type !== PROBE_BLOCK_TYPE &&
     definition.type !== COMPONENT_INPUT_TYPE &&
     definition.type !== COMPONENT_OUTPUT_TYPE &&
     definition.type !== COMPONENT_PARAM_TYPE
