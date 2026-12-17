@@ -6019,3 +6019,123 @@ button.function-hook:disabled {
   font-size: 10px;
   line-height: 1.45;
 }
+
+/* ── 新手教程：触发演示（触发传递提示与逐步导览）───────── */
+
+.tutorial-card[data-tutorial-step='trigger'] {
+  width: 460px;
+}
+
+.demo-trigger-source-title {
+  fill: var(--signal-trigger);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.demo-trigger-caption {
+  fill: var(--text-faint);
+  font-size: 8px;
+}
+
+.demo-node-status {
+  fill: var(--bg-panel-2);
+  stroke: var(--border);
+}
+
+.demo-node-status.is-active {
+  fill: rgba(232, 121, 249, 0.14);
+  stroke: var(--signal-trigger);
+}
+
+.demo-node-status-text {
+  fill: var(--text-faint);
+  font-size: 7.2px;
+  font-weight: 600;
+}
+
+.demo-node-status-text.is-active {
+  fill: var(--signal-trigger);
+}
+
+.tutorial-demo-hint-box {
+  margin-top: 7px;
+  padding: 8px 9px;
+  border: 1px solid rgba(78, 168, 255, 0.28);
+  border-radius: 8px;
+  background: rgba(78, 168, 255, 0.06);
+}
+
+.tutorial-demo-hint-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.tutorial-demo-hint-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(78, 168, 255, 0.14);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tutorial-demo-hint-title {
+  color: var(--text);
+  font-size: 11.5px;
+}
+
+.tutorial-demo-hint-text {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.tutorial-demo-hint-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.tutorial-hint-btn,
+.tutorial-hint-action-btn {
+  padding: 3px 8px;
+  font-size: 10.5px;
+}
+
+.tutorial-hint-action-btn {
+  border-color: rgba(232, 121, 249, 0.45);
+  background: rgba(232, 121, 249, 0.1);
+  color: var(--signal-trigger);
+}
+
+.tutorial-hint-action-btn:hover {
+  background: rgba(232, 121, 249, 0.18);
+}
+
+.tutorial-demo-hint-note {
+  margin: 6px 0 0;
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.tutorial-trigger-demo[data-hint='0'] .demo-part-source,
+.tutorial-trigger-demo[data-hint='1'] .demo-part-trigger-in,
+.tutorial-trigger-demo[data-hint='2'] .demo-part-done,
+.tutorial-trigger-demo[data-hint='3'] .demo-part-scope {
+  filter: drop-shadow(0 0 3px rgba(232, 121, 249, 0.85));
+}
+
+.tutorial-step-note {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.55;
+}
