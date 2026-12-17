@@ -1,5 +1,6 @@
 import * as Comlink from 'comlink'
 import type { Project } from '../schema/project'
+import { collectIncrementalUpdates } from './paramSync'
 import type { ValidationIssue } from '../schema/validate'
 import { useEngineStore } from '../store/engineStore'
 import type { EngineApi, StartResult } from './api'
@@ -13,6 +14,55 @@ function projectSignature(project: Project): string {
   return JSON.stringify(project)
 }
 
+function blockBindingsKey(params: Record<string, unknown>): Array<{ key: string; param: unknown }> {
+  return Object.entries(params)
+    .filter(
+      ([, value]) =>
+        value !== null &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        Object.prototype.hasOwnProperty.call(value, '$param'),
+    )
+    .map(([key, value]) => ({
+      key,
+      param: (value as { $param?: unknown }).$param,
+    }))
+    .sort((left, right) => left.key.localeCompare(right.key))
+}
+
+function componentStructureKey(component: Project['components'][number]): unknown {
+  return {
+    id: component.id,
+    inputs: component.inputs.map((port) => ({
+      id: port.id,
+      kind: port.kind ?? 'number',
+      optional: port.optional === true,
+    })),
+    outputs: component.outputs.map((port) => ({
+      id: port.id,
+      kind: port.kind ?? 'number',
+    })),
+    params: component.params.map((param) => ({ id: param.id, kind: param.kind })),
+    blocks: component.blocks.map((block) => {
+      const bindings = blockBindingsKey(block.params)
+      return {
+        id: block.id,
+        type: block.type,
+        constexpr: block.constexpr === true,
+        ...(block.type === 'component' ? { componentId: block.params.componentId } : {}),
+        ...(block.type === 'functionCall' ? { params: block.params } : {}),
+        ...(block.type === 'componentParam' ? { paramId: block.params.paramId } : {}),
+        ...(bindings.length > 0 ? { bindings } : {}),
+      }
+    }),
+    connections: component.connections.map((connection) => ({
+      id: connection.id,
+      from: connection.from,
+      to: connection.to,
+    })),
+  }
+}
+
 function structureKey(project: Project): string {
   return JSON.stringify({
     global: project.global,
@@ -20,6 +70,7 @@ function structureKey(project: Project): string {
       id: block.id,
       type: block.type,
       constexpr: block.constexpr === true,
+      ...(block.type === 'component' ? { componentId: block.params.componentId } : {}),
       ...(block.type === 'functionCall' ? { params: block.params } : {}),
     })),
     connections: project.connections.map((connection) => ({
@@ -27,9 +78,10 @@ function structureKey(project: Project): string {
       from: connection.from,
       to: connection.to,
     })),
-    components: project.components,
+    components: [...project.components]
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .map(componentStructureKey),
     functionModules: project.functionModules ?? [],
-    functionInstances: project.functionInstances ?? [],
   })
 }
 
@@ -93,14 +145,19 @@ export async function syncEngineProject(project: Project): Promise<CompileResult
 
   const previous = loadedProject
   try {
-    for (const block of project.blocks) {
-      const cached = previous.blocks.find((candidate) => candidate.id === block.id)
-      if (!cached || JSON.stringify(cached.params) !== JSON.stringify(block.params)) {
-        await getApi().updateParams(block.id, block.params)
-      }
-      if (JSON.stringify(cached?.inputValues ?? {}) !== JSON.stringify(block.inputValues ?? {})) {
-        await getApi().updateInputValues(block.id, block.inputValues ?? {})
-      }
+    const updates = collectIncrementalUpdates(previous, project)
+    for (const update of updates.blockParams) {
+      await getApi().updateParams(update.blockId, update.params)
+    }
+    for (const update of updates.blockInputValues) {
+      await getApi().updateInputValues(update.blockId, update.inputValues)
+    }
+    for (const update of updates.functionInstances) {
+      await getApi().updateFunctionInstanceInitArgs(
+        update.moduleId,
+        update.instanceId,
+        update.initArgs,
+      )
     }
     rememberProject(project)
     return { ok: true, issues: useEngineStore.getState().issues }

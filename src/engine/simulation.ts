@@ -130,6 +130,11 @@ export class Simulation {
   private executionOrder: RuntimeBlock[]
   private paramHandlers: Map<string, (patch: Record<string, unknown>) => void>
   private inputValueHandlers: Map<string, (inputValues: Record<string, number>) => void>
+  private onFunctionInstanceUpdate?: (
+    moduleId: string,
+    instanceId: string,
+    initArgs: Record<string, unknown> | null,
+  ) => void
   private executed: RuntimeBlock[] = []
   /** 按拓扑序排列的 constexpr 块；启动时求值一次。 */
   private constexprOrder: RuntimeBlock[]
@@ -150,11 +155,17 @@ export class Simulation {
     paramHandlers = new Map<string, (patch: Record<string, unknown>) => void>(),
     inputValueHandlers = new Map<string, (inputValues: Record<string, number>) => void>(),
     private readonly onRuntimeReset?: () => void,
+    onFunctionInstanceUpdate?: (
+      moduleId: string,
+      instanceId: string,
+      initArgs: Record<string, unknown> | null,
+    ) => void,
   ) {
     this.blocks = blocks
     this.tickRate = tickRate
     this.paramHandlers = paramHandlers
     this.inputValueHandlers = inputValueHandlers
+    this.onFunctionInstanceUpdate = onFunctionInstanceUpdate
     const signalCount = blocks.reduce((sum, block) => sum + block.outputValues.length, 0)
     this.values = new Float64Array(signalCount)
     this.delayed = new Float64Array(signalCount)
@@ -270,6 +281,15 @@ export class Simulation {
       result[block.id] = values
     }
     return result
+  }
+
+  /** 更新函数对象实例的 init 参数并丢弃该实例缓存，不重置 tick。 */
+  updateFunctionInstanceInitArgs(
+    moduleId: string,
+    instanceId: string,
+    initArgs: Record<string, unknown> | null,
+  ): void {
+    this.onFunctionInstanceUpdate?.(moduleId, instanceId, initArgs)
   }
 
   updateParams(blockId: string, patch: Record<string, unknown>): void {

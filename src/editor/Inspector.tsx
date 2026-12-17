@@ -894,7 +894,9 @@ export default function Inspector({ onCollapse }: InspectorProps) {
               </>
             )}
             <p className="field-help">
-              init 在对象实例创建 / 仿真复位时自动调用；修改初始化参数后需重新编译或复位生效。
+              init 在对象实例创建 /
+              仿真复位时自动调用；暂停时修改初始化参数会在该实例下次调用时按新参数重新初始化，不重置仿真
+              tick。
             </p>
           </section>
         )}

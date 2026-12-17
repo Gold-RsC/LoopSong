@@ -178,6 +178,18 @@ export class EngineHost {
     }
   }
 
+  async updateFunctionInstanceInitArgs(
+    moduleId: string,
+    instanceId: string,
+    initArgs: Record<string, unknown> | null,
+  ): Promise<void> {
+    try {
+      this.simulation?.updateFunctionInstanceInitArgs(moduleId, instanceId, initArgs)
+    } catch (error) {
+      this.handleSimulationError(error)
+    }
+  }
+
   async subscribeStatus(callback: (status: EngineStatus) => void): Promise<void> {
     this.statusCallback = callback
     this.publishStatus(true)
@@ -316,9 +328,7 @@ export class EngineHost {
             executedBlockIds: [...this.lastDebugStep.executedBlockIds],
           }
         : null,
-      debugOutputs: this.lastDebugStep
-        ? (this.simulation?.getAllOutputValues() ?? {})
-        : {},
+      debugOutputs: this.lastDebugStep ? (this.simulation?.getAllOutputValues() ?? {}) : {},
     }
   }
 

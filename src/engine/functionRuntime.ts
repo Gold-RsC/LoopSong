@@ -24,12 +24,59 @@ function describeError(error: unknown): string {
  */
 export class FunctionModuleHost {
   private readonly entries = new Map<string, InstanceEntry>()
+  private readonly projectModules: FunctionModuleDefinition[]
+  private readonly instanceConfigs: FunctionInstanceConfig[]
+  private readonly tickRate: number
 
   constructor(
-    private readonly projectModules: FunctionModuleDefinition[],
-    private readonly instanceConfigs: FunctionInstanceConfig[],
-    private readonly tickRate: number,
-  ) {}
+    projectModules: FunctionModuleDefinition[],
+    instanceConfigs: FunctionInstanceConfig[],
+    tickRate: number,
+  ) {
+    this.projectModules = projectModules
+    this.instanceConfigs = instanceConfigs.map((entry) => ({
+      ...entry,
+      initArgs: structuredClone(entry.initArgs ?? {}),
+    }))
+    this.tickRate = tickRate
+  }
+
+  /**
+   * 更新某个函数对象实例的 init 参数：不重置仿真 tick，仅丢弃该实例缓存，
+   * 下次方法调用时按新参数重新创建并执行 init。
+   */
+  updateInstanceInitArgs(
+    moduleId: string,
+    instanceId: string,
+    initArgs: Record<string, unknown> | null,
+  ): void {
+    const index = this.instanceConfigs.findIndex(
+      (entry) => entry.moduleId === moduleId && entry.id === instanceId,
+    )
+    if (initArgs === null) {
+      if (index >= 0) {
+        this.instanceConfigs.splice(index, 1)
+      }
+    } else if (index >= 0) {
+      this.instanceConfigs[index] = {
+        id: instanceId,
+        moduleId,
+        initArgs: structuredClone(initArgs),
+      }
+    } else {
+      this.instanceConfigs.push({
+        id: instanceId,
+        moduleId,
+        initArgs: structuredClone(initArgs),
+      })
+    }
+    const suffix = `\u0000${moduleId}\u0000${instanceId}`
+    for (const key of [...this.entries.keys()]) {
+      if (key.endsWith(suffix)) {
+        this.entries.delete(key)
+      }
+    }
+  }
 
   private resolveModule(moduleId: string): FunctionModuleDefinition {
     const module =

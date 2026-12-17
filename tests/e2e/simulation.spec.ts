@@ -241,3 +241,208 @@ test.describe('运行中参数修改', () => {
     await page.getByRole('button', { name: '暂停', exact: true }).click()
   })
 })
+
+test.describe('暂停后修改参数不重置 tick', () => {
+  test('修改函数对象 init 参数后单步，tick 连续且新参数生效', async ({ page }) => {
+    await page.goto('/')
+    const paramProject = {
+      version: 1,
+      meta: {
+        name: 'M2 函数参数连续',
+        createdAt: '2026-12-14T00:00:00.000Z',
+        updatedAt: '2026-12-14T00:00:00.000Z',
+      },
+      global: { tickRate: 20000, mode: 'realtime' },
+      blocks: [
+        {
+          id: 'zero',
+          type: 'constant',
+          name: '零',
+          position: { x: 40, y: 80 },
+          params: { value: 0 },
+        },
+        {
+          id: 'target',
+          type: 'constant',
+          name: '目标 2',
+          position: { x: 40, y: 220 },
+          params: { value: 2 },
+        },
+        {
+          id: 'p',
+          type: 'functionCall',
+          name: 'P 控制器',
+          position: { x: 320, y: 140 },
+          params: {
+            moduleId: 'builtin.module.p',
+            method: 'update',
+            instanceId: 'default',
+          },
+        },
+        {
+          id: 'probe',
+          type: 'probe',
+          name: '数显笔',
+          position: { x: 620, y: 160 },
+          params: { decimals: 2 },
+        },
+      ],
+      connections: [
+        { id: 'c1', from: { blockId: 'zero', port: 'v' }, to: { blockId: 'p', port: 'now' } },
+        { id: 'c2', from: { blockId: 'target', port: 'v' }, to: { blockId: 'p', port: 'target' } },
+        { id: 'c3', from: { blockId: 'p', port: 'u' }, to: { blockId: 'probe', port: 'u' } },
+      ],
+      components: [],
+      functionInstances: [
+        {
+          id: 'default',
+          moduleId: 'builtin.module.p',
+          initArgs: { kp: 1, out_min: -100, out_max: 100 },
+        },
+      ],
+    }
+    await page.locator('[data-testid="project-file-input"]').setInputFiles({
+      name: 'param-sync.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(paramProject), 'utf8'),
+    })
+    await expect(page.locator('.react-flow__node')).toHaveCount(4)
+    await expect(page.locator('.status-chip.status-issues')).toHaveCount(0)
+
+    const tickLocator = page.locator('.status-metric').filter({ hasText: 'tick' }).first()
+    await page.getByRole('button', { name: '开始', exact: true }).click()
+    await expect
+      .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), { timeout: 5000 })
+      .toBeGreaterThan(100)
+    await page.getByRole('button', { name: '暂停', exact: true }).click()
+    const pausedTick = parseTick((await tickLocator.textContent()) ?? '')
+    expect(pausedTick).toBeGreaterThan(100)
+
+    await page.locator('.flow-node[data-block-id="p"]').click()
+    const kpField = page.locator('.inspector-content .field-row').filter({ hasText: 'Kp' })
+    await kpField.locator('input').fill('3')
+    await expect(page.locator('.inspector-content')).toContainText('不重置仿真 tick')
+
+    await page.getByRole('button', { name: '单步', exact: true }).click()
+    await expect
+      .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), { timeout: 3000 })
+      .toBe(pausedTick + 1)
+    await expect(page.locator('.flow-node[data-block-id="probe"] .probe-value')).toHaveText('6.00')
+  })
+
+  test('修改组件内部参数后单步，tick 连续且新参数生效', async ({ page }) => {
+    await page.goto('/')
+    const paramProject = {
+      version: 1,
+      meta: {
+        name: 'M2 组件参数连续',
+        createdAt: '2026-12-14T00:00:00.000Z',
+        updatedAt: '2026-12-14T00:00:00.000Z',
+      },
+      global: { tickRate: 20000, mode: 'max' },
+      blocks: [
+        {
+          id: 'src',
+          type: 'constant',
+          name: '输入 3',
+          position: { x: 40, y: 160 },
+          params: { value: 3 },
+        },
+        {
+          id: 'inst',
+          type: 'component',
+          name: '放大组件',
+          position: { x: 320, y: 140 },
+          params: { componentId: 'comp.amp' },
+        },
+        {
+          id: 'probe',
+          type: 'probe',
+          name: '数显笔',
+          position: { x: 620, y: 160 },
+          params: { decimals: 2 },
+        },
+      ],
+      connections: [
+        { id: 'c1', from: { blockId: 'src', port: 'v' }, to: { blockId: 'inst', port: 'in1' } },
+        { id: 'c2', from: { blockId: 'inst', port: 'out1' }, to: { blockId: 'probe', port: 'u' } },
+      ],
+      components: [
+        {
+          id: 'comp.amp',
+          name: '放大',
+          description: '',
+          inputs: [{ id: 'in1', label: '输入' }],
+          outputs: [{ id: 'out1', label: '输出' }],
+          params: [],
+          blocks: [
+            {
+              id: 'in',
+              type: 'componentInput',
+              name: '输入',
+              position: { x: 40, y: 100 },
+              params: { portId: 'in1' },
+            },
+            {
+              id: 'gain',
+              type: 'gain',
+              name: '增益',
+              position: { x: 260, y: 100 },
+              params: { k: 2 },
+            },
+            {
+              id: 'out',
+              type: 'componentOutput',
+              name: '输出',
+              position: { x: 480, y: 100 },
+              params: { portId: 'out1' },
+            },
+          ],
+          connections: [
+            {
+              id: 'ic1',
+              from: { blockId: 'in', port: 'y' },
+              to: { blockId: 'gain', port: 'u' },
+            },
+            {
+              id: 'ic2',
+              from: { blockId: 'gain', port: 'y' },
+              to: { blockId: 'out', port: 'u' },
+            },
+          ],
+        },
+      ],
+    }
+    await page.locator('[data-testid="project-file-input"]').setInputFiles({
+      name: 'component-param-sync.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(paramProject), 'utf8'),
+    })
+    await expect(page.locator('.react-flow__node')).toHaveCount(3)
+    const tickLocator = page.locator('.status-metric').filter({ hasText: 'tick' }).first()
+
+    await page.getByRole('button', { name: '单步', exact: true }).click()
+    await expect
+      .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), { timeout: 3000 })
+      .toBe(1)
+    await expect(page.locator('.flow-node[data-block-id="probe"] .probe-value')).toHaveText('6.00')
+
+    const body = page.locator('.flow-node[data-block-id="inst"] .flow-node-body')
+    await body.click()
+    await page.waitForTimeout(120)
+    await body.click()
+    const editor = page.locator('.component-editor-card')
+    await expect(editor).toBeVisible()
+    await editor.locator('.flow-node[data-block-id="gain"] .flow-node-body').click()
+    const gainField = editor.locator('.inspector-content .field-row').filter({ hasText: '增益 K' })
+    await gainField.locator('input').fill('5')
+    await editor.getByRole('button', { name: '完成编辑' }).click()
+    await expect(editor).toBeHidden()
+
+    await page.getByRole('button', { name: '单步', exact: true }).click()
+    await expect
+      .poll(async () => parseTick((await tickLocator.textContent()) ?? ''), { timeout: 3000 })
+      .toBe(2)
+    await expect(page.locator('.flow-node[data-block-id="probe"] .probe-value')).toHaveText('15.00')
+  })
+})

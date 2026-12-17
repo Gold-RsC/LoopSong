@@ -284,6 +284,8 @@ export function compileProject(project: Project): Compilation {
       paramHandlers,
       inputValueHandlers,
       () => functionHost.clear(),
+      (moduleId, instanceId, initArgs) =>
+        functionHost.updateInstanceInitArgs(moduleId, instanceId, initArgs),
     ),
     issues,
   }
