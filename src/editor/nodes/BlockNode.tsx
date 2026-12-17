@@ -180,9 +180,29 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   const liveParams = useEngineStore((state) => state.status.liveParams[id])
   const probeReading = useEngineStore((state) => state.status.probeReadings[id])
   const debugStep = useEngineStore((state) => state.status.debugStep)
-  const debugValues = useEngineStore((state) => state.status.debugOutputs[id])
+  const debugOutputs = useEngineStore((state) => state.status.debugOutputs)
   const running = useEngineStore((state) => state.status.running)
   const startConnection = useProjectStore((state) => state.startConnection)
+
+  let debugValues: Record<string, number> | undefined
+  if (debugStep) {
+    if (editStack.length > 0) {
+      // 组件编辑器内：运行时块 id 带 "实例id::" 前缀，优先按内部块 id 后缀匹配。
+      const suffix = `::${id}`
+      if (
+        debugStep.blockId.endsWith(suffix) &&
+        Object.prototype.hasOwnProperty.call(debugOutputs, debugStep.blockId)
+      ) {
+        debugValues = debugOutputs[debugStep.blockId]
+      } else {
+        const matchedKey = Object.keys(debugOutputs).find((candidate) => candidate.endsWith(suffix))
+        debugValues = matchedKey ? debugOutputs[matchedKey] : undefined
+      }
+    }
+    if (!debugValues && Object.prototype.hasOwnProperty.call(debugOutputs, id)) {
+      debugValues = debugOutputs[id]
+    }
+  }
 
   if (!block) {
     return null
@@ -311,9 +331,9 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         {data.frozen && (
           <span
             className="flow-node-frozen-badge"
-            title="触发为低：当前 tick 不执行、不读取输入数据；数据与 bool 输出保持，触发输出（含 __done）清零"
+            title="触发为 0：当前 tick 跳过执行、不读取输入；数据与 bool 输出保持，触发输出（含 __done）清零"
           >
-            冻结 · 不读取
+            跳过 · 不读取
           </span>
         )}
         {definition.label !== block.name && (

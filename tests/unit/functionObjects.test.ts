@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { compileProject } from '../../src/engine/compile'
 import type { Simulation } from '../../src/engine/simulation'
+import { builtinFunctionModules } from '../../src/functions/builtinModules'
 import { decodeProject, encodeProject } from '../../src/schema/project'
+import { validateProject } from '../../src/schema/validate'
 import type { Project, FunctionModuleDefinition } from '../../src/schema/project'
 
 const TICK_RATE = 20000
@@ -454,6 +456,11 @@ module.exports = { init, fact }`,
     )
     const updateBlock = simulation.blocks.find((entry) => entry.id === 'call')
     const readyBlock = simulation.blocks.find((entry) => entry.id === 'ready')
+    expect(
+      builtinFunctionModules.some((module) =>
+        (module.getter?.fields ?? []).some((field) => field.id === 'data_ready'),
+      ),
+    ).toBe(false)
     expect(updateBlock?.outputPortIds).toEqual([
       'rms',
       'freq',
@@ -470,13 +477,46 @@ module.exports = { init, fact }`,
       simulation.advance(1)
       if (outputOf(simulation, 'ready') === 1) {
         readyPulses += 1
-        // 读取后标志被清除：同一 tick 内 getter 读到的 data_ready 已回 0。
+        // dataReady() 读取后标志被清除，就绪信息只从该特殊方法输出。
       }
     }
     expect(readyPulses).toBeGreaterThanOrEqual(1)
     expect(outputOf(simulation, 'call', 0)).toBeCloseTo(10 / Math.SQRT2, 1)
     expect(outputOf(simulation, 'call', 1)).toBeCloseTo(50, 1)
     expect(outputOf(simulation, 'call', 6)).toBe(1)
+  })
+
+  it('通用 getter 不允许声明或读取 data_ready 字段', () => {
+    const module: FunctionModuleDefinition = {
+      id: 'module.ready-getter',
+      name: '带就绪标志的函数对象',
+      description: '',
+      source: `function init() { this.flag = 0 }
+function dataReady() { if (this.flag) { this.flag = 0; return 1 } return 0 }
+function get() { return { output: 1, data_ready: this.flag } }
+module.exports = { init, dataReady, get }`,
+      params: [],
+      methods: [
+        {
+          name: 'dataReady',
+          label: '数据就绪',
+          inputs: [],
+          outputs: [{ id: 'data_ready', label: 'data_ready', kind: 'trigger' }],
+        },
+      ],
+      getter: {
+        name: 'get',
+        label: '读取状态',
+        fields: [
+          { id: 'output', label: '输出', kind: 'number' },
+          { id: 'data_ready', label: '就绪标志', kind: 'trigger' },
+        ],
+      },
+    }
+    const issues = validateProject(projectWith([], [], { functionModules: [module] }))
+    expect(
+      issues.some((issue) => issue.severity === 'error' && issue.message.includes('data_ready')),
+    ).toBe(true)
   })
 })
 

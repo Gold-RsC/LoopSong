@@ -38,7 +38,8 @@ describe('调试单步（tick 内按拓扑序逐块执行）', () => {
       frozen: false,
       tickCompleted: false,
     })
-    expect(second?.outputs.y).toBe(6)
+    expect(second?.outputs.y).toBe(1)
+    expect(second?.outputs.prev).toBe(0)
     expect(second?.outputs.__done).toBe(1)
     expect(second?.executedBlockIds).toEqual(['trigger', 'a'])
     expect(simulation.getOutputValue('b', 'y')).toBe(0)
@@ -51,10 +52,10 @@ describe('调试单步（tick 内按拓扑序逐块执行）', () => {
       frozen: false,
       tickCompleted: true,
     })
-    expect(third?.outputs.y).toBe(12)
+    expect(third?.outputs.y).toBe(1)
     expect(simulation.tick).toBe(1)
-    expect(simulation.getOutputValue('b', 'y')).toBe(12)
-    expect(simulation.getAllOutputValues().a?.y).toBe(6)
+    expect(simulation.getOutputValue('b', 'y')).toBe(1)
+    expect(simulation.getAllOutputValues().a?.y).toBe(1)
   })
 
   it('冻结块在单步中被标记且不产生新数据输出、完成信号清零', () => {
@@ -68,11 +69,11 @@ describe('调试单步（tick 内按拓扑序逐块执行）', () => {
     expect(nextTrigger?.outputs.trig).toBe(0)
     const frozenA = simulation.debugStep()
     expect(frozenA).toMatchObject({ tick: 1, blockId: 'a', frozen: true, tickCompleted: false })
-    expect(frozenA?.outputs.y).toBe(6)
+    expect(frozenA?.outputs.y).toBe(1)
     expect(frozenA?.outputs.__done).toBe(0)
     const frozenB = simulation.debugStep()
     expect(frozenB).toMatchObject({ tick: 1, blockId: 'b', frozen: true, tickCompleted: true })
-    expect(frozenB?.outputs.y).toBe(12)
+    expect(frozenB?.outputs.y).toBe(1)
     expect(frozenB?.outputs.__done).toBe(0)
     expect(simulation.tick).toBe(2)
   })
@@ -84,11 +85,12 @@ describe('调试单步（tick 内按拓扑序逐块执行）', () => {
     expect(simulation.getOutputValue('a', 'y')).toBe(0)
     simulation.advance(1)
     expect(simulation.tick).toBe(1)
-    expect(simulation.getOutputValue('a', 'y')).toBe(6)
-    expect(simulation.getOutputValue('b', 'y')).toBe(12)
+    expect(simulation.getOutputValue('a', 'y')).toBe(1)
+    expect(simulation.getOutputValue('b', 'y')).toBe(1)
     simulation.advance(1)
     expect(simulation.tick).toBe(2)
-    expect(simulation.getOutputValue('b', 'y')).toBe(12)
+    expect(simulation.getOutputValue('a', 'y')).toBe(2)
+    expect(simulation.getOutputValue('b', 'y')).toBe(3)
   })
 
   it('getter / 反馈 / 组件演示工程可在实际画布中编译并调试单步', () => {

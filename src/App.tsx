@@ -22,10 +22,7 @@ import {
 } from './engine/client'
 import { hydrateBuiltinProject } from './components/hydrate'
 import { createTutorialPracticeProject } from './examples/tutorial'
-import {
-  createTutorialLessonProject,
-  type TutorialLessonId,
-} from './examples/tutorialLessons'
+import { createTutorialLessonProject, type TutorialLessonId } from './examples/tutorialLessons'
 import { decodeProject, ProjectFormatError, type Project } from './schema/project'
 import { validateProject } from './schema/validate'
 import { useEngineStore } from './store/engineStore'
@@ -171,21 +168,18 @@ export default function App() {
     pushNotice('已载入新手练习工程，可以点击开始运行观察波形', 'info')
   }, [pushNotice])
 
-  const handleLoadTutorialLesson = useCallback(
-    (lessonId: TutorialLessonId) => {
-      void pauseEngine()
-      const loaded = hydrateBuiltinProject(createTutorialLessonProject(lessonId))
-      useProjectStore.getState().loadProject(loaded)
-      void loadEngineProject(loaded)
-      const layout = useLayoutStore.getState()
-      layout.setLibraryCollapsed(false)
-      layout.setInspectorCollapsed(false)
-      if (loaded.blocks.some((block) => block.type === 'scope')) {
-        layout.setScopeCollapsed(false)
-      }
-    },
-    [],
-  )
+  const handleLoadTutorialLesson = useCallback((lessonId: TutorialLessonId) => {
+    void pauseEngine()
+    const loaded = hydrateBuiltinProject(createTutorialLessonProject(lessonId))
+    useProjectStore.getState().loadProject(loaded)
+    void loadEngineProject(loaded)
+    const layout = useLayoutStore.getState()
+    layout.setLibraryCollapsed(false)
+    layout.setInspectorCollapsed(false)
+    if (loaded.blocks.some((block) => block.type === 'scope')) {
+      layout.setScopeCollapsed(false)
+    }
+  }, [])
 
   const ensureEngine = useCallback(async (): Promise<boolean> => {
     const current = useProjectStore.getState().project

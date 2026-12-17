@@ -1,16 +1,15 @@
-import { useState } from 'react'
+import { useViewStore } from '../store/viewStore'
 import ComponentLibrary from './ComponentLibrary'
 import FunctionLibrary from './FunctionLibrary'
 import Palette from './Palette'
-
-type LibraryTab = 'blocks' | 'components' | 'functions'
 
 interface LibraryPanelProps {
   onCollapse?: () => void
 }
 
 export default function LibraryPanel({ onCollapse }: LibraryPanelProps) {
-  const [tab, setTab] = useState<LibraryTab>('blocks')
+  const tab = useViewStore((state) => state.libraryTab)
+  const setTab = useViewStore((state) => state.setLibraryTab)
 
   return (
     <div className="panel library-panel" role="region" aria-label="元件、组件与函数库">

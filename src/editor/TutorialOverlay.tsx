@@ -12,6 +12,7 @@ import { useEngineStore } from '../store/engineStore'
 import { useLayoutStore } from '../store/layoutStore'
 import { useProjectStore } from '../store/projectStore'
 import { useTutorialStore } from '../store/tutorialStore'
+import { useViewStore, type LibraryTab } from '../store/viewStore'
 
 interface TutorialOverlayProps {
   onLoadPractice: () => void
@@ -26,6 +27,14 @@ interface TutorialSnapshot {
   tick: number
   running: boolean
   debugStepActive: boolean
+  debugTick: number | null
+  debugBlockId: string | null
+  debugFrozen: boolean
+  debugOutputs: Record<string, number> | null
+  debugHasInternal: boolean
+  conditionValue: number | null
+  probeValue: number | null
+  hiddenLayerCount: number
   editDepth: number
 }
 
@@ -42,6 +51,8 @@ interface TutorialStep {
   target?: string
   /** 进入该步骤时自动展开的面板，保证高亮区域可见。 */
   ensure?: 'library' | 'inspector' | 'scope-if-present'
+  /** 进入该步骤时自动切换左侧库标签。 */
+  libraryTab?: LibraryTab
   /** 进入该步骤时载入的真实画布演示工程；同工程连续步骤不重复载入。 */
   lesson?: TutorialLessonId
   /** 卡片定位时额外避开的区域（例如示波器面板）。 */
@@ -174,7 +185,13 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
   const libraryCollapsed = useLayoutStore((state) => state.libraryCollapsed)
   const inspectorCollapsed = useLayoutStore((state) => state.inspectorCollapsed)
   const scopeCollapsed = useLayoutStore((state) => state.scopeCollapsed)
+  const showDataLayer = useViewStore((state) => state.showDataLayer)
+  const showBoolLayer = useViewStore((state) => state.showBoolLayer)
+  const showTriggerLayer = useViewStore((state) => state.showTriggerLayer)
 
+  const conditionBlock = project.blocks.find((block) => block.id === 'condition')
+  const rawCondition = conditionBlock?.params.value
+  const debugStep = status.debugStep
   const snapshot: TutorialSnapshot = {
     blockCount: project.blocks.length,
     connectionCount: project.connections.length,
@@ -182,7 +199,20 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
     selectedBlockIds,
     tick: status.tick,
     running: status.running,
-    debugStepActive: Boolean(status.debugStep),
+    debugStepActive: Boolean(debugStep),
+    debugTick: debugStep?.tick ?? null,
+    debugBlockId: debugStep?.blockId ?? null,
+    debugFrozen: Boolean(debugStep?.frozen),
+    debugOutputs: debugStep?.outputs ?? null,
+    debugHasInternal: Boolean(
+      debugStep &&
+      (debugStep.blockId.includes('::') ||
+        debugStep.executedBlockIds.some((id) => id.includes('::'))),
+    ),
+    conditionValue: typeof rawCondition === 'number' ? rawCondition : null,
+    probeValue: status.probeReadings.probe?.value ?? null,
+    hiddenLayerCount: [showDataLayer, showBoolLayer, showTriggerLayer].filter((visible) => !visible)
+      .length,
     editDepth,
   }
 
@@ -200,13 +230,13 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
                 四步完成第一个工程：<b>放元件 → 连线 → 改参数 → 运行</b>。
               </p>
               <div className="tutorial-pill-row">
-                <span className="tutorial-pill">拖动标题栏可移动</span>
-                <span className="tutorial-pill">可收起面板</span>
+                <span className="tutorial-pill">拖动标题栏移动</span>
+                <span className="tutorial-pill">双击标题栏复位</span>
                 <span className="tutorial-pill">Esc 关闭</span>
               </div>
               <div className="tutorial-practice-card">
                 <div>
-                  <strong>直接看一个能跑的工程</strong>
+                  <strong>先看一个能跑的工程</strong>
                   <p>信号源 → 增益 → 数显笔 / 示波器。</p>
                   <span className="tutorial-practice-note">会替换当前工程</span>
                 </div>
@@ -219,19 +249,18 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
         },
         {
           id: 'place',
-          title: '第一步：从左侧放一个元件',
+          title: '第一步：放一个元件',
           target: '.library-panel',
           ensure: 'library',
+          libraryTab: 'blocks',
           body: (
-            <ul className="tutorial-list">
-              <li>在左侧「元件库」单击元件，放到画布中央；或直接拖到画布上。</li>
-              <li>顶部搜索框可按名称或类型筛选。</li>
-              <li>画布上的元件可以拖动位置。</li>
-            </ul>
+            <p className="tutorial-lead">
+              在左侧「元件库」单击或拖入元件；顶部搜索可按名称筛选，画布上的元件可自由拖动。
+            </p>
           ),
           task: {
             id: 'place-block',
-            label: '在「元件库」中单击或拖入一个元件到画布。',
+            label: '从「元件库」单击或拖入一个元件。',
             practiceButton: true,
             isDone: (value) => value.blockCount > 0,
           },
@@ -241,17 +270,13 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           title: '第二步：把输出连到输入',
           target: '.canvas',
           body: (
-            <ul className="tutorial-list">
-              <li>
-                拖动右侧输出端口到左侧输入端口；也可以先点输出端口，再点目标节点自动匹配输入。
-              </li>
-              <li>白线传数值，绿线传 bool，洋红线传触发。</li>
-              <li>必需输入未接线时，可在右侧属性面板填写输入设定值。</li>
-            </ul>
+            <p className="tutorial-lead">
+              拖动右侧输出端口到左侧输入端口；也可以先点输出端口，再点目标节点自动接线。
+            </p>
           ),
           task: {
             id: 'connect-nodes',
-            label: '把两个元件连起来（拖动输出端口到输入端口，或先点输出端口再点目标节点）。',
+            label: '把两个元件连起来。',
             practiceButton: true,
             isDone: (value) => value.connectionCount > 0,
           },
@@ -262,55 +287,55 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           target: '.inspector',
           ensure: 'inspector',
           body: (
-            <ul className="tutorial-list">
-              <li>单击画布上的元件，右侧属性面板显示名称、参数和输入设定值。</li>
-              <li>带红点的输入必须接线，或填写常数设定值。</li>
-              <li>参数修改后移开焦点生效；运行中修改从下一 tick 生效，改连线需先暂停。</li>
-            </ul>
+            <p className="tutorial-lead">
+              单击元件，在右侧修改名称、参数和输入设定值；带红点的输入必须接线或填写设定值。
+            </p>
           ),
           task: {
             id: 'select-block',
-            label: '单击画布上的任意一个元件，查看它的属性。',
+            label: '单击画布上的一个元件。',
             practiceButton: true,
             isDone: (value) => value.selectedCount > 0,
           },
         },
         {
           id: 'run',
-          title: '第四步：运行并观察结果',
+          title: '第四步：运行观察',
           target: '.transport',
           ensure: 'scope-if-present',
           keepVisible: ['.scope-panel'],
           body: (
-            <ul className="tutorial-list">
-              <li>顶部「开始」运行仿真，再点「暂停」停下；「单步」走 1 tick，「复位」从头开始。</li>
-              <li>快捷键：Space 开始 / 暂停，S 单步，R 复位。</li>
-              <li>示波器接入通道看波形；数显笔探针并联到节点直接读数。</li>
-            </ul>
+            <>
+              <p className="tutorial-lead">顶部控制仿真；数显笔直接读数，示波器看波形。</p>
+              <div className="tutorial-pill-row">
+                <span className="tutorial-pill">Space 运行 / 暂停</span>
+                <span className="tutorial-pill">S 单步</span>
+                <span className="tutorial-pill">Shift+S 调试单步</span>
+                <span className="tutorial-pill">R 复位</span>
+              </div>
+            </>
           ),
           task: {
             id: 'run-simulation',
-            label: '点击顶部「开始」或「单步」，让 tick 前进。',
+            label: '点击「开始」或「单步」，让 tick 前进。',
             practiceButton: true,
             isDone: (value) => value.running || value.tick > 0,
           },
         },
         {
           id: 'basics-done',
-          title: '第一章完成：你已经会用了',
+          title: '第一章完成：保存、示例与编辑',
           nextLabel: '下一章：触发与作用域',
           body: (
             <>
               <p className="tutorial-lead">
-                基础操作就是：<b>放元件 → 连线 → 改参数 → 运行</b>。
+                <b>Ctrl+S</b> 保存工程，<b>Ctrl+O</b> 打开工程；
+                <b>文件 → 打开示例库</b> 可载入现成案例。
               </p>
-              <div className="tutorial-next-card">
-                <div>
-                  <strong>想找现成工程练习</strong>
-                  <span>顶部「文件 → 打开示例库」，载入一个电赛搭法。</span>
-                </div>
-                <span className="tutorial-next-badge">下一章：触发与作用域 →</span>
-              </div>
+              <p className="tutorial-lead">
+                编辑快捷键：Ctrl+Z / Ctrl+Shift+Z 撤销重做，Ctrl+D 复制，Delete 删除，Ctrl+Shift+L
+                自动布局。
+              </p>
             </>
           ),
         },
@@ -322,37 +347,100 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
       steps: [
         {
           id: 'trigger-debug',
-          title: '触发传递：用调试单步逐块看',
+          title: '调试单步：按拓扑序执行',
           lesson: 'trigger',
           target: '.debug-step-btn',
           body: (
-            <ul className="tutorial-list">
-              <li>点顶部「调试单步」，每次按拓扑序执行当前 tick 的一个元件。</li>
-              <li>当前元件会高亮，端口旁显示最新输出值；执行完最后一块后 tick 前进 1。</li>
-              <li>先执行触发源，再执行 A、B；A 的「完成」有效后才会触发 B。</li>
-              <li>画布可正常拖动节点和连线，也可以点画布里的「下一块」。</li>
-            </ul>
+            <p className="tutorial-lead">
+              点「调试单步」（Shift+S）或画布里的「下一块」：每次只执行一个块，当前块高亮，端口显示输出值。
+            </p>
           ),
           task: {
             id: 'trigger-debug',
-            label: '点击顶部「调试单步」执行至少一块。',
+            label: '点「调试单步」执行一个块。',
             isDone: (value) => value.debugStepActive,
           },
         },
         {
-          id: 'trigger-freeze',
-          title: '冻结与作用域',
+          id: 'trigger-chain',
+          title: '触发接力：A 的完成触发 B',
+          lesson: 'trigger',
+          target: '.canvas-debug-bar',
+          body: (
+            <p className="tutorial-lead">
+              继续点「下一块」走完本 tick：A 被触发后累加为 1，其「完成」再触发 B，B 也累加为
+              1；最后一块执行完 tick 才前进。
+            </p>
+          ),
+          task: {
+            id: 'trigger-chain',
+            label: '继续点「下一块」，直到 tick 前进到 1。',
+            isDone: (value) => value.debugStepActive && value.tick > 0,
+          },
+        },
+        {
+          id: 'trigger-zero',
+          title: '让触发源停发',
           lesson: 'trigger',
           target: '.inspector',
           ensure: 'inspector',
+          body: <p className="tutorial-lead">单击「条件」，在右侧把数值改为 0。</p>,
+          task: {
+            id: 'trigger-condition-zero',
+            label: '把「条件」的数值改为 0。',
+            isDone: (value) => value.conditionValue === 0,
+          },
+        },
+        {
+          id: 'trigger-zero-step',
+          title: '触发输出变 0',
+          lesson: 'trigger',
+          target: '.debug-step-btn',
+          body: <p className="tutorial-lead">点一次「调试单步」：触发源执行，trig 输出变为 0。</p>,
+          task: {
+            id: 'trigger-zero-step',
+            label: '点「调试单步」执行触发源，看到 trig = 0。',
+            isDone: (value) =>
+              value.debugTick === 1 &&
+              ((value.debugBlockId === 'trigger' && value.debugOutputs?.trig === 0) ||
+                value.debugFrozen),
+          },
+        },
+        {
+          id: 'trigger-skip',
+          title: '触发为 0：跳过且不读取',
+          lesson: 'trigger',
+          target: '.canvas-debug-bar',
+          body: (
+            <p className="tutorial-lead">
+              再点「下一块」到 A、B：节点变灰虚线并标「跳过 · 不读取」，输出保持
+              1，触发输出与「完成」清零。
+            </p>
+          ),
+          task: {
+            id: 'trigger-skip',
+            label: '点「下一块」到 A 或 B，看到「跳过」标记。',
+            isDone: (value) =>
+              value.debugTick === 1 &&
+              value.debugFrozen &&
+              (value.debugBlockId === 'a' || value.debugBlockId === 'b'),
+          },
+        },
+        {
+          id: 'trigger-scope',
+          title: '作用域与恢复',
+          lesson: 'trigger',
+          target: '.flow-layer-controls',
           nextLabel: '下一章：信号与反馈',
           body: (
-            <ul className="tutorial-list">
-              <li>单击「条件」，在右侧把数值从 1 改成 0；点「复位」后再用「调试单步」逐块执行。</li>
-              <li>触发源不再发出触发：A 冻结、不读取输入、输出保持；B 也随之冻结。</li>
-              <li>把条件改回 1 即可恢复。打开「触发流层」，悬停 A 或 B 高亮同一作用域。</li>
-              <li>「完成」只传递触发，不算新的触发源。</li>
-            </ul>
+            <>
+              <p className="tutorial-lead">
+                确保底部「触发流层」显示，悬停 A 或 B：整条作用域一起高亮，入口左侧竖条为触发品红。
+              </p>
+              <p className="tutorial-lead">
+                「完成」只传递触发、不算触发源；把「条件」改回 1 并点「复位」即可恢复。
+              </p>
+            </>
           ),
         },
       ],
@@ -366,27 +454,38 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           title: '三种信号线：白 / 绿 / 洋红',
           lesson: 'signals',
           target: '.flow-layer-controls',
-          nextLabel: '下一步：反馈回边',
           body: (
-            <ul className="tutorial-list">
-              <li>白线传数值，绿线传 bool，洋红线传触发；颜色由信号来源自动决定。</li>
-              <li>点画布底部「数据流层 / bool层 / 触发流层」，分别隐藏对应连线与端口。</li>
-              <li>把触发当数值用时，使用「触发转数据」triggerToData。</li>
-            </ul>
+            <>
+              <p className="tutorial-lead">
+                白线传数值，绿线传 bool，洋红线传触发，颜色由来源自动推导。
+              </p>
+              <p className="tutorial-lead">
+                底部三个层开关可分别隐藏对应端口与连线；触发当数值用时接「触发转数据」。
+              </p>
+            </>
           ),
+          task: {
+            id: 'toggle-signal-layer',
+            label: '点底部任意一个层开关，隐藏对应信号层。',
+            isDone: (value) => value.hiddenLayerCount > 0,
+          },
         },
         {
           id: 'feedback',
-          title: '数据反馈回边：延迟一拍',
+          title: '反馈回边：自动延迟一拍',
           lesson: 'feedback',
           target: '.flow-node[data-block-id="sum"]',
-          nextLabel: '下一章：函数对象与 getter',
+          nextLabel: '下一章：组件与复用',
           body: (
-            <ul className="tutorial-list">
-              <li>点顶部「调试单步」或「单步」：累加节点的输出每 tick 递增 1。</li>
-              <li>累加.y 回到输入 b 的连线是数据反馈回边，自动延迟一拍，端口旁标有 z⁻¹。</li>
-              <li>数据与 bool 线允许反馈环；触发线不允许成环。</li>
-            </ul>
+            <>
+              <p className="tutorial-lead">
+                点「调试单步」或「单步」：累加每 tick 加 1，数显笔同步读数。
+              </p>
+              <p className="tutorial-lead">
+                累加.y 回到输入 b 是数据反馈回边，自动延迟一拍（端口标 z⁻¹）；数据与 bool
+                可成环，触发不可成环。
+              </p>
+            </>
           ),
           task: {
             id: 'feedback-step',
@@ -397,22 +496,108 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
       ],
     },
     {
+      id: 'components',
+      label: '组件与复用',
+      steps: [
+        {
+          id: 'component-enter',
+          title: '进入组件：查看内部',
+          lesson: 'component',
+          target: '.flow-node[data-block-id="comp"]',
+          body: (
+            <p className="tutorial-lead">
+              双击「放大组件」（或属性面板点「进入组件编辑」）：内部是 输入 u → 增益 ×2 → 输出 y。
+            </p>
+          ),
+          task: {
+            id: 'component-enter',
+            label: '双击「放大组件」进入组件编辑器。',
+            isDone: (value) => value.editDepth > 0,
+          },
+        },
+        {
+          id: 'component-debug',
+          title: '组件内继续调试单步',
+          lesson: 'component',
+          target: '.component-debug-step-btn',
+          body: (
+            <p className="tutorial-lead">
+              在组件编辑器顶部点「调试单步」：内部块逐个高亮，输出值实时更新，数显笔最终为 4。
+            </p>
+          ),
+          task: {
+            id: 'component-debug',
+            label: '在组件编辑器内点「调试单步」走完本 tick（数显笔为 4），再点「完成编辑」返回。',
+            isDone: (value) =>
+              value.debugStepActive &&
+              value.debugHasInternal &&
+              value.editDepth === 0 &&
+              value.probeValue === 4,
+          },
+        },
+        {
+          id: 'component-library',
+          title: '组件库：内置与自定义',
+          lesson: 'component',
+          target: '.library-panel',
+          ensure: 'library',
+          libraryTab: 'components',
+          nextLabel: '下一章：函数对象与 getter',
+          body: (
+            <>
+              <p className="tutorial-lead">
+                左侧「组件库」分内置库 / 工程库 /
+                本地库：多选元件后在右侧点「用所选元件创建组件」，也可 「+
+                新建空白组件」「导入组件库」。
+              </p>
+              <p className="tutorial-lead">
+                组件可嵌套；「保存到本地」「导出组件库」会递归包含嵌套依赖。
+              </p>
+            </>
+          ),
+        },
+      ],
+    },
+    {
       id: 'functions',
       label: '函数对象与 getter',
       steps: [
         {
+          id: 'function-object',
+          title: '对象式函数：共享实例状态',
+          lesson: 'getter',
+          target: '.library-panel',
+          ensure: 'library',
+          libraryTab: 'functions',
+          body: (
+            <>
+              <p className="tutorial-lead">
+                函数库里是对象式函数：init 在创建或复位时调用一次，普通方法（如 PID
+                的「更新」）每次被触发时调用。
+              </p>
+              <p className="tutorial-lead">
+                同一实例（#default）的方法共享对象内部变量；getter 就是读取这些变量的只读节点。
+              </p>
+            </>
+          ),
+        },
+        {
           id: 'function-getter',
-          title: 'getter 节点：只读快照与字段',
+          title: 'getter：提取对象变量',
           lesson: 'getter',
           target: '.inspector',
           ensure: 'inspector',
-          nextLabel: '下一步：自定义函数对象',
           body: (
-            <ul className="tutorial-list">
-              <li>单击画布里的「PID 控制器 · 读取状态」getter 节点。</li>
-              <li>在右侧勾选或取消输出字段，节点输出端口会随之增减。</li>
-              <li>点「调试单步」：先执行「更新」，再执行 getter；两者共享实例 #default。</li>
-            </ul>
+            <>
+              <p className="tutorial-lead">
+                单击画布里的「PID 控制器 · 读取状态」，在右侧勾选输出字段（如
+                output、previousError），节点端口随之增减。
+              </p>
+              <p className="tutorial-lead">
+                点「调试单步」先执行「更新」再执行 getter，两者共享实例 #default；getter
+                只读快照，不改状态。
+              </p>
+            </>
           ),
           task: {
             id: 'select-getter',
@@ -422,108 +607,20 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
         },
         {
           id: 'function-custom',
-          title: '新建 / 导入自定义函数对象',
+          title: '自定义函数对象',
+          lesson: 'getter',
           target: '.library-panel',
           ensure: 'library',
-          nextLabel: '下一章：组件与复用',
+          libraryTab: 'functions',
           body: (
-            <ul className="tutorial-list">
-              <li>切到左侧「函数库」标签：内置函数对象按基础 / 滤波 / 测量 / 控制器等分组。</li>
-              <li>点「+ 新建函数对象」或「导入 .js / .json」添加自己的函数对象。</li>
-              <li>编辑内置函数对象保存时会自动创建本地副本；导出可生成 .functions.json。</li>
-              <li>getter 是函数库中函数对象的特殊只读节点，不是单独的库。</li>
-            </ul>
-          ),
-        },
-      ],
-    },
-    {
-      id: 'components',
-      label: '组件与复用',
-      steps: [
-        {
-          id: 'component-enter',
-          title: '进入组件编辑器',
-          lesson: 'component',
-          nextLabel: '下一步：创建自定义组件',
-          body: (
-            <ul className="tutorial-list">
-              <li>双击画布中的「放大组件」，或选中后在右侧属性面板点「进入组件编辑」。</li>
-              <li>查看内部 输入 → 增益 ×2 → 输出；左侧可编辑输入 / 输出接口和参数。</li>
-              <li>内部还能继续嵌套其他组件；点「完成编辑」或编辑器外部背景返回画布。</li>
-              <li>回到画布点「调试单步」，数显笔读数会更新为 4。</li>
-            </ul>
-          ),
-          task: {
-            id: 'component-enter',
-            label: '双击「放大组件」进入组件编辑器。',
-            isDone: (value) => value.editDepth > 0,
-          },
-        },
-        {
-          id: 'component-create',
-          title: '组件库与自定义组件',
-          target: '.library-panel',
-          ensure: 'library',
-          nextLabel: '下一章：进阶',
-          body: (
-            <ul className="tutorial-list">
-              <li>切到左侧「组件库」标签：组件按内置库 / 工程库 / 本地库分区，分组可折叠。</li>
-              <li>
-                在画布多选元件后，右侧属性面板点「用所选元件创建组件」；也可以「+
-                新建空白组件」或「导入组件库」。
-              </li>
-              <li>
-                点击组件主体可继续嵌套；编辑器里「保存到本地」「导出组件库」递归包含嵌套依赖。
-              </li>
-            </ul>
-          ),
-        },
-      ],
-    },
-    {
-      id: 'advanced',
-      label: '进阶',
-      steps: [
-        {
-          id: 'libraries',
-          title: '组件库、函数库与 getter',
-          target: '.library-panel',
-          ensure: 'library',
-          body: (
-            <ul className="tutorial-list">
-              <li>
-                <b>组件库</b>：内置组件 + 自己创建的组件（工程库 / 本地库），可嵌套、导入、导出。
-              </li>
-              <li>
-                <b>函数库</b>：内置函数对象 + 自定义函数对象；内置算法优先用函数库。
-              </li>
-              <li>
-                <b>getter</b>：函数对象里的特殊只读节点，在右侧属性面板勾选输出字段。
-              </li>
-            </ul>
-          ),
-        },
-        {
-          id: 'more',
-          title: '示例库、保存与快捷键',
-          body: (
-            <ul className="tutorial-list">
-              <li>
-                <b>示例库</b>：顶部「文件 → 打开示例库」。
-              </li>
-              <li>
-                <b>保存 / 加载</b>：Ctrl+S 导出工程 JSON，Ctrl+O 加载工程。
-              </li>
-              <li>
-                <b>编辑</b>：Ctrl+Z / Ctrl+Shift+Z 撤销重做，Ctrl+D 复制，Ctrl+A 全选，Delete
-                删除，Ctrl+Shift+L 自动布局。
-              </li>
-              <li>
-                <b>运行</b>：Space 开始 / 暂停，S 单步，Shift+S 调试单步，R 复位。
-              </li>
-              <li>重新打开教程：顶部「教程」或页脚「新手教程」。</li>
-            </ul>
+            <>
+              <p className="tutorial-lead">
+                函数库分内置与自定义：点「+ 新建函数对象」或「导入 .js / .json」添加自己的函数对象。
+              </p>
+              <p className="tutorial-lead">
+                编辑内置函数会另存为本地副本；「导出」生成 .functions.json。
+              </p>
+            </>
           ),
         },
         {
@@ -531,7 +628,9 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           title: '教程完成，开始搭建吧',
           body: (
             <>
-              <p className="tutorial-lead">全部章节完成。可以直接开始搭建自己的工程。</p>
+              <p className="tutorial-lead">
+                五章完成。随时按 Ctrl+S 保存工程；可从顶部「教程」重新打开本教程。
+              </p>
               <div className="tutorial-practice-card">
                 <div>
                   <strong>再练一遍</strong>
@@ -616,7 +715,10 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
     ) {
       useLayoutStore.getState().setScopeCollapsed(false)
     }
-  }, [current.ensure, current.id, open])
+    if (current.libraryTab) {
+      useViewStore.getState().setLibraryTab(current.libraryTab)
+    }
+  }, [current.ensure, current.id, current.libraryTab, open])
 
   useEffect(() => {
     if (!open) {

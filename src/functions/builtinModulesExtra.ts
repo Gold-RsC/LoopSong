@@ -415,7 +415,6 @@ function get() {
     Vrms: this.vrms,
     Irms: this.irms,
     freq: this.freq,
-    data_ready: this.dataReadyFlag,
     locked: this.locked,
   }
 }
@@ -488,7 +487,6 @@ function get() {
     ripple: this.outRipple,
     min_value: this.outMin,
     max_value: this.outMax,
-    data_ready: this.dataReadyFlag,
   }
 }
 
@@ -1125,7 +1123,6 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         { id: 'Vrms', label: '电压有效值 Vrms', unit: 'V', kind: 'number' },
         { id: 'Irms', label: '电流有效值 Irms', unit: 'A', kind: 'number' },
         { id: 'freq', label: '频率 freq', unit: 'Hz', kind: 'number' },
-        { id: 'data_ready', label: '就绪标志（只读）', kind: 'trigger' },
         { id: 'locked', label: '锁定 locked', kind: 'bool' },
       ],
     },
@@ -1168,7 +1165,6 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         { id: 'ripple', label: 'ripple', kind: 'number' },
         { id: 'min_value', label: 'min_value', kind: 'number' },
         { id: 'max_value', label: 'max_value', kind: 'number' },
-        { id: 'data_ready', label: '就绪标志（只读）', kind: 'trigger' },
       ],
     },
   },

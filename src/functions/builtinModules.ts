@@ -335,7 +335,6 @@ function get() {
     theta: this.theta,
     rms_total: this.rmsTotal,
     dc_offset: this.dcOffset,
-    data_ready: this.dataReadyFlag,
     locked: this.locked,
   }
 }
@@ -467,7 +466,6 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
         { id: 'theta', label: '相位 theta', unit: 'rad', kind: 'number' },
         { id: 'rms_total', label: '真有效值 rms_total', unit: 'V', kind: 'number' },
         { id: 'dc_offset', label: '直流偏置 dc_offset', unit: 'V', kind: 'number' },
-        { id: 'data_ready', label: '就绪标志（只读）', kind: 'trigger' },
         { id: 'locked', label: '锁定 locked', kind: 'bool' },
       ],
     },

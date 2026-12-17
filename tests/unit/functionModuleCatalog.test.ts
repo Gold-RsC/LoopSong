@@ -166,7 +166,7 @@ describe('内置函数对象目录', () => {
           block('get', 'functionCall', {
             moduleId: 'builtin.module.dc-meter',
             method: 'get',
-            outputs: ['average', 'data_ready'],
+            outputs: ['average'],
           }),
         ],
         [
@@ -186,10 +186,9 @@ describe('内置函数对象目录', () => {
     expect(outputOf(simulation, 'ready')).toBe(0)
     simulation.advance(1)
     expect(outputOf(simulation, 'call', 0)).toBeCloseTo(3, 9)
-    // ready 先读取并清除标志，随后 get 读到的 data_ready 已归零，average 仍是窗口结果。
+    // ready 方法读取并清除就绪标志，随后通用 getter 只能读到普通测量字段。
     expect(outputOf(simulation, 'ready')).toBe(1)
     expect(outputOf(simulation, 'get', 0)).toBeCloseTo(3, 9)
-    expect(outputOf(simulation, 'get', 1)).toBe(0)
     simulation.advance(1)
     expect(outputOf(simulation, 'ready')).toBe(0)
   })

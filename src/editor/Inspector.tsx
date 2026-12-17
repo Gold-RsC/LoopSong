@@ -17,7 +17,11 @@ import {
   isParamBinding,
 } from '../components/definitions'
 import { checkConstexprMark } from '../engine/constexpr'
-import { FUNCTION_CALL_BLOCK_TYPE, resolveFunctionCall } from '../functions/functionCall'
+import {
+  FUNCTION_CALL_BLOCK_TYPE,
+  getterReadableFields,
+  resolveFunctionCall,
+} from '../functions/functionCall'
 import type { ComponentParam } from '../schema/project'
 import { updateEngineInputValues, updateEngineParams } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
@@ -755,7 +759,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
                   输出字段（{functionCallInfo.selectedGetterFields.length}）
                 </h4>
                 <div className="getter-field-list" role="group" aria-label="getter 输出字段">
-                  {functionCallInfo.getter.fields.map((field) => {
+                  {getterReadableFields(functionCallInfo.getter).map((field) => {
                     const checked = functionCallInfo.selectedGetterFields.some(
                       (entry) => entry.id === field.id,
                     )

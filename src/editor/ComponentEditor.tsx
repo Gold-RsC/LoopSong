@@ -7,10 +7,11 @@ import {
 } from '../components/library'
 import { collectComponentDependencies } from '../components/definitions'
 import { builtinComponents } from '../components/presets'
-import { pauseEngine } from '../engine/client'
+import { debugStepEngine, pauseEngine, syncEngineProject } from '../engine/client'
 import { downloadText, sanitizeFileName } from '../store/persistence'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
+import { useViewStore } from '../store/viewStore'
 import Workspace from './Workspace'
 
 function defaultValueForKind(kind: string): unknown {
@@ -73,6 +74,8 @@ export default function ComponentEditor() {
     if (!componentId) {
       return
     }
+    // 组件编辑器内默认展示元件库，方便直接添加内部块（与旧版局部标签状态一致）。
+    useViewStore.getState().setLibraryTab('blocks')
     void pauseEngine()
     const timers = [0, 80, 240, 500].map((delay) =>
       window.setTimeout(() => requestFitView(), delay),
@@ -82,6 +85,18 @@ export default function ComponentEditor() {
 
   if (!component) {
     return null
+  }
+
+  const handleDebugStep = async () => {
+    const result = await syncEngineProject(useProjectStore.getState().project)
+    if (!result.ok) {
+      pushNotice(
+        result.issues.find((issue) => issue.severity === 'error')?.message ?? '工程编译失败',
+        'error',
+      )
+      return
+    }
+    await debugStepEngine()
   }
 
   const saveToLibrary = () => {
@@ -207,6 +222,14 @@ export default function ComponentEditor() {
             />
           </div>
           <div className="component-editor-actions">
+            <button
+              className="btn btn-small component-debug-step-btn"
+              type="button"
+              onClick={() => void handleDebugStep()}
+              title="调试单步：按拓扑序执行当前 tick 内的下一个元件，可在组件编辑器内继续观察内部块"
+            >
+              ⏯ 调试单步
+            </button>
             <button
               className="btn btn-small"
               type="button"

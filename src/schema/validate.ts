@@ -870,6 +870,12 @@ function validateFunctionModules(
             message: `函数对象模块「${module.name}」getter 字段不能使用保留系统端口名 ${field.id}`,
           })
         }
+        if (field.id === 'data_ready') {
+          issues.push({
+            severity: 'error',
+            message: `函数对象模块「${module.name}」getter 字段不能使用 data_ready：就绪标志只能由函数体内的 dataReady() 特殊方法读取并清除`,
+          })
+        }
         if (fieldIds.has(field.id)) {
           issues.push({
             severity: 'error',

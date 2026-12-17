@@ -47,6 +47,13 @@ export function moduleGetter(
   }
 }
 
+/** 通用 getter 可声明的字段：data_ready 只能由函数体内 dataReady() 特殊方法读取。 */
+export function getterReadableFields(
+  getter: FunctionGetterDefinition | undefined,
+): FunctionGetterField[] {
+  return (getter?.fields ?? []).filter((field) => field.id !== 'data_ready')
+}
+
 export function rawSelectedGetterOutputs(block: BlockInstance): string[] | undefined {
   const raw = block.params.outputs
   if (!Array.isArray(raw)) {
@@ -56,8 +63,7 @@ export function rawSelectedGetterOutputs(block: BlockInstance): string[] | undef
 }
 
 export function defaultGetterOutputs(module: FunctionModuleDefinition): string[] {
-  const getter = moduleGetter(module)
-  const first = getter?.fields[0]
+  const first = getterReadableFields(moduleGetter(module))[0]
   return first ? [first.id] : []
 }
 
@@ -73,7 +79,7 @@ export function selectedGetterFields(
   const raw = rawSelectedGetterOutputs(block)
   const requested = raw === undefined ? defaultGetterOutputs(module) : raw
   const wanted = new Set(requested)
-  return getter.fields.filter((field) => wanted.has(field.id))
+  return getterReadableFields(getter).filter((field) => wanted.has(field.id))
 }
 
 export function resolveFunctionCall(
@@ -175,7 +181,14 @@ export function validateGetterSelection(
   if (!Array.isArray(raw) || !raw.every((entry) => typeof entry === 'string')) {
     return { ok: false, reason: 'getter 输出字段选择必须是字符串数组' }
   }
-  const known = new Set(getter.fields.map((field) => field.id))
+  if (raw.includes('data_ready')) {
+    return {
+      ok: false,
+      reason:
+        'data_ready 只能由函数体内的 dataReady() 特殊方法读取并清除，不能作为通用 getter 字段',
+    }
+  }
+  const known = new Set(getterReadableFields(getter).map((field) => field.id))
   const unknown = raw.find((entry) => !known.has(entry))
   if (unknown !== undefined) {
     return { ok: false, reason: `getter 字段「${unknown}」不存在` }

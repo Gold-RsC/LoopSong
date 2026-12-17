@@ -70,19 +70,19 @@ function makeProject(
 
 function triggerLesson(): Project {
   return makeProject(
-    '教程演示：触发传递与冻结',
+    '教程演示：触发传递与跳过',
     [
       block('condition', 'constant', '条件', 60, 140, { value: 1 }, { constexpr: true }),
       block('trigger', 'triggerOut', '电平触发', 300, 140, { mode: 'level' }),
-      block('source', 'constant', '数据源', 60, 360, { value: 2 }, { constexpr: true }),
-      block('a', 'gain', 'A', 560, 80, { k: 3 }),
-      block('b', 'gain', 'B', 820, 240, { k: 2 }),
+      block('source', 'constant', '常量 1', 60, 360, { value: 1 }, { constexpr: true }),
+      block('a', 'accumulator', '累加 A', 560, 80, { initial: 0 }),
+      block('b', 'accumulator', '累加 B', 820, 240, { initial: 0 }),
     ],
     [
       link('c1', ['condition', 'v'], ['trigger', 'u']),
-      link('c2', ['source', 'v'], ['a', 'u']),
+      link('c2', ['source', 'v'], ['a', 'x']),
       link('c3', ['trigger', 'trig'], ['a', '__trigger']),
-      link('c4', ['a', 'y'], ['b', 'u']),
+      link('c4', ['a', 'y'], ['b', 'x']),
       link('c5', ['a', '__done'], ['b', '__trigger']),
     ],
   )

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 
 export type EdgeStyle = 'orthogonal' | 'default'
+export type LibraryTab = 'blocks' | 'components' | 'functions'
 
 const EDGE_STYLE_KEY = 'loopsong.edgeStyle'
 const SHOW_GRID_KEY = 'loopsong.showGrid'
@@ -58,6 +59,7 @@ interface ViewState {
   showDataLayer: boolean
   showBoolLayer: boolean
   showTriggerLayer: boolean
+  libraryTab: LibraryTab
   libraryGroupExpanded: Record<string, boolean>
   setEdgeStyle: (edgeStyle: EdgeStyle) => void
   toggleEdgeStyle: () => void
@@ -70,6 +72,7 @@ interface ViewState {
   toggleDataLayer: () => void
   toggleBoolLayer: () => void
   toggleTriggerLayer: () => void
+  setLibraryTab: (tab: LibraryTab) => void
   setLibraryGroupExpanded: (groupId: string, expanded: boolean) => void
 }
 
@@ -87,6 +90,7 @@ export const useViewStore = create<ViewState>()((set, get) => ({
   showDataLayer: readBool(SHOW_DATA_LAYER_KEY, true),
   showBoolLayer: readBool(SHOW_BOOL_LAYER_KEY, true),
   showTriggerLayer: readBool(SHOW_TRIGGER_LAYER_KEY, true),
+  libraryTab: 'blocks',
   libraryGroupExpanded: {},
   setEdgeStyle: (edgeStyle) => {
     persist(EDGE_STYLE_KEY, edgeStyle)
@@ -136,6 +140,9 @@ export const useViewStore = create<ViewState>()((set, get) => ({
     const next = !get().showTriggerLayer
     persist(SHOW_TRIGGER_LAYER_KEY, String(next))
     set({ showTriggerLayer: next })
+  },
+  setLibraryTab: (libraryTab) => {
+    set({ libraryTab })
   },
   setLibraryGroupExpanded: (groupId, expanded) => {
     set((state) => ({

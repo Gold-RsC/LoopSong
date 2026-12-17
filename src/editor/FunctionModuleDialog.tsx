@@ -192,6 +192,12 @@ export default function FunctionModuleDialog({
         setError(`getter 字段不能使用保留系统端口名 ${field.id}`)
         return
       }
+      if (field.id === 'data_ready') {
+        setError(
+          'getter 字段不能使用 data_ready：就绪标志只能由函数体内的 dataReady() 特殊方法读取并清除',
+        )
+        return
+      }
       if (fieldIds.has(field.id)) {
         setError(`getter 字段 id 重复：${field.id}`)
         return

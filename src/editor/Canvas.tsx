@@ -53,26 +53,6 @@ import { usePlacementContext } from './placement'
 const nodeTypes = { block: BlockNode }
 const edgeTypes = { routed: RoutedEdge, flowDefault: RoutedEdge }
 
-const SCOPE_COLORS = [
-  '#e879f9',
-  '#c084fc',
-  '#f472b6',
-  '#a78bfa',
-  '#fb923c',
-  '#38bdf8',
-  '#34d399',
-  '#facc15',
-]
-
-function hashString(value: string): number {
-  let hash = 2166136261
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return hash >>> 0
-}
-
 function formatDebugValue(value: number): string {
   if (!Number.isFinite(value)) {
     return '—'
@@ -113,54 +93,8 @@ interface ScopeAnalysis {
 function analyzeTriggerScopes(
   blocks: BlockInstance[],
   connections: ProjectConnection[],
-  triggerEdgeIds: ReadonlySet<string>,
 ): ScopeAnalysis {
   const blockById = new Map(blocks.map((block) => [block.id, block]))
-
-  // 作用域色条颜色沿用触发连通分量（与重构前完全一致），不随作用域层级改变。
-  const colorAdjacency = new Map<string, Set<string>>()
-  for (const block of blocks) {
-    colorAdjacency.set(block.id, new Set())
-  }
-  for (const connection of connections) {
-    if (!triggerEdgeIds.has(connection.id)) {
-      continue
-    }
-    const fromId = connection.from.blockId
-    const toId = connection.to.blockId
-    if (!blockById.has(fromId) || !blockById.has(toId)) {
-      continue
-    }
-    colorAdjacency.get(fromId)?.add(toId)
-    colorAdjacency.get(toId)?.add(fromId)
-  }
-  const colorKeyByNode = new Map<string, string>()
-  const colorVisited = new Set<string>()
-  for (const block of blocks) {
-    if (colorVisited.has(block.id)) {
-      continue
-    }
-    const stack = [block.id]
-    const component: string[] = []
-    while (stack.length > 0) {
-      const current = stack.pop() as string
-      if (colorVisited.has(current)) {
-        continue
-      }
-      colorVisited.add(current)
-      component.push(current)
-      for (const next of colorAdjacency.get(current) ?? []) {
-        if (!colorVisited.has(next)) {
-          stack.push(next)
-        }
-      }
-    }
-    component.sort()
-    const key = component[0] ?? block.id
-    for (const id of component) {
-      colorKeyByNode.set(id, key)
-    }
-  }
 
   const gateEdges = connections.filter((connection) => {
     if (connection.to.port !== '__trigger') {
@@ -232,9 +166,6 @@ function analyzeTriggerScopes(
   }
 
   const sourceLabelOf = (blockId: string): string => blockById.get(blockId)?.name ?? blockId
-  const colorOf = (key: string): string =>
-    SCOPE_COLORS[hashString(key) % SCOPE_COLORS.length] ?? SCOPE_COLORS[0]
-  const colorKeyOf = (blockId: string): string => colorKeyByNode.get(blockId) ?? blockId
 
   const scopeByNode = new Map<string, ScopeInfo>()
   const scopeByEdge = new Map<string, ScopeInfo>()
@@ -242,10 +173,9 @@ function analyzeTriggerScopes(
   for (const [key, nodeIds] of scopeNodeIds) {
     const rootSourceBlock = rootSourceBlockByScope.get(key)
     const firstNode = [...nodeIds][0] ?? rootSourceBlock ?? key
-    const sourceBlockForColor = rootSourceBlock ?? firstNode
     const info: ScopeInfo = {
       key,
-      color: colorOf(colorKeyOf(sourceBlockForColor)),
+      color: '#e879f9',
       sourceLabel: sourceLabelOf(rootSourceBlock ?? firstNode),
       nodeIds,
       edgeIds: scopeEdgeIds.get(key) ?? new Set<string>(),
@@ -395,7 +325,12 @@ function CanvasInner() {
     ? (connectionState.fromNode?.id ?? null)
     : null
   const connectingSourceId = dragConnectingSourceId ?? pendingConnection?.blockId ?? null
-  const debugTopBlockId = debugStep ? (debugStep.blockId.split('::')[0] ?? null) : null
+  const debugBlockSegments = debugStep ? debugStep.blockId.split('::') : []
+  const debugTopBlockId = debugStep
+    ? editStack.length > 0
+      ? (debugBlockSegments[debugBlockSegments.length - 1] ?? null)
+      : (debugBlockSegments[0] ?? null)
+    : null
 
   const { screenToFlowPosition, fitView } = useReactFlow<BlockFlowNode>()
 
@@ -456,15 +391,16 @@ function CanvasInner() {
 
   const frozenBlockIds = useMemo(() => {
     const result = new Set<string>()
-    if (editStack.length > 0) {
-      return result
-    }
     const frozen = frozenBlocksRaw ?? []
     if (frozen.length === 0) {
       return result
     }
     for (const block of graph.blocks) {
-      if (frozen.some((id) => id === block.id || id.startsWith(`${block.id}::`))) {
+      const matched =
+        editStack.length > 0
+          ? frozen.some((id) => id === block.id || id.split('::').includes(block.id))
+          : frozen.some((id) => id === block.id || id.startsWith(`${block.id}::`))
+      if (matched) {
         result.add(block.id)
       }
     }
@@ -535,18 +471,9 @@ function CanvasInner() {
     }
     return result
   }, [blockDefinitions, graph.connections, signalTypes])
-  const triggerEdgeIds = useMemo(
-    () =>
-      new Set(
-        [...signalKinds.entries()]
-          .filter(([, kind]) => kind === 'trigger')
-          .map(([connectionId]) => connectionId),
-      ),
-    [signalKinds],
-  )
   const scopeAnalysis = useMemo(
-    () => analyzeTriggerScopes(graph.blocks, graph.connections, triggerEdgeIds),
-    [graph.blocks, graph.connections, triggerEdgeIds],
+    () => analyzeTriggerScopes(graph.blocks, graph.connections),
+    [graph.blocks, graph.connections],
   )
   const hoveredScopeInfo = useMemo(() => {
     if (!hoveredScope || !showTriggerLayer) {
@@ -683,15 +610,25 @@ function CanvasInner() {
     if (!root) {
       return
     }
-    const highlighted = root.querySelectorAll('.flow-node-debug-current, .flow-edge-debug-active')
+    const highlighted = root.querySelectorAll(
+      '.flow-node-debug-current, .flow-node-debug-skipped, .flow-edge-debug-active',
+    )
     for (const element of highlighted) {
-      element.classList.remove('flow-node-debug-current', 'flow-edge-debug-active')
+      element.classList.remove(
+        'flow-node-debug-current',
+        'flow-node-debug-skipped',
+        'flow-edge-debug-active',
+      )
     }
-    if (!debugTopBlockId) {
+    if (!debugTopBlockId || !debugStep) {
       return
     }
     const target = findElementByData(root, '.flow-node[data-block-id', debugTopBlockId)
     target?.classList.add('flow-node-debug-current')
+    if (debugStep.frozen) {
+      target?.classList.add('flow-node-debug-skipped')
+      return
+    }
     for (const connection of graph.connections) {
       if (connection.from.blockId !== debugTopBlockId) {
         continue
@@ -699,7 +636,7 @@ function CanvasInner() {
       const edge = findElementByData(root, '.react-flow__edge[data-id', connection.id)
       edge?.classList.add('flow-edge-debug-active')
     }
-  }, [debugTopBlockId, edges, graph.connections, nodes])
+  }, [debugStep, debugTopBlockId, edges, graph.connections, nodes])
 
   const onNodesChange: OnNodesChange<BlockFlowNode> = useCallback(
     (changeset) => {
@@ -1217,8 +1154,12 @@ function CanvasInner() {
       )}
 
       {debugStep && (
-        <div className="canvas-debug-bar" data-testid="canvas-debug-bar" role="status">
-          <span className="canvas-debug-badge">调试单步</span>
+        <div
+          className={`canvas-debug-bar${debugStep.frozen ? ' is-skipped' : ''}`}
+          data-testid="canvas-debug-bar"
+          role="status"
+        >
+          <span className="canvas-debug-badge">{debugStep.frozen ? '跳过' : '调试单步'}</span>
           <span className="canvas-debug-progress">
             tick {debugStep.tick} · 第 {debugStep.index}/{debugStep.total} 块
           </span>
@@ -1228,11 +1169,7 @@ function CanvasInner() {
               debugStep.tickCompleted ? ' is-complete' : ''
             }`}
           >
-            {debugStep.frozen
-              ? '冻结 · 不读取'
-              : debugStep.tickCompleted
-                ? '本 tick 完成'
-                : '已执行'}
+            {debugStep.frozen ? '跳过' : debugStep.tickCompleted ? '本 tick 完成' : '已执行'}
           </span>
           <span className="canvas-debug-outputs">
             {Object.entries(debugStep.outputs).map(([portId, value]) => (
@@ -1278,7 +1215,7 @@ function CanvasInner() {
             type="button"
             className={`flow-layer-btn${showTriggerLayer ? ' is-on' : ''}`}
             aria-pressed={showTriggerLayer}
-            title="触发流层（执行触发作用域）：显示/隐藏触发连线与端口；触发有效时执行，无效时冻结；每个触发输入只允许一个来源，触发线不允许回边成环"
+            title="触发流层（执行触发作用域）：显示/隐藏触发连线与端口；触发有效时执行，为 0 时跳过；每个触发输入只允许一个来源，触发线不允许回边成环"
             onClick={toggleTriggerLayer}
           >
             <span className="flow-layer-swatch flow-layer-swatch-trigger" aria-hidden="true" />

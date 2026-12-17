@@ -759,7 +759,7 @@ test('触发为低时节点冻结并显示不读取输入', async ({ page }) => 
   await expect(page.locator('.canvas.canvas-hide-data-layer')).toHaveCount(0)
   await page.getByRole('button', { name: '单步', exact: true }).click()
   await expect(gain).toHaveClass(/flow-node-frozen/)
-  await expect(gain.locator('.flow-node-frozen-badge')).toContainText('冻结 · 不读取')
+  await expect(gain.locator('.flow-node-frozen-badge')).toContainText('跳过 · 不读取')
   await expect(page.locator('.flow-edge-blocked')).toHaveCount(2)
 })
 
@@ -1440,7 +1440,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(card).toContainText('欢迎使用 LoopSong')
   await expect(card.locator('.tutorial-progress')).toHaveText('1 / 6')
   const chapterTabs = card.locator('.tutorial-chapters')
-  await expect(chapterTabs.getByRole('button')).toHaveCount(6)
+  await expect(chapterTabs.getByRole('button')).toHaveCount(5)
   await expect(chapterTabs.getByRole('button', { name: '快速上手' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -1448,8 +1448,9 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
 
   await nextStep()
   await expect(card.locator('.tutorial-progress')).toHaveText('2 / 6')
-  await expect(card).toContainText('第一步：从左侧放一个元件')
+  await expect(card).toContainText('第一步：放一个元件')
   await expect(page.locator('.tutorial-spotlight')).toHaveCount(1)
+  await expect(page.locator('.library-panel .library-tab-active')).toHaveText('元件库')
   const libraryTask = card.locator('[data-testid="tutorial-task"]')
   await expect(libraryTask).not.toHaveClass(/is-done/)
   await card.getByRole('button', { name: /没有现成工程/ }).click()
@@ -1469,6 +1470,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
 
   await nextStep()
   await expect(card.locator('.tutorial-progress')).toHaveText('5 / 6')
+  await expect(card).toContainText('Shift+S 调试单步')
   const runTask = card.locator('[data-testid="tutorial-task"]')
   await page.locator('.toolbar').getByRole('button', { name: '开始', exact: true }).click()
   await expect(runTask).toHaveClass(/is-done/)
@@ -1476,11 +1478,12 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
 
   await nextStep()
   await expect(card.locator('.tutorial-progress')).toHaveText('6 / 6')
-  await expect(card).toContainText('第一章完成：你已经会用了')
+  await expect(card).toContainText('第一章完成：保存、示例与编辑')
+  await expect(card).toContainText('Ctrl+S')
   await nextStep()
 
-  // 第 2 章：触发与作用域（真实画布演示工程 + 调试单步）
-  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 2')
+  // 第 2 章：触发与作用域（逐步调试单步、累加示例、跳过与作用域）
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 6')
   await expect(card.locator('.tutorial-chapter-current')).toContainText('触发与作用域')
   const conditionNode = page.locator('.flow-node[data-block-id="condition"]')
   await expect(conditionNode).toBeVisible()
@@ -1502,10 +1505,10 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   const conditionAfter = await conditionNode.boundingBox()
   expect(Math.abs((conditionAfter?.x ?? 0) - (conditionBefore?.x ?? 0))).toBeGreaterThan(30)
 
+  const debugBar = page.locator('[data-testid="canvas-debug-bar"]')
   const triggerTask = card.locator('[data-testid="tutorial-task"]')
   await expect(triggerTask).not.toHaveClass(/is-done/)
   await debugButton.click()
-  const debugBar = page.locator('[data-testid="canvas-debug-bar"]')
   await expect(debugBar).toBeVisible()
   await expect(debugBar).toContainText('第 1/3 块')
   await expect(debugBar).toContainText('电平触发')
@@ -1516,12 +1519,15 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   ).toHaveText('1')
   await expect(triggerTask).toHaveClass(/is-done/)
 
+  await nextStep()
+  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 6')
+  await expect(card).toContainText('触发接力')
   await debugBar.getByRole('button', { name: '下一块' }).click()
   await expect(debugBar).toContainText('第 2/3 块')
   await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'a')
   await expect(
     page.locator('.flow-node[data-block-id="a"] .flow-port-debug-value').first(),
-  ).toHaveText('6')
+  ).toHaveText('1')
   await expect(
     page.locator('.flow-node[data-block-id="a"] .flow-port-debug-value').last(),
   ).toHaveText('1')
@@ -1531,28 +1537,56 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'b')
   await expect(
     page.locator('.flow-node[data-block-id="b"] .flow-port-debug-value').first(),
-  ).toHaveText('12')
+  ).toHaveText('1')
   await expect(page.locator('.run-status')).toContainText('tick 1')
+  await expect(card.locator('[data-testid="tutorial-task"]')).toHaveClass(/is-done/)
+
+  await nextStep()
+  await expect(card.locator('.tutorial-progress')).toHaveText('3 / 6')
+  await expect(card).toContainText('让触发源停发')
+  await conditionNode.click()
+  const conditionInput = page.locator('.inspector input[type="number"]').first()
+  await conditionInput.fill('0')
+  await expect(card.locator('[data-testid="tutorial-task"]')).toHaveClass(/is-done/)
+
+  await nextStep()
+  await expect(card.locator('.tutorial-progress')).toHaveText('4 / 6')
+  await expect(card).toContainText('触发输出变 0')
+  await debugButton.click()
+  await expect(debugBar).toContainText('电平触发')
+  await expect(debugBar).toContainText('trig = 0')
+  await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'trigger')
+  await expect(card.locator('[data-testid="tutorial-task"]')).toHaveClass(/is-done/)
+
+  await nextStep()
+  await expect(card.locator('.tutorial-progress')).toHaveText('5 / 6')
+  await expect(card).toContainText('跳过且不读取')
+  await debugBar.getByRole('button', { name: '下一块' }).click()
+  await expect(debugBar).toHaveClass(/is-skipped/)
+  await expect(debugBar.locator('.canvas-debug-badge')).toHaveText('跳过')
+  await expect(debugBar).toContainText('累加 A')
+  await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'a')
+  await expect(page.locator('.flow-node-debug-current')).toHaveClass(/flow-node-debug-skipped/)
+  const aNode = page.locator('.flow-node[data-block-id="a"]')
+  await expect(aNode.locator('.flow-node-frozen-badge')).toContainText('跳过 · 不读取')
+  await expect(aNode.locator('.flow-port-debug-value').first()).toHaveText('1')
+  await expect(aNode.locator('.flow-port-debug-value').last()).toHaveText('0')
+  await expect(card.locator('[data-testid="tutorial-task"]')).toHaveClass(/is-done/)
+  await debugBar.getByRole('button', { name: '下一块' }).click()
+  await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'b')
+  const bNode = page.locator('.flow-node[data-block-id="b"]')
+  await expect(bNode.locator('.flow-node-frozen-badge')).toContainText('跳过 · 不读取')
+  await expect(bNode.locator('.flow-port-debug-value').first()).toHaveText('1')
+  await expect(bNode.locator('.flow-port-debug-value').last()).toHaveText('0')
   await debugBar.getByRole('button', { name: '退出' }).click()
   await expect(debugBar).toBeHidden()
   await expect(page.locator('.flow-node-debug-current')).toHaveCount(0)
 
   await nextStep()
-  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 2')
-  await expect(card).toContainText('冻结与作用域')
-  await expect(conditionNode).toBeVisible()
-  await conditionNode.click()
-  const conditionInput = page.locator('.inspector input[type="number"]').first()
-  await conditionInput.fill('0')
-  await page.locator('.toolbar').getByRole('button', { name: '复位', exact: true }).click()
-  await debugButton.click()
-  await debugBar.getByRole('button', { name: '下一块' }).click()
-  await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'a')
-  await expect(debugBar).toContainText('冻结 · 不读取')
-  await expect(page.locator('.flow-node[data-block-id="a"] .flow-node-frozen-badge')).toContainText(
-    '冻结 · 不读取',
-  )
-  await debugBar.getByRole('button', { name: '退出' }).click()
+  await expect(card.locator('.tutorial-progress')).toHaveText('6 / 6')
+  await expect(card).toContainText('作用域与恢复')
+  await expect(card).toContainText('触发品红')
+  await expect(page.locator('.flow-layer-controls')).toBeVisible()
   await nextStep()
 
   // 第 3 章：信号与反馈
@@ -1562,16 +1596,19 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(page.locator('.flow-node[data-block-id="gain"]')).toBeVisible()
   const layerControls = page.locator('.flow-layer-controls')
   await expect(layerControls).toBeVisible()
+  const layerTask = card.locator('[data-testid="tutorial-task"]')
+  await expect(layerTask).not.toHaveClass(/is-done/)
   const triggerEdgesBefore = await page.locator('.react-flow__edge.flow-edge-trigger').count()
   expect(triggerEdgesBefore).toBeGreaterThan(0)
   await layerControls.getByRole('button', { name: '触发流层' }).click()
   await expect(page.locator('.react-flow__edge.flow-edge-trigger')).toHaveCount(0)
+  await expect(layerTask).toHaveClass(/is-done/)
   await layerControls.getByRole('button', { name: '触发流层' }).click()
   await expect(page.locator('.react-flow__edge.flow-edge-trigger')).toHaveCount(triggerEdgesBefore)
 
   await nextStep()
   await expect(card.locator('.tutorial-progress')).toHaveText('2 / 2')
-  await expect(card).toContainText('数据反馈回边：延迟一拍')
+  await expect(card).toContainText('反馈回边：自动延迟一拍')
   const sumNode = page.locator('.flow-node[data-block-id="sum"]')
   await expect(sumNode).toBeVisible()
   const feedbackTask = card.locator('[data-testid="tutorial-task"]')
@@ -1586,11 +1623,76 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await debugBar.getByRole('button', { name: '退出' }).click()
   await nextStep()
 
-  // 第 4 章：函数对象与 getter
-  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 2')
+  // 第 4 章：组件与复用（先于函数）
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 3')
+  await expect(card.locator('.tutorial-chapter-current')).toContainText('组件与复用')
+  const componentNode = page.locator('.flow-node[data-block-id="comp"]')
+  await expect(componentNode).toBeVisible()
+  const componentEnterTask = card.locator('[data-testid="tutorial-task"]')
+  await expect(componentEnterTask).not.toHaveClass(/is-done/)
+  const componentBody = componentNode.locator('.flow-node-body')
+  await componentBody.click()
+  await page.waitForTimeout(120)
+  await componentBody.click()
+  const editorCard = page.locator('.component-editor-card')
+  await expect(editorCard).toBeVisible()
+  await expect(componentEnterTask).toHaveClass(/is-done/)
+
+  // 在组件编辑器内继续调试单步，内部块逐个高亮
+  await nextStep()
+  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 3')
+  await expect(card).toContainText('组件内继续调试单步')
+  const componentDebugTask = card.locator('[data-testid="tutorial-task"]')
+  await expect(componentDebugTask).not.toHaveClass(/is-done/)
+  const editorDebugButton = editorCard.locator('.component-debug-step-btn')
+  await expect(editorDebugButton).toBeVisible()
+  const editorDebugBar = editorCard.locator('[data-testid="canvas-debug-bar"]')
+  await editorDebugButton.click()
+  await expect(editorDebugBar).toBeVisible()
+  await expect(editorDebugBar).toContainText('第 1/')
+  await expect(editorCard.locator('.flow-node-debug-current')).toHaveAttribute(
+    'data-block-id',
+    'inner-in',
+  )
+  await editorDebugBar.getByRole('button', { name: '下一块' }).click()
+  await expect(editorCard.locator('.flow-node-debug-current')).toHaveAttribute(
+    'data-block-id',
+    'inner-gain',
+  )
+  await expect(
+    editorCard.locator('.flow-node[data-block-id="inner-gain"] .flow-port-debug-value').first(),
+  ).toHaveText('4')
+  await editorDebugBar.getByRole('button', { name: '下一块' }).click()
+  await expect(editorCard.locator('.flow-node-debug-current')).toHaveAttribute(
+    'data-block-id',
+    'inner-out',
+  )
+  await editorDebugBar.getByRole('button', { name: '下一块' }).click()
+  await expect(editorDebugBar).toContainText('本 tick 完成')
+  await editorCard.getByRole('button', { name: '完成编辑' }).click()
+  await expect(editorCard).toBeHidden()
+  await expect(componentDebugTask).toHaveClass(/is-done/)
+  await debugBar.getByRole('button', { name: '退出' }).click()
+  await expect(debugBar).toBeHidden()
+
+  await nextStep()
+  await expect(card.locator('.tutorial-progress')).toHaveText('3 / 3')
+  await expect(card).toContainText('组件库：内置与自定义')
+  await expect(page.locator('.library-panel .library-tab-active')).toHaveText('组件库')
+  await expect(page.locator('.tutorial-spotlight')).toHaveCount(1)
+  await nextStep()
+
+  // 第 5 章：函数对象与 getter（先讲对象式函数，再讲 getter）
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 4')
   await expect(card.locator('.tutorial-chapter-current')).toContainText('函数对象与 getter')
+  await expect(card).toContainText('对象式函数')
+  await expect(page.locator('.library-panel .library-tab-active')).toHaveText('函数库')
   const getterNode = page.locator('.flow-node[data-block-id="getter"]')
   await expect(getterNode).toBeVisible()
+
+  await nextStep()
+  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 4')
+  await expect(card).toContainText('getter：提取对象变量')
   const getterTask = card.locator('[data-testid="tutorial-task"]')
   await expect(getterTask).not.toHaveClass(/is-done/)
   await getterNode.click()
@@ -1604,42 +1706,11 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(getterNode.locator('.flow-port-output')).toHaveCount(3)
 
   await nextStep()
-  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 2')
-  await expect(card).toContainText('新建 / 导入自定义函数对象')
-  await expect(page.locator('.tutorial-spotlight')).toHaveCount(1)
+  await expect(card.locator('.tutorial-progress')).toHaveText('3 / 4')
+  await expect(card).toContainText('自定义函数对象')
+  await expect(page.locator('.library-panel .library-tab-active')).toHaveText('函数库')
   await nextStep()
-
-  // 第 5 章：组件与复用
-  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 2')
-  await expect(card.locator('.tutorial-chapter-current')).toContainText('组件与复用')
-  const componentNode = page.locator('.flow-node[data-block-id="comp"]')
-  await expect(componentNode).toBeVisible()
-  const componentTask = card.locator('[data-testid="tutorial-task"]')
-  await expect(componentTask).not.toHaveClass(/is-done/)
-  const componentBody = componentNode.locator('.flow-node-body')
-  await componentBody.click()
-  await page.waitForTimeout(120)
-  await componentBody.click()
-  await expect(page.locator('.component-editor-card')).toBeVisible()
-  await expect(componentTask).toHaveClass(/is-done/)
-  await page.getByRole('button', { name: '完成编辑' }).click()
-  await expect(page.locator('.component-editor-card')).toBeHidden()
-
-  await nextStep()
-  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 2')
-  await expect(card).toContainText('组件库与自定义组件')
-  await nextStep()
-
-  // 第 6 章：进阶
-  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 3')
-  await expect(card.locator('.tutorial-chapter-current')).toContainText('进阶')
-  await expect(card).toContainText('组件库、函数库与 getter')
-  await nextStep()
-  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 3')
-  await expect(card).toContainText('示例库、保存与快捷键')
-  await expect(card).toContainText('Shift+S 调试单步')
-  await nextStep()
-  await expect(card.locator('.tutorial-progress')).toHaveText('3 / 3')
+  await expect(card.locator('.tutorial-progress')).toHaveText('4 / 4')
   await expect(card).toContainText('教程完成，开始搭建吧')
   await card.getByRole('button', { name: '完成' }).click()
   await expect(card).toBeHidden()
@@ -1648,15 +1719,16 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await page.locator('.app-footer').getByRole('button', { name: '新手教程', exact: true }).click()
   await expect(card).toBeVisible()
   await expect(card.locator('.tutorial-progress')).toHaveText('1 / 6')
-  await expect(chapterTabs.getByRole('button')).toHaveCount(6)
+  await expect(chapterTabs.getByRole('button')).toHaveCount(5)
   await chapterTabs.getByRole('button', { name: '触发与作用域' }).click()
-  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 2')
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 6')
   await expect(page.locator('.flow-node[data-block-id="condition"]')).toBeVisible()
   await chapterTabs.getByRole('button', { name: '组件与复用' }).click()
-  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 2')
-  await expect(page.locator('.flow-node[data-block-id="comp"]')).toBeVisible()
-  await chapterTabs.getByRole('button', { name: '进阶' }).click()
   await expect(card.locator('.tutorial-progress')).toHaveText('1 / 3')
+  await expect(page.locator('.flow-node[data-block-id="comp"]')).toBeVisible()
+  await chapterTabs.getByRole('button', { name: '函数对象与 getter' }).click()
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 4')
+  await expect(page.locator('.flow-node[data-block-id="getter"]')).toBeVisible()
   await card.getByRole('button', { name: '收起教程面板' }).click()
   await expect(card).toHaveClass(/is-collapsed/)
   await expect(card.locator('.tutorial-body')).toHaveCount(0)

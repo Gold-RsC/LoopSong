@@ -6163,3 +6163,26 @@ button.function-hook:disabled {
 .tutorial-spotlight {
   z-index: 65;
 }
+
+.flow-node-debug-current.flow-node-debug-skipped {
+  border-color: var(--text-faint) !important;
+  border-style: dashed !important;
+  animation: none;
+  box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.35) !important;
+}
+
+.canvas-debug-bar.is-skipped {
+  border-color: rgba(148, 163, 184, 0.55);
+  border-style: dashed;
+}
+
+.canvas-debug-bar.is-skipped .canvas-debug-badge {
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--text-dim);
+}
+
+.canvas-debug-bar.is-skipped .canvas-debug-block {
+  color: var(--text-dim);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-faint);
+}
