@@ -5,7 +5,7 @@ description: 为 LoopSong 生成可直接导入的单一 JSON 工程文件；包
 
 # LoopSong 工程 JSON 生成指南
 
-> 本文件面向没有 LoopSong 源码上下文的 AI / 自动化工具。目标是**只产出一个 JSON 文件**，由用户通过「文件 → 加载工程 JSON」导入后即可编译、运行、观察波形。
+> 本文件面向没有 LoopSong 源码上下文的 AI / 自动化工具。目标是**只产出一个 JSON 文件**，由用户通过「文件 → 打开工程…」导入后即可编译、运行、观察波形。
 >
 > 维护约定：任何影响工程 schema、元件库、组件库、函数库、触发 / constexpr 语义或导入行为的改动，必须同时更新本文件与 `CHANGELOG.md`。
 
@@ -27,7 +27,7 @@ description: 为 LoopSong 生成可直接导入的单一 JSON 工程文件；包
 10. **可读性是硬性验收项**：控制回路达到第 8.7 节的触发条件时，必须封装为组件（使用内置函数对象或内置组件时以单个节点出现，也视为已封装）；顶层暴露控制内部算法块的工程视为不合格，即使能运行。
 11. 生成完成后执行第 10 节检查清单；不要输出“能运行但扁平”的工程。
 
-导入路径：顶栏「文件」→「加载工程 JSON」（`Ctrl+O`）。
+导入路径：顶栏「文件」→「打开工程…」（`Ctrl+O`）。
 
 ---
 
@@ -609,7 +609,7 @@ module.exports = { init, bump, get }
 
 - 方法输入未连接时可用 `inputValues` 设定常数；所有非可选输入必须连接或提供设定值；声明为 `optional: true` 的输入未连接时实参按 0 传入。
 - 返回值可为对象（按输出 id 写端口，未返回的键保持上次值）、数组（按输出顺序）、标量（仅单输出）或 `undefined`（纯副作用调用，输出保持）。普通方法的 `outputs` 必须与 template 实际返回一致：无返回值的 `update` 不声明输出端口。
-- **getter 调用节点（特殊固定钩子）**：`params.method` 写模块 `getter.name`（默认 `get`），`params.outputs` 是选中的字段 id 数组（缺省时默认选择第一个字段；保存工程 JSON 时保留选择）。只有选中字段生成输出端口，并按模块 `getter.fields` 定义顺序排列；支持的字段 `kind` 为 `number` / `bool` / `trigger`。getter 返回内部状态快照，不改变实例状态；字段缺失或为 `null` 时输出 0。取消已连接字段时界面会自动断开其输出连线。
+- **getter 调用节点（特殊固定钩子）**：`params.method` 写模块 `getter.name`（默认 `get`），`params.outputs` 是选中的字段 id 数组（缺省时默认选择第一个字段；保存工程时保留选择）。只有选中字段生成输出端口，并按模块 `getter.fields` 定义顺序排列；支持的字段 `kind` 为 `number` / `bool` / `trigger`。getter 返回内部状态快照，不改变实例状态；字段缺失或为 `null` 时输出 0。取消已连接字段时界面会自动断开其输出连线。
 - 函数调用节点自动带可选触发输入 `__trigger`，并遵循 3.1 节作用域规则：未连接时位于根作用域、每 tick 调用且没有 `__done`；连接后成为触发作用域节点并获得系统输出 `__done`（本 tick 实际执行时为 1，冻结时为 0）。冻结时不调用方法、不读取输入，实例状态与数据输出保持，`kind: "trigger"` 输出清零。
 - `dataReady()` 等方法按 template 语义读取并清除标志，其 `kind: "trigger"` 输出可直接接任意元件 / 组件 / 函数调用节点的 `__trigger` 或布尔使能输入；一个调用节点的输出扇出到多个下游时只执行一次，需要多次调用请放置多个节点。
 - 同一实例的 update 与 getter 需要“更新后同 tick 读取”时：让 update 接入 `__trigger`（例如 `triggerClock.trig → update.__trigger`，period=1 可每 tick 执行），再连 `update.__done → getter.__trigger`；根作用域节点没有 `__done`，不能直接作为作用域上游。多个 getter 节点共享 `instanceId` 时读取同一对象实例，不同 `instanceId` 相互隔离。
