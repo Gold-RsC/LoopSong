@@ -763,7 +763,7 @@ test('触发为低时节点冻结并显示不读取输入', async ({ page }) => 
   await expect(page.locator('.flow-edge-blocked')).toHaveCount(2)
 })
 
-test('触发作用域：仅接入 __trigger 的节点显示 __done，悬停高亮整条触发链且无包围框', async ({
+test('触发作用域：仅接入 __trigger 的节点显示 __done，悬停子作用域不高亮父作用域', async ({
   page,
 }) => {
   await page.goto('/')
@@ -799,6 +799,7 @@ test('触发作用域：仅接入 __trigger 的节点显示 __done，悬停高�
       },
       { id: 'A', type: 'gain', name: 'A', position: { x: 420, y: 120 }, params: { k: 2 } },
       { id: 'B', type: 'gain', name: 'B', position: { x: 680, y: 120 }, params: { k: 3 } },
+      { id: 'D', type: 'gain', name: 'D', position: { x: 940, y: 120 }, params: { k: 5 } },
       { id: 'C', type: 'gain', name: '根作用域 C', position: { x: 680, y: 320 }, params: { k: 4 } },
     ],
     connections: [
@@ -812,28 +813,81 @@ test('触发作用域：仅接入 __trigger 的节点显示 __done，悬停高�
       { id: 'c3', from: { blockId: 'A', port: 'y' }, to: { blockId: 'B', port: 'u' } },
       { id: 'c4', from: { blockId: 'A', port: '__done' }, to: { blockId: 'B', port: '__trigger' } },
       { id: 'c5', from: { blockId: 'src', port: 'v' }, to: { blockId: 'C', port: 'u' } },
+      { id: 'c6', from: { blockId: 'B', port: '__done' }, to: { blockId: 'D', port: '__trigger' } },
+      { id: 'c7', from: { blockId: 'src', port: 'v' }, to: { blockId: 'D', port: 'u' } },
     ],
     components: [],
   }
-  await loadJson(page, 'scope.json', project, 6)
+  await loadJson(page, 'scope.json', project, 7)
   const nodeA = page.locator('.flow-node[data-block-id="A"]')
   const nodeB = page.locator('.flow-node[data-block-id="B"]')
+  const nodeD = page.locator('.flow-node[data-block-id="D"]')
   const nodeC = page.locator('.flow-node[data-block-id="C"]')
   const nodeTrig = page.locator('.flow-node[data-block-id="trig"]')
   await expect(nodeA.locator('.flow-port-system-done')).toHaveCount(1)
   await expect(nodeB.locator('.flow-port-system-done')).toHaveCount(1)
+  await expect(nodeD.locator('.flow-port-system-done')).toHaveCount(1)
   await expect(nodeC.locator('.flow-port-system-done')).toHaveCount(0)
-  await expect(page.locator('.flow-node-scope-bar')).toHaveCount(2)
+  await expect(page.locator('.flow-node-scope-bar')).toHaveCount(3)
   await expect(nodeA.locator('.flow-node-scope-bar')).toHaveCount(1)
   await expect(nodeC.locator('.flow-node-scope-bar')).toHaveCount(0)
 
+  // 子作用域 D：只高亮 D 自己，不带出父作用域 A / B / 触发源。
+  await nodeD.hover()
+  await expect(nodeD).toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeA).not.toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeB).not.toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeTrig).not.toHaveClass(/flow-node-scope-highlight/)
+  await expect(page.locator('.flow-edge-scope-highlight')).toHaveCount(1)
+
+  // 子作用域 B：高亮 B 及其子作用域 D，不带上父作用域 A / 触发源。
   await nodeB.hover()
+  await expect(nodeB).toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeD).toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeA).not.toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeTrig).not.toHaveClass(/flow-node-scope-highlight/)
+  await expect(page.locator('.flow-edge-scope-highlight')).toHaveCount(2)
+
+  // 父作用域 A：包含自身、子作用域 B 与更深层 D。
+  await nodeA.hover()
+  await expect(nodeTrig).toHaveClass(/flow-node-scope-highlight/)
   await expect(nodeA).toHaveClass(/flow-node-scope-highlight/)
   await expect(nodeB).toHaveClass(/flow-node-scope-highlight/)
-  await expect(nodeTrig).toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeD).toHaveClass(/flow-node-scope-highlight/)
   await expect(nodeC).not.toHaveClass(/flow-node-scope-highlight/)
-  await expect(page.locator('.flow-edge-scope-highlight')).toHaveCount(2)
+  await expect(page.locator('.flow-edge-scope-highlight')).toHaveCount(3)
   await expect(page.locator('.flow-node-scope-frame, .flow-scope-frame')).toHaveCount(0)
+
+  // 悬停子作用域连线 A.__done → B.__trigger：只高亮 B 子作用域树，不高亮 A。
+  const childEdgePoint = await page.evaluate(() => {
+    const edge = document.querySelector('.react-flow__edge[data-id="c4"]')
+    const path = edge?.querySelector<SVGPathElement>('.react-flow__edge-interaction')
+    if (!edge || !path) {
+      return null
+    }
+    const matrix = path.getScreenCTM()
+    if (!matrix) {
+      return null
+    }
+    const length = path.getTotalLength()
+    for (let index = 0; index <= 20; index += 1) {
+      const point = path.getPointAtLength((length * index) / 20)
+      const x = point.x * matrix.a + point.y * matrix.c + matrix.e
+      const y = point.x * matrix.b + point.y * matrix.d + matrix.f
+      const hit = document.elementFromPoint(x, y)
+      if (hit && edge.contains(hit)) {
+        return { x, y }
+      }
+    }
+    return null
+  })
+  expect(childEdgePoint).not.toBeNull()
+  await page.mouse.move(childEdgePoint!.x, childEdgePoint!.y)
+  await expect(nodeB).toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeD).toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeA).not.toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeTrig).not.toHaveClass(/flow-node-scope-highlight/)
+  await expect(page.locator('.flow-edge-scope-highlight')).toHaveCount(2)
 
   await nodeC.hover()
   await expect(page.locator('.flow-node-scope-highlight')).toHaveCount(0)
@@ -843,7 +897,7 @@ test('触发作用域：仅接入 __trigger 的节点显示 __done，悬停高�
   await layerControls.getByRole('button', { name: '触发流层' }).click()
   await expect(page.locator('.flow-node-scope-bar')).toHaveCount(0)
   await layerControls.getByRole('button', { name: '触发流层' }).click()
-  await expect(page.locator('.flow-node-scope-bar')).toHaveCount(2)
+  await expect(page.locator('.flow-node-scope-bar')).toHaveCount(3)
 })
 
 test('画布流图层可在数据流层、bool层与触发流层之间切换', async ({ page }) => {
