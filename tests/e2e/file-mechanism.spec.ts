@@ -451,3 +451,229 @@ test.describe('工程文件机制 P0', () => {
     await expect(card).toBeHidden()
   })
 })
+
+test.describe('工程文件机制 P1', () => {
+  test('自动草稿在刷新后恢复、保留历史备份并可回滚与丢弃', async ({ page }) => {
+    await disableFileSystemAccess(page)
+    await loadSample(page)
+    page.on('dialog', (dialog) => void dialog.accept())
+
+    await page.locator('.flow-node[data-block-id="src"] .flow-node-title').click()
+    await page.keyboard.press('Control+d')
+    await expect(page.locator('.react-flow__node')).toHaveCount(3)
+    await page.waitForTimeout(1400)
+
+    await page.locator('.flow-node[data-block-id="gain"] .flow-node-title').click()
+    await page.keyboard.press('Control+d')
+    await expect(page.locator('.react-flow__node')).toHaveCount(4)
+    await page.waitForTimeout(1400)
+    await expect(page.getByTestId('draft-recovery-banner')).toHaveCount(0)
+
+    await page.reload()
+    const banner = page.getByTestId('draft-recovery-banner')
+    await expect(banner).toBeVisible()
+    await expect(banner).toContainText('文件测试工程')
+    await page.getByTestId('restore-draft').click()
+    await expect(page.locator('.react-flow__node')).toHaveCount(4)
+    await expect(page.locator('.toolbar-project-dirty')).toBeVisible()
+    await expect(banner).toHaveCount(0)
+
+    // 从文件菜单打开草稿与备份，回滚到上一版自动备份（3 个节点）
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    await page.getByRole('menuitem', { name: '恢复草稿与备份…', exact: true }).click()
+    const dialog = page.getByTestId('draft-recovery-dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('.draft-recovery-item')).toHaveCount(2)
+    const backupItem = dialog
+      .locator('.draft-recovery-item')
+      .filter({ hasText: '自动备份' })
+      .first()
+    await backupItem.getByRole('button', { name: '恢复此备份' }).click()
+    await expect(page.getByTestId('unsaved-dialog')).toBeVisible()
+    await page
+      .getByTestId('unsaved-dialog')
+      .getByRole('button', { name: '不保存', exact: true })
+      .click()
+    await expect(dialog).toBeHidden()
+    await expect(page.locator('.react-flow__node')).toHaveCount(3)
+    await expect(page.locator('.toolbar-project-dirty')).toBeVisible()
+    await expect(page.locator('.notice-bar')).toContainText('已恢复自动备份')
+
+    // 再次刷新出现恢复提示；点击丢弃后草稿清除
+    await page.reload()
+    await expect(banner).toBeVisible()
+    await page.getByTestId('discard-draft').click()
+    await expect(banner).toHaveCount(0)
+    await expect(page.locator('.react-flow__node')).toHaveCount(0)
+    await page.reload()
+    await expect(page.locator('.react-flow__node')).toHaveCount(0)
+    await expect(banner).toHaveCount(0)
+  })
+
+  test('最近工程持久化、空画布入口与系统设置本地数据管理', async ({ page }) => {
+    await disableFileSystemAccess(page)
+    await page.goto('/')
+
+    // 空画布快捷入口
+    const empty = page.locator('.canvas-empty')
+    await expect(empty.getByRole('button', { name: '打开工程', exact: true })).toBeVisible()
+    await expect(empty.getByRole('button', { name: '打开示例库', exact: true })).toBeVisible()
+    await empty.getByRole('button', { name: '打开示例库', exact: true }).click()
+    const exampleDialog = page.locator('.example-library')
+    await expect(exampleDialog).toBeVisible()
+    await exampleDialog.locator('.modal-footer').getByRole('button', { name: '关闭' }).click()
+    await expect(exampleDialog).toBeHidden()
+
+    await openFileViaInput(
+      page,
+      'first.json',
+      JSON.stringify(makeSampleProject({ name: '第一个工程' })),
+    )
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+    await page.waitForTimeout(150)
+    await openFileViaInput(
+      page,
+      'second.json',
+      JSON.stringify(makeSampleProject({ name: '第二个工程' })),
+    )
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+    await page.waitForTimeout(200)
+
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    const recentHeading = page.locator('.toolbar-menu-heading')
+    await expect(recentHeading).toHaveText('最近工程')
+    await expect(page.getByRole('menuitem', { name: /第一个工程/ })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: /第二个工程/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // 新建空工程后，空画布显示最近工程快捷入口并可直接载入
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    await page.getByRole('menuitem', { name: '新建工程', exact: true }).click()
+    const newConfirm = page.getByRole('dialog', { name: '新建工程' })
+    await newConfirm.getByRole('button', { name: '新建空白工程', exact: true }).click()
+    await expect(page.locator('.react-flow__node')).toHaveCount(0)
+    const emptyRecent = page.getByTestId('empty-recent-projects')
+    await expect(emptyRecent).toBeVisible()
+    await emptyRecent.getByRole('button', { name: '第一个工程' }).click()
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+    await expect(page.locator('.toolbar-project-name')).toHaveText('第一个工程')
+    await expect(page.locator('.notice-bar')).toContainText('已从本地副本打开')
+
+    // 未保存时打开最近工程走守卫
+    await page.locator('.flow-node[data-block-id="gain"] .flow-node-title').click()
+    await page.keyboard.press('Control+d')
+    await expect(page.locator('.react-flow__node')).toHaveCount(3)
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    await page.getByRole('menuitem', { name: /第二个工程/ }).click()
+    const guard = page.getByTestId('unsaved-dialog')
+    await expect(guard).toBeVisible()
+    await guard.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(page.locator('.react-flow__node')).toHaveCount(3)
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    await page.getByRole('menuitem', { name: /第二个工程/ }).click()
+    await page
+      .getByTestId('unsaved-dialog')
+      .getByRole('button', { name: '不保存', exact: true })
+      .click()
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+    await expect(page.locator('.toolbar-project-name')).toHaveText('第二个工程')
+    await expect(page.locator('.toolbar-project-dirty')).toHaveCount(0)
+
+    // 刷新后最近记录保留在 IndexedDB
+    await page.reload()
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    await expect(page.locator('.toolbar-menu-heading')).toHaveText('最近工程')
+    await expect(page.getByRole('menuitem', { name: /第一个工程/ })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: /第二个工程/ })).toBeVisible()
+    await page.getByRole('menuitem', { name: /第一个工程/ }).click()
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+    await page.locator('.flow-node[data-block-id="gain"] .flow-node-title').click()
+    await page.keyboard.press('Control+d')
+    await expect(page.locator('.react-flow__node')).toHaveCount(3)
+    await page.waitForTimeout(1400)
+
+    // 系统设置：自动草稿开关、本地数据摘要与清除确认
+    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByRole('menuitem', { name: '系统设置', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: '系统设置' })
+    const summary = settings.getByTestId('local-data-summary')
+    await expect(summary).toContainText('最近工程 2 条')
+    await expect(summary).toContainText('有当前草稿')
+    const draftToggle = settings.getByTestId('auto-draft-toggle')
+    await expect(draftToggle).toHaveAttribute('aria-pressed', 'true')
+    await draftToggle.click()
+    await settings.getByRole('button', { name: '应用', exact: true }).click()
+    expect(await page.evaluate(() => localStorage.getItem('loopsong.autoDraftEnabled'))).toBe(
+      'false',
+    )
+
+    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByRole('menuitem', { name: '系统设置', exact: true }).click()
+    const settingsAgain = page.getByRole('dialog', { name: '系统设置' })
+    await settingsAgain.getByTestId('clear-recent-projects').click()
+    await expect(settingsAgain.getByTestId('confirm-clear-local-data')).toBeVisible()
+    await settingsAgain.getByTestId('confirm-clear-local-data').click()
+    await expect(settingsAgain.getByTestId('local-data-summary')).toContainText('最近工程 0 条')
+    await settingsAgain.getByTestId('clear-draft-data').click()
+    await settingsAgain.getByTestId('confirm-clear-local-data').click()
+    await expect(settingsAgain.getByTestId('local-data-summary')).not.toContainText('有当前草稿')
+    await settingsAgain.getByRole('button', { name: '关闭', exact: true }).click()
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    await expect(page.getByRole('menuitem', { name: /第一个工程/ })).toHaveCount(0)
+  })
+
+  test('拖放 JSON 打开工程并拒绝多文件；教程关闭后恢复原工程与脏状态', async ({ page }) => {
+    await disableFileSystemAccess(page)
+    await page.goto('/')
+    const content = JSON.stringify(makeSampleProject({ name: '拖放工程' }))
+    const dataTransfer = await page.evaluateHandle((text) => {
+      const dt = new DataTransfer()
+      dt.items.add(new File([text], 'dropped.json', { type: 'application/json' }))
+      return dt
+    }, content)
+    await page.dispatchEvent('.app', 'dragenter', { dataTransfer })
+    await expect(page.getByTestId('file-drop-overlay')).toBeVisible()
+    await page.dispatchEvent('.app', 'drop', { dataTransfer })
+    await expect(page.getByTestId('file-drop-overlay')).toHaveCount(0)
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+    await expect(page.locator('.toolbar-project-name')).toHaveText('拖放工程')
+
+    // 多文件拖放提示且不替换当前工程
+    const multiTransfer = await page.evaluateHandle((text) => {
+      const dt = new DataTransfer()
+      dt.items.add(new File([text], 'a.json', { type: 'application/json' }))
+      dt.items.add(new File([text], 'b.json', { type: 'application/json' }))
+      return dt
+    }, content)
+    await page.dispatchEvent('.app', 'drop', { dataTransfer: multiTransfer })
+    await expect(page.locator('.notice-bar')).toContainText('一次只能打开一个工程文件')
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+
+    // 非 JSON 文件拒绝
+    const badTransfer = await page.evaluateHandle(() => {
+      const dt = new DataTransfer()
+      dt.items.add(new File(['hello'], 'notes.txt', { type: 'text/plain' }))
+      return dt
+    })
+    await page.dispatchEvent('.app', 'drop', { dataTransfer: badTransfer })
+    await expect(page.locator('.notice-bar')).toContainText('仅支持打开 .json 工程文件')
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+
+    // 脏工程进入教程：暂存原工程；教程关闭后恢复原工程与未保存状态
+    await page.locator('.flow-node[data-block-id="src"] .flow-node-title').click()
+    await page.keyboard.press('Control+d')
+    await expect(page.locator('.react-flow__node')).toHaveCount(3)
+    await expect(page.locator('.toolbar-project-dirty')).toBeVisible()
+    await page.locator('.toolbar').getByRole('button', { name: '新手教程', exact: true }).click()
+    const card = page.locator('[data-testid="tutorial-card"]')
+    await expect(card).toBeVisible()
+    await expect(page.locator('.notice-bar')).toContainText('已暂存当前工程')
+    await card.locator('.tutorial-chapters').getByRole('button', { name: '触发与作用域' }).click()
+    await expect(page.locator('.flow-node[data-block-id="condition"]')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(card).toBeHidden()
+    await expect(page.locator('.react-flow__node')).toHaveCount(3)
+    await expect(page.locator('.toolbar-project-name')).toHaveText('拖放工程')
+    await expect(page.locator('.toolbar-project-dirty')).toBeVisible()
+  })
+})

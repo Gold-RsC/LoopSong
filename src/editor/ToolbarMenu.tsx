@@ -6,7 +6,8 @@ export interface ToolbarMenuItem {
   shortcut?: string
   disabled?: boolean
   separatorBefore?: boolean
-  onSelect: () => void
+  heading?: boolean
+  onSelect?: () => void
 }
 
 interface ToolbarMenuProps {
@@ -106,19 +107,25 @@ export default function ToolbarMenu({ label, items }: ToolbarMenuProps) {
           {items.map((item) => (
             <div key={item.key}>
               {item.separatorBefore && <div className="toolbar-menu-sep" role="separator" />}
-              <button
-                className="toolbar-menu-item"
-                type="button"
-                role="menuitem"
-                disabled={item.disabled}
-                onClick={() => {
-                  setOpen(false)
-                  item.onSelect()
-                }}
-              >
-                <span>{item.label}</span>
-                {item.shortcut && <kbd>{item.shortcut}</kbd>}
-              </button>
+              {item.heading ? (
+                <div className="toolbar-menu-heading" role="presentation">
+                  {item.label}
+                </div>
+              ) : (
+                <button
+                  className="toolbar-menu-item"
+                  type="button"
+                  role="menuitem"
+                  disabled={item.disabled}
+                  onClick={() => {
+                    setOpen(false)
+                    item.onSelect?.()
+                  }}
+                >
+                  <span>{item.label}</span>
+                  {item.shortcut && <kbd>{item.shortcut}</kbd>}
+                </button>
+              )}
             </div>
           ))}
         </div>

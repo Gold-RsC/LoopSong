@@ -9,6 +9,7 @@ const SNAP_TO_GRID_KEY = 'loopsong.snapToGrid'
 const SHOW_MINIMAP_KEY = 'loopsong.showMiniMap'
 const REDUCE_MOTION_KEY = 'loopsong.reduceMotion'
 const WARN_BEFORE_UNLOAD_KEY = 'loopsong.warnBeforeUnload'
+const AUTO_DRAFT_KEY = 'loopsong.autoDraftEnabled'
 const ZOOM_ON_SCROLL_KEY = 'loopsong.zoomOnScroll'
 const SHOW_DATA_LAYER_KEY = 'loopsong.showDataLayer'
 const SHOW_BOOL_LAYER_KEY = 'loopsong.showBoolLayer'
@@ -55,6 +56,7 @@ interface ViewState {
   showMiniMap: boolean
   reduceMotion: boolean
   warnBeforeUnload: boolean
+  autoDraftEnabled: boolean
   zoomOnScroll: boolean
   showDataLayer: boolean
   showBoolLayer: boolean
@@ -68,6 +70,7 @@ interface ViewState {
   setShowMiniMap: (showMiniMap: boolean) => void
   setReduceMotion: (reduceMotion: boolean) => void
   setWarnBeforeUnload: (warnBeforeUnload: boolean) => void
+  setAutoDraftEnabled: (autoDraftEnabled: boolean) => void
   setZoomOnScroll: (zoomOnScroll: boolean) => void
   toggleDataLayer: () => void
   toggleBoolLayer: () => void
@@ -86,6 +89,7 @@ export const useViewStore = create<ViewState>()((set, get) => ({
   showMiniMap: readBool(SHOW_MINIMAP_KEY, true),
   reduceMotion: initialReduceMotion,
   warnBeforeUnload: readBool(WARN_BEFORE_UNLOAD_KEY, true),
+  autoDraftEnabled: readBool(AUTO_DRAFT_KEY, true),
   zoomOnScroll: readBool(ZOOM_ON_SCROLL_KEY, true),
   showDataLayer: readBool(SHOW_DATA_LAYER_KEY, true),
   showBoolLayer: readBool(SHOW_BOOL_LAYER_KEY, true),
@@ -121,6 +125,10 @@ export const useViewStore = create<ViewState>()((set, get) => ({
   setWarnBeforeUnload: (warnBeforeUnload) => {
     persist(WARN_BEFORE_UNLOAD_KEY, String(warnBeforeUnload))
     set({ warnBeforeUnload })
+  },
+  setAutoDraftEnabled: (autoDraftEnabled) => {
+    persist(AUTO_DRAFT_KEY, String(autoDraftEnabled))
+    set({ autoDraftEnabled })
   },
   setZoomOnScroll: (zoomOnScroll) => {
     persist(ZOOM_ON_SCROLL_KEY, String(zoomOnScroll))

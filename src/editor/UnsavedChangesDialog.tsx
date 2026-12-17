@@ -31,7 +31,7 @@ export default function UnsavedChangesDialog({
 
   return (
     <div
-      className="modal-backdrop"
+      className="modal-backdrop unsaved-dialog-backdrop"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) {

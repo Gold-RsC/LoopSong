@@ -7,6 +7,8 @@ import {
   type LayoutPreset,
 } from '../store/layoutStore'
 import { useThemeStore, type Theme } from '../store/themeStore'
+import { useFileStore } from '../store/fileStore'
+import { getFileStorageEstimate } from '../store/fileStorage'
 import { useViewStore, type EdgeStyle } from '../store/viewStore'
 
 interface SystemSettingsDialogProps {
@@ -258,6 +260,16 @@ function LayoutPresetPreview({ preset }: { preset: LayoutPreset }) {
   )
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
 function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
   const dialogRef = useDialogFocus<HTMLDivElement>()
   const theme = useThemeStore((state) => state.theme)
@@ -268,6 +280,7 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
   const showMiniMap = useViewStore((state) => state.showMiniMap)
   const reduceMotion = useViewStore((state) => state.reduceMotion)
   const warnBeforeUnload = useViewStore((state) => state.warnBeforeUnload)
+  const autoDraftEnabled = useViewStore((state) => state.autoDraftEnabled)
   const zoomOnScroll = useViewStore((state) => state.zoomOnScroll)
   const setEdgeStyle = useViewStore((state) => state.setEdgeStyle)
   const setShowGrid = useViewStore((state) => state.setShowGrid)
@@ -275,7 +288,13 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
   const setShowMiniMap = useViewStore((state) => state.setShowMiniMap)
   const setReduceMotion = useViewStore((state) => state.setReduceMotion)
   const setWarnBeforeUnload = useViewStore((state) => state.setWarnBeforeUnload)
+  const setAutoDraftEnabled = useViewStore((state) => state.setAutoDraftEnabled)
   const setZoomOnScroll = useViewStore((state) => state.setZoomOnScroll)
+  const recentProjects = useFileStore((state) => state.recent)
+  const activeDraft = useFileStore((state) => state.activeDraft)
+  const backups = useFileStore((state) => state.backups)
+  const clearRecentProjects = useFileStore((state) => state.clearRecentProjects)
+  const clearDraftHistory = useFileStore((state) => state.clearDraftHistory)
   const libraryCollapsed = useLayoutStore((state) => state.libraryCollapsed)
   const inspectorCollapsed = useLayoutStore((state) => state.inspectorCollapsed)
   const scopeCollapsed = useLayoutStore((state) => state.scopeCollapsed)
@@ -289,7 +308,10 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
   const [nextShowMiniMap, setNextShowMiniMap] = useState(showMiniMap)
   const [nextReduceMotion, setNextReduceMotion] = useState(reduceMotion)
   const [nextWarnBeforeUnload, setNextWarnBeforeUnload] = useState(warnBeforeUnload)
+  const [nextAutoDraftEnabled, setNextAutoDraftEnabled] = useState(autoDraftEnabled)
   const [nextZoomOnScroll, setNextZoomOnScroll] = useState(zoomOnScroll)
+  const [pendingClear, setPendingClear] = useState<'recent' | 'drafts' | null>(null)
+  const [storageUsage, setStorageUsage] = useState<number | null>(null)
   const [resetLayoutRequested, setResetLayoutRequested] = useState(false)
   const [nextLayoutPreset, setNextLayoutPreset] = useState<LayoutPreset | null>(() =>
     detectLayoutPreset({ libraryCollapsed, inspectorCollapsed, scopeCollapsed }),
@@ -305,6 +327,30 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
+
+  useEffect(() => {
+    let cancelled = false
+    void getFileStorageEstimate().then((estimate) => {
+      if (!cancelled) {
+        setStorageUsage(estimate?.usage ?? null)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [activeDraft?.savedAt, backups.length, recentProjects.length])
+
+  const handleConfirmClear = async () => {
+    const target = pendingClear
+    setPendingClear(null)
+    if (target === 'recent') {
+      await clearRecentProjects()
+    } else if (target === 'drafts') {
+      await clearDraftHistory()
+    }
+    const estimate = await getFileStorageEstimate()
+    setStorageUsage(estimate?.usage ?? null)
+  }
 
   const canvasOptions: Array<{
     key: CanvasOptionKey
@@ -365,6 +411,7 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
     setShowMiniMap(nextShowMiniMap)
     setReduceMotion(nextReduceMotion)
     setWarnBeforeUnload(nextWarnBeforeUnload)
+    setAutoDraftEnabled(nextAutoDraftEnabled)
     setZoomOnScroll(nextZoomOnScroll)
     if (resetLayoutRequested) {
       resetLayout()
@@ -382,6 +429,7 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
     setNextShowMiniMap(true)
     setNextReduceMotion(false)
     setNextWarnBeforeUnload(true)
+    setNextAutoDraftEnabled(true)
     setNextZoomOnScroll(true)
     setNextLayoutPreset(null)
     setLayoutPresetTouched(false)
@@ -513,6 +561,80 @@ function SystemSettingsContent({ onClose }: SystemSettingsContentProps) {
                   </button>
                 )
               })}
+            </div>
+          </section>
+
+          <section className="settings-section settings-local-data">
+            <h3>文件与本地数据</h3>
+            <div className="settings-local-row">
+              <div>
+                <span className="preview-option-title">自动草稿</span>
+                <p className="preview-option-desc">
+                  编辑后约 1 秒自动保存到本机浏览器，意外关闭后可恢复；不会覆盖本地文件
+                </p>
+              </div>
+              <button
+                type="button"
+                className={`option-switch${nextAutoDraftEnabled ? ' is-on' : ''}`}
+                aria-pressed={nextAutoDraftEnabled}
+                aria-label="自动草稿"
+                data-testid="auto-draft-toggle"
+                onClick={() => setNextAutoDraftEnabled((value) => !value)}
+              >
+                <span />
+              </button>
+            </div>
+            <p className="settings-local-summary" data-testid="local-data-summary">
+              最近工程 {recentProjects.length} 条 · 草稿备份 {backups.length} 份
+              {activeDraft ? ' · 有当前草稿' : ''}
+              {storageUsage !== null ? ` · 本地占用约 ${formatBytes(storageUsage)}` : ''}
+            </p>
+            <div className="settings-local-actions">
+              {pendingClear === null ? (
+                <>
+                  <button
+                    className="btn btn-small"
+                    type="button"
+                    data-testid="clear-recent-projects"
+                    disabled={recentProjects.length === 0}
+                    onClick={() => setPendingClear('recent')}
+                  >
+                    清除最近工程
+                  </button>
+                  <button
+                    className="btn btn-small"
+                    type="button"
+                    data-testid="clear-draft-data"
+                    disabled={!activeDraft && backups.length === 0}
+                    onClick={() => setPendingClear('drafts')}
+                  >
+                    清除自动草稿与备份
+                  </button>
+                </>
+              ) : (
+                <div className="settings-local-confirm" role="group" aria-label="确认清除本地数据">
+                  <span>
+                    {pendingClear === 'recent'
+                      ? '确认清除最近工程记录与本地副本？'
+                      : '确认清除自动草稿与备份？'}
+                  </span>
+                  <button
+                    className="btn btn-small"
+                    type="button"
+                    onClick={() => setPendingClear(null)}
+                  >
+                    取消
+                  </button>
+                  <button
+                    className="btn btn-small btn-danger"
+                    type="button"
+                    data-testid="confirm-clear-local-data"
+                    onClick={() => void handleConfirmClear()}
+                  >
+                    确认清除
+                  </button>
+                </div>
+              )}
             </div>
           </section>
         </div>

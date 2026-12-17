@@ -39,6 +39,7 @@ import type { BlockInstance, Connection as ProjectConnection } from '../schema/p
 import { hasTriggerConnection } from '../schema/ports'
 import { wouldCreateTriggerCycle } from '../schema/triggerCycles'
 import { useEngineStore } from '../store/engineStore'
+import type { RecentProjectSummary } from '../store/fileStorage'
 import { currentGraphOf, useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
@@ -273,7 +274,14 @@ function buildDefaultEdges(
   })
 }
 
-function CanvasInner() {
+export interface CanvasEmptyActions {
+  onOpenProject: () => void
+  onOpenExamples: () => void
+  recent: RecentProjectSummary[]
+  onOpenRecent: (id: string) => void
+}
+
+function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
   const project = useProjectStore((state) => state.project)
   const editStack = useProjectStore((state) => state.editStack)
   const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
@@ -1137,11 +1145,10 @@ function CanvasInner() {
           <span className="badge">
             数据 / bool 线：无环同 tick 传播，反馈回边延迟一拍 · 触发线不允许回边
           </span>
-          <div className="canvas-empty-actions">
+          <div className="canvas-empty-actions" onPointerDown={(event) => event.stopPropagation()}>
             <button
               className="btn btn-small btn-primary"
               type="button"
-              onPointerDown={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation()
                 openTutorial()
@@ -1149,7 +1156,56 @@ function CanvasInner() {
             >
               新手教程
             </button>
+            {emptyActions && (
+              <>
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  data-testid="empty-open-project"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    emptyActions.onOpenProject()
+                  }}
+                >
+                  打开工程
+                </button>
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  data-testid="empty-open-examples"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    emptyActions.onOpenExamples()
+                  }}
+                >
+                  打开示例库
+                </button>
+              </>
+            )}
           </div>
+          {emptyActions && emptyActions.recent.length > 0 && (
+            <div
+              className="canvas-empty-recent"
+              data-testid="empty-recent-projects"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              <span className="canvas-empty-recent-label">最近工程</span>
+              {emptyActions.recent.slice(0, 3).map((entry) => (
+                <button
+                  key={entry.id}
+                  className="canvas-empty-recent-item"
+                  type="button"
+                  title={entry.fileName ?? entry.name}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    emptyActions.onOpenRecent(entry.id)
+                  }}
+                >
+                  {entry.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1237,10 +1293,10 @@ function CanvasInner() {
   )
 }
 
-export default function Canvas() {
+export default function Canvas({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
   return (
     <ReactFlowProvider>
-      <CanvasInner />
+      <CanvasInner emptyActions={emptyActions} />
     </ReactFlowProvider>
   )
 }

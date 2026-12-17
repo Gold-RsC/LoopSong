@@ -7,7 +7,7 @@ import {
   LAYOUT_DRAG_OVERSCROLL,
   useLayoutStore,
 } from '../store/layoutStore'
-import Canvas from './Canvas'
+import Canvas, { type CanvasEmptyActions } from './Canvas'
 import Inspector from './Inspector'
 import LayoutResizer from './LayoutResizer'
 import LibraryPanel from './LibraryPanel'
@@ -15,6 +15,7 @@ import { PlacementContext, type PlacementCenter } from './placement'
 
 interface WorkspaceProps {
   className?: string
+  emptyActions?: CanvasEmptyActions
 }
 
 interface CollapsedRailProps {
@@ -45,7 +46,7 @@ function CollapsedRail({ side, label, ariaLabel, buttonRef, onExpand }: Collapse
   )
 }
 
-export default function Workspace({ className = '' }: WorkspaceProps) {
+export default function Workspace({ className = '', emptyActions }: WorkspaceProps) {
   const placementRef = useRef<PlacementCenter | null>(null)
   const workspaceRef = useRef<HTMLDivElement>(null)
   const libraryRailRef = useRef<HTMLButtonElement>(null)
@@ -151,7 +152,7 @@ export default function Workspace({ className = '' }: WorkspaceProps) {
             onCollapse={() => setLibraryCollapsed(true)}
           />
         )}
-        <Canvas />
+        <Canvas emptyActions={emptyActions} />
         {inspectorCollapsed ? (
           <div className="layout-resizer-placeholder" aria-hidden="true" />
         ) : (

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import AboutDialog from './editor/AboutDialog'
 import ConfirmDialog from './editor/ConfirmDialog'
 import AppFooter from './editor/AppFooter'
 import ComponentEditor from './editor/ComponentEditor'
 import DiagnosticsDialog from './editor/DiagnosticsDialog'
+import DraftRecoveryDialog from './editor/DraftRecoveryDialog'
 import ExampleLibraryDialog from './editor/ExampleLibraryDialog'
 import NoticeBar from './editor/NoticeBar'
 import ProjectSettingsDialog from './editor/ProjectSettingsDialog'
@@ -25,6 +26,8 @@ import { hydrateBuiltinProject } from './components/hydrate'
 import {
   FilePickerCanceledError,
   pickOpenProjectFile,
+  queryReadPermission,
+  requestReadPermission,
   supportsFileSystemAccess,
   type FileSystemFileHandleLike,
 } from './lib/fileSystem'
@@ -34,13 +37,23 @@ import { decodeProject, ProjectFormatError, type Project } from './schema/projec
 import { validateProject } from './schema/validate'
 import { useEngineStore } from './store/engineStore'
 import { assertValidProjectFile, downloadProjectReport, readFileAsText } from './store/persistence'
-import { initializeFileStore, useFileStore } from './store/fileStore'
+import { initializeFileStore, useFileStore, type RestoreDraftResult } from './store/fileStore'
+import { getHandleRecord, getRecentRecord } from './store/fileStorage'
 import { useLayoutStore } from './store/layoutStore'
 import { useProjectStore } from './store/projectStore'
 import { useTutorialStore } from './store/tutorialStore'
 import { useUiStore } from './store/uiStore'
 import { useViewStore } from './store/viewStore'
 import ScopePanel from './scope/ScopePanel'
+
+function formatDraftTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleString([], {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
 
 export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false)
@@ -49,21 +62,52 @@ export default function App() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [examplesOpen, setExamplesOpen] = useState(false)
   const [confirmNewOpen, setConfirmNewOpen] = useState(false)
+  const [confirmClearRecentOpen, setConfirmClearRecentOpen] = useState(false)
+  const [draftDialogOpen, setDraftDialogOpen] = useState(false)
+  const [fileDragActive, setFileDragActive] = useState(false)
   const [guardRequest, setGuardRequest] = useState<{
     message?: string
     resolve: (proceed: boolean) => void
   } | null>(null)
   const [guardBusy, setGuardBusy] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const dragDepthRef = useRef(0)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const pushNoticeLines = useUiStore((state) => state.pushNoticeLines)
   const project = useProjectStore((state) => state.project)
   const saveStatus = useFileStore((state) => state.saveStatus)
+  const hasRecoveryDraft = useFileStore((state) => state.hasRecoveryDraft)
+  const activeDraft = useFileStore((state) => state.activeDraft)
+  const backups = useFileStore((state) => state.backups)
+  const recentProjects = useFileStore((state) => state.recent)
   const dirty = saveStatus !== 'clean'
   const runtimeIssue = useEngineStore((state) => state.status.errorIssue)
   const lastRuntimeErrorRef = useRef<string | null>(null)
 
   useEffect(() => initializeFileStore(), [])
+
+  useEffect(() => {
+    let wasOpen = useTutorialStore.getState().open
+    return useTutorialStore.subscribe((state) => {
+      if (state.open === wasOpen) {
+        return
+      }
+      wasOpen = state.open
+      if (state.open) {
+        useFileStore.getState().beginTutorialSession()
+        if (useFileStore.getState().saveStatus !== 'clean') {
+          pushNotice('已暂存当前工程，关闭教程后将恢复', 'info')
+        }
+      } else {
+        const restored = useFileStore.getState().restoreTutorialReturn()
+        if (restored) {
+          void pauseEngine()
+          void loadEngineProject(restored)
+          pushNotice('已恢复教程前的工程', 'info')
+        }
+      }
+    })
+  }, [pushNotice])
 
   useEffect(() => {
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -264,12 +308,14 @@ export default function App() {
   )
 
   const handleLoadPractice = useCallback(async () => {
-    const proceed = await guardUnsaved('当前工程有未保存修改。载入练习工程前是否先保存？')
-    if (!proceed) {
-      return
+    const tutorialOpen = useTutorialStore.getState().open
+    if (!tutorialOpen) {
+      const proceed = await guardUnsaved('当前工程有未保存修改。载入练习工程前是否先保存？')
+      if (!proceed) {
+        return
+      }
     }
     void pauseEngine()
-    const tutorialOpen = useTutorialStore.getState().open
     const loaded = useFileStore
       .getState()
       .loadProjectAs(hydrateBuiltinProject(createTutorialPracticeProject()), {
@@ -300,6 +346,197 @@ export default function App() {
       layout.setScopeCollapsed(false)
     }
   }, [])
+
+  const applyRestoredDraft = useCallback(
+    async (result: RestoreDraftResult | null, label: string) => {
+      if (!result) {
+        pushNotice(useFileStore.getState().draftError ?? '没有可恢复的草稿', 'warning')
+        return
+      }
+      await pauseEngine()
+      void loadEngineProject(result.project)
+      const errorCount = result.issues.filter((issue) => issue.severity === 'error').length
+      pushNotice(
+        errorCount > 0
+          ? `已恢复${label}「${result.name}」，发现 ${errorCount} 个待处理问题`
+          : `已恢复${label}「${result.name}」`,
+        errorCount > 0 ? 'warning' : 'info',
+      )
+      setDraftDialogOpen(false)
+    },
+    [pushNotice],
+  )
+
+  const handleRestoreActiveDraft = useCallback(async () => {
+    const proceed = await guardUnsaved('恢复草稿会替换当前工程。是否先保存当前工程？')
+    if (!proceed) {
+      return
+    }
+    const result = await useFileStore.getState().restoreActiveDraft()
+    await applyRestoredDraft(result, '工程草稿')
+  }, [applyRestoredDraft, guardUnsaved])
+
+  const handleRestoreBackupDraft = useCallback(
+    async (id: string) => {
+      const proceed = await guardUnsaved('恢复自动备份会替换当前工程。是否先保存当前工程？')
+      if (!proceed) {
+        return
+      }
+      const result = await useFileStore.getState().restoreBackupDraft(id)
+      await applyRestoredDraft(result, '自动备份')
+    },
+    [applyRestoredDraft, guardUnsaved],
+  )
+
+  const handleDiscardActiveDraft = useCallback(async () => {
+    await useFileStore.getState().discardActiveDraft()
+    pushNotice('已丢弃自动草稿', 'info')
+  }, [pushNotice])
+
+  const handleOpenRecent = useCallback(
+    async (id: string) => {
+      const proceed = await guardUnsaved('当前工程有未保存修改。打开最近工程前是否先保存？')
+      if (!proceed) {
+        return
+      }
+      const record = await getRecentRecord(id)
+      if (!record) {
+        pushNotice('最近工程记录不存在或已被清除', 'warning')
+        return
+      }
+      let text = record.snapshotJson
+      let handle: FileSystemFileHandleLike | null = null
+      let fromDisk = false
+      let lastKnownMtime: number | null = null
+      let fileName = record.fileName
+      if (record.hasHandle) {
+        const storedHandle = await getHandleRecord(id)
+        if (storedHandle) {
+          let permission = await queryReadPermission(storedHandle)
+          if (permission !== 'granted') {
+            permission = await requestReadPermission(storedHandle)
+          }
+          if (permission === 'granted') {
+            try {
+              const file = await storedHandle.getFile()
+              assertValidProjectFile(file)
+              text = await readFileAsText(file)
+              handle = storedHandle
+              fromDisk = true
+              lastKnownMtime = file.lastModified
+              fileName = storedHandle.name
+            } catch (error) {
+              pushNotice(
+                error instanceof Error
+                  ? `读取原文件失败，已载入本地副本：${error.message}`
+                  : '读取原文件失败，已载入本地副本',
+                'warning',
+              )
+            }
+          } else {
+            pushNotice('没有读取原文件的权限，已载入本地副本', 'warning')
+          }
+        }
+      }
+      let decoded: Project
+      try {
+        decoded = hydrateBuiltinProject(decodeProject(text))
+      } catch (error) {
+        if (error instanceof ProjectFormatError) {
+          pushNoticeLines(error.issues, 'error')
+        } else {
+          pushNotice(error instanceof Error ? error.message : '打开最近工程失败', 'error')
+        }
+        return
+      }
+      const issues = validateProject(decoded)
+      void pauseEngine()
+      const loaded = useFileStore.getState().loadProjectAs(decoded, {
+        source: fromDisk ? 'file' : 'recent',
+        fileName,
+        handle,
+        clean: true,
+        recentId: record.id,
+        lastSavedAt:
+          fromDisk && lastKnownMtime
+            ? new Date(lastKnownMtime).toISOString()
+            : record.updatedAt || null,
+        lastKnownMtime,
+      })
+      void loadEngineProject(loaded)
+      const suffix =
+        issues.filter((issue) => issue.severity === 'error').length > 0
+          ? `，发现 ${issues.length} 个待处理问题`
+          : ''
+      pushNotice(
+        fromDisk
+          ? `已打开最近工程「${loaded.meta.name}」${suffix}`
+          : `已从本地副本打开「${loaded.meta.name}」（磁盘文件可能已有更新）${suffix}`,
+        fromDisk && issues.length === 0 ? 'info' : 'warning',
+      )
+    },
+    [guardUnsaved, pushNotice, pushNoticeLines],
+  )
+
+  const handleClearRecentProjects = useCallback(async () => {
+    await useFileStore.getState().clearRecentProjects()
+    pushNotice('已清除最近工程记录', 'info')
+  }, [pushNotice])
+
+  const isFileDrag = (event: DragEvent<HTMLDivElement>): boolean =>
+    Array.from(event.dataTransfer.types ?? []).includes('Files')
+
+  const handleAppDragEnter = (event: DragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(event)) {
+      return
+    }
+    event.preventDefault()
+    dragDepthRef.current += 1
+    setFileDragActive(true)
+  }
+
+  const handleAppDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(event)) {
+      return
+    }
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+    if (!fileDragActive) {
+      setFileDragActive(true)
+    }
+  }
+
+  const handleAppDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(event)) {
+      return
+    }
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+    if (dragDepthRef.current === 0) {
+      setFileDragActive(false)
+    }
+  }
+
+  const handleAppDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(event)) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    dragDepthRef.current = 0
+    setFileDragActive(false)
+    const files = Array.from(event.dataTransfer.files ?? [])
+    if (files.length === 0) {
+      return
+    }
+    if (files.length > 1) {
+      pushNotice('一次只能打开一个工程文件', 'warning')
+      return
+    }
+    const file = files[0]
+    if (file) {
+      void openProjectFromFile(file, null)
+    }
+  }
 
   const ensureEngine = useCallback(async (): Promise<boolean> => {
     const current = useProjectStore.getState().project
@@ -496,7 +733,13 @@ export default function App() {
   ])
 
   return (
-    <div className="app">
+    <div
+      className="app"
+      onDragEnter={handleAppDragEnter}
+      onDragOver={handleAppDragOver}
+      onDragLeave={handleAppDragLeave}
+      onDrop={handleAppDrop}
+    >
       <Toolbar
         dirty={dirty}
         saveStatus={saveStatus}
@@ -505,12 +748,41 @@ export default function App() {
         onLoad={handleOpenFileDialog}
         onNew={handleNewProject}
         onExportReport={handleExportReport}
+        onOpenRecent={(id) => void handleOpenRecent(id)}
+        onOpenDraftRecovery={() => setDraftDialogOpen(true)}
+        onClearRecent={() => setConfirmClearRecentOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenSystemSettings={() => setSystemSettingsOpen(true)}
         onOpenDiagnostics={() => setDiagnosticsOpen(true)}
         onOpenExamples={() => setExamplesOpen(true)}
       />
       <NoticeBar />
+      {hasRecoveryDraft && activeDraft && (
+        <div className="draft-recovery-banner" data-testid="draft-recovery-banner" role="status">
+          <span>
+            发现未保存的工程草稿：<strong>{activeDraft.projectName}</strong> ·{' '}
+            {formatDraftTime(activeDraft.savedAt)}
+          </span>
+          <div className="draft-recovery-banner-actions">
+            <button
+              className="btn btn-small"
+              type="button"
+              data-testid="discard-draft"
+              onClick={() => void handleDiscardActiveDraft()}
+            >
+              丢弃
+            </button>
+            <button
+              className="btn btn-small btn-primary"
+              type="button"
+              data-testid="restore-draft"
+              onClick={() => void handleRestoreActiveDraft()}
+            >
+              恢复草稿
+            </button>
+          </div>
+        </div>
+      )}
 
       <input
         ref={fileInputRef}
@@ -527,7 +799,14 @@ export default function App() {
         }}
       />
 
-      <Workspace />
+      <Workspace
+        emptyActions={{
+          onOpenProject: () => void handleOpenFileDialog(),
+          onOpenExamples: () => setExamplesOpen(true),
+          recent: recentProjects,
+          onOpenRecent: (id) => void handleOpenRecent(id),
+        }}
+      />
 
       <ScopePanel />
 
@@ -569,6 +848,37 @@ export default function App() {
             performNewProject()
           }}
         />
+      )}
+      {confirmClearRecentOpen && (
+        <ConfirmDialog
+          title="清除最近工程"
+          message="将清除浏览器中保存的最近工程记录与本地副本，不会删除磁盘上的工程文件。确定清除吗？"
+          confirmLabel="清除"
+          danger
+          onCancel={() => setConfirmClearRecentOpen(false)}
+          onConfirm={() => {
+            setConfirmClearRecentOpen(false)
+            void handleClearRecentProjects()
+          }}
+        />
+      )}
+      {draftDialogOpen && (
+        <DraftRecoveryDialog
+          activeDraft={activeDraft}
+          backups={backups}
+          onRestoreActive={() => void handleRestoreActiveDraft()}
+          onRestoreBackup={(id) => void handleRestoreBackupDraft(id)}
+          onDiscardActive={() => void handleDiscardActiveDraft()}
+          onClose={() => setDraftDialogOpen(false)}
+        />
+      )}
+      {fileDragActive && (
+        <div className="file-drop-overlay" data-testid="file-drop-overlay" aria-hidden="true">
+          <div className="file-drop-card">
+            <strong>松开以打开工程 JSON</strong>
+            <span>打开前会检查当前工程是否有未保存修改</span>
+          </div>
+        </div>
       )}
       <ComponentEditor />
       <TutorialOverlay

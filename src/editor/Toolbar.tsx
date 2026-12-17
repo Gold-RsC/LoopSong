@@ -13,7 +13,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useTutorialStore } from '../store/tutorialStore'
 import { detectLayoutPreset, useLayoutStore, type LayoutPreset } from '../store/layoutStore'
 import { useUiStore } from '../store/uiStore'
-import ToolbarMenu from './ToolbarMenu'
+import ToolbarMenu, { type ToolbarMenuItem } from './ToolbarMenu'
 
 interface ToolbarProps {
   dirty: boolean
@@ -23,6 +23,9 @@ interface ToolbarProps {
   onLoad: () => void
   onNew: () => void
   onExportReport: () => void
+  onOpenRecent: (id: string) => void
+  onOpenDraftRecovery: () => void
+  onClearRecent: () => void
   onOpenSettings: () => void
   onOpenSystemSettings: () => void
   onOpenDiagnostics: () => void
@@ -37,6 +40,9 @@ export default function Toolbar({
   onLoad,
   onNew,
   onExportReport,
+  onOpenRecent,
+  onOpenDraftRecovery,
+  onClearRecent,
   onOpenSettings,
   onOpenSystemSettings,
   onOpenDiagnostics,
@@ -56,6 +62,9 @@ export default function Toolbar({
   const lastSavedAt = useFileStore((state) => state.lastSavedAt)
   const projectSource = useFileStore((state) => state.source)
   const saveError = useFileStore((state) => state.errorMessage)
+  const recentProjects = useFileStore((state) => state.recent)
+  const activeDraft = useFileStore((state) => state.activeDraft)
+  const backups = useFileStore((state) => state.backups)
   const [busy, setBusy] = useState(false)
   const libraryCollapsed = useLayoutStore((state) => state.libraryCollapsed)
   const inspectorCollapsed = useLayoutStore((state) => state.inspectorCollapsed)
@@ -155,6 +164,71 @@ export default function Toolbar({
                 ? '教程演示工程'
                 : '新建工程'
 
+  const recentTimeLabel = (timestamp: number): string =>
+    new Date(timestamp).toLocaleString([], {
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+
+  const fileMenuItems: ToolbarMenuItem[] = [
+    { key: 'new', label: '新建工程', onSelect: onNew },
+    { key: 'load', label: '打开工程…', shortcut: 'Ctrl+O', onSelect: onLoad },
+  ]
+  if (recentProjects.length > 0) {
+    fileMenuItems.push({
+      key: 'recent-heading',
+      label: '最近工程',
+      heading: true,
+      separatorBefore: true,
+    })
+    for (const entry of recentProjects.slice(0, 8)) {
+      fileMenuItems.push({
+        key: `recent-${entry.id}`,
+        label: `${entry.name} · ${recentTimeLabel(entry.lastOpenedAt)}`,
+        onSelect: () => onOpenRecent(entry.id),
+      })
+    }
+    fileMenuItems.push({ key: 'recent-clear', label: '清除最近记录', onSelect: onClearRecent })
+  }
+  if (activeDraft || backups.length > 0) {
+    fileMenuItems.push({
+      key: 'draft-recovery',
+      label: '恢复草稿与备份…',
+      separatorBefore: recentProjects.length === 0,
+      onSelect: onOpenDraftRecovery,
+    })
+  }
+  fileMenuItems.push(
+    {
+      key: 'save',
+      label: '保存',
+      shortcut: 'Ctrl+S',
+      disabled: saveStatus === 'saving',
+      onSelect: onSave,
+    },
+    {
+      key: 'save-as',
+      label: '另存为…',
+      shortcut: 'Ctrl+Shift+S',
+      disabled: saveStatus === 'saving',
+      onSelect: onSaveAs,
+    },
+    {
+      key: 'report',
+      label: '导出工程报告 (Markdown)',
+      separatorBefore: true,
+      onSelect: onExportReport,
+    },
+    {
+      key: 'examples',
+      label: '打开示例库',
+      separatorBefore: true,
+      onSelect: onOpenExamples,
+    },
+  )
+
   const activeLayoutPreset = detectLayoutPreset({
     libraryCollapsed,
     inspectorCollapsed,
@@ -227,39 +301,7 @@ export default function Toolbar({
 
         <span className="toolbar-divider" aria-hidden="true" />
 
-        <ToolbarMenu
-          label="文件"
-          items={[
-            { key: 'new', label: '新建工程', onSelect: onNew },
-            { key: 'load', label: '打开工程…', shortcut: 'Ctrl+O', onSelect: onLoad },
-            {
-              key: 'save',
-              label: '保存',
-              shortcut: 'Ctrl+S',
-              disabled: saveStatus === 'saving',
-              onSelect: onSave,
-            },
-            {
-              key: 'save-as',
-              label: '另存为…',
-              shortcut: 'Ctrl+Shift+S',
-              disabled: saveStatus === 'saving',
-              onSelect: onSaveAs,
-            },
-            {
-              key: 'report',
-              label: '导出工程报告 (Markdown)',
-              separatorBefore: true,
-              onSelect: onExportReport,
-            },
-            {
-              key: 'examples',
-              label: '打开示例库',
-              separatorBefore: true,
-              onSelect: onOpenExamples,
-            },
-          ]}
-        />
+        <ToolbarMenu label="文件" items={fileMenuItems} />
         <ToolbarMenu
           label="设置"
           items={[

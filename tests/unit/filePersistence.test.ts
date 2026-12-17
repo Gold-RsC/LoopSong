@@ -7,6 +7,7 @@ import {
   MAX_PROJECT_FILE_BYTES,
 } from '../../src/store/persistence'
 import { useProjectStore } from '../../src/store/projectStore'
+import { useTutorialStore } from '../../src/store/tutorialStore'
 
 function sampleProject() {
   const project = createEmptyProject('签名测试')
@@ -92,6 +93,31 @@ describe('文件会话脏标记', () => {
     useProjectStore.getState().undo()
     await new Promise((resolve) => setTimeout(resolve, 180))
     expect(useFileStore.getState().saveStatus).toBe('clean')
+  })
+
+  it('教程会话会暂存原工程并在关闭教程后恢复', () => {
+    cleanup = initializeFileStore()
+    const original = sampleProject()
+    useFileStore.getState().loadProjectAs(original, {
+      source: 'file',
+      fileName: 'origin.json',
+      clean: true,
+    })
+    useTutorialStore.getState().openTutorial()
+    useFileStore.getState().beginTutorialSession()
+    const lesson = sampleProject()
+    lesson.meta.name = '教程演示'
+    lesson.blocks = lesson.blocks.slice(0, 1)
+    useFileStore.getState().loadProjectAs(lesson, { source: 'tutorial', clean: true })
+    expect(useProjectStore.getState().project.meta.name).toBe('教程演示')
+    expect(useFileStore.getState().source).toBe('tutorial')
+
+    useTutorialStore.getState().closeTutorial()
+    const restored = useFileStore.getState().restoreTutorialReturn()
+    expect(restored?.meta.name).toBe('签名测试')
+    expect(useProjectStore.getState().project.blocks).toHaveLength(1)
+    expect(useFileStore.getState().source).toBe('file')
+    expect(useFileStore.getState().fileName).toBe('origin.json')
   })
 
   it('示例与教程工程载入后保持干净，不继承之前的本地文件绑定', () => {
