@@ -514,8 +514,20 @@ test.describe('工程文件机制 P1', () => {
     await disableFileSystemAccess(page)
     await page.goto('/')
 
-    // 空画布快捷入口
+    // 空画布卡片应居中于画布而不是被 React Flow 挤到一侧
     const empty = page.locator('.canvas-empty')
+    const canvasBox = await page.locator('.canvas').boundingBox()
+    const emptyBox = await empty.boundingBox()
+    expect(canvasBox).not.toBeNull()
+    expect(emptyBox).not.toBeNull()
+    expect(
+      Math.abs(emptyBox!.x + emptyBox!.width / 2 - (canvasBox!.x + canvasBox!.width / 2)),
+    ).toBeLessThan(6)
+    expect(
+      Math.abs(emptyBox!.y + emptyBox!.height / 2 - (canvasBox!.y + canvasBox!.height / 2)),
+    ).toBeLessThan(6)
+
+    // 空画布快捷入口
     await expect(empty.getByRole('button', { name: '打开工程', exact: true })).toBeVisible()
     await expect(empty.getByRole('button', { name: '打开示例库', exact: true })).toBeVisible()
     await empty.getByRole('button', { name: '打开示例库', exact: true }).click()
