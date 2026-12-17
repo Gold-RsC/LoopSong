@@ -6394,3 +6394,7 @@ button.function-hook:disabled {
 .modal-backdrop.unsaved-dialog-backdrop {
   z-index: 80;
 }
+
+.conflict-dialog {
+  width: min(480px, calc(100vw - 40px));
+}

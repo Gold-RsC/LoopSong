@@ -8,7 +8,7 @@ import {
 import { collectComponentDependencies } from '../components/definitions'
 import { builtinComponents } from '../components/presets'
 import { debugStepEngine, pauseEngine, syncEngineProject } from '../engine/client'
-import { downloadText, sanitizeFileName } from '../store/persistence'
+import { sanitizeFileName, saveTextFile } from '../store/persistence'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { useViewStore } from '../store/viewStore'
@@ -140,7 +140,7 @@ export default function ComponentEditor() {
     }
   }
 
-  const handleExport = () => {
+  const handleExport = async () => {
     const libraryId = component.libraryId ?? 'local'
     const libraryName = component.libraryName ?? '本地组件'
     const all = new Map<string, (typeof builtinComponents)[number]>()
@@ -156,12 +156,23 @@ export default function ComponentEditor() {
       libraryComponents.length > 0 ? libraryComponents : [component],
       [...all.values()],
     )
-    downloadText(
-      `${sanitizeFileName(libraryName)}.library.json`,
-      JSON.stringify(pkg, null, 2),
-      'application/json',
-    )
-    pushNotice(`已导出组件库「${libraryName}」`, 'info')
+    const result = await saveTextFile({
+      fileName: `${sanitizeFileName(libraryName)}.library.json`,
+      content: JSON.stringify(pkg, null, 2),
+      mime: 'application/json',
+      description: 'LoopSong 组件库 JSON',
+      extensions: ['.json'],
+    })
+    if (result.ok) {
+      pushNotice(
+        result.method === 'handle'
+          ? `已保存组件库「${libraryName}」到「${result.fileName}」`
+          : `已导出组件库「${libraryName}」`,
+        'info',
+      )
+    } else if (!result.canceled) {
+      pushNotice(result.error ?? '导出组件库失败', 'error')
+    }
   }
 
   return (
@@ -241,7 +252,7 @@ export default function ComponentEditor() {
             <button className="btn btn-small" type="button" onClick={requestFitView}>
               适应视图
             </button>
-            <button className="btn btn-small" type="button" onClick={handleExport}>
+            <button className="btn btn-small" type="button" onClick={() => void handleExport()}>
               导出组件库
             </button>
             <button

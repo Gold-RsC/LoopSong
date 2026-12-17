@@ -14,7 +14,7 @@ import {
 } from '../functions/moduleLibrary'
 import type { FunctionModuleDefinition } from '../schema/project'
 import { createId } from '../lib/id'
-import { downloadText, readFileAsText, sanitizeFileName } from '../store/persistence'
+import { readFileAsText, sanitizeFileName, saveTextFile } from '../store/persistence'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
@@ -277,7 +277,7 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
     pushNotice(`已删除函数库「${group.name}」`, 'info')
   }
 
-  const handleExport = (group: FunctionLibraryGroup) => {
+  const handleExport = async (group: FunctionLibraryGroup) => {
     const libraryModules = moduleEntries
       .filter((entry) => (entry.module.libraryId ?? 'local') === group.id)
       .map((entry) => entry.module)
@@ -292,12 +292,23 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
         libraryName: group.name,
       })),
     }
-    downloadText(
-      `${sanitizeFileName(group.name)}.functions.json`,
-      JSON.stringify(pkg, null, 2),
-      'application/json',
-    )
-    pushNotice(`已导出函数库「${group.name}」（${libraryModules.length} 个函数对象）`, 'info')
+    const result = await saveTextFile({
+      fileName: `${sanitizeFileName(group.name)}.functions.json`,
+      content: JSON.stringify(pkg, null, 2),
+      mime: 'application/json',
+      description: 'LoopSong 函数对象库 JSON',
+      extensions: ['.json'],
+    })
+    if (result.ok) {
+      pushNotice(
+        result.method === 'handle'
+          ? `已保存函数库「${group.name}」到「${result.fileName}」（${libraryModules.length} 个函数对象）`
+          : `已导出函数库「${group.name}」（${libraryModules.length} 个函数对象）`,
+        'info',
+      )
+    } else if (!result.canceled) {
+      pushNotice(result.error ?? '导出函数库失败', 'error')
+    }
   }
 
   const importJsonPackage = async (file: File): Promise<number> => {
@@ -489,7 +500,7 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
                         type="button"
                         aria-label={`导出函数库 ${group.name}`}
                         title="导出函数库"
-                        onClick={() => handleExport(group)}
+                        onClick={() => void handleExport(group)}
                       >
                         ⤓
                       </button>

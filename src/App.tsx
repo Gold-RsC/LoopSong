@@ -6,6 +6,7 @@ import ComponentEditor from './editor/ComponentEditor'
 import DiagnosticsDialog from './editor/DiagnosticsDialog'
 import DraftRecoveryDialog from './editor/DraftRecoveryDialog'
 import ExampleLibraryDialog from './editor/ExampleLibraryDialog'
+import FileConflictDialog from './editor/FileConflictDialog'
 import NoticeBar from './editor/NoticeBar'
 import ProjectSettingsDialog from './editor/ProjectSettingsDialog'
 import SystemSettingsDialog from './editor/SystemSettingsDialog'
@@ -36,8 +37,14 @@ import { createTutorialLessonProject, type TutorialLessonId } from './examples/t
 import { decodeProject, ProjectFormatError, type Project } from './schema/project'
 import { validateProject } from './schema/validate'
 import { useEngineStore } from './store/engineStore'
-import { assertValidProjectFile, downloadProjectReport, readFileAsText } from './store/persistence'
-import { initializeFileStore, useFileStore, type RestoreDraftResult } from './store/fileStore'
+import { assertValidProjectFile, readFileAsText, saveProjectReport } from './store/persistence'
+import {
+  initializeFileStore,
+  useFileStore,
+  type ConflictDecision,
+  type FileConflictInfo,
+  type RestoreDraftResult,
+} from './store/fileStore'
 import { getHandleRecord, getRecentRecord } from './store/fileStorage'
 import { useLayoutStore } from './store/layoutStore'
 import { useProjectStore } from './store/projectStore'
@@ -70,6 +77,10 @@ export default function App() {
     resolve: (proceed: boolean) => void
   } | null>(null)
   const [guardBusy, setGuardBusy] = useState(false)
+  const [conflictRequest, setConflictRequest] = useState<{
+    info: FileConflictInfo
+    resolve: (decision: ConflictDecision) => void
+  } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragDepthRef = useRef(0)
   const pushNotice = useUiStore((state) => state.pushNotice)
@@ -130,11 +141,27 @@ export default function App() {
     document.title = `${dirty ? '● ' : ''}${name} — LoopSong`
   }, [dirty, project.meta.name])
 
+  const resolveFileConflict = useCallback(
+    (info: FileConflictInfo): Promise<ConflictDecision> =>
+      new Promise<ConflictDecision>((resolve) => {
+        setConflictRequest({ info, resolve })
+      }),
+    [],
+  )
+
+  const settleConflict = useCallback((decision: ConflictDecision) => {
+    setConflictRequest((current) => {
+      current?.resolve(decision)
+      return null
+    })
+  }, [])
+
   const saveCurrentProject = useCallback(
     async (forceDialog = false): Promise<boolean> => {
-      const outcome = forceDialog
-        ? await useFileStore.getState().saveProjectAs()
-        : await useFileStore.getState().saveProject()
+      const outcome = await useFileStore.getState().saveProject({
+        forceDialog,
+        resolveConflict: resolveFileConflict,
+      })
       if (outcome.ok) {
         if (outcome.method === 'handle') {
           pushNotice(
@@ -155,7 +182,7 @@ export default function App() {
       pushNotice(outcome.error ?? '保存工程失败', 'error')
       return false
     },
-    [pushNotice],
+    [pushNotice, resolveFileConflict],
   )
 
   const handleSave = useCallback(() => {
@@ -258,9 +285,18 @@ export default function App() {
     [openProjectFromFile],
   )
 
-  const handleExportReport = useCallback(() => {
-    downloadProjectReport(useProjectStore.getState().project)
-    pushNotice('工程报告已导出为 Markdown', 'info')
+  const handleExportReport = useCallback(async () => {
+    const result = await saveProjectReport(useProjectStore.getState().project)
+    if (result.ok) {
+      pushNotice(
+        result.method === 'handle'
+          ? `已保存工程报告到「${result.fileName}」`
+          : '已下载工程报告（Markdown）',
+        'info',
+      )
+    } else if (!result.canceled) {
+      pushNotice(result.error ?? '导出工程报告失败', 'error')
+    }
   }, [pushNotice])
 
   const performNewProject = useCallback(() => {
@@ -747,7 +783,7 @@ export default function App() {
         onSaveAs={handleSaveAs}
         onLoad={handleOpenFileDialog}
         onNew={handleNewProject}
-        onExportReport={handleExportReport}
+        onExportReport={() => void handleExportReport()}
         onOpenRecent={(id) => void handleOpenRecent(id)}
         onOpenDraftRecovery={() => setDraftDialogOpen(true)}
         onClearRecent={() => setConfirmClearRecentOpen(true)}
@@ -834,6 +870,12 @@ export default function App() {
           onSave={() => void handleGuardSave()}
           onDiscard={() => settleGuard(true)}
           onCancel={() => settleGuard(false)}
+        />
+      )}
+      {conflictRequest && (
+        <FileConflictDialog
+          info={conflictRequest.info}
+          onDecision={(decision) => settleConflict(decision)}
         />
       )}
       {confirmNewOpen && (

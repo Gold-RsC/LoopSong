@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { disableFileSystemAccess } from './helpers'
 
 async function expandLibraryGroup(page: Page, library: Locator, groupName: string): Promise<void> {
   const toggle = library
@@ -25,6 +26,7 @@ function bump() {
 module.exports = { init, bump }`
 
 test('导入 JS 对象、放置运行并导出函数库', async ({ page }, testInfo) => {
+  await disableFileSystemAccess(page)
   await page.goto('/')
   await page.getByRole('tab', { name: '函数库' }).click()
   const functionLibrary = page.locator('.function-library')

@@ -1022,10 +1022,18 @@ npm run sim -- -p project.json --audit-layout
 
 ## 9. 导入、校验与常见错误
 
+工程文件说明：
+
+- 工程文件为 UTF-8 JSON（`version: 1`），可带 UTF-8 BOM；单文件上限 20 MB，仅接受 `.json`。
+- 界面支持 File System Access API 的浏览器可直接打开 / 保存 / 另存为本地文件；其他浏览器降级为文件选择 + 下载副本。`Ctrl+S` 保存、`Ctrl+Shift+S` 另存为、`Ctrl+O` 打开。
+- 编辑后约 1.2s 自动在本机浏览器 IndexedDB 写入草稿（保存成功或撤销回已保存内容会清除当前草稿），并保留上一版自动备份最多 3 份；最近工程最多 8 条（本地副本，不上传服务器）。
+- 保存前若检测到绑定文件被其他程序修改，会提示覆盖保存 / 另存为 / 取消；未保存修改在新建 / 打开 / 示例 / 教程前会经过保存 / 不保存 / 取消守卫。
+- AI 只需产出标准工程 JSON；`meta.updatedAt` 会在保存时更新，其他字段保持第 2 节契约。
+
 导入步骤：
 
 1. 保存为 `.json`。
-2. LoopSong 顶栏「文件」→「加载工程 JSON」。
+2. LoopSong 顶栏「文件」→「打开工程…」。
 3. 若编译失败，右侧诊断会列出错误；画布上对应节点显示红色 `!`。
 4. 修复后重新导入；参数和拓扑在运行中改动会被锁定或需暂停。
 
@@ -1045,7 +1053,7 @@ npm run sim -- -p project.json --audit-layout
 - 旧 `userFunction` 块的 `params.functionId` 是内置旧函数 id 时，按兼容路径自动展开；
 - 自定义组件 / 自定义函数对象不会被猜测，必须完整提供（组件写入 `components`，函数对象写入 `functionModules`）；
 - 如果工程里已有同 ID 的 `builtin.*` 组件或 `builtin.module.*` 函数对象旧副本，导入时会被替换成当前内置实现；
-- 导入后再次「保存工程 JSON」会把补齐的内置定义一并写出；如需保持精简，可以手工删除 `components` 中 id 以 `builtin.` 开头的项，以及 `functionModules` 中 id 以 `builtin.` 开头的内置函数对象；下次导入仍会自动补齐。
+- 导入后再次「保存」会把补齐的内置定义一并写出；如需保持精简，可以手工删除 `components` 中 id 以 `builtin.` 开头的项，以及 `functionModules` 中 id 以 `builtin.` 开头的内置函数对象；下次导入仍会自动补齐。
 
 常见错误：
 

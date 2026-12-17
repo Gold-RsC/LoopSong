@@ -677,3 +677,101 @@ test.describe('工程文件机制 P1', () => {
     await expect(page.locator('.toolbar-project-dirty')).toBeVisible()
   })
 })
+
+test.describe('工程文件机制 P2', () => {
+  test('外部修改冲突检测支持取消、另存为与覆盖保存', async ({ page }) => {
+    const project = makeSampleProject()
+    await installMockFsa(page, {
+      initialFileName: 'mock-project.json',
+      initialContent: JSON.stringify(project, null, 2),
+    })
+    await page.goto('/')
+    await openFileViaMenu(page)
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+
+    // 模拟其他程序修改了磁盘文件
+    await page.evaluate(() => {
+      const mock = (window as MockFsaWindow).__mockFsa
+      const handle = mock?.handles.find((entry) => entry.name === 'mock-project.json')
+      if (handle) {
+        handle._lastModified += 5000
+        handle._content = '{"external":true}'
+      }
+    })
+    await page.locator('.flow-node[data-block-id="gain"] .flow-node-title').click()
+    await page.keyboard.press('Control+d')
+    await expect(page.locator('.react-flow__node')).toHaveCount(3)
+    await page.keyboard.press('Control+s')
+
+    const conflictDialog = page.getByTestId('file-conflict-dialog')
+    await expect(conflictDialog).toBeVisible()
+    await expect(conflictDialog).toContainText('mock-project.json')
+    await conflictDialog.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(conflictDialog).toBeHidden()
+    await expect(page.locator('.toolbar-project-dirty')).toBeVisible()
+    let handles = await readMockHandles(page)
+    expect(handles[0]!.content).toBe('{"external":true}')
+
+    // 另存为：写入新文件并切换绑定，原文件保持不变
+    await page.evaluate(() => {
+      const mock = (window as MockFsaWindow).__mockFsa
+      if (mock) {
+        mock.nextSaveName = 'branch.json'
+      }
+    })
+    await page.keyboard.press('Control+s')
+    await expect(conflictDialog).toBeVisible()
+    await conflictDialog.getByRole('button', { name: '另存为', exact: true }).click()
+    await expect(page.locator('.notice-bar')).toContainText('已保存到「branch.json」')
+    await expect(page.locator('.toolbar-project-dirty')).toHaveCount(0)
+    handles = await readMockHandles(page)
+    expect(handles[0]!.content).toBe('{"external":true}')
+    const branchHandle = handles.find((entry) => entry.name === 'branch.json')
+    expect(branchHandle).toBeDefined()
+    expect(JSON.parse(branchHandle!.content).blocks).toHaveLength(3)
+
+    // 覆盖保存：确认后写回当前绑定文件
+    await page.evaluate(() => {
+      const mock = (window as MockFsaWindow).__mockFsa
+      const handle = mock?.handles.find((entry) => entry.name === 'branch.json')
+      if (handle) {
+        handle._lastModified += 5000
+      }
+    })
+    await page.locator('.flow-node[data-block-id="src"] .flow-node-title').click()
+    await page.keyboard.press('Control+d')
+    await expect(page.locator('.react-flow__node')).toHaveCount(4)
+    await page.keyboard.press('Control+s')
+    await expect(conflictDialog).toBeVisible()
+    await conflictDialog.getByRole('button', { name: '覆盖保存', exact: true }).click()
+    await expect(conflictDialog).toBeHidden()
+    await expect(page.locator('.toolbar-project-dirty')).toHaveCount(0)
+    handles = await readMockHandles(page)
+    expect(handles[0]!.content).toBe('{"external":true}')
+    const updatedBranch = handles.find((entry) => entry.name === 'branch.json')
+    expect(JSON.parse(updatedBranch!.content).blocks).toHaveLength(4)
+  })
+
+  test('统一导出 helper 在支持文件系统 API 时通过另存为写报告', async ({ page }) => {
+    await installMockFsa(page, {
+      initialFileName: 'report-source.json',
+      initialContent: JSON.stringify(makeSampleProject(), null, 2),
+    })
+    await page.goto('/')
+    await openFileViaMenu(page)
+    await expect(page.locator('.react-flow__node')).toHaveCount(2)
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    await page.getByRole('menuitem', { name: /导出工程报告 \(Markdown\)/ }).click()
+    await expect(page.locator('.notice-bar')).toContainText('已保存工程报告到')
+    const handles = await readMockHandles(page)
+    const reportHandle = handles.find((entry) => entry.name.endsWith('-工程报告.md'))
+    expect(reportHandle).toBeDefined()
+    expect(reportHandle!.content).toContain('工程报告')
+    expect(reportHandle!.content).toContain('## 顶层元件')
+    const state = await page.evaluate(() => {
+      const mock = (window as MockFsaWindow).__mockFsa
+      return { saveCalls: mock?.saveCalls }
+    })
+    expect(state.saveCalls).toBe(1)
+  })
+})

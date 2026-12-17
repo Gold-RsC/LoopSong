@@ -1,3 +1,10 @@
+import {
+  describeFileSystemError,
+  FilePickerCanceledError,
+  pickSaveFileWithTypes,
+  supportsFileSystemAccess,
+  writeHandleText,
+} from '../lib/fileSystem'
 import { encodeProject, type Project } from '../schema/project'
 
 export const MAX_PROJECT_FILE_BYTES = 20 * 1024 * 1024
@@ -33,8 +40,67 @@ export function downloadText(filename: string, content: string, mime = 'text/pla
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = filename
+  anchor.style.display = 'none'
+  document.body?.appendChild(anchor)
   anchor.click()
-  URL.revokeObjectURL(url)
+  anchor.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
+export interface SaveTextFileOptions {
+  fileName: string
+  content: string
+  mime?: string
+  description?: string
+  extensions?: string[]
+  /** 是否优先使用系统「另存为」文件选择器；默认 true，批量测量导出可传 false 直接下载。 */
+  interactive?: boolean
+}
+
+export interface SaveTextResult {
+  ok: boolean
+  canceled?: boolean
+  method?: 'handle' | 'download'
+  fileName?: string
+  error?: string
+}
+
+/**
+ * 统一文本 / JSON / Markdown 文件导出：
+ * 支持 File System Access 的环境走原生另存为，否则降级为下载副本。
+ */
+export async function saveTextFile(options: SaveTextFileOptions): Promise<SaveTextResult> {
+  const mime = options.mime ?? 'text/plain'
+  const baseMime = mime.split(';')[0] ?? mime
+  const extensions = options.extensions ?? [
+    baseMime === 'application/json' ? '.json' : baseMime === 'text/markdown' ? '.md' : '.txt',
+  ]
+  if (options.interactive !== false && supportsFileSystemAccess()) {
+    try {
+      const handle = await pickSaveFileWithTypes(
+        options.fileName,
+        options.description ?? options.fileName,
+        baseMime,
+        extensions,
+      )
+      if (handle) {
+        await writeHandleText(handle, options.content)
+        return { ok: true, method: 'handle', fileName: handle.name }
+      }
+    } catch (error) {
+      if (error instanceof FilePickerCanceledError) {
+        return { ok: false, canceled: true }
+      }
+      const fallbackable =
+        error instanceof Error &&
+        ['NotAllowedError', 'SecurityError', 'TypeError'].includes(error.name)
+      if (!fallbackable) {
+        return { ok: false, error: describeFileSystemError(error) }
+      }
+    }
+  }
+  downloadText(options.fileName, options.content, mime)
+  return { ok: true, method: 'download', fileName: options.fileName }
 }
 
 export function downloadProject(project: Project, fileName?: string): void {
@@ -143,6 +209,16 @@ export function buildProjectReport(project: Project): string {
   }
 
   return `${lines.join('\n').trimEnd()}\n`
+}
+
+export function saveProjectReport(project: Project): Promise<SaveTextResult> {
+  return saveTextFile({
+    fileName: `${sanitizeFileName(project.meta.name)}-工程报告.md`,
+    content: buildProjectReport(project),
+    mime: 'text/markdown',
+    description: 'Markdown 工程报告',
+    extensions: ['.md'],
+  })
 }
 
 export function downloadProjectReport(project: Project): void {

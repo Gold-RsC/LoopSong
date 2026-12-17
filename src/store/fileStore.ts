@@ -62,8 +62,17 @@ export interface LoadProjectAsOptions {
   recentId?: string | null
 }
 
+export type ConflictDecision = 'overwrite' | 'save-as' | 'cancel'
+
+export interface FileConflictInfo {
+  fileName: string
+  lastKnownModified: number
+  externalModified: number
+}
+
 export interface SaveProjectOptions {
   forceDialog?: boolean
+  resolveConflict?: (info: FileConflictInfo) => Promise<ConflictDecision>
 }
 
 export interface RestoreDraftResult {
@@ -194,6 +203,14 @@ function restoreStatusAfterCancel(): void {
     errorMessage: null,
   })
   scheduleAutoDraftWrite()
+}
+
+async function getHandleModifiedTime(handle: FileSystemFileHandleLike): Promise<number | null> {
+  try {
+    return (await handle.getFile()).lastModified
+  } catch {
+    return null
+  }
 }
 
 async function ensureWritePermission(handle: FileSystemFileHandleLike): Promise<void> {
@@ -508,21 +525,43 @@ export const useFileStore = create<FileStoreState>()((set, get) => ({
     let method: 'handle' | 'download'
     let wroteMtime: number | null = null
     let nextRecentId = state.recentId
+    let bindingChanged = Boolean(options.forceDialog)
 
     try {
-      if (!options.forceDialog && handle) {
+      let useExistingHandle = !options.forceDialog && handle !== null
+      if (useExistingHandle && handle) {
         await ensureWritePermission(handle)
+        const externalModified = await getHandleModifiedTime(handle)
+        if (
+          state.lastKnownMtime !== null &&
+          externalModified !== null &&
+          externalModified !== state.lastKnownMtime
+        ) {
+          const decision: ConflictDecision = options.resolveConflict
+            ? await options.resolveConflict({
+                fileName: handle.name,
+                lastKnownModified: state.lastKnownMtime,
+                externalModified,
+              })
+            : 'cancel'
+          if (decision === 'cancel') {
+            restoreStatusAfterCancel()
+            return { ok: false, canceled: true }
+          }
+          if (decision === 'save-as') {
+            useExistingHandle = false
+            bindingChanged = true
+          }
+        }
+      }
+      if (useExistingHandle && handle) {
         await writeHandleText(handle, savedJson)
         method = 'handle'
         targetName = handle.name
         if (!nextRecentId) {
           nextRecentId = createRecentId()
         }
-        try {
-          wroteMtime = (await handle.getFile()).lastModified
-        } catch {
-          wroteMtime = null
-        }
+        wroteMtime = await getHandleModifiedTime(handle)
       } else {
         let picked: FileSystemFileHandleLike | null = null
         if (supportsFileSystemAccess()) {
@@ -548,20 +587,16 @@ export const useFileStore = create<FileStoreState>()((set, get) => ({
           activeHandle = picked
           targetName = picked.name
           method = 'handle'
-          if (options.forceDialog || !nextRecentId) {
+          if (bindingChanged || !nextRecentId) {
             nextRecentId = createRecentId()
           }
-          try {
-            wroteMtime = (await picked.getFile()).lastModified
-          } catch {
-            wroteMtime = null
-          }
+          wroteMtime = await getHandleModifiedTime(picked)
         } else {
           downloadText(targetName, savedJson, 'application/json')
           method = 'download'
           activeHandle = null
           handle = null
-          if (options.forceDialog || !nextRecentId) {
+          if (bindingChanged || !nextRecentId) {
             nextRecentId = createRecentId()
           }
         }

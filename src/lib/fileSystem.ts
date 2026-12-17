@@ -123,6 +123,35 @@ export async function pickSaveProjectFile(
   }
 }
 
+export async function pickSaveFileWithTypes(
+  suggestedName: string,
+  description: string,
+  mime: string,
+  extensions: string[],
+): Promise<FileSystemFileHandleLike | null> {
+  const pickerWindow = window as unknown as FilePickerWindow
+  if (!supportsFileSystemAccess() || !pickerWindow.showSaveFilePicker) {
+    return null
+  }
+  try {
+    return await pickerWindow.showSaveFilePicker({
+      suggestedName,
+      excludeAcceptAllOption: false,
+      types: [
+        {
+          description,
+          accept: { [mime]: extensions },
+        },
+      ],
+    })
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw new FilePickerCanceledError()
+    }
+    throw error
+  }
+}
+
 export async function queryWritePermission(
   handle: FileSystemFileHandleLike,
 ): Promise<PermissionState> {
