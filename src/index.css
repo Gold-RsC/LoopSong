@@ -6139,3 +6139,73 @@ button.function-hook:disabled {
   font-size: 11px;
   line-height: 1.55;
 }
+
+/* ── 新手教程：章节切换 ───────────────────── */
+
+.tutorial-chapter-current {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tutorial-chapters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 0 12px 9px 15px;
+}
+
+.tutorial-chapter-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 5px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  line-height: 1.45;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.tutorial-chapter-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.tutorial-chapter-tab.is-active {
+  border-color: rgba(78, 168, 255, 0.45);
+  background: rgba(78, 168, 255, 0.12);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.tutorial-chapter-num {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--bg-panel-2);
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.tutorial-chapter-tab.is-active .tutorial-chapter-num {
+  background: var(--accent);
+  color: #ffffff;
+}

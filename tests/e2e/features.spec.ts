@@ -1285,7 +1285,7 @@ test('顶栏左侧为文件设置与历史，右侧为运行控制', async ({ pa
   await expect(footer.getByRole('button', { name: '关于 / 开源致谢', exact: true })).toBeVisible()
 })
 
-test('新手教程逐步引导、可载入练习工程并自动完成任务', async ({ page }) => {
+test('新手教程分章节引导、可载入练习工程并自动完成任务', async ({ page }) => {
   await page.goto('/')
   await expect(
     page.locator('.toolbar').getByRole('button', { name: '新手教程', exact: true }),
@@ -1298,15 +1298,18 @@ test('新手教程逐步引导、可载入练习工程并自动完成任务', as
   const card = page.locator('[data-testid="tutorial-card"]')
   await expect(card).toBeVisible()
   await expect(card).toContainText('欢迎使用 LoopSong')
-  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 8')
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 6')
+  const chapterTabs = card.locator('.tutorial-chapters')
+  await expect(chapterTabs.getByRole('button')).toHaveCount(3)
+  await expect(chapterTabs.getByRole('button', { name: '快速上手' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
 
   await card.getByRole('button', { name: '下一步' }).click()
-  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 8')
+  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 6')
+  await expect(card).toContainText('第一步：从左侧放一个元件')
   await expect(page.locator('.tutorial-spotlight')).toHaveCount(1)
-
-  await card.getByRole('button', { name: '下一步' }).click()
-  await expect(card.locator('.tutorial-progress')).toHaveText('3 / 8')
-  await expect(card).toContainText('从左侧三座库找元件')
   const libraryTask = card.locator('[data-testid="tutorial-task"]')
   await expect(libraryTask).not.toHaveClass(/is-done/)
   await card.getByRole('button', { name: /没有现成工程/ }).click()
@@ -1314,26 +1317,35 @@ test('新手教程逐步引导、可载入练习工程并自动完成任务', as
   await expect(libraryTask).toHaveClass(/is-done/)
 
   await card.getByRole('button', { name: '下一步' }).click()
-  await expect(card.locator('.tutorial-progress')).toHaveText('4 / 8')
+  await expect(card.locator('.tutorial-progress')).toHaveText('3 / 6')
   await expect(card.locator('[data-testid="tutorial-task"]')).toHaveClass(/is-done/)
 
   await card.getByRole('button', { name: '下一步' }).click()
-  await expect(card.locator('.tutorial-progress')).toHaveText('5 / 8')
+  await expect(card.locator('.tutorial-progress')).toHaveText('4 / 6')
   const inspectTask = card.locator('[data-testid="tutorial-task"]')
   await expect(inspectTask).not.toHaveClass(/is-done/)
   await page.locator('.flow-node[data-block-id="src"]').click()
   await expect(inspectTask).toHaveClass(/is-done/)
 
   await card.getByRole('button', { name: '下一步' }).click()
-  await expect(card.locator('.tutorial-progress')).toHaveText('6 / 8')
+  await expect(card.locator('.tutorial-progress')).toHaveText('5 / 6')
   const runTask = card.locator('[data-testid="tutorial-task"]')
   await page.getByRole('button', { name: '开始', exact: true }).click()
   await expect(runTask).toHaveClass(/is-done/)
   await page.getByRole('button', { name: '暂停', exact: true }).click()
 
   await card.getByRole('button', { name: '下一步' }).click()
-  await expect(card.locator('.tutorial-progress')).toHaveText('7 / 8')
-  await expect(card).toContainText('三种流层与触发作用域')
+  await expect(card.locator('.tutorial-progress')).toHaveText('6 / 6')
+  await expect(card).toContainText('第一章完成：你已经会用了')
+  await card.getByRole('button', { name: '下一章：触发与作用域' }).click()
+
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 2')
+  await expect(card.locator('.tutorial-chapter-current')).toContainText('触发与作用域')
+  await expect(chapterTabs.getByRole('button', { name: '触发与作用域' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(card).toContainText('触发怎么传递：看一遍就会')
   await expect(page.locator('.tutorial-spotlight')).toHaveCount(1)
   const triggerDemo = card.locator('[data-testid="tutorial-trigger-demo"]')
   await expect(triggerDemo).toContainText('触发源：发出触发')
@@ -1365,14 +1377,30 @@ test('新手教程逐步引导、可载入练习工程并自动完成任务', as
   await expect(triggerDemo.getByRole('button', { name: '重新提示' })).toBeVisible()
 
   await card.getByRole('button', { name: '下一步' }).click()
-  await expect(card.locator('.tutorial-progress')).toHaveText('8 / 8')
-  await expect(card).toContainText('开始搭建你的第一个系统')
+  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 2')
+  await expect(card).toContainText('在画布上找触发元件')
+  await card.getByRole('button', { name: '下一章：库与更多功能' }).click()
+
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 3')
+  await expect(card.locator('.tutorial-chapter-current')).toContainText('进阶')
+  await expect(card).toContainText('组件库与函数库')
+  await card.getByRole('button', { name: '下一步' }).click()
+  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 3')
+  await expect(card).toContainText('示例库、保存与快捷键')
+  await card.getByRole('button', { name: '下一步' }).click()
+  await expect(card.locator('.tutorial-progress')).toHaveText('3 / 3')
+  await expect(card).toContainText('教程完成，开始搭建吧')
   await card.getByRole('button', { name: '完成' }).click()
   await expect(card).toBeHidden()
 
   await page.locator('.app-footer').getByRole('button', { name: '新手教程', exact: true }).click()
   await expect(card).toBeVisible()
-  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 8')
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 6')
+  await card.locator('.tutorial-chapters').getByRole('button', { name: '触发与作用域' }).click()
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 2')
+  await expect(card.locator('[data-testid="tutorial-trigger-demo"]')).toBeVisible()
+  await card.locator('.tutorial-chapters').getByRole('button', { name: '进阶' }).click()
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 3')
   await page.keyboard.press('Escape')
   await expect(card).toBeHidden()
 })
