@@ -88,12 +88,12 @@ interface ScopeAnalysis {
 }
 
 /**
- * 按触发作用域（__trigger 门控关系）构建嵌套作用域树：
- * - 同一个触发输出来源（触发源 / 组件或函数的 trigger 输出 / 上游 __done）扇出的
- *   直接下游节点属于同一个作用域；
- * - 作用域成员节点自身的 trigger 输出（__done、dataReady 等）所驱动的下游构成其子作用域；
- * - 悬停某个节点 / 触发连线时高亮“该作用域及其子作用域”，不会把父作用域带上；
- *   无需高亮时也不绘制遮挡性的包围框。
+ * 按触发作用域（__trigger 门控关系）划分作用域：
+ * - 真正的触发来源（触发源元件的 trig 输出、组件 / 函数的 trigger 返回值输出）开启一个作用域；
+ * - 节点的 `__done` 只是把同一个触发继续传递给下游（同一作用域），不算新的触发源；
+ * - 作用域内的成员节点通过 `__done` 串起来的整条链 / 扇出都属于同一个作用域；
+ * - 被作用域内节点的新 trigger 输出触发时，开启一个独立子作用域（悬停子作用域不会带上父作用域）；
+ * - 触发源本身不算作用域成员，不参与高亮；也不绘制遮挡性的包围框。
  */
 function analyzeTriggerScopes(
   blocks: BlockInstance[],
@@ -102,8 +102,7 @@ function analyzeTriggerScopes(
 ): ScopeAnalysis {
   const blockById = new Map(blocks.map((block) => [block.id, block]))
 
-  // 作用域色条颜色沿用触发连通分量（与嵌套拆分前完全一致），
-  // 子作用域只改变高亮范围，不改变颜色，避免同一条链出现多种颜色。
+  // 作用域色条颜色沿用触发连通分量（与重构前完全一致），不随作用域层级改变。
   const colorAdjacency = new Map<string, Set<string>>()
   for (const block of blocks) {
     colorAdjacency.set(block.id, new Set())
@@ -147,85 +146,74 @@ function analyzeTriggerScopes(
       colorKeyByNode.set(id, key)
     }
   }
-  interface DirectScope {
-    key: string
-    sourceBlockId: string
-    sourcePort: string
-    memberIds: Set<string>
-    edgeIds: Set<string>
-  }
-  const directScopes = new Map<string, DirectScope>()
-  const scopeKeyByNode = new Map<string, string>()
 
-  for (const connection of connections) {
+  const gateEdges = connections.filter((connection) => {
     if (connection.to.port !== '__trigger') {
-      continue
+      return false
     }
-    const source = blockById.get(connection.from.blockId)
-    const target = blockById.get(connection.to.blockId)
-    if (!source || !target) {
-      continue
-    }
-    const key = `${source.id}\u0000${connection.from.port}`
-    const scope = directScopes.get(key) ?? {
-      key,
-      sourceBlockId: source.id,
-      sourcePort: connection.from.port,
-      memberIds: new Set<string>(),
-      edgeIds: new Set<string>(),
-    }
-    scope.memberIds.add(target.id)
-    scope.edgeIds.add(connection.id)
-    directScopes.set(key, scope)
-    scopeKeyByNode.set(target.id, key)
+    return blockById.has(connection.from.blockId) && blockById.has(connection.to.blockId)
+  })
+  const incomingGateByTarget = new Map<string, ProjectConnection>()
+  for (const edge of gateEdges) {
+    incomingGateByTarget.set(edge.to.blockId, edge)
   }
 
-  const children = new Map<string, string[]>()
+  const scopeKeyOfSource = (blockId: string, port: string): string => `${blockId}\u0000${port}`
+  const rootSourceBlockByScope = new Map<string, string>()
   const scopeStartNodeIds = new Set<string>()
-  for (const scope of directScopes.values()) {
-    const ownerScopeKey = scopeKeyByNode.get(scope.sourceBlockId)
-    if (ownerScopeKey) {
-      const list = children.get(ownerScopeKey) ?? []
-      list.push(scope.key)
-      children.set(ownerScopeKey, list)
-    } else {
-      // 直接挂在根作用域触发源下的成员是作用域链入口，只有它们保留左侧色条。
-      for (const memberId of scope.memberIds) {
-        scopeStartNodeIds.add(memberId)
-      }
+  for (const edge of gateEdges) {
+    if (edge.from.port === '__done') {
+      continue
     }
+    const key = scopeKeyOfSource(edge.from.blockId, edge.from.port)
+    rootSourceBlockByScope.set(key, edge.from.blockId)
+    // 直接由真正触发源触发的成员是作用域入口，只有它们保留左侧色条。
+    scopeStartNodeIds.add(edge.to.blockId)
   }
 
-  const expanded = new Map<string, { nodeIds: Set<string>; edgeIds: Set<string> }>()
-  const expandScope = (
-    key: string,
-    visiting: Set<string>,
-  ): { nodeIds: Set<string>; edgeIds: Set<string> } => {
-    const cached = expanded.get(key)
-    if (cached) {
-      return cached
+  const scopeKeyMemo = new Map<string, string | null>()
+  const resolving = new Set<string>()
+  const resolveScopeKey = (nodeId: string): string | null => {
+    if (scopeKeyMemo.has(nodeId)) {
+      return scopeKeyMemo.get(nodeId) ?? null
     }
-    const scope = directScopes.get(key)
-    if (!scope || visiting.has(key)) {
-      return { nodeIds: new Set(), edgeIds: new Set() }
+    if (resolving.has(nodeId)) {
+      return null
     }
-    visiting.add(key)
-    const nodeIds = new Set(scope.memberIds)
-    const edgeIds = new Set(scope.edgeIds)
-    // 只包含作用域内的被触发节点；触发源本身不算作用域成员，不加入高亮集合。
-    for (const childKey of children.get(key) ?? []) {
-      const child = expandScope(childKey, visiting)
-      for (const id of child.nodeIds) {
-        nodeIds.add(id)
-      }
-      for (const id of child.edgeIds) {
-        edgeIds.add(id)
-      }
+    const incoming = incomingGateByTarget.get(nodeId)
+    if (!incoming) {
+      scopeKeyMemo.set(nodeId, null)
+      return null
     }
-    visiting.delete(key)
-    const result = { nodeIds, edgeIds }
-    expanded.set(key, result)
-    return result
+    resolving.add(nodeId)
+    let key: string | null
+    if (incoming.from.port === '__done') {
+      // __done 只负责把同一个触发继续传下去，下游仍属于上游所在的作用域。
+      key = resolveScopeKey(incoming.from.blockId)
+    } else {
+      key = scopeKeyOfSource(incoming.from.blockId, incoming.from.port)
+    }
+    resolving.delete(nodeId)
+    scopeKeyMemo.set(nodeId, key)
+    return key
+  }
+
+  const scopeNodeIds = new Map<string, Set<string>>()
+  const scopeEdgeIds = new Map<string, Set<string>>()
+  const scopeKeyByNode = new Map<string, string>()
+  for (const edge of gateEdges) {
+    const targetId = edge.to.blockId
+    const key = resolveScopeKey(targetId)
+    if (!key) {
+      continue
+    }
+    scopeKeyByNode.set(targetId, key)
+    const nodes = scopeNodeIds.get(key) ?? new Set<string>()
+    nodes.add(targetId)
+    scopeNodeIds.set(key, nodes)
+    const edges = scopeEdgeIds.get(key) ?? new Set<string>()
+    edges.add(edge.id)
+    scopeEdgeIds.set(key, edges)
   }
 
   const sourceLabelOf = (blockId: string): string => blockById.get(blockId)?.name ?? blockId
@@ -233,38 +221,36 @@ function analyzeTriggerScopes(
     SCOPE_COLORS[hashString(key) % SCOPE_COLORS.length] ?? SCOPE_COLORS[0]
   const colorKeyOf = (blockId: string): string => colorKeyByNode.get(blockId) ?? blockId
 
-  const infoByScopeKey = new Map<string, ScopeInfo>()
-  for (const scope of directScopes.values()) {
-    const { nodeIds, edgeIds } = expandScope(scope.key, new Set())
-    infoByScopeKey.set(scope.key, {
-      key: scope.key,
-      color: colorOf(colorKeyOf(scope.sourceBlockId)),
-      sourceLabel: sourceLabelOf(scope.sourceBlockId),
-      nodeIds,
-      edgeIds,
-    })
-  }
-
   const scopeByNode = new Map<string, ScopeInfo>()
   const scopeByEdge = new Map<string, ScopeInfo>()
-
-  // 被触发节点归属于其 __trigger 来源对应的作用域（父作用域）。
-  for (const [nodeId, scopeKey] of scopeKeyByNode) {
-    const info = infoByScopeKey.get(scopeKey)
+  const infoByScopeKey = new Map<string, ScopeInfo>()
+  for (const [key, nodeIds] of scopeNodeIds) {
+    const rootSourceBlock = rootSourceBlockByScope.get(key)
+    const firstNode = [...nodeIds][0] ?? rootSourceBlock ?? key
+    const sourceBlockForColor = rootSourceBlock ?? firstNode
+    const info: ScopeInfo = {
+      key,
+      color: colorOf(colorKeyOf(sourceBlockForColor)),
+      sourceLabel: sourceLabelOf(rootSourceBlock ?? firstNode),
+      nodeIds,
+      edgeIds: scopeEdgeIds.get(key) ?? new Set<string>(),
+    }
+    infoByScopeKey.set(key, info)
+  }
+  for (const [nodeId, key] of scopeKeyByNode) {
+    const info = infoByScopeKey.get(key)
     if (info) {
       scopeByNode.set(nodeId, info)
     }
   }
-  // 每条触发门控连线属于它目标所在的作用域（子作用域连线不会带上父作用域）。
-  for (const scope of directScopes.values()) {
-    const info = infoByScopeKey.get(scope.key)
-    if (!info) {
-      continue
-    }
-    for (const edgeId of scope.edgeIds) {
-      scopeByEdge.set(edgeId, info)
+  for (const edge of gateEdges) {
+    const targetKey = scopeKeyByNode.get(edge.to.blockId)
+    const info = targetKey ? infoByScopeKey.get(targetKey) : undefined
+    if (info) {
+      scopeByEdge.set(edge.id, info)
     }
   }
+
   return { scopeByNode, scopeByEdge, scopeStartNodeIds }
 }
 

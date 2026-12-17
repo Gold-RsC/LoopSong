@@ -293,7 +293,9 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
               </p>
               <TutorialTriggerDemo />
               <p className="tutorial-lead tutorial-step-note">
-                真实画布中，触发流层下悬停节点或触发连线只高亮作用域内节点及其子作用域（不会带上上游父作用域或作用域外的触发源）；需要把触发当数值用时，用{' '}
+                真实画布中，触发流层下悬停节点或触发连线只高亮它所属的作用域：`__done`
+                只是传递触发，整条 `__done`
+                链属于同一作用域；只有真实触发源的新触发输出才开启独立子作用域，高亮时不会带上父作用域、子作用域或作用域外的触发源；需要把触发当数值用时，用{' '}
                 <code>triggerToData</code> 显式转成 0 / 1。
               </p>
             </>
@@ -317,7 +319,9 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
               </li>
               <li>
                 节点接入触发后右侧会出现「完成」输出（__done）：把上游的「完成」接到下游的「触发」，触发就能在同一
-                tick 内继续传递。
+                tick
+                内继续传递。注意「完成」只负责传递触发、属于同一作用域，并不是新的触发源；只有触发源元件或
+                组件 / 函数返回的触发输出才是新的触发源。
               </li>
               <li>
                 数据线与 bool
