@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  debugStepEngine,
   pauseEngine,
   resetEngine,
   startEngine,
@@ -99,6 +100,17 @@ export default function Toolbar({
     try {
       if (await ensureLoaded()) {
         await stepEngine(1)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleDebugStep = async () => {
+    setBusy(true)
+    try {
+      if (await ensureLoaded()) {
+        await debugStepEngine()
       }
     } finally {
       setBusy(false)
@@ -368,6 +380,16 @@ export default function Toolbar({
             >
               <span aria-hidden="true">⏭</span>
               单步
+            </button>
+            <button
+              className="btn debug-step-btn"
+              type="button"
+              onClick={() => void handleDebugStep()}
+              disabled={running || busy}
+              title="调试单步：按拓扑序执行当前 tick 内的下一个元件（Shift+S）"
+            >
+              <span aria-hidden="true">⏯</span>
+              调试单步
             </button>
             <button
               className="btn"

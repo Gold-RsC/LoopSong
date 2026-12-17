@@ -179,6 +179,8 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   const issueLevel = runtimeErrorHere ? 'error' : validationIssueLevel
   const liveParams = useEngineStore((state) => state.status.liveParams[id])
   const probeReading = useEngineStore((state) => state.status.probeReadings[id])
+  const debugStep = useEngineStore((state) => state.status.debugStep)
+  const debugValues = useEngineStore((state) => state.status.debugOutputs[id])
   const running = useEngineStore((state) => state.status.running)
   const startConnection = useProjectStore((state) => state.startConnection)
 
@@ -467,6 +469,10 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
           }
           const signalType = signalTypes.get(`${block.id}:${port.id}`) ?? 'number'
           const isDonePort = port.id === '__done'
+          const debugValue =
+            debugStep && debugValues && Object.prototype.hasOwnProperty.call(debugValues, port.id)
+              ? debugValues[port.id]
+              : undefined
           return (
             <div
               className={`flow-port flow-port-output flow-port-${signalType}${
@@ -485,6 +491,16 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
             >
               {port.unit && <span className="flow-port-unit">{port.unit}</span>}
               <span className="flow-port-label">{port.label}</span>
+              {debugValue !== undefined && (
+                <span
+                  className={`flow-port-debug-value flow-port-debug-value-${signalType}${
+                    debugValue >= 0.5 ? ' is-high' : ''
+                  }`}
+                  title={`${port.id} 当前输出：${debugValue}`}
+                >
+                  {formatNumber(debugValue)}
+                </span>
+              )}
               <Handle
                 className="flow-handle"
                 type="source"

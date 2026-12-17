@@ -12,6 +12,7 @@ import TutorialOverlay from './editor/TutorialOverlay'
 import Workspace from './editor/Workspace'
 import Toolbar from './editor/Toolbar'
 import {
+  debugStepEngine,
   loadEngineProject,
   pauseEngine,
   resetEngine,
@@ -21,6 +22,10 @@ import {
 } from './engine/client'
 import { hydrateBuiltinProject } from './components/hydrate'
 import { createTutorialPracticeProject } from './examples/tutorial'
+import {
+  createTutorialLessonProject,
+  type TutorialLessonId,
+} from './examples/tutorialLessons'
 import { decodeProject, ProjectFormatError, type Project } from './schema/project'
 import { validateProject } from './schema/validate'
 import { useEngineStore } from './store/engineStore'
@@ -166,6 +171,22 @@ export default function App() {
     pushNotice('已载入新手练习工程，可以点击开始运行观察波形', 'info')
   }, [pushNotice])
 
+  const handleLoadTutorialLesson = useCallback(
+    (lessonId: TutorialLessonId) => {
+      void pauseEngine()
+      const loaded = hydrateBuiltinProject(createTutorialLessonProject(lessonId))
+      useProjectStore.getState().loadProject(loaded)
+      void loadEngineProject(loaded)
+      const layout = useLayoutStore.getState()
+      layout.setLibraryCollapsed(false)
+      layout.setInspectorCollapsed(false)
+      if (loaded.blocks.some((block) => block.type === 'scope')) {
+        layout.setScopeCollapsed(false)
+      }
+    },
+    [],
+  )
+
   const ensureEngine = useCallback(async (): Promise<boolean> => {
     const current = useProjectStore.getState().project
     const result = await syncEngineProject(current)
@@ -200,6 +221,15 @@ export default function App() {
     }
     if (await ensureEngine()) {
       await stepEngine(1)
+    }
+  }, [ensureEngine])
+
+  const debugSingleStep = useCallback(async () => {
+    if (useEngineStore.getState().status.running) {
+      return
+    }
+    if (await ensureEngine()) {
+      await debugStepEngine()
     }
   }, [ensureEngine])
 
@@ -296,7 +326,10 @@ export default function App() {
       } else if (!modifier && event.key === ' ') {
         event.preventDefault()
         void toggleRun()
-      } else if (!modifier && (key === 's' || key === 'r')) {
+      } else if (!modifier && event.shiftKey && key === 's') {
+        event.preventDefault()
+        void debugSingleStep()
+      } else if (!modifier && !event.shiftKey && (key === 's' || key === 'r')) {
         event.preventDefault()
         if (key === 's') {
           void singleStep()
@@ -335,7 +368,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [handleOpenFileDialog, handleSave, resetSimulation, singleStep, toggleRun])
+  }, [debugSingleStep, handleOpenFileDialog, handleSave, resetSimulation, singleStep, toggleRun])
 
   return (
     <div className="app">
@@ -402,7 +435,10 @@ export default function App() {
         />
       )}
       <ComponentEditor />
-      <TutorialOverlay onLoadPractice={handleLoadPractice} />
+      <TutorialOverlay
+        onLoadPractice={handleLoadPractice}
+        onLoadLesson={handleLoadTutorialLesson}
+      />
     </div>
   )
 }

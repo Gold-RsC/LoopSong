@@ -3,7 +3,7 @@ import type { Project } from '../schema/project'
 import type { ValidationIssue } from '../schema/validate'
 import { compileProject } from './compile'
 import { SimulationError, Simulation } from './simulation'
-import type { CompileResult, EngineStatus, RunMode, ScopeFrame } from './types'
+import type { CompileResult, DebugStepState, EngineStatus, RunMode, ScopeFrame } from './types'
 import type { StartResult } from './api'
 
 const STATUS_INTERVAL_MS = 100
@@ -29,9 +29,11 @@ export class EngineHost {
   private lastScopePublish = 0
   private lastTpsTime = 0
   private lastTpsTick = 0
+  private lastDebugStep: DebugStepState | null = null
 
   async load(project: Project): Promise<CompileResult> {
     this.stopLoop()
+    this.lastDebugStep = null
     this.running = false
     this.overrunTicks = 0
     this.tps = 0
@@ -74,6 +76,7 @@ export class EngineHost {
     if (this.running) {
       return { ok: true }
     }
+    this.lastDebugStep = null
     this.running = true
     this.error = null
     this.errorIssue = null
@@ -100,6 +103,7 @@ export class EngineHost {
     if (!this.simulation) {
       return
     }
+    this.lastDebugStep = null
     this.running = false
     this.stopLoop()
     this.error = null
@@ -114,6 +118,7 @@ export class EngineHost {
   }
 
   async reset(): Promise<void> {
+    this.lastDebugStep = null
     this.running = false
     this.stopLoop()
     this.overrunTicks = 0
@@ -129,6 +134,32 @@ export class EngineHost {
     this.lastScopePublish = 0
     this.publishStatus(true)
     this.publishScope()
+  }
+
+  async debugStep(): Promise<void> {
+    if (!this.simulation) {
+      return
+    }
+    this.running = false
+    this.stopLoop()
+    this.error = null
+    this.errorIssue = null
+    try {
+      this.lastDebugStep = this.simulation.debugStep()
+    } catch (error) {
+      this.handleSimulationError(error)
+      return
+    }
+    this.publishStatus(true)
+    this.publishScope()
+  }
+
+  async clearDebug(): Promise<void> {
+    if (this.lastDebugStep === null) {
+      return
+    }
+    this.lastDebugStep = null
+    this.publishStatus(true)
   }
 
   async updateParams(blockId: string, patch: Record<string, unknown>): Promise<void> {
@@ -219,6 +250,7 @@ export class EngineHost {
   }
 
   private handleSimulationError(error: unknown): void {
+    this.lastDebugStep = null
     this.running = false
     this.stopLoop()
     this.error =
@@ -277,6 +309,16 @@ export class EngineHost {
       liveParams: this.simulation?.getLiveParams() ?? {},
       frozenBlocks: [...(this.simulation?.getFrozenBlockIds() ?? [])],
       probeReadings: { ...(this.simulation?.getProbeReadings() ?? {}) },
+      debugStep: this.lastDebugStep
+        ? {
+            ...this.lastDebugStep,
+            outputs: { ...this.lastDebugStep.outputs },
+            executedBlockIds: [...this.lastDebugStep.executedBlockIds],
+          }
+        : null,
+      debugOutputs: this.lastDebugStep
+        ? (this.simulation?.getAllOutputValues() ?? {})
+        : {},
     }
   }
 

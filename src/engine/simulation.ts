@@ -1,4 +1,4 @@
-import type { ProbeReading, ScopeFrame } from './types'
+import type { DebugStepState, ProbeReading, ScopeFrame } from './types'
 import type { RuntimeBlock, StepArgs } from './runtime'
 
 export type SimulationErrorPhase = 'update' | 'constexpr' | 'reset' | 'endTick' | 'params'
@@ -137,6 +137,12 @@ export class Simulation {
   private constexprDirty = false
   /** 最近一个 tick 因触发门控为低而冻结（不执行、不读取输入）的运行时块 id。 */
   private lastFrozenBlockIds: string[] = []
+  /** 非 constexpr 的可调度块（按拓扑序），调试单步按此顺序逐块执行。 */
+  private scheduledOrder: RuntimeBlock[]
+  /** 调试单步在当前 tick 内的下一个块下标；null 表示当前不在 tick 中途。 */
+  private debugCursor: number | null = null
+  /** 调试单步当前 tick 已按拓扑序执行过的运行时块 id。 */
+  private debugExecutedIds: string[] = []
 
   constructor(
     blocks: RuntimeBlock[],
@@ -159,12 +165,15 @@ export class Simulation {
       this.executionOrder[index].topoIndex = index
     }
     this.constexprOrder = this.executionOrder.filter((block) => block.constexpr)
+    this.scheduledOrder = this.executionOrder.filter((block) => !block.constexpr)
     this.reset()
   }
 
   reset(): void {
     this.onRuntimeReset?.()
     this.lastFrozenBlockIds = []
+    this.debugCursor = null
+    this.debugExecutedIds = []
     this.tick = 0
     this.values.fill(0)
     this.delayed.fill(0)
@@ -185,9 +194,82 @@ export class Simulation {
   }
 
   advance(count = 1): void {
-    for (let index = 0; index < count; index += 1) {
+    if (count <= 0) {
+      return
+    }
+    let remaining = count
+    if (this.debugCursor !== null) {
+      // 若上一 tick 正处在调试单步中途，先补完该 tick（计作一步）。
+      this.finishPartialDebugTick()
+      remaining -= 1
+    }
+    for (let index = 0; index < remaining; index += 1) {
       this.stepOnce()
     }
+  }
+
+  /**
+   * 调试单步：按拓扑序执行当前 tick 内的下一个元件（或冻结跳过），返回该块状态。
+   * 最后一块执行完后完成本 tick（delayed 快照、endTick、tick+1）。
+   */
+  debugStep(): DebugStepState | null {
+    if (this.scheduledOrder.length === 0) {
+      return null
+    }
+    const tickNumber = this.tick
+    if (this.debugCursor === null) {
+      this.beginTick()
+      this.debugCursor = 0
+      this.debugExecutedIds = []
+    }
+    const cursor = this.debugCursor
+    const block = this.scheduledOrder[cursor] as RuntimeBlock
+    const time = this.tick / this.tickRate
+    const executed = this.executeScheduledBlock(block, time)
+    this.debugExecutedIds.push(block.id)
+    const nextIndex = cursor + 1
+    const tickCompleted = nextIndex >= this.scheduledOrder.length
+    if (tickCompleted) {
+      this.finalizeTick(time)
+      this.debugCursor = null
+    } else {
+      this.debugCursor = nextIndex
+    }
+    const outputs: Record<string, number> = {}
+    for (let index = 0; index < block.outputPortIds.length; index += 1) {
+      const portId = block.outputPortIds[index]
+      if (portId !== undefined) {
+        outputs[portId] = block.outputValues[index] ?? 0
+      }
+    }
+    return {
+      tick: tickNumber,
+      index: cursor + 1,
+      total: this.scheduledOrder.length,
+      blockId: block.id,
+      blockName: block.name,
+      blockType: block.type,
+      frozen: !executed,
+      tickCompleted,
+      outputs,
+      executedBlockIds: [...this.debugExecutedIds],
+    }
+  }
+
+  /** 当前所有运行时块的输出端口值（调试单步展示用）。 */
+  getAllOutputValues(): Record<string, Record<string, number>> {
+    const result: Record<string, Record<string, number>> = {}
+    for (const block of this.blocks) {
+      const values: Record<string, number> = {}
+      for (let index = 0; index < block.outputPortIds.length; index += 1) {
+        const portId = block.outputPortIds[index]
+        if (portId !== undefined) {
+          values[portId] = block.outputValues[index] ?? 0
+        }
+      }
+      result[block.id] = values
+    }
+    return result
   }
 
   updateParams(blockId: string, patch: Record<string, unknown>): void {
@@ -498,32 +580,32 @@ export class Simulation {
     }
   }
 
-  private stepOnce(): void {
+  private beginTick(): void {
     // 参数更新或上游变化后，先折叠常数表达式，再执行本 tick 的普通块与触发体。
     if (this.constexprDirty) {
       this.evaluateConstexpr()
     }
-    const time = this.tick / this.tickRate
     this.executed.length = 0
     this.lastFrozenBlockIds = []
-    for (const block of this.executionOrder) {
-      if (block.constexpr) {
-        continue
-      }
-      if (block.scopeGates.length > 0 && !this.isBlockTriggered(block)) {
-        this.lastFrozenBlockIds.push(block.id)
-        this.freezeBlockOutputs(block)
-        continue
-      }
-      this.readInputs(block)
-      this.runBlockStep(block, this.createStepArgs(block, time), 'update')
-      if (block.doneOutputIndex >= 0) {
-        block.outputValues[block.doneOutputIndex] = 1
-      }
-      this.checkAndWriteOutputs(block)
-      this.executed.push(block)
-    }
+  }
 
+  private executeScheduledBlock(block: RuntimeBlock, time: number): boolean {
+    if (block.scopeGates.length > 0 && !this.isBlockTriggered(block)) {
+      this.lastFrozenBlockIds.push(block.id)
+      this.freezeBlockOutputs(block)
+      return false
+    }
+    this.readInputs(block)
+    this.runBlockStep(block, this.createStepArgs(block, time), 'update')
+    if (block.doneOutputIndex >= 0) {
+      block.outputValues[block.doneOutputIndex] = 1
+    }
+    this.checkAndWriteOutputs(block)
+    this.executed.push(block)
+    return true
+  }
+
+  private finalizeTick(time: number): void {
     // z⁻¹ 等块在本 tick 所有组合输出稳定后再采样输入，下一 tick 才输出。
     for (const block of this.executed) {
       if (!block.endTick) {
@@ -532,8 +614,29 @@ export class Simulation {
       this.readInputs(block)
       this.runBlockEndTick(block, this.createStepArgs(block, time))
     }
-
     this.delayed.set(this.values)
     this.tick += 1
+  }
+
+  private finishPartialDebugTick(): void {
+    if (this.debugCursor === null) {
+      return
+    }
+    const time = this.tick / this.tickRate
+    for (let index = this.debugCursor; index < this.scheduledOrder.length; index += 1) {
+      this.executeScheduledBlock(this.scheduledOrder[index] as RuntimeBlock, time)
+    }
+    this.finalizeTick(time)
+    this.debugCursor = null
+    this.debugExecutedIds = []
+  }
+
+  private stepOnce(): void {
+    this.beginTick()
+    const time = this.tick / this.tickRate
+    for (const block of this.scheduledOrder) {
+      this.executeScheduledBlock(block, time)
+    }
+    this.finalizeTick(time)
   }
 }

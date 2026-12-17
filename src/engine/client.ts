@@ -136,6 +136,22 @@ export async function stepEngine(count = 1): Promise<void> {
   }
 }
 
+export async function debugStepEngine(): Promise<void> {
+  try {
+    await getApi().debugStep()
+  } catch {
+    // Worker 已销毁时忽略
+  }
+}
+
+export async function clearDebugEngine(): Promise<void> {
+  try {
+    await getApi().clearDebug()
+  } catch {
+    // Worker 已销毁时忽略
+  }
+}
+
 export async function resetEngine(): Promise<void> {
   try {
     await getApi().reset()

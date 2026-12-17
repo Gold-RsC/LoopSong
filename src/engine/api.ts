@@ -11,6 +11,8 @@ export interface EngineApi {
   start(): Promise<StartResult>
   pause(): Promise<void>
   step(count: number): Promise<void>
+  debugStep(): Promise<void>
+  clearDebug(): Promise<void>
   reset(): Promise<void>
   updateParams(blockId: string, patch: Record<string, unknown>): Promise<void>
   updateInputValues(blockId: string, inputValues: Record<string, number>): Promise<void>

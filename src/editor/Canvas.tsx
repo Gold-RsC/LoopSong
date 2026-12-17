@@ -33,6 +33,7 @@ import { loadLocalFunctions } from '../functions/library'
 import { findBuiltinFunctionModule } from '../functions/builtinModules'
 import { loadLocalFunctionModules } from '../functions/moduleLibrary'
 import { builtinFunctions } from '../functions/presets'
+import { clearDebugEngine, debugStepEngine } from '../engine/client'
 import { createId } from '../lib/id'
 import type { BlockInstance, Connection as ProjectConnection } from '../schema/project'
 import { hasTriggerConnection } from '../schema/ports'
@@ -70,6 +71,20 @@ function hashString(value: string): number {
     hash = Math.imul(hash, 16777619)
   }
   return hash >>> 0
+}
+
+function formatDebugValue(value: number): string {
+  if (!Number.isFinite(value)) {
+    return '—'
+  }
+  if (value === 0) {
+    return '0'
+  }
+  const magnitude = Math.abs(value)
+  if (magnitude >= 10000 || magnitude < 0.001) {
+    return value.toExponential(2)
+  }
+  return String(Number(value.toPrecision(4)))
 }
 
 interface ScopeInfo {
@@ -351,6 +366,7 @@ function CanvasInner() {
   const beginEdit = useProjectStore((state) => state.beginEdit)
   const endEdit = useProjectStore((state) => state.endEdit)
   const running = useEngineStore((state) => state.status.running)
+  const debugStep = useEngineStore((state) => state.status.debugStep)
   const frozenBlocksRaw = useEngineStore((state) => state.status.frozenBlocks)
   const fitViewRequest = useProjectStore((state) => state.fitViewRequest)
   const theme = useThemeStore((state) => state.theme)
@@ -379,6 +395,7 @@ function CanvasInner() {
     ? (connectionState.fromNode?.id ?? null)
     : null
   const connectingSourceId = dragConnectingSourceId ?? pendingConnection?.blockId ?? null
+  const debugTopBlockId = debugStep ? (debugStep.blockId.split('::')[0] ?? null) : null
 
   const { screenToFlowPosition, fitView } = useReactFlow<BlockFlowNode>()
 
@@ -659,6 +676,30 @@ function CanvasInner() {
       target?.classList.add('flow-edge-scope-highlight')
     }
   }, [edges, hoveredScopeInfo, nodes, showTriggerLayer])
+
+  // 调试单步：高亮当前执行块及其输出连线，直接切换 DOM class，避免重建节点 / 连线。
+  useLayoutEffect(() => {
+    const root = containerRef.current
+    if (!root) {
+      return
+    }
+    const highlighted = root.querySelectorAll('.flow-node-debug-current, .flow-edge-debug-active')
+    for (const element of highlighted) {
+      element.classList.remove('flow-node-debug-current', 'flow-edge-debug-active')
+    }
+    if (!debugTopBlockId) {
+      return
+    }
+    const target = findElementByData(root, '.flow-node[data-block-id', debugTopBlockId)
+    target?.classList.add('flow-node-debug-current')
+    for (const connection of graph.connections) {
+      if (connection.from.blockId !== debugTopBlockId) {
+        continue
+      }
+      const edge = findElementByData(root, '.react-flow__edge[data-id', connection.id)
+      edge?.classList.add('flow-edge-debug-active')
+    }
+  }, [debugTopBlockId, edges, graph.connections, nodes])
 
   const onNodesChange: OnNodesChange<BlockFlowNode> = useCallback(
     (changeset) => {
@@ -1172,6 +1213,42 @@ function CanvasInner() {
               新手教程
             </button>
           </div>
+        </div>
+      )}
+
+      {debugStep && (
+        <div className="canvas-debug-bar" data-testid="canvas-debug-bar" role="status">
+          <span className="canvas-debug-badge">调试单步</span>
+          <span className="canvas-debug-progress">
+            tick {debugStep.tick} · 第 {debugStep.index}/{debugStep.total} 块
+          </span>
+          <strong className="canvas-debug-block">{debugStep.blockName}</strong>
+          <span
+            className={`canvas-debug-state${debugStep.frozen ? ' is-frozen' : ''}${
+              debugStep.tickCompleted ? ' is-complete' : ''
+            }`}
+          >
+            {debugStep.frozen
+              ? '冻结 · 不读取'
+              : debugStep.tickCompleted
+                ? '本 tick 完成'
+                : '已执行'}
+          </span>
+          <span className="canvas-debug-outputs">
+            {Object.entries(debugStep.outputs).map(([portId, value]) => (
+              <span key={portId}>
+                <em>{portId === '__done' ? '完成' : portId}</em> = {formatDebugValue(value)}
+              </span>
+            ))}
+          </span>
+          <span className="canvas-debug-actions">
+            <button type="button" className="btn btn-small" onClick={() => void debugStepEngine()}>
+              下一块
+            </button>
+            <button type="button" className="btn btn-small" onClick={() => void clearDebugEngine()}>
+              退出
+            </button>
+          </span>
         </div>
       )}
 
