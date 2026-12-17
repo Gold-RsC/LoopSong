@@ -27,8 +27,6 @@ export type BlockFlowNode = Node<
     feedbackInputs?: FeedbackInput[]
     frozen?: boolean
     scopeColor?: string
-    scopeTitle?: string
-    scopeHighlight?: boolean
   },
   'block'
 >
@@ -246,9 +244,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         selected ? ' flow-node-selected' : ''
       }${data.connecting ? ' flow-node-connecting' : ''}${
         hasTriggerConnection ? ' flow-node-has-trigger' : ''
-      }${data.frozen ? ' flow-node-frozen' : ''}${
-        data.scopeHighlight ? ' flow-node-scope-highlight' : ''
-      }${issueLevel ? ` flow-node-${issueLevel}` : ''}`}
+      }${data.frozen ? ' flow-node-frozen' : ''}${issueLevel ? ` flow-node-${issueLevel}` : ''}`}
       style={style}
       data-testid="block-node"
       data-block-id={block.id}
@@ -260,7 +256,6 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         <span
           className="flow-node-scope-bar"
           style={{ background: data.scopeColor }}
-          title={data.scopeTitle}
           aria-hidden="true"
         />
       )}

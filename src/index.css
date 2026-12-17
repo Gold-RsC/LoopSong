@@ -5108,8 +5108,8 @@ button.status-chip.status-error:hover {
   z-index: 3;
   width: 3px;
   border-radius: 999px;
-  pointer-events: auto;
-  cursor: help;
+  /* 纯装饰色条：不能拦截左侧触发端口的手柄事件或改变光标 */
+  pointer-events: none;
 }
 
 .flow-node-scope-highlight {

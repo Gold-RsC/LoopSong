@@ -170,6 +170,18 @@ function analyzeTriggerScopes(
   return { scopeByNode, scopeByEdge }
 }
 
+function findElementByData(
+  root: HTMLElement,
+  selectorPrefix: string,
+  value: string,
+): Element | null {
+  const escaped =
+    typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(value)
+      : value.replace(/["\\]/g, '\\$&')
+  return root.querySelector(`${selectorPrefix}="${escaped}"]`)
+}
+
 function buildNodes(
   blocks: BlockInstance[],
   selectedBlockIds: string[],
@@ -179,7 +191,6 @@ function buildNodes(
   scopeByNode: ReadonlyMap<string, ScopeInfo>,
   triggerConnectedIds: ReadonlySet<string>,
   showTriggerLayer: boolean,
-  highlightedNodeIds: ReadonlySet<string> | undefined,
 ): BlockFlowNode[] {
   const selected = new Set(selectedBlockIds)
   return blocks.map((block) => {
@@ -195,10 +206,6 @@ function buildNodes(
         feedbackInputs: feedbackInputsByBlock?.get(block.id),
         frozen: frozenBlockIds.has(block.id),
         scopeColor: showScopeBar ? scope?.color : undefined,
-        scopeTitle: showScopeBar
-          ? `触发作用域 · 触发源：${scope?.sourceLabel ?? '触发链'}（悬停可高亮整条作用域）`
-          : undefined,
-        scopeHighlight: highlightedNodeIds?.has(block.id) ?? false,
       },
       selected: selected.has(block.id),
     }
@@ -464,14 +471,12 @@ function CanvasInner() {
         scopeAnalysis.scopeByNode,
         triggerConnectedIds,
         showTriggerLayer,
-        hoveredScopeInfo?.nodeIds,
       ),
     [
       connectingSourceId,
       feedbackInputsByBlock,
       frozenBlockIds,
       graph.blocks,
-      hoveredScopeInfo,
       scopeAnalysis,
       selectedBlockIds,
       showTriggerLayer,
@@ -513,7 +518,6 @@ function CanvasInner() {
             signalKinds,
             feedbackConnectionIds,
           )
-    const highlightedEdgeIds = showTriggerLayer ? hoveredScopeInfo?.edgeIds : undefined
     return built.map((edge) => {
       const signalKind = signalKinds.get(edge.id) ?? 'number'
       const markerEnd =
@@ -523,13 +527,10 @@ function CanvasInner() {
             ? 'url(#flow-bool-arrow)'
             : 'url(#flow-number-arrow)'
       const blocked = frozenBlockIds.has(String(edge.target))
-      const scopeHighlighted = highlightedEdgeIds?.has(edge.id) ?? false
       return {
         ...edge,
         markerEnd,
-        className: `${edge.className ?? 'flow-edge'}${blocked ? ' flow-edge-blocked' : ''}${
-          scopeHighlighted ? ' flow-edge-scope-highlight' : ''
-        }`,
+        className: `${edge.className ?? 'flow-edge'}${blocked ? ' flow-edge-blocked' : ''}`,
         data: {
           ...(typeof edge.data === 'object' && edge.data !== null ? edge.data : {}),
           blocked,
@@ -540,13 +541,37 @@ function CanvasInner() {
     edgeStyle,
     feedbackConnectionIds,
     frozenBlockIds,
-    hoveredScopeInfo,
-    showTriggerLayer,
     signalKinds,
     visibleConnections,
     nodeLookup,
     selectedConnectionId,
   ])
+
+  // 作用域悬停高亮直接切换 DOM class，不重建 nodes / edges 数组，
+  // 避免 React Flow 在悬停时反复同步节点导致光标闪动或卡顿。
+  useLayoutEffect(() => {
+    const root = containerRef.current
+    if (!root) {
+      return
+    }
+    const highlighted = root.querySelectorAll(
+      '.flow-node-scope-highlight, .flow-edge-scope-highlight',
+    )
+    for (const element of highlighted) {
+      element.classList.remove('flow-node-scope-highlight', 'flow-edge-scope-highlight')
+    }
+    if (!showTriggerLayer || !hoveredScopeInfo) {
+      return
+    }
+    for (const id of hoveredScopeInfo.nodeIds) {
+      const target = findElementByData(root, '.flow-node[data-block-id', id)
+      target?.classList.add('flow-node-scope-highlight')
+    }
+    for (const id of hoveredScopeInfo.edgeIds) {
+      const target = findElementByData(root, '.react-flow__edge[data-id', id)
+      target?.classList.add('flow-edge-scope-highlight')
+    }
+  }, [edges, hoveredScopeInfo, nodes, showTriggerLayer])
 
   const onNodesChange: OnNodesChange<BlockFlowNode> = useCallback(
     (changeset) => {
