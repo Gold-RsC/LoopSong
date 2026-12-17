@@ -83,6 +83,8 @@ interface ScopeInfo {
 interface ScopeAnalysis {
   scopeByNode: Map<string, ScopeInfo>
   scopeByEdge: Map<string, ScopeInfo>
+  /** 作用域链条的入口节点（直接由根作用域触发源 / 根级 trigger 输出触发）。 */
+  scopeStartNodeIds: Set<string>
 }
 
 /**
@@ -179,7 +181,7 @@ function analyzeTriggerScopes(
   }
 
   const children = new Map<string, string[]>()
-  const rootSourceScopes = new Map<string, string[]>()
+  const scopeStartNodeIds = new Set<string>()
   for (const scope of directScopes.values()) {
     const ownerScopeKey = scopeKeyByNode.get(scope.sourceBlockId)
     if (ownerScopeKey) {
@@ -187,9 +189,10 @@ function analyzeTriggerScopes(
       list.push(scope.key)
       children.set(ownerScopeKey, list)
     } else {
-      const list = rootSourceScopes.get(scope.sourceBlockId) ?? []
-      list.push(scope.key)
-      rootSourceScopes.set(scope.sourceBlockId, list)
+      // 直接挂在根作用域触发源下的成员是作用域链入口，只有它们保留左侧色条。
+      for (const memberId of scope.memberIds) {
+        scopeStartNodeIds.add(memberId)
+      }
     }
   }
 
@@ -209,11 +212,7 @@ function analyzeTriggerScopes(
     visiting.add(key)
     const nodeIds = new Set(scope.memberIds)
     const edgeIds = new Set(scope.edgeIds)
-    // 根作用域里的触发源（没有 __trigger）也是作用域的起点，随作用域一起高亮；
-    // 被门控的成员节点是父作用域的成员，不会出现在子作用域的高亮集合里。
-    if (!scopeKeyByNode.has(scope.sourceBlockId)) {
-      nodeIds.add(scope.sourceBlockId)
-    }
+    // 只包含作用域内的被触发节点；触发源本身不算作用域成员，不加入高亮集合。
     for (const childKey of children.get(key) ?? []) {
       const child = expandScope(childKey, visiting)
       for (const id of child.nodeIds) {
@@ -266,41 +265,7 @@ function analyzeTriggerScopes(
       scopeByEdge.set(edgeId, info)
     }
   }
-  // 根作用域中的触发源（触发源元件 / 根作用域组件或函数）本身也可以悬停，
-  // 高亮它发出的全部作用域及其子作用域。
-  for (const [blockId, scopeKeys] of rootSourceScopes) {
-    if (scopeKeyByNode.has(blockId)) {
-      continue
-    }
-    const nodeIds = new Set<string>()
-    const edgeIds = new Set<string>()
-    for (const key of scopeKeys) {
-      const info = infoByScopeKey.get(key)
-      if (!info) {
-        continue
-      }
-      for (const id of info.nodeIds) {
-        nodeIds.add(id)
-      }
-      for (const id of info.edgeIds) {
-        edgeIds.add(id)
-      }
-    }
-    if (nodeIds.size === 0) {
-      continue
-    }
-    nodeIds.add(blockId)
-    const key = `source\u0000${blockId}`
-    scopeByNode.set(blockId, {
-      key,
-      color: colorOf(colorKeyOf(blockId)),
-      sourceLabel: sourceLabelOf(blockId),
-      nodeIds,
-      edgeIds,
-    })
-  }
-
-  return { scopeByNode, scopeByEdge }
+  return { scopeByNode, scopeByEdge, scopeStartNodeIds }
 }
 
 function findElementByData(
@@ -323,12 +288,15 @@ function buildNodes(
   frozenBlockIds: ReadonlySet<string>,
   scopeByNode: ReadonlyMap<string, ScopeInfo>,
   triggerConnectedIds: ReadonlySet<string>,
+  scopeStartNodeIds: ReadonlySet<string>,
   showTriggerLayer: boolean,
 ): BlockFlowNode[] {
   const selected = new Set(selectedBlockIds)
   return blocks.map((block) => {
     const scope = showTriggerLayer ? scopeByNode.get(block.id) : undefined
-    const showScopeBar = Boolean(scope && triggerConnectedIds.has(block.id))
+    const showScopeBar = Boolean(
+      scope && triggerConnectedIds.has(block.id) && scopeStartNodeIds.has(block.id),
+    )
     return {
       id: block.id,
       type: 'block',
@@ -602,6 +570,7 @@ function CanvasInner() {
         frozenBlockIds,
         scopeAnalysis.scopeByNode,
         triggerConnectedIds,
+        scopeAnalysis.scopeStartNodeIds,
         showTriggerLayer,
       ),
     [

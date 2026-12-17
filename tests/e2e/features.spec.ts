@@ -828,8 +828,10 @@ test('触发作用域：仅接入 __trigger 的节点显示 __done，悬停子�
   await expect(nodeB.locator('.flow-port-system-done')).toHaveCount(1)
   await expect(nodeD.locator('.flow-port-system-done')).toHaveCount(1)
   await expect(nodeC.locator('.flow-port-system-done')).toHaveCount(0)
-  await expect(page.locator('.flow-node-scope-bar')).toHaveCount(3)
+  await expect(page.locator('.flow-node-scope-bar')).toHaveCount(1)
   await expect(nodeA.locator('.flow-node-scope-bar')).toHaveCount(1)
+  await expect(nodeB.locator('.flow-node-scope-bar')).toHaveCount(0)
+  await expect(nodeD.locator('.flow-node-scope-bar')).toHaveCount(0)
   await expect(nodeC.locator('.flow-node-scope-bar')).toHaveCount(0)
 
   // 子作用域 D：只高亮 D 自己，不带出父作用域 A / B / 触发源。
@@ -848,9 +850,9 @@ test('触发作用域：仅接入 __trigger 的节点显示 __done，悬停子�
   await expect(nodeTrig).not.toHaveClass(/flow-node-scope-highlight/)
   await expect(page.locator('.flow-edge-scope-highlight')).toHaveCount(2)
 
-  // 父作用域 A：包含自身、子作用域 B 与更深层 D。
+  // 父作用域 A：包含自身、子作用域 B 与更深层 D，但不包含作用域外的触发源。
   await nodeA.hover()
-  await expect(nodeTrig).toHaveClass(/flow-node-scope-highlight/)
+  await expect(nodeTrig).not.toHaveClass(/flow-node-scope-highlight/)
   await expect(nodeA).toHaveClass(/flow-node-scope-highlight/)
   await expect(nodeB).toHaveClass(/flow-node-scope-highlight/)
   await expect(nodeD).toHaveClass(/flow-node-scope-highlight/)
@@ -893,11 +895,16 @@ test('触发作用域：仅接入 __trigger 的节点显示 __done，悬停子�
   await expect(page.locator('.flow-node-scope-highlight')).toHaveCount(0)
   await expect(page.locator('.flow-edge-scope-highlight')).toHaveCount(0)
 
+  // 触发源不在作用域内，悬停触发源不高亮任何节点或连线。
+  await nodeTrig.hover()
+  await expect(page.locator('.flow-node-scope-highlight')).toHaveCount(0)
+  await expect(page.locator('.flow-edge-scope-highlight')).toHaveCount(0)
+
   const layerControls = page.locator('.flow-layer-controls')
   await layerControls.getByRole('button', { name: '触发流层' }).click()
   await expect(page.locator('.flow-node-scope-bar')).toHaveCount(0)
   await layerControls.getByRole('button', { name: '触发流层' }).click()
-  await expect(page.locator('.flow-node-scope-bar')).toHaveCount(3)
+  await expect(page.locator('.flow-node-scope-bar')).toHaveCount(1)
 })
 
 test('画布流图层可在数据流层、bool层与触发流层之间切换', async ({ page }) => {

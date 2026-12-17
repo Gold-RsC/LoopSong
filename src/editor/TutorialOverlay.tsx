@@ -293,7 +293,7 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
               </p>
               <TutorialTriggerDemo />
               <p className="tutorial-lead tutorial-step-note">
-                真实画布中，触发流层下悬停节点或触发连线会高亮所属作用域及其子作用域（不会带上上游父作用域）；需要把触发当数值用时，用{' '}
+                真实画布中，触发流层下悬停节点或触发连线只高亮作用域内节点及其子作用域（不会带上上游父作用域或作用域外的触发源）；需要把触发当数值用时，用{' '}
                 <code>triggerToData</code> 显式转成 0 / 1。
               </p>
             </>
