@@ -287,6 +287,19 @@ export class Simulation {
     return result
   }
 
+  /** 读取某个运行时块当前 tick 的输出端口值（教学演示与调试用）。 */
+  getOutputValue(blockId: string, portId: string): number | undefined {
+    const block = this.blocks.find((candidate) => candidate.id === blockId)
+    if (!block) {
+      return undefined
+    }
+    const index = block.outputPortIds.indexOf(portId)
+    if (index < 0) {
+      return undefined
+    }
+    return block.outputValues[index]
+  }
+
   getLiveParams(): Record<string, Record<string, number>> {
     const result: Record<string, Record<string, number>> = {}
     for (const block of this.blocks) {

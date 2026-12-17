@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
 import { useEngineStore } from '../store/engineStore'
@@ -11,6 +12,17 @@ import { useLayoutStore } from '../store/layoutStore'
 import { useProjectStore } from '../store/projectStore'
 import { useTutorialStore } from '../store/tutorialStore'
 import TutorialTriggerDemo from './TutorialTriggerDemo'
+import {
+  TutorialComponentCreateDemo,
+  TutorialComponentEditDemo,
+  TutorialComponentScopeDemo,
+  TutorialCustomFunctionDemo,
+  TutorialFeedbackDemo,
+  TutorialFunctionObjectDemo,
+  TutorialGetterDemo,
+  TutorialInputSourceDemo,
+  TutorialSignalLayersDemo,
+} from './TutorialAdvancedVisuals'
 import {
   TutorialConnectDemo,
   TutorialFinishBoard,
@@ -130,6 +142,8 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
   const goToStep = useTutorialStore((state) => state.goToStep)
   const markTaskCompleted = useTutorialStore((state) => state.markTaskCompleted)
   const [collapsed, setCollapsed] = useState(false)
+  const [manualPosition, setManualPosition] = useState<{ left: number; top: number } | null>(null)
+  const [dragging, setDragging] = useState(false)
 
   const project = useProjectStore((state) => state.project)
   const selectedBlockIds = useProjectStore((state) => state.selectedBlockIds)
@@ -192,7 +206,7 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
                   <b>拖拽</b> 直接拖进画布
                 </span>
                 <span>
-                  <b>搜索 / 分组</b> 顶部搜索，点分组标题展开
+                  <b>搜索</b> 顶部搜索框按名称 / 类型筛选
                 </span>
               </div>
             </>
@@ -314,8 +328,102 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
           title: '在画布上找触发元件',
           target: '.library-panel',
           ensure: 'library',
-          nextLabel: '下一章：库与更多功能',
+          nextLabel: '下一章：信号、图层与反馈',
           body: <TutorialNodeAnatomy />,
+        },
+      ],
+    },
+    {
+      id: 'signals',
+      label: '信号、图层与反馈',
+      steps: [
+        {
+          id: 'signal-layers',
+          title: '三种信号线：白 / 绿 / 洋红',
+          target: '.flow-layer-controls',
+          nextLabel: '下一步：没接线的输入',
+          body: (
+            <>
+              <TutorialSignalLayersDemo />
+              <p className="tutorial-step-note">
+                线色由信号的实际来源与端口语义自动推导，不是手动指定的；三个流图层按钮可分别隐藏对应连线与端口。
+              </p>
+            </>
+          ),
+        },
+        {
+          id: 'input-values',
+          title: '没接线的输入：用设定值',
+          target: '.inspector',
+          ensure: 'inspector',
+          nextLabel: '下一步：反馈回边',
+          body: <TutorialInputSourceDemo />,
+        },
+        {
+          id: 'feedback',
+          title: '反馈回边：数据延迟一拍，触发禁止成环',
+          nextLabel: '下一章：函数对象与 getter',
+          body: (
+            <>
+              <TutorialFeedbackDemo />
+              <p className="tutorial-step-note">
+                数据线与 bool 线允许反馈环：成环的回边自动读取上一 tick 快照（点划线 + 端口 z⁻¹
+                徽标）；触发线只表达执行顺序，不允许回边成环。
+              </p>
+            </>
+          ),
+        },
+      ],
+    },
+    {
+      id: 'functions',
+      label: '函数对象与 getter',
+      steps: [
+        {
+          id: 'function-object',
+          title: '函数对象：init + 普通方法 + getter',
+          target: '.library-panel',
+          ensure: 'library',
+          nextLabel: '下一步：getter 节点',
+          body: <TutorialFunctionObjectDemo />,
+        },
+        {
+          id: 'getter-node',
+          title: 'getter 节点：只读快照与字段选择',
+          nextLabel: '下一步：自定义函数对象',
+          body: <TutorialGetterDemo />,
+        },
+        {
+          id: 'custom-function',
+          title: '新建 / 导入你自己的函数对象',
+          nextLabel: '下一章：组件与复用',
+          body: <TutorialCustomFunctionDemo />,
+        },
+      ],
+    },
+    {
+      id: 'components',
+      label: '组件与复用',
+      steps: [
+        {
+          id: 'component-create',
+          title: '组件库：内置组件 + 自定义组件',
+          target: '.library-panel',
+          ensure: 'library',
+          nextLabel: '下一步：组件编辑器',
+          body: <TutorialComponentCreateDemo />,
+        },
+        {
+          id: 'component-edit',
+          title: '组件编辑器：接口、参数与嵌套',
+          nextLabel: '下一步：组件触发作用域',
+          body: <TutorialComponentEditDemo />,
+        },
+        {
+          id: 'component-scope',
+          title: '组件触发作用域：外层冻结，内部全冻结',
+          nextLabel: '下一章：进阶',
+          body: <TutorialComponentScopeDemo />,
         },
       ],
     },
@@ -325,7 +433,7 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
       steps: [
         {
           id: 'libraries',
-          title: '组件库与函数库：复用现成算法',
+          title: '组件库与函数库：内置内容与自定义',
           target: '.library-panel',
           ensure: 'library',
           body: <TutorialLibraryCards />,
@@ -340,7 +448,9 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
           title: '教程完成，开始搭建吧',
           body: (
             <>
-              <p className="tutorial-lead">三章都走完了。可以直接开搭，或者载入练习工程热热身：</p>
+              <p className="tutorial-lead">
+                全部章节都走完了。可以直接开搭，或者载入练习工程热热身：
+              </p>
               <TutorialFinishBoard onLoadPractice={onLoadPractice} />
               <p className="tutorial-lead tutorial-finish-note">
                 随时可以点顶部「教程」或页脚「新手教程」重新打开本向导。
@@ -411,6 +521,7 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
       if (event.key === 'Escape') {
         event.preventDefault()
         setCollapsed(false)
+        setManualPosition(null)
         closeTutorial()
       }
     }
@@ -535,8 +646,87 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
   }
 
   const highlighted = Boolean(current.target && targetRect)
-  const cardStyle: CSSProperties =
-    highlighted && targetRect ? cardPosition(targetRect, cardSize, viewport) : {}
+  const clampedManual = manualPosition
+    ? {
+        left: clamp(
+          manualPosition.left,
+          VIEWPORT_MARGIN,
+          viewport.width - cardSize.width - VIEWPORT_MARGIN,
+        ),
+        top: clamp(
+          manualPosition.top,
+          VIEWPORT_MARGIN,
+          viewport.height - cardSize.height - VIEWPORT_MARGIN,
+        ),
+      }
+    : null
+  const cardStyle: CSSProperties = clampedManual
+    ? clampedManual
+    : highlighted && targetRect
+      ? cardPosition(targetRect, cardSize, viewport)
+      : {}
+  const centered = !highlighted && !clampedManual
+
+  const resetPanel = () => {
+    setCollapsed(false)
+    setManualPosition(null)
+  }
+
+  const handleHeaderPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('button')) {
+      return
+    }
+    const card = cardRef.current
+    if (!card) {
+      return
+    }
+    const rect = card.getBoundingClientRect()
+    const start = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: rect.left,
+      originY: rect.top,
+    }
+    setDragging(true)
+    const handleMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== start.pointerId) {
+        return
+      }
+      setManualPosition({
+        left: start.originX + moveEvent.clientX - start.startX,
+        top: start.originY + moveEvent.clientY - start.startY,
+      })
+    }
+    const handleUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== start.pointerId) {
+        return
+      }
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', handleUp)
+      setDragging(false)
+      setManualPosition((current) => {
+        if (!current) {
+          return current
+        }
+        const element = cardRef.current
+        return {
+          left: clamp(
+            current.left,
+            VIEWPORT_MARGIN,
+            window.innerWidth - (element?.offsetWidth ?? cardSize.width) - VIEWPORT_MARGIN,
+          ),
+          top: clamp(
+            current.top,
+            VIEWPORT_MARGIN,
+            window.innerHeight - (element?.offsetHeight ?? cardSize.height) - VIEWPORT_MARGIN,
+          ),
+        }
+      })
+    }
+    window.addEventListener('pointermove', handleMove)
+    window.addEventListener('pointerup', handleUp)
+  }
 
   return (
     <>
@@ -554,7 +744,9 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
       )}
       <div
         ref={cardRef}
-        className={`tutorial-card${highlighted ? '' : ' is-centered'}${collapsed ? ' is-collapsed' : ''}`}
+        className={`tutorial-card${centered ? ' is-centered' : ''}${collapsed ? ' is-collapsed' : ''}${
+          dragging ? ' is-dragging' : ''
+        }${clampedManual ? ' is-manual-position' : ''}`}
         style={cardStyle}
         role="dialog"
         aria-modal="false"
@@ -564,7 +756,12 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
         data-testid="tutorial-card"
         data-tutorial-step={current.id}
       >
-        <header className="tutorial-header">
+        <header
+          className="tutorial-header"
+          title="拖动标题栏可挪动教程；双击标题栏恢复自动位置"
+          onPointerDown={handleHeaderPointerDown}
+          onDoubleClick={() => setManualPosition(null)}
+        >
           <div className="tutorial-heading">
             <span className="tutorial-kicker">新手教程</span>
             <span className="tutorial-chapter-current">
@@ -588,7 +785,7 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
               className="icon-btn tutorial-close"
               type="button"
               onClick={() => {
-                setCollapsed(false)
+                resetPanel()
                 closeTutorial()
               }}
               aria-label="关闭新手教程"
@@ -659,7 +856,7 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
                 className="btn btn-small tutorial-skip-btn"
                 type="button"
                 onClick={() => {
-                  setCollapsed(false)
+                  resetPanel()
                   closeTutorial()
                 }}
               >
@@ -679,7 +876,7 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
                     className="btn btn-small btn-primary"
                     type="button"
                     onClick={() => {
-                      setCollapsed(false)
+                      resetPanel()
                       closeTutorial()
                     }}
                   >
