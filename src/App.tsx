@@ -8,6 +8,7 @@ import ExampleLibraryDialog from './editor/ExampleLibraryDialog'
 import NoticeBar from './editor/NoticeBar'
 import ProjectSettingsDialog from './editor/ProjectSettingsDialog'
 import SystemSettingsDialog from './editor/SystemSettingsDialog'
+import TutorialOverlay from './editor/TutorialOverlay'
 import Workspace from './editor/Workspace'
 import Toolbar from './editor/Toolbar'
 import {
@@ -19,11 +20,14 @@ import {
   syncEngineProject,
 } from './engine/client'
 import { hydrateBuiltinProject } from './components/hydrate'
+import { createTutorialPracticeProject } from './examples/tutorial'
 import { decodeProject, ProjectFormatError, type Project } from './schema/project'
 import { validateProject } from './schema/validate'
 import { useEngineStore } from './store/engineStore'
 import { downloadProject, downloadProjectReport, readFileAsText } from './store/persistence'
+import { useLayoutStore } from './store/layoutStore'
 import { useProjectStore } from './store/projectStore'
+import { useTutorialStore } from './store/tutorialStore'
 import { useUiStore } from './store/uiStore'
 import { useViewStore } from './store/viewStore'
 import ScopePanel from './scope/ScopePanel'
@@ -149,6 +153,18 @@ export default function App() {
     },
     [pushNotice],
   )
+
+  const handleLoadPractice = useCallback(() => {
+    void pauseEngine()
+    const loaded = hydrateBuiltinProject(createTutorialPracticeProject())
+    useProjectStore.getState().loadProject(loaded)
+    void loadEngineProject(loaded)
+    const layout = useLayoutStore.getState()
+    layout.setLibraryCollapsed(false)
+    layout.setInspectorCollapsed(false)
+    layout.setScopeCollapsed(false)
+    pushNotice('已载入新手练习工程，可以点击开始运行观察波形', 'info')
+  }, [pushNotice])
 
   const ensureEngine = useCallback(async (): Promise<boolean> => {
     const current = useProjectStore.getState().project
@@ -298,6 +314,11 @@ export default function App() {
           }
         }
       } else if (event.key === 'Escape') {
+        if (useTutorialStore.getState().open) {
+          event.preventDefault()
+          useTutorialStore.getState().closeTutorial()
+          return
+        }
         if (store.editStack.length > 0) {
           event.preventDefault()
           store.exitComponent()
@@ -381,6 +402,7 @@ export default function App() {
         />
       )}
       <ComponentEditor />
+      <TutorialOverlay onLoadPractice={handleLoadPractice} />
     </div>
   )
 }

@@ -8,6 +8,7 @@ import {
 } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
+import { useTutorialStore } from '../store/tutorialStore'
 import { detectLayoutPreset, useLayoutStore, type LayoutPreset } from '../store/layoutStore'
 import { useUiStore } from '../store/uiStore'
 import ToolbarMenu from './ToolbarMenu'
@@ -44,6 +45,7 @@ export default function Toolbar({
   const redo = useProjectStore((state) => state.redo)
   const autoLayout = useProjectStore((state) => state.autoLayout)
   const pushNotice = useUiStore((state) => state.pushNotice)
+  const openTutorial = useTutorialStore((state) => state.openTutorial)
   const [busy, setBusy] = useState(false)
   const libraryCollapsed = useLayoutStore((state) => state.libraryCollapsed)
   const inspectorCollapsed = useLayoutStore((state) => state.inspectorCollapsed)
@@ -272,6 +274,19 @@ export default function Toolbar({
             </button>
           ))}
         </div>
+
+        <button
+          className="btn btn-small toolbar-tutorial-btn"
+          type="button"
+          onClick={openTutorial}
+          title="打开新手教程"
+          aria-label="新手教程"
+        >
+          <span className="toolbar-tutorial-mark" aria-hidden="true">
+            ?
+          </span>
+          教程
+        </button>
       </div>
 
       <div className="toolbar-right">

@@ -15,7 +15,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
 [![Tests](https://img.shields.io/badge/unit%20tests-313%20passed-3ecf8e.svg)](#质量与性能)
-[![E2E](https://img.shields.io/badge/e2e-60%20passed-3ecf8e.svg)](#质量与性能)
+[![E2E](https://img.shields.io/badge/e2e-61%20passed-3ecf8e.svg)](#质量与性能)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff.svg?logo=vite&logoColor=white)](package.json)
@@ -42,6 +42,7 @@ LoopSong 是一个**纯浏览器端**的控制系统建模、仿真与调参工�
 - 函数库采用面向对象对象模块：每个模块必须导出特殊固定钩子 `init`（实例创建 / 复位自动调用）与 getter（默认 `get`，只读状态快照）；普通方法严格对齐 template，无返回值则无输出端口，dataReady 类方法按 template 读取并清除就绪标志且输出 `trigger`；移除 `setGains` / `setOutput` / `setFrequency` 等动态 setter，初始化参数仅在实例配置中固定；getter 调用节点按需勾选输出字段；内置 21 个与组件库一一对应的函数对象模块（含 Kalman、谐波滤波、SPLL、功率计、MPPT、SPWM 与功率级）；
 - 画布支持数据流层 / bool层 / 触发流层分层查看：数据流为白色实线、bool 为绿色实线、触发为洋红实线，触发端口为菱形；触发流层为作用域节点显示极简作用域色条，悬停节点 / 触发连线可高亮整条触发链（无遮挡包围框）；新增「触发转数据」`triggerToData` 显式把触发转换为 0 / 1 数值；示波器通道与数显笔探针可接任意数值 / bool / 触发信号，其余连线强制类型匹配；
 - 新增「数显笔」元件：高阻并联到被测信号直接显示实时读数，同步统计最小值 / 最大值 / 平均值 / RMS 并支持一键归零，支持任意数值 / 布尔 / 触发信号；
+- 内置交互式「新手教程」：可从顶部「教程」、页脚「新手教程」或空白画布入口打开；逐步高亮界面区域并检测动手任务（放元件、连线、选中元件、运行仿真），支持一键载入练习工程（信号源 → 增益 → 数显笔 / 示波器），不锁定界面、不打断操作；
 - 常数输入可标记为 `constexpr`，只在启动时求值一次，输出保持为常数，不参与后续 tick 调度；常量源固定启用 constexpr；
 - 任何输入端口未接线时可以直接设定常数（如求和 `b=1` 实现 `a+1`），接线后设定值自动停用；组件实例输入与组件内部块同样支持；
 - 仿真跑在 Web Worker 里，UI 不卡顿；20,000 tick/s 是硬指标，典型 100 块场景实测约 74,000 tick/s，按顺序推进不跳 tick；
@@ -334,6 +335,7 @@ P / PI / PD / PID / PR / QPR 控制器组件均为 `r` / `y` 输入、`u` 输出
 | 放置函数方法         | 在函数对象卡片中单击或拖出普通方法或特殊 getter；节点显示 `#实例id`（getter 带特殊样式），属性面板可编辑实例 id 与初始化参数、查看同实例节点、为 getter 勾选输出字段                                                                                                                            |
 | 删除组件 / 库        | 组件项或库标题右侧「×」；使用中或内置组件会有保护提示                                                                                                                                                                                                                                           |
 | 运行中调参           | 暂停锁定拓扑；参数从下一 tick 生效，示波器不归零                                                                                                                                                                                                                                                |
+| 新手教程             | 点击顶部「教程」、页脚「新手教程」或空白画布中的「新手教程」按钮打开交互式向导：逐步高亮界面区域，自动检测放置元件 / 连线 / 选中 / 运行等动手任务；可一键载入练习工程（会替换当前工程），随时用 Esc 或「跳过教程」关闭                                                                          |
 | 示波器               | 点击通道开关；直接输入时基 / Y 倍率 / 触发电平；鼠标悬停读数、左右拖动测区间（可吸附 / 方向键微调）；点击展开「显示 / 触发 / 游标 / 测量与分析 / 导出」功能组；「测量」弹窗对比各通道统计与谐波 THD；导出区间 CSV / 波形 PNG；运行中可改触发参数                                                |
 | 主题                 | 顶栏「设置」菜单切换亮色 / 暗色，localStorage 持久化                                                                                                                                                                                                                                            |
 | 示例库 / 关于 / 致谢 | 「文件 → 打开示例库」；底部信息条 →「关于 / 开源致谢」                                                                                                                                                                                                                                          |
@@ -402,7 +404,7 @@ docs/screenshots/  # README 展示图
 | 项目                              | 结果                                                                                                       |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | 单元 / 集成 / 示例 / 组件测试     | **313 项通过**（含 11 个示例、组件定义稳定性、模板逐行对照、触发作用域与 21 个函数对象模块 / getter 校验） |
-| Playwright E2E                    | **60 项通过**（Edge / CI 使用 Chromium）                                                                   |
+| Playwright E2E                    | **61 项通过**（Edge / CI 使用 Chromium）                                                                   |
 | 本地性能基准                      | **2 项通过**（100 块 / 200 块，`npm run test:bench`）                                                      |
 | 20k 吞吐（100 块 / 8 通道）       | **约 158 ms**（要求 ≤ 1000 ms）                                                                            |
 | 20k 吞吐（200 块 / 16 通道）      | **约 371 ms**                                                                                              |
@@ -410,7 +412,7 @@ docs/screenshots/  # README 展示图
 | 许可证审计                        | 生产依赖均为 MIT / ISC / Apache-2.0 / BSD 等宽松许可证                                                     |
 | 确定性                            | 复位 / 保存加载后 CSV 前 200 点逐点一致                                                                    |
 
-CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、313 项单元测试、构建、许可证审计和 60 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
+CI 工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push / pull request 执行 lint、格式检查、313 项单元测试、构建、许可证审计和 61 项 E2E。性能基准依赖机器性能，不在共享 runner 上作为门禁，使用 `npm run test:bench` 本地验证；完整方法与结果见 [BENCHMARK.md](BENCHMARK.md)。
 
 ## 已知限制
 

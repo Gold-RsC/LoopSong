@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { hydrateBuiltinProject } from '../../src/components/hydrate'
+import { compileProject } from '../../src/engine/compile'
+import { createTutorialPracticeProject } from '../../src/examples/tutorial'
+import { decodeProject } from '../../src/schema/project'
+import { validateProject } from '../../src/schema/validate'
+import { useTutorialStore } from '../../src/store/tutorialStore'
+
+describe('新手教程', () => {
+  it('练习工程可解析、校验并编译运行，包含信号链与测量元件', () => {
+    const project = createTutorialPracticeProject()
+    const hydrated = hydrateBuiltinProject(decodeProject(JSON.stringify(project)))
+    expect(validateProject(hydrated).filter((issue) => issue.severity === 'error')).toEqual([])
+    const { simulation, issues } = compileProject(hydrated)
+    expect(issues.filter((issue) => issue.severity === 'error')).toEqual([])
+    expect(simulation).not.toBeNull()
+    simulation?.advance(200)
+    const readings = simulation?.getProbeReadings() ?? {}
+    expect(readings.probe).toBeDefined()
+    expect(Number.isFinite(readings.probe.value)).toBe(true)
+    expect(readings.probe.min).toBeLessThanOrEqual(readings.probe.max)
+  })
+
+  it('教程状态支持打开、步骤切换、任务勾选与关闭', () => {
+    const store = useTutorialStore.getState()
+    store.openTutorial()
+    expect(useTutorialStore.getState().open).toBe(true)
+    expect(useTutorialStore.getState().stepIndex).toBe(0)
+    useTutorialStore.getState().goToStep(3)
+    expect(useTutorialStore.getState().stepIndex).toBe(3)
+    useTutorialStore.getState().goToStep(-2)
+    expect(useTutorialStore.getState().stepIndex).toBe(0)
+    useTutorialStore.getState().markTaskCompleted('place-block')
+    expect(useTutorialStore.getState().completedTasks['place-block']).toBe(true)
+    useTutorialStore.getState().closeTutorial()
+    expect(useTutorialStore.getState().open).toBe(false)
+    useTutorialStore.getState().openTutorial()
+    expect(useTutorialStore.getState().completedTasks).toEqual({})
+  })
+})

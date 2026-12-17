@@ -41,6 +41,7 @@ import { useEngineStore } from '../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
+import { useTutorialStore } from '../store/tutorialStore'
 import { useViewStore } from '../store/viewStore'
 import RoutedEdge from './edges/RoutedEdge'
 import { buildRoutedEdges, type RoutingNode } from './edges/routing'
@@ -271,6 +272,7 @@ function CanvasInner() {
   const toggleBoolLayer = useViewStore((state) => state.toggleBoolLayer)
   const toggleTriggerLayer = useViewStore((state) => state.toggleTriggerLayer)
   const pushNotice = useUiStore((state) => state.pushNotice)
+  const openTutorial = useTutorialStore((state) => state.openTutorial)
   const lightTheme = theme === 'light'
   const placementRef = usePlacementContext()
   const containerRef = useRef<HTMLElement | null>(null)
@@ -1034,8 +1036,8 @@ function CanvasInner() {
       </ReactFlow>
 
       {graph.blocks.length === 0 && (
-        <div className="canvas-empty" aria-hidden="true">
-          <div className="canvas-empty-graphic">
+        <div className="canvas-empty">
+          <div className="canvas-empty-graphic" aria-hidden="true">
             <span className="node-node" />
             <span className="node-link" />
             <span className="node-node" />
@@ -1043,6 +1045,19 @@ function CanvasInner() {
           <h2>空白画布</h2>
           <p>从左侧元件库拖入元件并连线，或单击元件快速添加</p>
           <span className="badge">无环连线同 tick 传播 · 反馈回边保留上一拍</span>
+          <div className="canvas-empty-actions">
+            <button
+              className="btn btn-small btn-primary"
+              type="button"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation()
+                openTutorial()
+              }}
+            >
+              新手教程
+            </button>
+          </div>
         </div>
       )}
 
