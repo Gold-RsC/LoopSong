@@ -191,9 +191,17 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
           body: (
             <ul className="tutorial-list">
               <li>节点左侧是输入端口，右侧是输出端口；拖动输出手柄到输入端口即可连线。</li>
-              <li>也可以先点一下输出手柄，再点目标节点，系统会自动寻找空闲输入。</li>
-              <li>白线传数值，绿线传 bool，洋红线是触发（第二章再讲）；连线颜色会提示类型。</li>
-              <li>输入未接线时，可以在右侧属性面板填写常数设定值；一个输入只能接一条线。</li>
+              <li>
+                也可以先点一下输出手柄，再点目标节点，系统会自动连接到一个空闲且类型匹配的输入；要指定输入端口时请拖到对应端口。
+              </li>
+              <li>
+                白线传数值，绿线传 bool（逻辑 0 /
+                1），洋红线是触发（控制执行与冻结，第二章再讲）；连线颜色会提示允许的信号类型。
+              </li>
+              <li>
+                必需输入未接线时，可以在右侧属性面板填写常数设定值；可选输入可以不接（通常按 0
+                处理，个别元件会使用自己的默认参数）。一个输入只能接一条线。
+              </li>
             </ul>
           ),
           task: {
@@ -211,8 +219,10 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
           body: (
             <ul className="tutorial-list">
               <li>单击画布上的元件，右侧属性面板会显示它的名称、参数和输入设定值。</li>
-              <li>带红点的输入是必须连接的：可以接线，也可以直接填一个常数设定值。</li>
-              <li>修改后移开焦点即可生效；仿真运行中可以暂停后再改。</li>
+              <li>带红点的输入是必需输入：必须接线，或直接填一个常数设定值。</li>
+              <li>
+                修改后移开焦点即可生效；运行中参数与设定值从下一 tick 生效，连线等拓扑修改需先暂停。
+              </li>
             </ul>
           ),
           task: {
@@ -234,8 +244,9 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
               </li>
               <li>快捷键：Space 开始 / 暂停，S 单步，R 复位。</li>
               <li>
-                从「元件库 →
-                示波器」放入示波器并接上信号，底部面板会显示波形；「数显笔」可以直接贴在信号上读数。
+                从「元件库 → 示波器」放入示波器并把信号接到 ch1
+                等通道，底部面板会显示波形（若被折叠，点底部「示波器」标题条展开）；「数显笔」把探针输入
+                u 高阻并联到信号上，可直接在节点上读数。
               </li>
             </ul>
           ),
@@ -255,7 +266,9 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
               <li>
                 基础操作就是这些：<b>放元件 → 连线 → 改参数 → 运行看结果</b>。
               </li>
-              <li>想直接练手：顶部「文件 → 打开示例库」，载入一个示例工程看看。</li>
+              <li>
+                想直接练手：顶部「文件 → 打开示例库」，载入一个示例工程看看（会替换当前工程）。
+              </li>
               <li>
                 接下来第二章用交互演示讲清楚「触发」如何从源头传递；不感兴趣也可以点上方章节跳到「进阶」。
               </li>
@@ -275,7 +288,8 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
           body: (
             <>
               <p className="tutorial-lead">
-                白、绿、洋红三种线分别代表数据、bool 逻辑和触发作用域。下面的演示可以直接点着玩：
+                白、绿、洋红三种线分别代表数值数据、bool
+                逻辑和触发（决定执行、冻结与作用域顺序）。下面的演示可以直接点着玩：
               </p>
               <TutorialTriggerDemo />
               <p className="tutorial-lead tutorial-step-note">
@@ -298,11 +312,16 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
                 电平触发，以及触发转数据。
               </li>
               <li>
-                把触发源接到元件的「触发」端口：触发有效时元件执行；触发断开时元件冻结、不读取输入、数据输出保持。
+                把触发源接到元件的「触发」端口：触发信号有效（高电平）时元件执行；触发信号无效（低电平）时冻结、不读取输入、数据输出保持。注意：如果完全断开触发线，元件会回到根作用域、每个
+                tick 都执行，而不是冻结。
               </li>
               <li>
-                节点接入触发后会出现「完成」输出：把上游的「完成」接到下游的「触发」，触发就能在同一
+                节点接入触发后右侧会出现「完成」输出（__done）：把上游的「完成」接到下游的「触发」，触发就能在同一
                 tick 内继续传递。
+              </li>
+              <li>
+                数据线与 bool
+                线允许反馈环（回边自动延迟一拍）；触发线只表达执行作用域与顺序，不允许回边成环。
               </li>
             </ul>
           ),
@@ -328,7 +347,8 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
                 <b>函数库</b>：面向对象的函数对象；做内置算法时优先用函数库，节点更少、仿真更快。
               </li>
               <li>
-                函数库里的特殊 getter 节点可以读取内部状态，在右侧属性面板勾选要输出的字段即可。
+                函数库里的特殊 getter
+                节点可以读取内部状态（只读快照，不改变实例状态），在右侧属性面板勾选要输出的字段即可。
               </li>
             </ul>
           ),

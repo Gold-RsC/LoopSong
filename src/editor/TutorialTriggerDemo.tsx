@@ -9,7 +9,7 @@ interface TriggerHint {
 const TRIGGER_HINTS: TriggerHint[] = [
   {
     title: '触发源是作用域的起点',
-    text: '触发源（周期触发 / 启动触发 / 电平触发）位于根作用域，不需要 __trigger。它右侧的 trig 输出发出触发信号，是整条作用域链的源头。',
+    text: '触发源（周期触发 / 启动触发 / 电平触发）默认位于根作用域，不需要 __trigger。它右侧的 trig 输出发出触发信号，是整条作用域链的源头。',
   },
   {
     title: '把触发接到节点的 __trigger',
@@ -17,16 +17,16 @@ const TRIGGER_HINTS: TriggerHint[] = [
   },
   {
     title: 'trigger → done → trigger 往下传',
-    text: '触发有效时 A 执行；执行完成后，A 的 __done 立即接到 B.__trigger，同一 tick 内先 A 后 B。B 的 __done 还能继续接 C，或同时扇出给多个下游。',
+    text: '触发信号有效时 A 执行；执行完成后，A 的「完成」输出（__done）作为触发信号接到 B 的「触发」输入（__trigger），同一 tick 内先 A 后 B。B 的 __done 还能继续接 C，或同时扇出给多个下游。',
   },
   {
-    title: '触发断开时，传递也会停止',
-    text: '点「切到无触发」或上方触发开关：bool 标志变为 0，电平触发源不再发出触发；A 收不到触发就冻结，不读取输入、数据输出保持；A 没有完成信号，所以 B 也收不到触发而冻结。再恢复触发，整条链重新传递。',
+    title: '触发源停止时，传递也会停止',
+    text: '点「切到无触发」或上方「触发源」开关：bool 标志变为 0，电平触发源不再发出触发；A 收不到触发就冻结，不读取输入、数据输出保持；A 没有完成信号，所以 B 也收不到触发而冻结。再恢复触发，整条链重新传递。注意：这里只是停止发出触发信号，不是拔掉触发线——完全断开触发线会让元件回到根作用域、每个 tick 都执行。',
     action: true,
   },
   {
-    title: '作用域规则记住三条',
-    text: '未接 __trigger 的根作用域节点每 tick 执行且没有 __done；每个 __trigger 只允许一个来源（不能汇合）；触发依赖不能成环。跨作用域组合条件用 bool 标志 + 逻辑运算 + triggerOut；触发要参与数值计算时用 triggerToData 转成 0 / 1。',
+    title: '作用域规则别混淆',
+    text: '未接 __trigger 的根作用域节点每 tick 执行且没有 __done；每个 __trigger 只允许一个触发来源（不能汇合）；触发依赖不能成环。数据线与 bool 线可以形成反馈环（回边自动延迟一拍），触发线不行。跨作用域组合条件用 bool 标志 + 逻辑运算 + triggerOut；触发要参与数值计算时用 triggerToData 转成 0 / 1。',
   },
 ]
 
@@ -48,7 +48,7 @@ export default function TutorialTriggerDemo() {
   const lastHint = hintIndex === TRIGGER_HINTS.length - 1
   const valueA = triggerHigh ? 'y = 6' : 'y = 6（保持）'
   const valueB = triggerHigh ? 'y = 12' : 'y = 12（保持）'
-  const nodeStatus = triggerHigh ? '已执行 → 下游' : '冻结 · 不读取'
+  const nodeStatus = triggerHigh ? '已执行 · 完成' : '冻结 · 不读取'
   const svgClass = [
     'tutorial-demo-svg',
     showData ? '' : 'hide-data',
@@ -104,7 +104,7 @@ export default function TutorialTriggerDemo() {
           onClick={() => setTriggerHigh((value) => !value)}
         >
           <span className="tutorial-trigger-indicator" aria-hidden="true" />
-          {triggerHigh ? '触发源：发出触发' : '触发源：停止触发'}
+          {triggerHigh ? '触发源：发出触发' : '触发源：不发出触发'}
         </button>
       </div>
 
@@ -174,7 +174,7 @@ export default function TutorialTriggerDemo() {
 
         {/* 触发源：根作用域，发出触发 */}
         <g className="demo-layer-trigger demo-part-source">
-          <title>触发源：位于根作用域，不需要 __trigger；trig 输出是这条作用域链的源头</title>
+          <title>触发源：默认位于根作用域，不需要 __trigger；trig 输出是这条作用域链的源头</title>
           <rect className="demo-trigger-source" x="72" y="10" width="88" height="54" rx="8" />
           <text className="demo-trigger-source-title" x="116" y="29" textAnchor="middle">
             触发源
@@ -362,7 +362,7 @@ export default function TutorialTriggerDemo() {
       <div className={`tutorial-demo-status${triggerHigh ? '' : ' is-frozen'}`} role="status">
         {triggerHigh
           ? '触发有效（bool = 1）：触发源 → A 收到触发并执行 → A 的完成信号（__done）继续触发 B；A、B 在同一 tick 内顺序执行，数据沿白线传递。'
-          : '触发源停止触发（bool = 0）：A 收不到触发而冻结，不读取输入、数据输出保持；A 没有完成信号，B 也收不到触发而冻结。'}
+          : '触发源不发出触发（bool = 0）：A 收不到触发而冻结，不读取输入、数据输出保持；A 没有完成信号，B 也收不到触发而冻结。'}
       </div>
 
       <div className="tutorial-demo-hint-box" data-testid="tutorial-demo-hint">

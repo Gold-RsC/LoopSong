@@ -314,7 +314,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         {data.frozen && (
           <span
             className="flow-node-frozen-badge"
-            title="触发为低：当前 tick 不执行、不读取输入数据，状态与输出保持不变"
+            title="触发为低：当前 tick 不执行、不读取输入数据；数据与 bool 输出保持，触发输出（含 __done）清零"
           >
             冻结 · 不读取
           </span>

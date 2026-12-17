@@ -1044,7 +1044,9 @@ function CanvasInner() {
           </div>
           <h2>空白画布</h2>
           <p>从左侧元件库拖入元件并连线，或单击元件快速添加</p>
-          <span className="badge">无环连线同 tick 传播 · 反馈回边保留上一拍</span>
+          <span className="badge">
+            数据 / bool 线：无环同 tick 传播，反馈回边延迟一拍 · 触发线不允许回边
+          </span>
           <div className="canvas-empty-actions">
             <button
               className="btn btn-small btn-primary"
@@ -1067,7 +1069,7 @@ function CanvasInner() {
             type="button"
             className={`flow-layer-btn${showDataLayer ? ' is-on' : ''}`}
             aria-pressed={showDataLayer}
-            title="数据流层（数值数据流）：显示/隐藏数值数据连线与端口；上游数值更新沿数据边触发下游重算"
+            title="数据流层（数值数据流）：显示/隐藏数值数据连线与端口；上游数值更新沿数据边触发下游重算。数据线与 bool 线允许反馈环，回边自动延迟一拍"
             onClick={toggleDataLayer}
           >
             <span className="flow-layer-swatch flow-layer-swatch-data" aria-hidden="true" />
@@ -1077,7 +1079,7 @@ function CanvasInner() {
             type="button"
             className={`flow-layer-btn${showBoolLayer ? ' is-on' : ''}`}
             aria-pressed={showBoolLayer}
-            title="bool 流层（布尔信号）：显示/隐藏布尔连线与端口；表示逻辑 0 / 1 的比较与逻辑运算"
+            title="bool 流层（布尔信号）：显示/隐藏布尔连线与端口；表示逻辑 0 / 1 的比较与逻辑运算。与数据线一样支持反馈回边（延迟一拍）"
             onClick={toggleBoolLayer}
           >
             <span className="flow-layer-swatch flow-layer-swatch-bool" aria-hidden="true" />
@@ -1087,7 +1089,7 @@ function CanvasInner() {
             type="button"
             className={`flow-layer-btn${showTriggerLayer ? ' is-on' : ''}`}
             aria-pressed={showTriggerLayer}
-            title="触发流层（执行触发门控）：显示/隐藏触发连线与端口；高电平执行，低电平冻结"
+            title="触发流层（执行触发作用域）：显示/隐藏触发连线与端口；触发有效时执行，无效时冻结；每个触发输入只允许一个来源，触发线不允许回边成环"
             onClick={toggleTriggerLayer}
           >
             <span className="flow-layer-swatch flow-layer-swatch-trigger" aria-hidden="true" />
