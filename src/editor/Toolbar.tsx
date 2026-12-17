@@ -8,6 +8,7 @@ import {
   syncEngineProject,
 } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
+import { useFileStore, type FileSaveStatus } from '../store/fileStore'
 import { useProjectStore } from '../store/projectStore'
 import { useTutorialStore } from '../store/tutorialStore'
 import { detectLayoutPreset, useLayoutStore, type LayoutPreset } from '../store/layoutStore'
@@ -16,7 +17,9 @@ import ToolbarMenu from './ToolbarMenu'
 
 interface ToolbarProps {
   dirty: boolean
+  saveStatus: FileSaveStatus
   onSave: () => void
+  onSaveAs: () => void
   onLoad: () => void
   onNew: () => void
   onExportReport: () => void
@@ -28,7 +31,9 @@ interface ToolbarProps {
 
 export default function Toolbar({
   dirty,
+  saveStatus,
   onSave,
+  onSaveAs,
   onLoad,
   onNew,
   onExportReport,
@@ -47,6 +52,10 @@ export default function Toolbar({
   const autoLayout = useProjectStore((state) => state.autoLayout)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const openTutorial = useTutorialStore((state) => state.openTutorial)
+  const fileName = useFileStore((state) => state.fileName)
+  const lastSavedAt = useFileStore((state) => state.lastSavedAt)
+  const projectSource = useFileStore((state) => state.source)
+  const saveError = useFileStore((state) => state.errorMessage)
   const [busy, setBusy] = useState(false)
   const libraryCollapsed = useLayoutStore((state) => state.libraryCollapsed)
   const inspectorCollapsed = useLayoutStore((state) => state.inspectorCollapsed)
@@ -128,6 +137,24 @@ export default function Toolbar({
     }
   }
 
+  const savedTimeLabel = lastSavedAt
+    ? new Date(lastSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : null
+  const saveStateTitle =
+    saveStatus === 'saving'
+      ? '保存中…'
+      : saveStatus === 'error'
+        ? `保存失败${saveError ? `：${saveError}` : ''}`
+        : dirty
+          ? '有未保存修改'
+          : fileName
+            ? `已保存到 ${fileName}${savedTimeLabel ? ` · ${savedTimeLabel}` : ''}`
+            : projectSource === 'example'
+              ? '示例工程（尚未保存为文件）'
+              : projectSource === 'tutorial'
+                ? '教程演示工程'
+                : '新建工程'
+
   const activeLayoutPreset = detectLayoutPreset({
     libraryCollapsed,
     inspectorCollapsed,
@@ -185,7 +212,7 @@ export default function Toolbar({
           className="toolbar-project"
           type="button"
           onClick={onOpenSettings}
-          title={`${project.meta.name}${dirty ? '（有未保存修改）' : ''}（打开工程设置）`}
+          title={`${project.meta.name} · ${saveStateTitle}（打开工程设置）`}
         >
           <span className="toolbar-project-name">{project.meta.name}</span>
           {dirty && (
@@ -204,8 +231,21 @@ export default function Toolbar({
           label="文件"
           items={[
             { key: 'new', label: '新建工程', onSelect: onNew },
-            { key: 'save', label: '保存工程 JSON', shortcut: 'Ctrl+S', onSelect: onSave },
-            { key: 'load', label: '加载工程 JSON', shortcut: 'Ctrl+O', onSelect: onLoad },
+            { key: 'load', label: '打开工程…', shortcut: 'Ctrl+O', onSelect: onLoad },
+            {
+              key: 'save',
+              label: '保存',
+              shortcut: 'Ctrl+S',
+              disabled: saveStatus === 'saving',
+              onSelect: onSave,
+            },
+            {
+              key: 'save-as',
+              label: '另存为…',
+              shortcut: 'Ctrl+Shift+S',
+              disabled: saveStatus === 'saving',
+              onSelect: onSaveAs,
+            },
             {
               key: 'report',
               label: '导出工程报告 (Markdown)',

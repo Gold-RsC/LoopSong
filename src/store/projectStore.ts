@@ -83,6 +83,7 @@ export interface ProjectState {
   newProject: () => void
   setGlobal: (patch: Partial<Project['global']>) => void
   setMetaName: (name: string) => void
+  markProjectSaved: (updatedAt: string) => void
   enterComponent: (componentId: string) => void
   exitComponent: () => void
   exitComponentEditor: () => void
@@ -1463,6 +1464,12 @@ export const useProjectStore = create<ProjectState>()(
       set((state) => {
         pushHistory(state)
         state.project.meta.name = name
+      })
+    },
+
+    markProjectSaved: (updatedAt) => {
+      set((state) => {
+        state.project.meta.updatedAt = updatedAt
       })
     },
   })),

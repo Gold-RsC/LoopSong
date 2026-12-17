@@ -9,6 +9,7 @@ import NoticeBar from './editor/NoticeBar'
 import ProjectSettingsDialog from './editor/ProjectSettingsDialog'
 import SystemSettingsDialog from './editor/SystemSettingsDialog'
 import TutorialOverlay from './editor/TutorialOverlay'
+import UnsavedChangesDialog from './editor/UnsavedChangesDialog'
 import Workspace from './editor/Workspace'
 import Toolbar from './editor/Toolbar'
 import {
@@ -21,12 +22,19 @@ import {
   syncEngineProject,
 } from './engine/client'
 import { hydrateBuiltinProject } from './components/hydrate'
+import {
+  FilePickerCanceledError,
+  pickOpenProjectFile,
+  supportsFileSystemAccess,
+  type FileSystemFileHandleLike,
+} from './lib/fileSystem'
 import { createTutorialPracticeProject } from './examples/tutorial'
 import { createTutorialLessonProject, type TutorialLessonId } from './examples/tutorialLessons'
 import { decodeProject, ProjectFormatError, type Project } from './schema/project'
 import { validateProject } from './schema/validate'
 import { useEngineStore } from './store/engineStore'
-import { downloadProject, downloadProjectReport, readFileAsText } from './store/persistence'
+import { assertValidProjectFile, downloadProjectReport, readFileAsText } from './store/persistence'
+import { initializeFileStore, useFileStore } from './store/fileStore'
 import { useLayoutStore } from './store/layoutStore'
 import { useProjectStore } from './store/projectStore'
 import { useTutorialStore } from './store/tutorialStore'
@@ -41,39 +49,28 @@ export default function App() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [examplesOpen, setExamplesOpen] = useState(false)
   const [confirmNewOpen, setConfirmNewOpen] = useState(false)
+  const [guardRequest, setGuardRequest] = useState<{
+    message?: string
+    resolve: (proceed: boolean) => void
+  } | null>(null)
+  const [guardBusy, setGuardBusy] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const cleanProjectRef = useRef<Project>(useProjectStore.getState().project)
-  const projectDirtyRef = useRef(false)
-  const [projectDirty, setProjectDirty] = useState(false)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const pushNoticeLines = useUiStore((state) => state.pushNoticeLines)
   const project = useProjectStore((state) => state.project)
+  const saveStatus = useFileStore((state) => state.saveStatus)
+  const dirty = saveStatus !== 'clean'
   const runtimeIssue = useEngineStore((state) => state.status.errorIssue)
   const lastRuntimeErrorRef = useRef<string | null>(null)
 
-  const markProjectClean = useCallback(() => {
-    cleanProjectRef.current = useProjectStore.getState().project
-    projectDirtyRef.current = false
-    setProjectDirty(false)
-  }, [])
-
-  useEffect(() => {
-    const unsubscribe = useProjectStore.subscribe((state, previous) => {
-      if (state.project === previous.project) {
-        return
-      }
-      const dirty = state.project !== cleanProjectRef.current
-      if (projectDirtyRef.current !== dirty) {
-        projectDirtyRef.current = dirty
-        setProjectDirty(dirty)
-      }
-    })
-    return unsubscribe
-  }, [])
+  useEffect(() => initializeFileStore(), [])
 
   useEffect(() => {
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!projectDirtyRef.current || !useViewStore.getState().warnBeforeUnload) {
+      if (
+        useFileStore.getState().saveStatus === 'clean' ||
+        !useViewStore.getState().warnBeforeUnload
+      ) {
         return
       }
       event.preventDefault()
@@ -84,15 +81,138 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [])
 
-  const handleSave = useCallback(() => {
-    downloadProject(useProjectStore.getState().project)
-    markProjectClean()
-    pushNotice('工程已导出为 JSON', 'info')
-  }, [markProjectClean, pushNotice])
+  useEffect(() => {
+    const name = project.meta.name || '未命名工程'
+    document.title = `${dirty ? '● ' : ''}${name} — LoopSong`
+  }, [dirty, project.meta.name])
 
-  const handleOpenFileDialog = useCallback(() => {
-    fileInputRef.current?.click()
+  const saveCurrentProject = useCallback(
+    async (forceDialog = false): Promise<boolean> => {
+      const outcome = forceDialog
+        ? await useFileStore.getState().saveProjectAs()
+        : await useFileStore.getState().saveProject()
+      if (outcome.ok) {
+        if (outcome.method === 'handle') {
+          pushNotice(
+            forceDialog ? `已另存为「${outcome.fileName}」` : `已保存到「${outcome.fileName}」`,
+            'info',
+          )
+        } else {
+          pushNotice(
+            `已下载工程副本「${outcome.fileName}」（当前浏览器不支持直接覆盖本地文件）`,
+            'info',
+          )
+        }
+        return true
+      }
+      if (outcome.canceled) {
+        return false
+      }
+      pushNotice(outcome.error ?? '保存工程失败', 'error')
+      return false
+    },
+    [pushNotice],
+  )
+
+  const handleSave = useCallback(() => {
+    void saveCurrentProject(false)
+  }, [saveCurrentProject])
+
+  const handleSaveAs = useCallback(() => {
+    void saveCurrentProject(true)
+  }, [saveCurrentProject])
+
+  const guardUnsaved = useCallback((message?: string): Promise<boolean> => {
+    if (useFileStore.getState().saveStatus === 'clean') {
+      return Promise.resolve(true)
+    }
+    return new Promise<boolean>((resolve) => {
+      setGuardRequest({ message, resolve })
+    })
   }, [])
+
+  const settleGuard = useCallback((proceed: boolean) => {
+    setGuardRequest((current) => {
+      current?.resolve(proceed)
+      return null
+    })
+  }, [])
+
+  const handleGuardSave = useCallback(async () => {
+    setGuardBusy(true)
+    try {
+      const saved = await saveCurrentProject(false)
+      if (saved) {
+        settleGuard(true)
+      }
+    } finally {
+      setGuardBusy(false)
+    }
+  }, [saveCurrentProject, settleGuard])
+
+  const openProjectFromFile = useCallback(
+    async (file: File, handle: FileSystemFileHandleLike | null) => {
+      let decoded: Project
+      try {
+        assertValidProjectFile(file)
+        const text = await readFileAsText(file)
+        decoded = hydrateBuiltinProject(decodeProject(text))
+      } catch (error) {
+        if (error instanceof ProjectFormatError) {
+          pushNoticeLines(error.issues, 'error')
+        } else {
+          pushNotice(error instanceof Error ? error.message : '加载工程失败', 'error')
+        }
+        return
+      }
+      const issues = validateProject(decoded)
+      const proceed = await guardUnsaved('当前工程有未保存修改。打开新工程前是否先保存？')
+      if (!proceed) {
+        return
+      }
+      void pauseEngine()
+      const loaded = useFileStore.getState().loadProjectAs(decoded, {
+        source: 'file',
+        fileName: file.name,
+        handle,
+        clean: true,
+        lastSavedAt: file.lastModified ? new Date(file.lastModified).toISOString() : null,
+        lastKnownMtime: handle ? file.lastModified : null,
+      })
+      void loadEngineProject(loaded)
+      const suffix = issues.length > 0 ? `，发现 ${issues.length} 个待处理问题` : ''
+      pushNotice(
+        `已加载工程「${loaded.meta.name}」${suffix}`,
+        issues.some((issue) => issue.severity === 'error') ? 'warning' : 'info',
+      )
+    },
+    [guardUnsaved, pushNotice, pushNoticeLines],
+  )
+
+  const handleOpenFileDialog = useCallback(async () => {
+    if (supportsFileSystemAccess()) {
+      try {
+        const picked = await pickOpenProjectFile()
+        if (picked) {
+          await openProjectFromFile(picked.file, picked.handle)
+          return
+        }
+      } catch (error) {
+        if (error instanceof FilePickerCanceledError) {
+          return
+        }
+        // 浏览器拒绝原生选择器时降级到隐藏 input
+      }
+    }
+    fileInputRef.current?.click()
+  }, [openProjectFromFile])
+
+  const handleFile = useCallback(
+    (file: File) => {
+      void openProjectFromFile(file, null)
+    },
+    [openProjectFromFile],
+  )
 
   const handleExportReport = useCallback(() => {
     downloadProjectReport(useProjectStore.getState().project)
@@ -101,77 +221,77 @@ export default function App() {
 
   const performNewProject = useCallback(() => {
     void pauseEngine()
-    useProjectStore.getState().newProject()
-    const next = useProjectStore.getState().project
-    markProjectClean()
+    const next = useFileStore.getState().startNewProject()
     void loadEngineProject(next)
     pushNotice('已新建空白工程', 'info')
-  }, [markProjectClean, pushNotice])
+  }, [pushNotice])
 
-  const handleNewProject = useCallback(() => {
+  const handleNewProject = useCallback(async () => {
     const current = useProjectStore.getState().project
     const hasContent =
       current.blocks.length > 0 || current.connections.length > 0 || current.components.length > 0
-    if (hasContent || projectDirtyRef.current) {
+    if (useFileStore.getState().saveStatus !== 'clean') {
+      const proceed = await guardUnsaved('新建工程会清空当前工程中的未保存修改。是否先保存？')
+      if (!proceed) {
+        return
+      }
+      performNewProject()
+      return
+    }
+    if (hasContent) {
       setConfirmNewOpen(true)
     } else {
       performNewProject()
     }
-  }, [performNewProject])
-
-  const handleFile = useCallback(
-    async (file: File) => {
-      try {
-        const text = await readFileAsText(file)
-        const loaded = hydrateBuiltinProject(decodeProject(text))
-        const issues = validateProject(loaded)
-        void pauseEngine()
-        useProjectStore.getState().loadProject(loaded)
-        markProjectClean()
-        void loadEngineProject(loaded)
-        const suffix = issues.length > 0 ? `，发现 ${issues.length} 个待处理问题` : ''
-        pushNotice(
-          `已加载工程「${loaded.meta.name}」${suffix}`,
-          issues.some((issue) => issue.severity === 'error') ? 'warning' : 'info',
-        )
-      } catch (error) {
-        if (error instanceof ProjectFormatError) {
-          pushNoticeLines(error.issues, 'error')
-        } else {
-          pushNotice(error instanceof Error ? error.message : '加载工程失败', 'error')
-        }
-      }
-    },
-    [markProjectClean, pushNotice, pushNoticeLines],
-  )
+  }, [guardUnsaved, performNewProject])
 
   const handleLoadExample = useCallback(
-    (example: Project) => {
+    async (example: Project) => {
+      const proceed = await guardUnsaved('当前工程有未保存修改。载入示例前是否先保存？')
+      if (!proceed) {
+        return
+      }
       void pauseEngine()
-      const loaded = hydrateBuiltinProject(example)
-      useProjectStore.getState().loadProject(loaded)
+      const hydrated = hydrateBuiltinProject(example)
+      const loaded = useFileStore.getState().loadProjectAs(hydrated, {
+        source: 'example',
+        clean: true,
+      })
       void loadEngineProject(loaded)
       pushNotice(`已载入示例「${example.meta.name}」`, 'info')
     },
-    [pushNotice],
+    [guardUnsaved, pushNotice],
   )
 
-  const handleLoadPractice = useCallback(() => {
+  const handleLoadPractice = useCallback(async () => {
+    const proceed = await guardUnsaved('当前工程有未保存修改。载入练习工程前是否先保存？')
+    if (!proceed) {
+      return
+    }
     void pauseEngine()
-    const loaded = hydrateBuiltinProject(createTutorialPracticeProject())
-    useProjectStore.getState().loadProject(loaded)
+    const tutorialOpen = useTutorialStore.getState().open
+    const loaded = useFileStore
+      .getState()
+      .loadProjectAs(hydrateBuiltinProject(createTutorialPracticeProject()), {
+        source: tutorialOpen ? 'tutorial' : 'example',
+        clean: true,
+      })
     void loadEngineProject(loaded)
     const layout = useLayoutStore.getState()
     layout.setLibraryCollapsed(false)
     layout.setInspectorCollapsed(false)
     layout.setScopeCollapsed(false)
     pushNotice('已载入新手练习工程，可以点击开始运行观察波形', 'info')
-  }, [pushNotice])
+  }, [guardUnsaved, pushNotice])
 
   const handleLoadTutorialLesson = useCallback((lessonId: TutorialLessonId) => {
     void pauseEngine()
-    const loaded = hydrateBuiltinProject(createTutorialLessonProject(lessonId))
-    useProjectStore.getState().loadProject(loaded)
+    const loaded = useFileStore
+      .getState()
+      .loadProjectAs(hydrateBuiltinProject(createTutorialLessonProject(lessonId)), {
+        source: 'tutorial',
+        clean: true,
+      })
     void loadEngineProject(loaded)
     const layout = useLayoutStore.getState()
     layout.setLibraryCollapsed(false)
@@ -298,6 +418,9 @@ export default function App() {
         if (!running) {
           store.redo()
         }
+      } else if (modifier && event.shiftKey && key === 's') {
+        event.preventDefault()
+        handleSaveAs()
       } else if (modifier && key === 's') {
         event.preventDefault()
         handleSave()
@@ -362,13 +485,23 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [debugSingleStep, handleOpenFileDialog, handleSave, resetSimulation, singleStep, toggleRun])
+  }, [
+    debugSingleStep,
+    handleOpenFileDialog,
+    handleSave,
+    handleSaveAs,
+    resetSimulation,
+    singleStep,
+    toggleRun,
+  ])
 
   return (
     <div className="app">
       <Toolbar
-        dirty={projectDirty}
+        dirty={dirty}
+        saveStatus={saveStatus}
         onSave={handleSave}
+        onSaveAs={handleSaveAs}
         onLoad={handleOpenFileDialog}
         onNew={handleNewProject}
         onExportReport={handleExportReport}
@@ -411,10 +544,19 @@ export default function App() {
         onClose={() => setExamplesOpen(false)}
         onLoad={(example) => {
           setExamplesOpen(false)
-          handleLoadExample(example)
+          void handleLoadExample(example)
         }}
       />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      {guardRequest && (
+        <UnsavedChangesDialog
+          message={guardRequest.message}
+          busy={guardBusy}
+          onSave={() => void handleGuardSave()}
+          onDiscard={() => settleGuard(true)}
+          onCancel={() => settleGuard(false)}
+        />
+      )}
       {confirmNewOpen && (
         <ConfirmDialog
           title="新建工程"

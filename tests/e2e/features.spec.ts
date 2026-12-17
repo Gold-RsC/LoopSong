@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { loadExample, openAbout, saveProject, toggleTheme } from './helpers'
+import {
+  disableFileSystemAccess,
+  loadExample,
+  openAbout,
+  saveProject,
+  toggleTheme,
+} from './helpers'
 
 const invalidProject = {
   version: 1,
@@ -61,6 +67,7 @@ async function loadJson(
   data: unknown,
   nodes: number,
 ) {
+  await disableFileSystemAccess(page)
   await page.goto('/')
   await page.locator('[data-testid="project-file-input"]').setInputFiles({
     name,
@@ -72,6 +79,7 @@ async function loadJson(
 
 test.describe('M6 界面与质量控制', () => {
   test('工程设置修改 tickRate 并写入保存文件', async ({ page }, testInfo) => {
+    await disableFileSystemAccess(page)
     await page.goto('/')
     await page.getByRole('button', { name: '设置', exact: true }).click()
     await page.getByRole('menuitem', { name: '工程设置', exact: true }).click()
@@ -1402,7 +1410,8 @@ test('顶栏左侧为文件设置与历史，右侧为运行控制', async ({ pa
 
   await page.getByRole('button', { name: '文件', exact: true }).click()
   await expect(page.getByRole('menu', { name: '文件菜单' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: /保存工程 JSON/ })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: /^保存/ })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: /另存为/ })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu', { name: '文件菜单' })).toBeHidden()
 

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { saveProject } from './helpers'
+import { disableFileSystemAccess, saveProject } from './helpers'
 
 const project = {
   version: 1,
@@ -75,6 +75,7 @@ function valueRows(csv: string): string[][] {
 }
 
 async function loadFixture(page: import('@playwright/test').Page) {
+  await disableFileSystemAccess(page)
   await page.goto('/')
   await page.locator('[data-testid="project-file-input"]').setInputFiles({
     name: 'determinism.json',

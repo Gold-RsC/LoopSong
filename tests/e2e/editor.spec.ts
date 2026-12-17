@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { loadExample, openAbout, saveProject } from './helpers'
+import { disableFileSystemAccess, loadExample, openAbout, saveProject } from './helpers'
 
 async function doubleClickNode(page: Page, locator: Locator): Promise<void> {
   await locator.click()
@@ -25,6 +25,7 @@ test.describe('M1 画布编辑器', () => {
     const pageErrors: string[] = []
     page.on('pageerror', (error) => pageErrors.push(error.message))
 
+    await disableFileSystemAccess(page)
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'LoopSong' })).toBeVisible()
     await expect(page.locator('.canvas')).toBeVisible()

@@ -248,10 +248,14 @@ export function normalizeProjectNumbers(project: Project): Project {
   return project
 }
 
+function stripUtf8Bom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+}
+
 export function decodeProject(text: string): Project {
   let raw: unknown
   try {
-    raw = JSON.parse(text)
+    raw = JSON.parse(stripUtf8Bom(text).trim())
   } catch {
     throw new ProjectFormatError(['文件不是合法的 JSON'])
   }
@@ -279,9 +283,9 @@ export function decodeProject(text: string): Project {
   return normalizeProjectNumbers(parsed.data)
 }
 
-export function encodeProject(project: Project): string {
+export function encodeProject(project: Project, updatedAt?: string): string {
   const output: Project = structuredClone(project)
-  output.meta = { ...output.meta, updatedAt: new Date().toISOString() }
+  output.meta = { ...output.meta, updatedAt: updatedAt ?? new Date().toISOString() }
   normalizeBlockTypes(output)
   return JSON.stringify(output, null, 2)
 }

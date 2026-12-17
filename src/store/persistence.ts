@@ -1,5 +1,27 @@
 import { encodeProject, type Project } from '../schema/project'
 
+export const MAX_PROJECT_FILE_BYTES = 20 * 1024 * 1024
+
+/** 工程内容签名：忽略 updatedAt，用于脏标记与保存竞态比较。 */
+export function projectSignature(project: Project): string {
+  const { meta, ...rest } = project
+  return JSON.stringify({ ...rest, meta: { name: meta.name, createdAt: meta.createdAt } })
+}
+
+export function isJsonProjectFileName(name: string): boolean {
+  return /\.json$/i.test(name.trim())
+}
+
+/** 打开工程前的文件类型与大小校验（不读取内容）。 */
+export function assertValidProjectFile(file: Pick<File, 'name' | 'size'>): void {
+  if (!isJsonProjectFileName(file.name)) {
+    throw new Error('仅支持打开 .json 工程文件')
+  }
+  if (file.size > MAX_PROJECT_FILE_BYTES) {
+    throw new Error('工程文件超过 20 MB 限制，已拒绝打开')
+  }
+}
+
 export function sanitizeFileName(name: string): string {
   const cleaned = name.replace(/[\\/:*?"<>|]/g, '_').trim()
   return cleaned.length > 0 ? cleaned : 'project'
@@ -15,9 +37,9 @@ export function downloadText(filename: string, content: string, mime = 'text/pla
   URL.revokeObjectURL(url)
 }
 
-export function downloadProject(project: Project): void {
+export function downloadProject(project: Project, fileName?: string): void {
   downloadText(
-    `${sanitizeFileName(project.meta.name)}.json`,
+    fileName ?? `${sanitizeFileName(project.meta.name)}.json`,
     encodeProject(project),
     'application/json',
   )
