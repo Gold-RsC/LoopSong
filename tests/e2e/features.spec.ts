@@ -1432,9 +1432,10 @@ test('顶栏左侧为文件设置与历史，右侧为运行控制', async ({ pa
 
 test('新手教程用真实画布解说、调试单步与章节练习', async ({ page }) => {
   await page.goto('/')
+  await expect(page.locator('.toolbar-tutorial-btn')).toHaveCount(0)
   await expect(
-    page.locator('.toolbar').getByRole('button', { name: '新手教程', exact: true }),
-  ).toBeVisible()
+    page.locator('.app-footer').getByRole('button', { name: '新手教程', exact: true }),
+  ).toHaveCount(0)
   const emptyTutorial = page
     .locator('.canvas-empty')
     .getByRole('button', { name: '新手教程', exact: true })
@@ -1725,7 +1726,8 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(card).toBeHidden()
 
   // 重新打开、章节切换、收起 / 展开与拖动
-  await page.locator('.app-footer').getByRole('button', { name: '新手教程', exact: true }).click()
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  await page.getByRole('menuitem', { name: '新手教程', exact: true }).click()
   await expect(card).toBeVisible()
   await expect(card.locator('.tutorial-progress')).toHaveText('1 / 6')
   await expect(chapterTabs.getByRole('button')).toHaveCount(5)

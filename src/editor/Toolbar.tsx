@@ -307,6 +307,12 @@ export default function Toolbar({
           items={[
             { key: 'settings', label: '工程设置', onSelect: onOpenSettings },
             { key: 'system-settings', label: '系统设置', onSelect: onOpenSystemSettings },
+            {
+              key: 'tutorial',
+              label: '新手教程',
+              separatorBefore: true,
+              onSelect: openTutorial,
+            },
           ]}
         />
 
@@ -368,19 +374,6 @@ export default function Toolbar({
             </button>
           ))}
         </div>
-
-        <button
-          className="btn btn-small toolbar-tutorial-btn"
-          type="button"
-          onClick={openTutorial}
-          title="打开新手教程"
-          aria-label="新手教程"
-        >
-          <span className="toolbar-tutorial-mark" aria-hidden="true">
-            ?
-          </span>
-          教程
-        </button>
       </div>
 
       <div className="toolbar-right">

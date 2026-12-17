@@ -629,7 +629,7 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           body: (
             <>
               <p className="tutorial-lead">
-                五章完成。随时按 Ctrl+S 保存工程；可从顶部「教程」重新打开本教程。
+                五章完成。随时按 Ctrl+S 保存工程；可从「设置 → 新手教程」或空白画布重新打开本教程。
               </p>
               <div className="tutorial-practice-card">
                 <div>

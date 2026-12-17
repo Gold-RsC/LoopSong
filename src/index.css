@@ -6327,6 +6327,9 @@ button.function-hook:disabled {
   justify-content: center;
   gap: 6px;
   max-width: min(520px, 80%);
+  margin: 12px auto 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
 }
 
 .canvas-empty-recent-label {

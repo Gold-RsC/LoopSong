@@ -1,5 +1,3 @@
-import { useTutorialStore } from '../store/tutorialStore'
-
 interface AppFooterProps {
   onOpenAbout: () => void
 }
@@ -33,17 +31,7 @@ function InfoIcon() {
   )
 }
 
-function TutorialIcon() {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-      <circle cx="8" cy="8" r="6" />
-      <path d="M6.4 6.2a1.7 1.7 0 1 1 2.6 1.3c-.7.5-1 .9-1 1.6M8 11.2h.01" strokeLinecap="round" />
-    </svg>
-  )
-}
-
 export default function AppFooter({ onOpenAbout }: AppFooterProps) {
-  const openTutorial = useTutorialStore((state) => state.openTutorial)
   return (
     <footer className="app-footer">
       <a
@@ -70,16 +58,6 @@ export default function AppFooter({ onOpenAbout }: AppFooterProps) {
       </a>
 
       <span className="app-footer-spacer" aria-hidden="true" />
-
-      <button
-        className="app-footer-about app-footer-tutorial"
-        type="button"
-        onClick={openTutorial}
-        title="打开新手教程"
-      >
-        <TutorialIcon />
-        新手教程
-      </button>
 
       <button className="app-footer-about" type="button" onClick={onOpenAbout}>
         <InfoIcon />
