@@ -39,6 +39,7 @@ import type { BlockInstance, Connection as ProjectConnection } from '../schema/p
 import { hasTriggerConnection } from '../schema/ports'
 import { wouldCreateTriggerCycle } from '../schema/triggerCycles'
 import { useEngineStore } from '../store/engineStore'
+import { resolveFrozenBlockIds } from '../lib/frozenBlocks'
 import type { RecentProjectSummary } from '../store/fileStorage'
 import { currentGraphOf, useProjectStore } from '../store/projectStore'
 import { useThemeStore } from '../store/themeStore'
@@ -397,23 +398,15 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
     return result
   }, [feedbackEdgeKinds, graph.connections])
 
-  const frozenBlockIds = useMemo(() => {
-    const result = new Set<string>()
-    const frozen = frozenBlocksRaw ?? []
-    if (frozen.length === 0) {
-      return result
-    }
-    for (const block of graph.blocks) {
-      const matched =
-        editStack.length > 0
-          ? frozen.some((id) => id === block.id || id.split('::').includes(block.id))
-          : frozen.some((id) => id === block.id || id.startsWith(`${block.id}::`))
-      if (matched) {
-        result.add(block.id)
-      }
-    }
-    return result
-  }, [editStack.length, frozenBlocksRaw, graph.blocks])
+  const frozenBlockIds = useMemo(
+    () =>
+      resolveFrozenBlockIds(
+        graph.blocks.map((block) => block.id),
+        frozenBlocksRaw,
+        editStack.length > 0,
+      ),
+    [editStack.length, frozenBlocksRaw, graph.blocks],
+  )
 
   const triggerConnectedIds = useMemo(
     () =>
