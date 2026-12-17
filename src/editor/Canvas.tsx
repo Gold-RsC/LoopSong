@@ -893,7 +893,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
   )
 
   const onDrop = useCallback(
-    (event: DragEvent<HTMLDivElement>) => {
+    (event: DragEvent<HTMLElement>) => {
       event.preventDefault()
       if (running) {
         return
@@ -963,7 +963,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
     ],
   )
 
-  const onDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
+  const onDragOver = useCallback((event: DragEvent<HTMLElement>) => {
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
   }, [])
@@ -977,6 +977,8 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       }`}
       aria-label="画布"
       ref={containerRef}
+      onDrop={onDrop}
+      onDragOver={onDragOver}
     >
       <svg className="flow-marker-defs" aria-hidden="true">
         <defs>
@@ -1087,8 +1089,6 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         connectOnClick={false}
         onNodeDragStart={beginEdit}
         onNodeDragStop={endEdit}
-        onDrop={onDrop}
-        onDragOver={onDragOver}
         isValidConnection={isValidConnection}
         multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
         minZoom={0.2}
