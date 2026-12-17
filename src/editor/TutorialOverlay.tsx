@@ -10,6 +10,7 @@ import { useEngineStore } from '../store/engineStore'
 import { useLayoutStore } from '../store/layoutStore'
 import { useProjectStore } from '../store/projectStore'
 import { useTutorialStore } from '../store/tutorialStore'
+import TutorialTriggerDemo from './TutorialTriggerDemo'
 
 interface TutorialOverlayProps {
   onLoadPractice: () => void
@@ -270,23 +271,29 @@ export default function TutorialOverlay({ onLoadPractice }: TutorialOverlayProps
       title: '三种流层与触发作用域',
       target: '.flow-layer-controls',
       body: (
-        <ul className="tutorial-list">
-          <li>底部按钮可分别显示 / 隐藏「数据流层（白）」「bool层（绿）」「触发流层（洋红）」。</li>
-          <li>
-            未接 <code>__trigger</code> 的元件每 tick 运行（根作用域）；把触发源（周期触发 /
-            启动触发 / 电平触发）接到 <code>__trigger</code>{' '}
-            后，元件只在触发有效时执行，否则冻结且不读取输入。
-          </li>
-          <li>
-            接入触发后会多出 <code>__done</code> 输出：本 tick 实际执行时为 1，可用{' '}
-            <code>__done → 下游.__trigger</code> 让多个元件在同一 tick 顺序执行；每个{' '}
-            <code>__trigger</code> 只允许一个来源。
-          </li>
-          <li>触发流层下，悬停节点或触发连线会高亮整条所属作用域；作用域节点左侧有极简色条。</li>
-          <li>
-            需要把触发用于数值运算时，使用「触发转数据」<code>triggerToData</code> 显式转成 0 / 1。
-          </li>
-        </ul>
+        <>
+          <p className="tutorial-lead">
+            白、绿、洋红三种线不是装饰，分别代表数据、bool
+            逻辑和触发作用域。下面这个小演示可以直接点着玩：
+          </p>
+          <TutorialTriggerDemo />
+          <ul className="tutorial-list tutorial-list-compact">
+            <li>
+              <b>根作用域</b>：未接 <code>__trigger</code> 的元件每 tick 执行且没有{' '}
+              <code>__done</code>；接入触发后，本 tick 实际执行时 <code>__done = 1</code>
+              ，冻结时 <code>__done = 0</code> 且不读取输入、数据输出保持。
+            </li>
+            <li>
+              <code>__done → 下游.__trigger</code> 让多个元件在同一 tick
+              顺序执行（也可扇出到多个下游）；每个 <code>__trigger</code>{' '}
+              只允许一个来源，触发依赖不能成环。真实画布中悬停节点或触发连线可高亮整条作用域。
+            </li>
+            <li>
+              跨作用域组合条件用 bool 标志 + 逻辑运算 + <code>triggerOut</code>
+              ；触发要参与数值运算时，用 <code>triggerToData</code> 显式转成 0 / 1。
+            </li>
+          </ul>
+        </>
       ),
     },
     {

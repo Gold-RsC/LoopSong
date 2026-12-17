@@ -5382,6 +5382,10 @@ button.function-hook:disabled {
   transform: translate(-50%, -50%);
 }
 
+.tutorial-card[data-tutorial-step='trigger'] {
+  width: 440px;
+}
+
 .tutorial-header {
   display: flex;
   align-items: center;
@@ -5682,4 +5686,336 @@ button.function-hook:disabled {
   gap: 8px;
   margin-top: 14px;
   pointer-events: auto;
+}
+
+/* ── 新手教程：三种流层与触发作用域交互演示 ───────────── */
+
+.tutorial-list-compact {
+  gap: 4px;
+  margin-top: 9px;
+  font-size: 11.5px;
+}
+
+.tutorial-trigger-demo {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel-2);
+}
+
+.tutorial-demo-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+
+.tutorial-layer-toggles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tutorial-layer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+  opacity: 0.62;
+}
+
+.tutorial-layer-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.tutorial-layer-chip.is-on {
+  border-color: var(--border-strong);
+  background: var(--bg-panel);
+  color: var(--text);
+  opacity: 1;
+}
+
+.tutorial-layer-swatch {
+  width: 11px;
+  height: 0;
+  border-top: 2px solid var(--signal-number);
+}
+
+.tutorial-layer-swatch.is-bool {
+  border-top-color: var(--signal-bool);
+}
+
+.tutorial-layer-swatch.is-trigger {
+  border-top-color: var(--signal-trigger);
+}
+
+.tutorial-trigger-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 3px 8px;
+  border: 1px solid rgba(232, 121, 249, 0.4);
+  border-radius: 999px;
+  background: rgba(232, 121, 249, 0.1);
+  color: var(--signal-trigger);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tutorial-trigger-switch:hover {
+  background: rgba(232, 121, 249, 0.18);
+}
+
+.tutorial-trigger-switch:not(.is-high) {
+  border-color: var(--border-strong);
+  background: var(--bg-panel);
+  color: var(--text-dim);
+}
+
+.tutorial-trigger-indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 7px currentColor;
+}
+
+.tutorial-demo-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--scope-plot-bg);
+}
+
+.demo-line {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.demo-line-trigger {
+  stroke: var(--signal-trigger);
+}
+
+.demo-line-bool {
+  stroke: var(--signal-bool);
+}
+
+.demo-line-data {
+  stroke: var(--signal-number);
+  stroke-width: 1.4;
+  stroke-dasharray: 5 4;
+  animation: tutorial-demo-data-flow 1.3s linear infinite;
+}
+
+.demo-flow-trigger {
+  stroke-dasharray: 5 4;
+  animation: tutorial-demo-trigger-flow 0.9s linear infinite;
+}
+
+@keyframes tutorial-demo-trigger-flow {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+@keyframes tutorial-demo-data-flow {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+.demo-arrow-trigger {
+  fill: var(--signal-trigger);
+}
+
+.demo-arrow-bool {
+  fill: var(--signal-bool);
+}
+
+.demo-arrow-data {
+  fill: var(--signal-number);
+}
+
+.demo-scope-ring {
+  fill: rgba(232, 121, 249, 0.04);
+  stroke: rgba(232, 121, 249, 0.48);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.demo-scope-label {
+  fill: var(--signal-trigger);
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.demo-bool-pill {
+  fill: rgba(155, 212, 157, 0.1);
+  stroke: var(--signal-bool);
+}
+
+.demo-bool-text {
+  fill: var(--signal-bool);
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.demo-trigger-source {
+  fill: rgba(232, 121, 249, 0.1);
+  stroke: var(--signal-trigger);
+  stroke-width: 1.2;
+}
+
+.demo-trigger-source-text {
+  fill: var(--signal-trigger);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.demo-data-pill {
+  fill: var(--bg-panel);
+  stroke: var(--border-strong);
+}
+
+.demo-data-text {
+  fill: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.demo-node-box {
+  fill: var(--bg-panel);
+  stroke: var(--border-strong);
+  stroke-width: 1.2;
+}
+
+.demo-node-title {
+  fill: var(--text);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.demo-node-value {
+  fill: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 9.5px;
+}
+
+.demo-port {
+  stroke: var(--bg-panel);
+  stroke-width: 1;
+}
+
+.demo-port-trigger {
+  fill: var(--signal-trigger);
+}
+
+.demo-port-data {
+  fill: var(--signal-number);
+}
+
+.demo-done-chip {
+  fill: var(--bg-panel-2);
+  stroke: var(--border-strong);
+}
+
+.demo-done-chip.is-high {
+  fill: rgba(232, 121, 249, 0.12);
+  stroke: var(--signal-trigger);
+}
+
+.demo-done-text {
+  fill: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 8.5px;
+}
+
+.demo-done-text.is-high {
+  fill: var(--signal-trigger);
+}
+
+.demo-port-label {
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.demo-port-label.is-trigger {
+  fill: var(--signal-trigger);
+}
+
+.tutorial-demo-svg.hide-data .demo-layer-data,
+.tutorial-demo-svg.hide-bool .demo-layer-bool,
+.tutorial-demo-svg.hide-trigger .demo-layer-trigger {
+  opacity: 0.1;
+}
+
+.tutorial-demo-svg.hide-data .demo-line-data,
+.tutorial-demo-svg.hide-trigger .demo-flow-trigger {
+  animation: none;
+}
+
+.tutorial-demo-svg.is-frozen .demo-flow-trigger {
+  stroke-dasharray: none;
+  opacity: 0.55;
+  animation: none;
+}
+
+.tutorial-demo-svg.is-frozen .demo-data-active {
+  opacity: 0.45;
+  animation: none;
+}
+
+.tutorial-demo-svg.is-frozen .demo-data-input {
+  opacity: 0.3;
+  animation: none;
+}
+
+.tutorial-demo-svg.is-frozen .demo-node-box {
+  stroke: var(--border);
+  stroke-dasharray: 4 3;
+}
+
+.tutorial-demo-svg.is-frozen .demo-node {
+  opacity: 0.76;
+}
+
+.tutorial-demo-status {
+  margin-top: 6px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(232, 121, 249, 0.08);
+  color: var(--text-dim);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.tutorial-demo-status.is-frozen {
+  background: var(--bg-panel);
+  color: var(--text-faint);
+}
+
+.tutorial-demo-hint {
+  margin: 5px 0 0;
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.45;
 }
