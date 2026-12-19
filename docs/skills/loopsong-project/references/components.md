@@ -1,0 +1,171 @@
+# 组件库
+
+> 对应规范第 6 节：内置组件、组件导入与自定义组件定义。
+
+## 6. 组件库
+
+> **性能提示（优先函数库）**：内置组件库与内置函数库的算法一一对应。除非用户明确要求使用组件 / 展开内部图，或需要自定义内部结构，否则内置算法优先使用函数库 `functionCall` + `builtin.module.*`，不要优先使用 `builtin.diansai-*` 组件。组件编译时会把内部图展开为基础块并每 tick 调度，函数对象则只保留一个 `functionCall` 节点调用 JS 方法，运行更快。
+
+组件是封装好的子图。实例块使用 `type: "component"`，`params.componentId` 指向组件定义；组件参数直接写在实例 `params` 的顶层。
+
+```json
+{
+  "id": "pi1",
+  "type": "component",
+  "name": "PI 电压环",
+  "position": { "x": 320, "y": 180 },
+  "params": {
+    "componentId": "builtin.diansai-pi",
+    "kp": 1.2,
+    "ki": 80,
+    "out_min": -12,
+    "out_max": 12,
+    "initial_output": 0
+  }
+}
+```
+
+注意：
+
+- 组件的输入端口默认都是必需的，必须逐条连接（或在实例 `inputValues` 中提供设定值）；组件定义中显式标了 `optional: true` 的输入可以省略（例如 SPWM 的 `phase` 外部相位输入，仅在 `phase_sync=true` 时需要连接）。实例上的 `__trigger` 是可选触发输入；接入后实例成为触发作用域节点并获得系统输出 `__done`，内部全部块继承该作用域，外层冻结时内部全部冻结且不读取输入。
+- 输出端口用组件定义中的 id，例如 `out1`、`out2`；不要用显示标签当端口 id。
+- `params.componentId` 不能省略；其余参数可以省略并使用组件默认值，但推荐写全。
+- 组件实例不再有 `trigger` 配置；未连接 `__trigger` 时位于根作用域、内部所有块每 tick 按拓扑序执行；实例接入 `__trigger` 后整个内部图受触发作用域门控，并可通过实例的 `__done → 下游.__trigger` 延续作用域。组件内部可通过 `__done → 内部节点.__trigger` 延续触发链（不算新触发源），也可接入内部触发源开启子作用域；外层冻结时内部全部冻结。
+
+### 6.1 组件随工程导入
+
+- **自定义组件定义会随工程 JSON 一起保存和导入**：定义写在 `components` 中，实例通过 `params.componentId` 引用；导入同一个工程文件即可恢复组件和实例，不需要另外导入组件库。
+- **节点坐标也会随工程保存 / 恢复**：元件、组件、函数实例以及组件内部块的 `position` 都是工程数据；生成时不要省略，也不要全部写成 `0,0`。
+- 使用内置组件时，`components` 可以留空或只放自定义组件；导入时会自动补齐内置定义及嵌套依赖。
+- 如果工程里已经有同 ID 的 `builtin.*` 旧副本，导入时会被替换成当前内置实现。
+- 自定义组件的 ID 不要以 `builtin.` 开头。
+
+### 6.2 内置组件目录
+
+连接时使用**输入 / 输出 id**；括号内是界面显示标签。
+
+#### 基础 / 滤波 / 测量
+
+| componentId                    | 名称                    | 输入                               | 输出                                                                                                                                                  | 主要参数                                                                                             |
+| ------------------------------ | ----------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `builtin.diansai-sogi`         | SOGI 正交信号发生器     | `u`（u）、`freq`（频率，**必需**） | `alpha`（α）、`beta`（β）                                                                                                                             | 无                                                                                                   |
+| `builtin.diansai-soft-start`   | 软启动                  | `in1`（目标值）                    | `out1`（软启动输出）                                                                                                                                  | `step=0.01`、`start=0`                                                                               |
+| `builtin.diansai-sliding`      | 滑动平均滤波（5点）     | `in1`（x）                         | `out1`（y）                                                                                                                                           | `initial=0`、`out_min=-1e6`、`out_max=1e6`                                                           |
+| `builtin.diansai-kalman`       | Kalman 滤波             | `in1`（测量值）                    | `out1`（滤波值）                                                                                                                                      | `Q=1e-4`、`R=0.01`、`out_min=-1e6`、`out_max=1e6`、`initial_value=0`                                 |
+| `builtin.diansai-harmonic`     | 谐波抑制滤波（2/3/5次） | `in1`（x）                         | `out1`（y）                                                                                                                                           | `gain_2=1`、`gain_3=1`、`gain_5=1`、`grid_freq=50`、`out_min=-1e6`、`out_max=1e6`、`initial_value=0` |
+| `builtin.diansai-spll`         | SOGI 单相锁相环         | `in1`（u）                         | `out1`（fo/Hz）、`out2`（θ/rad）、`out3`（sin）、`out4`（cos）、`out5`（u_Q）、`out6`（u_D）                                                          | `grid_freq=50`、`omega_n=125.663704`、`zeta=0.707`                                                   |
+| `builtin.diansai-sin-analyzer` | 正弦分析器              | `in1`（采样值）                    | `out1`（rms）、`out2`（freq）、`out3`（amplitude）、`out4`（theta）、`out5`（rms_total）、`out6`（dc_offset）、`out7`（data_ready）、`out8`（locked） | `grid_freq=50`、`min_freq=45`、`max_freq=55`、`zcd_threshold=0.01`                                   |
+| `builtin.diansai-power-meter`  | 单相功率计              | `in1`（v）、`in2`（i）             | `out1`（P）、`out2`（Q）、`out3`（S）、`out4`（PF）、`out5`（Vrms）、`out6`（Irms）、`out7`（freq）、`out8`（data_ready）、`out9`（locked）           | `grid_freq=50`、`min_freq=45`、`max_freq=55`                                                         |
+| `builtin.diansai-dc-meter`     | DC Meter 直流测量       | `in1`（采样值）                    | `out1`（average）、`out2`（ripple）、`out3`（min_value）、`out4`（max_value）、`out5`（data_ready）                                                   | `window_size=1000`；0 表示无限窗口                                                                   |
+
+`builtin.diansai-sin-analyzer.out7`、`power-meter.out8` 是单 tick 触发脉冲；`dc-meter.out5` 在 `window_size>0` 时也是单 tick 触发脉冲，在 `window_size=0`（无限窗口）时保持高电平。上述触发输出为 `trigger` 类型，可以直接接组件 / 元件的 `__trigger` 或布尔使能输入；`sin-analyzer.out8` / `power-meter.out9` 的 `locked` 为 `bool`，其余端口按 `number` 处理。内置组件内部块的旧参数已迁移到统一的 `inputValues`。
+
+#### 控制器
+
+| componentId            | 名称            | 输入                                                                       | 输出                                      | 主要参数                                                                     |
+| ---------------------- | --------------- | -------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `builtin.diansai-p`    | P 控制器        | `r`、`y`                                                                   | `u`                                       | `kp=1`、`out_min=-10`、`out_max=10`                                          |
+| `builtin.diansai-pi`   | PI 控制器       | `r`、`y`                                                                   | `u`                                       | `kp=1`、`ki=50`、`out_min=-10`、`out_max=10`、`initial_output=0`             |
+| `builtin.diansai-pd`   | PD 控制器       | `r`、`y`                                                                   | `u`                                       | `kp=1`、`kd=0.001`、`out_min=-10`、`out_max=10`、`initial_output=0`          |
+| `builtin.diansai-pid`  | PID 控制器      | `r`、`y`                                                                   | `u`                                       | `kp=1`、`ki=50`、`kd=0.001`、`out_min=-10`、`out_max=10`、`initial_output=0` |
+| `builtin.diansai-pr`   | PR 控制器       | `r`、`y`                                                                   | `u`                                       | `kp=1`、`kr=100`、`f0=50`、`out_min=-10`、`out_max=10`                       |
+| `builtin.diansai-qpr`  | QPR 控制器      | `r`、`y`                                                                   | `u`                                       | `kp=1`、`kr=100`、`f0=50`、`wc=5`、`out_min=-10`、`out_max=10`               |
+| `builtin.diansai-mppt` | MPPT 扰动观察法 | `v`（输入电压）、`i`（输入电流）                                           | `d`（占空比）                             | `step=0.01`、`min_duty=0`、`max_duty=1`、`period=1000`                       |
+| `builtin.diansai-spwm` | SPWM 调制器     | `amp`（调制比 0~1）、`freq`（输出频率 Hz）、`phase?`（外部相位 rad，可选） | `duty`（占空比）、`theta`（本拍相位 rad） | `pwm_freq=20000`、`phase_sync=false`                                         |
+
+`builtin.diansai-spwm` 对齐模板 `control/ac/spwm`，是纯调制器，不包含测量与控制器：
+
+- 每个 PWM 周期调用一次；仿真中工程 `tickRate` 应与 `pwm_freq` 一致（默认都是 `20000`）。
+- 调制公式：`duty = clamp(0.5 + 0.5 * amp * Sin_Lut_Get(theta), 0.02, 0.98)`；`amp` 内部限幅到 `[0, 1]`，对应 `SPWM_Set_Amplitude`。
+- `freq` 对应 `SPWM_Set_Frequency`：每拍更新 `delta = 2π * freq / pwm_freq`。
+- 默认使用内部相位累加器：每拍输出当前 `theta` 后推进 `delta`，超过 `2π` 时减去 `2π`。
+- `phase_sync=true` 时每拍把 `phase` 输入归一化到 `[0, 2π)` 后作为本拍相位，对应 `SPWM_Set_Phase`；此时应连接 `phase` 输入，若未连接按 0 处理（该端口在定义中为可选，不连接不会报错）。默认 `phase_sync=false` 时 `phase` 可省略。
+- 典型组合：`Sin_Analyzer -> PI / QPR -> amp`；并网时 `SPLL -> phase`（打开 `phase_sync`）并可将 `SPLL.fo -> freq`。输出 `duty` 可直接接全桥 / 半桥功率级的 `d` 输入。
+
+#### 功率级
+
+| componentId                              | 名称                     | 输入                        | 输出                                                | 主要参数                                                                                              |
+| ---------------------------------------- | ------------------------ | --------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `builtin.diansai-half-bridge-buck`       | 半桥 Buck 开关电路       | `d`（占空比）、`vin`（Vin） | `v_out`、`i_L`、`i_C`、`i_load`、`i_in`             | `L=1e-4`、`C=4.7e-4`、`dead_time=0.5`（µs）、`fsw=20000`、`R=10`、`no_load=false`、`iL0=0`、`vout0=0` |
+| `builtin.diansai-half-bridge-boost`      | 半桥 Boost 开关电路      | `d`、`vin`                  | `v_out`、`i_L`、`i_C`、`i_load`、`i_in`             | `L=2.2e-4`、`C=4.7e-4`、`dead_time=0.5`、`fsw=20000`、`R=50`、`no_load=false`、`iL0=0`、`vout0=0`     |
+| `builtin.diansai-four-switch-buck-boost` | 四管 Buck-Boost 开关电路 | `d`、`vin`                  | `v_out`、`i_L`、`i_C`、`i_load`、`i_in`             | `L=2.2e-4`、`C=4.7e-4`、`dead_time=0.5`、`fsw=20000`、`R=50`、`no_load=false`、`iL0=0`、`vout0=0`     |
+| `builtin.diansai-full-bridge-inverter`   | 全桥单相逆变开关电路     | `d`（0.5 为零输出）、`vin`  | `v_out`、`i_L`、`i_C`、`i_load`、`i_in`、`v_bridge` | `L=0.002`、`C=1e-5`、`dead_time=0.5`、`fsw=20000`、`R=12`、`no_load=false`、`iL0=0`、`vout0=0`        |
+
+功率级注意事项：
+
+- 使用平均开关模型，`fsw` 只参与死区占空比折算，不产生 PWM 纹波。
+- 空载请勾选 `no_load=true`，不要用超大 `R` 代替；非空载 `R=0` 是短路，可能产生非有限值。
+- 空载理想 LC 无阻尼，Buck 可能围绕 `d·Vin` 振荡，Boost / Buck-Boost 可能持续爬升，这是模型特性。
+- 输出电压是电容电压；`i_C` 是电容电流；`i_load = v_out / R`（空载为 0）。
+
+### 6.3 自定义组件定义
+
+自定义组件必须完整写在 `components` 中：
+
+```json
+{
+  "id": "ex.scale",
+  "name": "比例环节",
+  "description": "y = k · u",
+  "inputs": [{ "id": "in1", "label": "u" }],
+  "outputs": [{ "id": "out1", "label": "y" }],
+  "params": [{ "id": "k", "label": "增益 K", "kind": "number", "defaultValue": 2, "step": 0.1 }],
+  "blocks": [
+    {
+      "id": "in",
+      "type": "componentInput",
+      "name": "输入 in1",
+      "position": { "x": 0, "y": 0 },
+      "params": { "portId": "in1" }
+    },
+    {
+      "id": "gain",
+      "type": "gain",
+      "name": "增益",
+      "position": { "x": 220, "y": 0 },
+      "params": { "k": { "$param": "k" } }
+    },
+    {
+      "id": "out",
+      "type": "componentOutput",
+      "name": "输出 out1",
+      "position": { "x": 440, "y": 0 },
+      "params": { "portId": "out1" }
+    },
+    {
+      "id": "k-src",
+      "type": "componentParam",
+      "name": "参数 k",
+      "position": { "x": 0, "y": 180 },
+      "params": { "paramId": "k" }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "from": { "blockId": "in", "port": "y" },
+      "to": { "blockId": "gain", "port": "u" }
+    },
+    {
+      "id": "c2",
+      "from": { "blockId": "gain", "port": "y" },
+      "to": { "blockId": "out", "port": "u" }
+    }
+  ]
+}
+```
+
+组件定义规则：
+
+- `inputs` / `outputs` 中每个接口都必须在内部图里有一个对应的 `componentInput` / `componentOutput` 接口块，且只能有一个。
+- `inputs` / `outputs` 端口可声明 `kind: "number" | "bool" | "trigger"`（缺省 `"number"`）；`bool` / `trigger` 端口按对应信号语义传播和着色，其输入 `inputValues` 只能是 `0` 或 `1`。
+- 每个 `params` 项都必须在内部图里有一个 `componentParam` 源块，且 `paramId` 匹配。
+- 接口块的 `portId` 必须匹配组件接口 id。
+- 内部元件参数绑定组件参数用 `{ "$param": "参数id" }`；该写法只能出现在组件定义内部。
+- 组件内部不支持 `scope` 与 `probe`（示波器 / 数显笔只能在顶层）。
+- 嵌套组件必须在同一工程的 `components` 中，或使用可自动补齐的内置组件。
+- 组件定义不能直接声明保留系统端口名 `__trigger` / `__done`；触发输入 `__trigger`、条件性完成输出 `__done` 只存在于组件实例上，由引擎自动附加。
+- 组件实例必须连接所有必需输入，或在实例 `inputValues` 中提供设定值；定义中标记 `optional: true` 的输入可以省略，未连接时内部读到 0。
+- `componentInput` 接口块的 `in` 输入由外部实例连线在展开时自动接入，不需要也不应在组件定义内部连接；`componentOutput` 接口块的 `u` 输入必须在组件内部连接。
+
+---

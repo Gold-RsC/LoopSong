@@ -5,49 +5,46 @@ description: 为 LoopSong 创建、修改或排查控制系统工程 JSON。Use 
 
 # LoopSong 工程生成与调试
 
-用于帮助用户构建或修复 LoopSong 工程文件（单个 `version: 1` 的 UTF-8 JSON）。本 skill 只负责**生成 / 修改工程 JSON** 以及**根据诊断与仿真结果协作调试**，不负责界面操作或快捷键说明。
+本 Skill 用于生成、修改与调试 LoopSong 控制系统工程 JSON（单个 `version: 1` 的 UTF-8 文件）。
 
-本目录是**自包含 Skill**：`SKILL.md` + `AI_PROJECT_GUIDE.md`。将整个 `loopsong-project` 目录复制到其他项目的 `.claude/skills/loopsong-project/`（或任意 AI 工具可读取的 skills 目录）即可直接使用，不依赖 LoopSong 仓库中的其他文件。
+本目录是**自包含 Skill**：`SKILL.md` + `references/`。将整个 `loopsong-project` 目录复制到目标项目的 `.claude/skills/loopsong-project/`（或任意 AI 工具可读取的 skills 目录）即可直接使用，不依赖 LoopSong 仓库中的其他文件。
 
-## 工作流程
+## 参考文件导航
+
+按任务需要读取对应文件，无需一次载入全部：
+
+| 文件                                                           | 内容                                                                                              | 何时读取                                   |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| [`references/project-format.md`](references/project-format.md) | 交付标准、最小工程、顶层结构与 ID 规则、块实例、连线与执行语义                                    | 生成或修改任何工程前必读                   |
+| [`references/blocks.md`](references/blocks.md)                 | 基础元件库：信号源、触发、数学 / 对象、逻辑、示波器 / 数显笔、兼容块                              | 选择或连接基础元件时                       |
+| [`references/components.md`](references/components.md)         | 内置组件目录、组件随工程导入、自定义组件定义                                                      | 使用内置组件或封装自定义组件时             |
+| [`references/functions.md`](references/functions.md)           | 对象式函数对象、`init` / getter、内置函数目录、自定义函数与旧 `userFunction` 兼容                 | 使用函数库或编写自定义函数时               |
+| [`references/building.md`](references/building.md)             | 仿真搭建：tickRate、开环 / 闭环、级联、功率级、constexpr、可读性 / 组件化硬性规则、布局、完整示例 | 设计拓扑与搭建仿真时                       |
+| [`references/cli.md`](references/cli.md)                       | 命令行仿真、布局检查、信号导出与参数覆盖                                                          | 需要校验、试跑或参数扫描时                 |
+| [`references/validation.md`](references/validation.md)         | 导入流程、语义校验、常见错误修复、生成前检查清单                                                  | 导入失败、校验报错或交付前自检时           |
+| [`references/debugging.md`](references/debugging.md)           | 运行时诊断字段、问题分类与协作调试流程                                                            | 用户反馈运行错误、波形异常或需要迭代修正时 |
+| [`references/maintenance.md`](references/maintenance.md)       | 规范维护清单                                                                                      | 仅在维护 LoopSong 自身规范 / 内置库时参考  |
+
+## 工作流
 
 1. **明确任务**
-   - 新建工程：确认控制对象、目标指标、关键参数、观测信号与仿真节拍；信息不足时采用合理默认值并在生成后简要说明关键假设。
-   - 修改已有工程：保留与需求无关的 block id、实例 id、布局与组件定义，只改必要部分。
-   - 排查问题：先读取用户提供的工程 JSON 与诊断 / 运行错误，再定位到具体元件、端口、tick、输入或参数。
-
-2. **读取权威规范**
-   - 开始生成或修改前，优先阅读本目录内的 `AI_PROJECT_GUIDE.md`。它规定了完整 schema、内置元件 / 组件 / 函数对象目录、触发作用域、反馈延迟、布局与验收清单。
-   - 本 skill 与指南冲突时，以同目录的 `AI_PROJECT_GUIDE.md` 为准。
-
-3. **搭建工程**
-   - 根节点固定 `version: 1`，包含 `meta`、`global`、`blocks`、`connections`、`components`（以及可选的 `functionModules` / `functionInstances`）；不写注释、`NaN`、`Infinity`、`undefined`。
-   - 能使用内置函数对象完成的功能优先使用 `functionCall` + `builtin.module.*`，避免不必要地展开大型内置组件。
-   - 控制器 / 测量 / 滤波 / 功率级等子系统按指南第 8.7 节封装为组件，避免顶层暴露大量控制内部块；自定义组件必须写入 `components`，自定义函数对象必须完整写入 `functionModules`。
-   - 正确设置触发关系：每个 `__trigger` 只能有一个来源；触发依赖不允许成环；`__done` 只延续触发，不算新的触发源；跨作用域条件用 bool 标志 + 逻辑 / 触发转换解耦。
-   - 数据 / bool 反馈环可直接连接，不要为了“断开反馈环”添加 `unitDelay`；仅在算法确实需要一拍状态延迟时使用 `unitDelay`。
-   - 按指南布局规范摆放节点：组件输入接口在左、输出接口在右，节点不重叠并留出走线空间。
-
-4. **校验与试跑（可选，在 LoopSong 仓库环境中）**
-   - 检查布局：
-     ```bash
-     npm run sim -- -p <工程.json> --audit-layout --quiet
-     ```
-   - 编译并运行一段仿真：
-     ```bash
-     npm run sim -- -p <工程.json> --seconds 2 --json <result.json> --quiet
-     ```
-   - 需要观察信号或发现信号名问题时可使用 `--list-signals`；需要覆盖参数试跑时可使用 `--set blockId.param=value`。
-   - 若当前环境没有 LoopSong 仓库或命令行工具，按 `AI_PROJECT_GUIDE.md` 第 10 节逐项自检。
-
+   - 新建工程：确认控制对象、目标指标、关键参数、观测信号与仿真节拍；信息不足时选用合理默认并说明关键假设。
+   - 修改已有工程：保留与需求无关的 block id、实例 id、布局与组件定义。
+   - 排查问题：先读取用户提供的工程 JSON 与诊断 / 运行错误。
+2. **按导航读取规范**
+   - 生成 / 修改前先读 `references/project-format.md`，再按使用内容读取 `blocks` / `components` / `functions` 与 `building`。
+   - 需要命令行校验时读 `references/cli.md`；校验或运行报错时读 `references/validation.md` 与 `references/debugging.md`。
+3. **产出完整工程 JSON**
+   - 根节点固定 `version: 1`，包含完整 `blocks` / `connections` 及必要的 `components` / `functionModules` / `functionInstances`。
+   - 优先使用 `functionCall` + `builtin.module.*` 内置函数对象，按规范组件化，遵守触发作用域与反馈延迟规则。
+4. **校验与试跑（环境支持时）**
+   - 在 LoopSong 仓库中可用 `npm run sim -- -p <工程.json> --audit-layout --quiet` 与 `--seconds 2 --json ...` 校验试跑；没有命令行工具时按 `references/validation.md` 的检查清单逐项自检。
 5. **协作调试**
-   - 用户反馈校验错误、运行错误或波形不符合预期时，依据诊断中的元件 id / 类型、端口、tick、输入与参数修改完整 JSON。
-   - 若诊断指向 NaN / Inf、定义域、溢出、反馈发散或函数对象源码错误，优先修正对应参数、拓扑或表达式，再返回完整工程 JSON。
-   - 不输出界面操作步骤、菜单路径或快捷键；只提供修正后的工程 JSON 与必要的参数 / 假设说明。
+   - 按 `references/debugging.md` 根据诊断定位并返回修正后的完整 JSON。
 
-## 交付约束
+## 核心约束
 
-- 默认输出完整工程 JSON（单个 `.json` 文件）；不要在 JSON 中加入解释性文字。
-- 不修改 LoopSong 内置组件 / 函数对象定义，也不要求把内置内容写入本地组件库 / 函数库。
-- 不凭空发明不存在的元件类型、组件 id、函数模块 id 或端口 id。
-- 保留用户明确要求保留的工程设置、已有实例状态配置（如 `functionInstances.initArgs`）与布局。
+- 默认只交付完整工程 JSON；不凭空发明元件 / 组件 / 函数模块 id 或端口 id。
+- 不修改内置组件 / 函数对象定义，也不要求把内置内容写入本地组件库 / 函数库。
+- 触发关系单父来源、不允许触发环；数据 / bool 反馈环直接连接，不要额外插入 `unitDelay`。
+- 不输出界面操作步骤、菜单路径或快捷键说明；只提供工程 JSON 与必要的参数 / 假设说明。

@@ -1,16 +1,22 @@
 # LoopSong Skills
 
-- [`loopsong-project`](loopsong-project/)：LoopSong 工程 JSON 的生成、修改与协作调试 Skill。
+- [`loopsong-project`](loopsong-project/)：LoopSong 工程 JSON 的生成、校验与协作调试 Skill。
 
 ## 使用方式
 
-整个 `loopsong-project` 目录是自包含的：包含入口 `SKILL.md` 与完整规范 `AI_PROJECT_GUIDE.md`，不依赖 LoopSong 仓库的其他文件。
-
-复制到任意项目即可使用：
+整个 `loopsong-project` 目录是自包含的：入口为 `SKILL.md`，详细规范按主题拆分在 `references/` 下，不依赖 LoopSong 仓库的其他文件：
 
 ```text
 <目标项目>/.claude/skills/loopsong-project/SKILL.md
-<目标项目>/.claude/skills/loopsong-project/AI_PROJECT_GUIDE.md
+<目标项目>/.claude/skills/loopsong-project/references/project-format.md
+<目标项目>/.claude/skills/loopsong-project/references/blocks.md
+<目标项目>/.claude/skills/loopsong-project/references/components.md
+<目标项目>/.claude/skills/loopsong-project/references/functions.md
+<目标项目>/.claude/skills/loopsong-project/references/building.md
+<目标项目>/.claude/skills/loopsong-project/references/cli.md
+<目标项目>/.claude/skills/loopsong-project/references/validation.md
+<目标项目>/.claude/skills/loopsong-project/references/debugging.md
+<目标项目>/.claude/skills/loopsong-project/references/maintenance.md
 ```
 
-之后让 AI 根据用户需求生成或修复 LoopSong 工程 JSON 即可；如果目标项目同时包含 LoopSong 源码与 `npm run sim`，Skill 会自动使用命令行仿真做校验与试跑。
+复制整个 `loopsong-project` 目录即可直接使用。AI 会先读 `SKILL.md`，再按任务类型读取对应参考文件；如果目标项目包含 LoopSong 源码与 `npm run sim`，还可进行命令行校验与试跑。

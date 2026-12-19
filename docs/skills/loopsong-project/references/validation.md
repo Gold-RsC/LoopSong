@@ -1,0 +1,109 @@
+# 校验与常见错误
+
+> 对应规范第 9–10 节：导入流程、语义校验、常见错误修复与生成前检查清单。
+
+## 9. 导入、校验与常见错误
+
+与用户协作调试约定：
+
+- AI 只负责产出 / 修改完整工程 JSON；导入、运行和界面操作由用户完成，不需要也不应输出快捷键或界面操作步骤说明。
+- 工程为单个 UTF-8 `.json` 文件（`version: 1`）；`meta.updatedAt` 由软件维护，不影响生成语义；其余字段保持第 2 节契约。
+- 用户反馈校验或运行问题时，依据诊断中的元件 id / 类型、端口、tick、输入值与参数定位并修正完整 JSON，再交给用户重新导入。
+- 工程必须自包含、可重复导入运行；不依赖浏览器本地保存、草稿恢复、最近工程等界面功能来保证正确性。
+
+导入与校验流程：
+
+1. 生成并返回完整的 `.json` 工程文件。
+2. 由用户导入 LoopSong。
+3. 若校验或编译失败，诊断会按字段路径或元件 / 端口列出错误；据此修改 JSON。
+4. 修复后返回完整工程 JSON，由用户重新导入运行。
+
+运行错误定位：
+
+- 运行时出现 `NaN` / `±Infinity`，或块函数抛出异常，仿真会立即停止，并在诊断中给出元件名与类型、输出端口、tick / 时间、当时的输入值、参数值以及可能原因。
+- 常见原因：除以 0、`sqrt` / `ln` 等定义域外运算、数值溢出、反馈发散、旧函数实现抛错，以及函数对象源码解析失败、`init` 初始化失败或方法执行失败。
+- `divide` / `mod` 块在分母为 0 时按约定输出 0；如果希望暴露问题，应让后续运算产生非有限值，或改用函数实现并显式抛错。
+- 错误发生后仿真是从半完成 tick 停止的；修正参数或拓扑后应让用户从干净状态重新运行验证。
+
+内置解析：
+
+- 组件实例的 `componentId` 是 `builtin.*` 时，自动补定义；
+- `functionCall` 节点的 `params.moduleId` 是 `builtin.module.*` 时，自动补齐对应内置函数对象模块定义；
+- 旧 `userFunction` 块的 `params.functionId` 是内置旧函数 id 时，按兼容路径自动展开；
+- 自定义组件 / 自定义函数对象不会被猜测，必须完整提供（组件写入 `components`，函数对象写入 `functionModules`）；
+- 如果工程里已有同 ID 的 `builtin.*` 组件或 `builtin.module.*` 函数对象旧副本，导入时会被替换成当前内置实现；
+- 工程再次导出时会把补齐的内置定义一并写出；如需保持生成文件精简，可以不写或删除 `components` 中 id 以 `builtin.` 开头的项，以及 `functionModules` 中 id 以 `builtin.` 开头的内置函数对象，导入时仍会自动补齐。
+
+常见错误：
+
+| 现象 / 诊断                                                            | 原因与修复                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `未知元件类型「xxx」`                                                  | `type` 拼写错误；参考第 5 节。                                                                                                                                                                                                                          |
+| `引用的组件不存在`                                                     | 自定义组件的完整定义没有放进 `components`。                                                                                                                                                                                                             |
+| `必需输入 xx 未连接`                                                   | 补齐连线或在 `inputValues` 中填写设定值；组件实例的所有必需输入都必须连接或设定（`__trigger` 除外）。                                                                                                                                                   |
+| `端口 xx 被重复连接`                                                   | 一个输入端口只能接一条线；用 `sum` 汇合。                                                                                                                                                                                                               |
+| `触发输入 __trigger 只能连接一个触发来源` / `作用域汇合`               | 每个 `__trigger` 只允许一个来源；多条触发链汇合被拒绝，请用 bool 标志 + 逻辑运算 + `triggerOut` 解耦后接唯一 `__trigger`。                                                                                                                              |
+| `触发依赖不能形成环路`                                                 | 触发不是数据，不允许触发回边/触发环；改用 bool / 数据标志跨作用域，或把反馈改为数据 / bool 环。                                                                                                                                                         |
+| `只有接入 __trigger 的节点才提供 __done 输出`                          | 根作用域节点没有 `__done`；先为该节点接入触发源 / 上游 `__done`，或删除失效的 `__done` 连线。                                                                                                                                                           |
+| `连线 ... 源端口不存在` / `目标端口不存在`                             | 端口 id 拼写错误；组件窗口用 `out1` 而不是标签；getter 输出端口必须已在其 `params.outputs` 中选择。                                                                                                                                                     |
+| `重复的元件 id` / `重复的连线 id`                                      | ID 在同一张图内必须唯一。                                                                                                                                                                                                                               |
+| `组件接口 ... 没有接口块`                                              | 组件定义缺少 `componentInput` / `componentOutput` 别名块。                                                                                                                                                                                              |
+| `组件接口 id 重复` / `参数 id 重复或保留`                              | 组件接口或参数 id 冲突；组件接口不能使用保留系统端口名 `__trigger` / `__done`，组件参数不能叫 `componentId`。                                                                                                                                           |
+| `组件存在循环引用`                                                     | 组件嵌套不能形成环。                                                                                                                                                                                                                                    |
+| `组件内部暂不支持示波器 / 数显笔`                                      | 把 `scope` 或 `probe` 移到顶层；组件内部只能放可执行的数据处理 / 控制块。                                                                                                                                                                               |
+| `函数定义无效` / `必须绑定 Update`                                     | 旧 `userFunction` 需补齐 `functionDefinition`、`implementation` 与 `bindings.update`；新工程改用 `functionCall` + `functionModules`。                                                                                                                   |
+| `函数对象「...」没有方法「xxx」`                                       | 检查 `params.moduleId`、`params.method` 是否存在于工程 `functionModules` 或内置 `builtin.module.*`；`setGains` / `setOutput` / `setFrequency` / `getOutput` 等动态 setter 已移除，初始化配置改走 `functionInstances.initArgs`，读状态改用 getter 节点。 |
+| `函数对象模块 ...`（重复 id / 方法名 / 参数 id / 缺少源码 / 保留端口） | 按第 7.2 节规则修正：模块 id、方法名、参数 id 唯一；`source` 非空；方法、getter 字段与参数 id 不能使用保留系统端口名。                                                                                                                                  |
+| 函数对象模块缺少 getter 警告 / 源码中未找到 getter 函数                | 每个函数对象模块必须提供特殊固定钩子 getter（默认 `get`），并在 `getter.fields` 声明可选输出字段；新工程请补齐。                                                                                                                                        |
+| `getter 字段「xxx」不存在` / getter 输出字段选择无效                   | `functionCall.params.outputs` 必须是模块 `getter.fields` 中 id 的数组（无重复）；getter 节点只生成已选字段的输出端口。                                                                                                                                  |
+| `连线 ... 类型不匹配`                                                  | 触发输出只能连接触发输入或 bool 使能输入；`number` / `bool` 等非触发输出不能连接触发输入；触发输出不能连接 `number` 输入。触发转数据用 `triggerToData`，数据/bool 转触发用 `triggerOut`。                                                               |
+| `输入设定值端口 ... 不存在或不支持设定值`                              | `inputValues` 的键必须是有效的普通输入端口 id，且不能包含 `__trigger` / `__done`；端口接线后对应设定值自动停用。                                                                                                                                        |
+| 输出非有限数值（NaN / Inf）                                            | 检查除零、发热 / 指数溢出、短路负载；引擎会在运行时中断并报错。                                                                                                                                                                                         |
+| `constexpr ... 将按普通元件运行`                                       | 标记但输入不是常数 / 组件内部未全部标记；去掉标记或补齐常数条件。                                                                                                                                                                                       |
+| 波形不动 / 一直是 0                                                    | 检查参考源参数、必需输入是否连接、组件是否被 `__trigger` 门控；作用域节点被冻结时不读取输入。                                                                                                                                                           |
+
+---
+
+## 10. 生成前检查清单
+
+- [ ] 根对象 `version` 为 `1`，`meta.name`、`meta.createdAt`、`meta.updatedAt` 非空。
+- [ ] `global.tickRate` 是 1–1,000,000 的整数；`global.mode` 默认必须是 `"realtime"`，只有用户明确要求离线批量 / 尽快运行时才写 `"max"`。
+- [ ] 每个块都有 `id`、`type`、`name`、`position`、`params`（旧的块级 `trigger` 字段已废弃，不要再写）。
+- [ ] 所有 `id` 在同一张图内唯一；所有 `connection.id` 唯一。
+- [ ] 每个输入端口最多一条连线；所有必需输入已连接或已通过 `inputValues` 提供设定值；bool / trigger 输入的设定值只能是 `0` / `1`。
+- [ ] 端口 id 使用定义中的 id，不是界面标签。
+- [ ] 所有组件实例都写了 `params.componentId`；自定义组件定义完整；端口 `kind`（number/bool/trigger）与实际信号语义一致。
+- [ ] 所有组件实例必需输入已连接或已在 `inputValues` 中提供设定值；需要门控时连接 `__trigger`；每个 `__trigger` 只有一个来源，触发链用 `__done → __trigger` 串联或扇出，不存在触发环。
+- [ ] 根作用域节点（未接 `__trigger`）没有也不使用 `__done`；接入 `__trigger` 的节点才通过系统输出 `__done` 延续作用域；组件定义不声明 `__trigger` / `__done`。
+- [ ] 内置算法优先使用函数库：与内置组件能力等价时使用 `functionCall` + `builtin.module.*` 而不是 `builtin.diansai-*` 组件，以减少运行时展开块并提高仿真速度。
+- [ ] 函数调用节点写 `params.{moduleId, method, instanceId}`；自定义函数对象完整写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐；`methods` 的 `inputs` / `outputs` 与 template 源码行为严格一致（无返回值则无输出端口，`dataReady` 等触发方法输出声明 `kind: "trigger"`）；不调用已移除的动态 setter；需要初始化参数时写入 `functionInstances`（按 `module.params` 顺序传 `init`，运行中不动态改）。
+- [ ] 自定义函数对象必须导出 `init` 与特殊 getter（默认 `get`），JSON 写入 `getter: {name,label?,fields:[...]}`；getter 调用节点写 `params.method` 为 getter 名并写 `params.outputs` 选中字段；同 tick 更新后读取用 `update.__done → getter.__trigger`（此时 update 已接入 `__trigger`）。
+- [ ] 连线类型合法：触发输出只连接触发输入或 bool 使能输入，非触发输出不连接触发输入，触发输出不连接 `number` 输入；触发用于数值计算时经 `triggerToData` 显式转 0/1。
+- [ ] `scope` 与 `probe`（数显笔）只出现在顶层；`scope` 至少连接一个通道，`probe` 的 `u` 已连接或设定。
+- [ ] 数据 / bool 反馈环直接连接即可；没有为了“断开反馈环”而滥用 `unitDelay`，只有算法明确需要一拍状态（历史值 / 延迟线）时才使用；触发边不构成反馈环。
+- [ ] 可读性硬性检查：顶层没有 PI / QPR / 误差求和 / 控制滤波 / 限幅等控制内部块；所有反馈通过组件输入接入；任一层块数 ≤ 12 且闭环子系统 ≤ 2；否则必须重写，不得输出扁平工程。
+- [ ] 常量源之外没有随意标记 constexpr；被 `__trigger` 门控的块、`functionCall`（含 getter）与 `probe` 不标记 constexpr。
+- [ ] 文件可被 JSON 解析，没有注释、尾逗号、NaN、Infinity。
+- [ ] 每个块的 `position` 明确，节点不重叠、间距合理，组件输入接口在左、输出接口在右。
+- [ ] 已用 `npm run sim -- -p <工程.json> --audit-layout --quiet` 通过布局检查。
+- [ ] 已用 `npm run sim -- -p <工程.json> -n <本次运行的 tick 数> --quiet` 或浏览器导入验证过编译与运行。
+
+可直接给生成 AI 的任务模板：
+
+```text
+你是 LoopSong 工程生成器。只输出一个 JSON 文件，不要输出解释或 Markdown 代码围栏。
+严格遵守本 Skill 的工程规范与校验规则。
+目标：<描述控制对象、拓扑、指标、仿真时长与要观察的量>。
+要求：内置算法优先使用函数库 functionCall（内置 builtin.module.*）而不是内置组件，运行速度更快；只有用户明确要求组件时才使用内置组件，使用内置组件时只写 params.componentId，不需要展开内部定义；
+global.mode 默认写 "realtime"，只有用户明确要求离线批量 / 尽快运行时才写 "max"；
+使用自定义组件时完整写入 components；所有必需输入都要连接或在 inputValues 中填写设定值；
+使用函数调用时写 functionCall 引用 moduleId / method / instanceId；自定义函数对象完整写入 functionModules（必须提供 init 与 getter 元数据及源码 getter），内置 builtin.module.* 可省略；需要初始化参数时写入 functionInstances；getter 节点在 params.outputs 写选中字段；
+bool / trigger 输入的设定值只能是 0 或 1；组件接口端口按需声明 kind（number/bool/trigger），不使用保留系统端口名 __trigger / __done；
+触发作用域：未接 __trigger 的节点处于根作用域且没有 __done；接入 __trigger 后获得 __done，用 __done → 下游.__trigger 延续作用域，不允许多个来源汇合、不允许触发回边成环；跨作用域条件用 bool 标志 + 逻辑运算 + triggerOut 解耦；触发转数值用 triggerToData；
+数据 / bool 反馈环直接连线即可，不要为了“断开反馈环”添加 unitDelay；触发边不可成环；只有算法明确需要一拍延迟或历史状态时才使用 unitDelay；
+如果顶层块数超过 12、闭环子系统超过 2，或控制器内部算法直接出现在顶层，必须先封装为组件并重新自检；
+不得输出“能运行但扁平”的工程；
+最后按第 10 节检查清单自检；环境允许时用 npm run sim -- -p <文件> -n 100 --quiet 做一次无界面运行验证。
+```
+
+---

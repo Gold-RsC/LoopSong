@@ -73,7 +73,8 @@ npm run sim -- --help
 
 ## 文档
 
-- [LoopSong 工程 Skill](docs/skills/loopsong-project/SKILL.md)：自包含的 AI 工程生成与协作调试 Skill，可整体复制到其他项目使用（同目录内含 [AI_PROJECT_GUIDE.md](docs/skills/loopsong-project/AI_PROJECT_GUIDE.md) 完整规范）
+- [用户教程](docs/tutorial.md)：从第一个控制回路到仿真、示波器、组件、函数、触发作用域与文件管理的完整上手说明
+- [LoopSong 工程 Skill](docs/skills/loopsong-project/SKILL.md)：自包含的 AI 工程生成与协作调试 Skill，可整体复制到其他项目使用；规范按主题拆分在 `references/`（工程格式 / 元件 / 组件 / 函数 / 仿真搭建 / 命令行 / 校验 / 调试 / 维护）
 - [CHANGELOG.md](CHANGELOG.md)：版本更新记录
 - [LICENSE](LICENSE)：MIT License
 

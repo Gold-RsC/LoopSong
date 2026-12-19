@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { blockDefinitions } from '../../src/blocks/catalog'
 import { hydrateBuiltinProject } from '../../src/components/hydrate'
@@ -8,13 +10,38 @@ import { compileProject } from '../../src/engine/compile'
 import { decodeProject } from '../../src/schema/project'
 import { validateProject } from '../../src/schema/validate'
 
-const guide = readFileSync(
-  new URL('../../docs/skills/loopsong-project/AI_PROJECT_GUIDE.md', import.meta.url),
-  'utf8',
-)
+const skillDir = fileURLToPath(new URL('../../docs/skills/loopsong-project', import.meta.url))
+const skillEntry = readFileSync(join(skillDir, 'SKILL.md'), 'utf8')
+
+function collectMarkdown(dir: string): Array<{ file: string; content: string }> {
+  const entries: Array<{ file: string; content: string }> = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      entries.push(...collectMarkdown(fullPath))
+    } else if (entry.name.endsWith('.md')) {
+      entries.push({ file: fullPath, content: readFileSync(fullPath, 'utf8') })
+    }
+  }
+  return entries
+}
+
+const skillFiles = collectMarkdown(skillDir)
+const guide = skillFiles.map((entry) => entry.content).join('\n\n')
 const jsonFences = [...guide.matchAll(/```json\r?\n([\s\S]*?)```/g)].map((match) => match[1])
 
-describe('AI 工程指南', () => {
+describe('AI 工程 Skill 规范', () => {
+  it('SKILL.md 导航覆盖全部 reference 文件', () => {
+    const referenceFiles = collectMarkdown(join(skillDir, 'references'))
+      .map((entry) => entry.file.replace(/\\/g, '/'))
+      .map((file) => file.slice(file.lastIndexOf('/') + 1))
+      .sort()
+    expect(referenceFiles.length).toBeGreaterThanOrEqual(8)
+    for (const file of referenceFiles) {
+      expect(skillEntry).toContain(`references/${file}`)
+    }
+  })
+
   it('所有 JSON 示例均可解析', () => {
     expect(jsonFences.length).toBeGreaterThanOrEqual(5)
     for (const fence of jsonFences) {
