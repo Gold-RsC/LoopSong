@@ -74,6 +74,7 @@ npm run sim -- --help
 ## 文档
 
 - [AI 工程生成指南](docs/AI_PROJECT_GUIDE.md)：给其他 AI / 自动化工具生成可导入工程 JSON 的约定与检查清单
+- [LoopSong 工程 Skill](docs/skills/loopsong-project/SKILL.md)：给 AI 助手使用的工程生成与协作调试 Skill
 - [CHANGELOG.md](CHANGELOG.md)：版本更新记录
 - [LICENSE](LICENSE)：MIT License
 
