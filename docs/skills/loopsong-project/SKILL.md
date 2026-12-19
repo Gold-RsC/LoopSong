@@ -7,6 +7,8 @@ description: 为 LoopSong 创建、修改或排查控制系统工程 JSON。Use 
 
 用于帮助用户构建或修复 LoopSong 工程文件（单个 `version: 1` 的 UTF-8 JSON）。本 skill 只负责**生成 / 修改工程 JSON** 以及**根据诊断与仿真结果协作调试**，不负责界面操作或快捷键说明。
 
+本目录是**自包含 Skill**：`SKILL.md` + `AI_PROJECT_GUIDE.md`。将整个 `loopsong-project` 目录复制到其他项目的 `.claude/skills/loopsong-project/`（或任意 AI 工具可读取的 skills 目录）即可直接使用，不依赖 LoopSong 仓库中的其他文件。
+
 ## 工作流程
 
 1. **明确任务**
@@ -15,8 +17,8 @@ description: 为 LoopSong 创建、修改或排查控制系统工程 JSON。Use 
    - 排查问题：先读取用户提供的工程 JSON 与诊断 / 运行错误，再定位到具体元件、端口、tick、输入或参数。
 
 2. **读取权威规范**
-   - 开始生成或修改前，优先阅读仓库内 `docs/AI_PROJECT_GUIDE.md`。它规定了完整 schema、内置元件 / 组件 / 函数对象目录、触发作用域、反馈延迟、布局与验收清单。
-   - 本 skill 与指南冲突时，以 `docs/AI_PROJECT_GUIDE.md` 为准。
+   - 开始生成或修改前，优先阅读本目录内的 `AI_PROJECT_GUIDE.md`。它规定了完整 schema、内置元件 / 组件 / 函数对象目录、触发作用域、反馈延迟、布局与验收清单。
+   - 本 skill 与指南冲突时，以同目录的 `AI_PROJECT_GUIDE.md` 为准。
 
 3. **搭建工程**
    - 根节点固定 `version: 1`，包含 `meta`、`global`、`blocks`、`connections`、`components`（以及可选的 `functionModules` / `functionInstances`）；不写注释、`NaN`、`Infinity`、`undefined`。
@@ -26,7 +28,7 @@ description: 为 LoopSong 创建、修改或排查控制系统工程 JSON。Use 
    - 数据 / bool 反馈环可直接连接，不要为了“断开反馈环”添加 `unitDelay`；仅在算法确实需要一拍状态延迟时使用 `unitDelay`。
    - 按指南布局规范摆放节点：组件输入接口在左、输出接口在右，节点不重叠并留出走线空间。
 
-4. **校验与试跑（在 LoopSong 仓库环境中）**
+4. **校验与试跑（可选，在 LoopSong 仓库环境中）**
    - 检查布局：
      ```bash
      npm run sim -- -p <工程.json> --audit-layout --quiet
@@ -36,7 +38,7 @@ description: 为 LoopSong 创建、修改或排查控制系统工程 JSON。Use 
      npm run sim -- -p <工程.json> --seconds 2 --json <result.json> --quiet
      ```
    - 需要观察信号或发现信号名问题时可使用 `--list-signals`；需要覆盖参数试跑时可使用 `--set blockId.param=value`。
-   - 若当前环境没有 LoopSong 仓库或命令行工具，按 `docs/AI_PROJECT_GUIDE.md` 第 10 节逐项自检。
+   - 若当前环境没有 LoopSong 仓库或命令行工具，按 `AI_PROJECT_GUIDE.md` 第 10 节逐项自检。
 
 5. **协作调试**
    - 用户反馈校验错误、运行错误或波形不符合预期时，依据诊断中的元件 id / 类型、端口、tick、输入与参数修改完整 JSON。

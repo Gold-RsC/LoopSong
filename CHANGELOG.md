@@ -4,7 +4,9 @@
 
 ## [Unreleased]
 
-暂无。
+### Changed
+
+- 将 `AI_PROJECT_GUIDE.md` 并入自包含工程 Skill 目录 `docs/skills/loopsong-project/`（`SKILL.md` + `AI_PROJECT_GUIDE.md`），整个目录可直接复制到其他项目使用。
 
 ## [1.9.0] - 2026-12-17
 
@@ -114,7 +116,7 @@
 - 功率级组件输出 v_out、i_L、i_C、i_load、i_in，逆变额外输出 v_bridge；参数包含 L、C、死区 Td、fsw、负载 R、空载开关与初值。
 - 增加 no_load 空载模式；参数不强制上下限，空载或极大有限 R 不产生 NaN / Infinity。
 - 补充功率级平均模型说明与参数使用注意事项。
-- 新增 [docs/AI_PROJECT_GUIDE.md](docs/AI_PROJECT_GUIDE.md)：面向其他 AI / 自动化工具的单文件工程 JSON 契约，覆盖 schema、元件 / 组件 / 函数库、仿真搭建方法、常见错误与生成前检查清单。
+- 新增 [docs/skills/loopsong-project/AI_PROJECT_GUIDE.md](docs/skills/loopsong-project/AI_PROJECT_GUIDE.md)：面向其他 AI / 自动化工具的单文件工程 JSON 契约，覆盖 schema、元件 / 组件 / 函数库、仿真搭建方法、常见错误与生成前检查清单。
 - 导入工程时自动解析内置引用：组件实例只需 `params.componentId`，函数实例可写 `params.functionId`，缺失的内置定义与参数默认值会自动补齐；自定义组件 / 函数仍需完整定义。
 - 文档维护约定：影响工程 schema、元件 / 组件 / 函数库或仿真语义的改动，需同时更新本文件与 AI 工程生成指南。
 - 运行时错误诊断：出现 NaN / Inf 或块函数异常时，诊断会显示元件名与类型、输出端口、tick / 时间、输入值、参数值与可能原因；工具栏错误按钮可打开诊断，对应节点标红，组件内部错误会连带标红外层实例。

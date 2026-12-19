@@ -1110,7 +1110,7 @@ npm run sim -- -p project.json --audit-layout
 
 ```text
 你是 LoopSong 工程生成器。只输出一个 JSON 文件，不要输出解释或 Markdown 代码围栏。
-严格遵守 docs/AI_PROJECT_GUIDE.md 的 schema、元件库、组件库和校验规则。
+严格遵守 AI_PROJECT_GUIDE.md 的 schema、元件库、组件库和校验规则。
 目标：<描述控制对象、拓扑、指标、仿真时长与要观察的量>。
 要求：内置算法优先使用函数库 functionCall（内置 builtin.module.*）而不是内置组件，运行速度更快；只有用户明确要求组件时才使用内置组件，使用内置组件时只写 params.componentId，不需要展开内部定义；
 global.mode 默认写 "realtime"，只有用户明确要求离线批量 / 尽快运行时才写 "max"；
