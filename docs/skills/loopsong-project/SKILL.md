@@ -1,6 +1,6 @@
 ---
 name: loopsong-project
-description: 为 LoopSong 创建、修改或排查控制系统工程 JSON。Use when the user asks to generate a LoopSong project, convert a control-system / 电赛 requirement into LoopSong JSON, edit an existing LoopSong .json, or fix LoopSong validation or simulation errors.
+description: 为 LoopSong 创建、修改、调参或排查控制系统工程 JSON。Use when the user asks to generate a LoopSong project, convert a control-system / 电赛 requirement into LoopSong JSON, edit an existing LoopSong .json, tune parameters against design goals, or fix LoopSong validation or simulation errors.
 ---
 
 # LoopSong 工程生成与调试
@@ -20,7 +20,8 @@ description: 为 LoopSong 创建、修改或排查控制系统工程 JSON。Use 
 | [`references/components.md`](references/components.md)         | 内置组件目录、组件随工程导入、自定义组件定义                                                      | 使用内置组件或封装自定义组件时             |
 | [`references/functions.md`](references/functions.md)           | 对象式函数对象、`init` / getter、内置函数目录、自定义函数与旧 `userFunction` 兼容                 | 使用函数库或编写自定义函数时               |
 | [`references/building.md`](references/building.md)             | 仿真搭建：tickRate、开环 / 闭环、级联、功率级、constexpr、可读性 / 组件化硬性规则、布局、完整示例 | 设计拓扑与搭建仿真时                       |
-| [`references/cli.md`](references/cli.md)                       | 命令行仿真、布局检查、信号导出与参数覆盖                                                          | 需要校验、试跑或参数扫描时                 |
+| [`references/cli.md`](references/cli.md)                       | 命令行仿真、布局检查、信号导出与参数覆盖                                                          | 需要校验、试跑或导出数据时                 |
+| [`references/tuning.md`](references/tuning.md)                 | 设计目标（testbench）配置、指标评估、参数扫描、测量摘要、运行 trace 与 AI 调参流程                | 需要评估指标、批量扫描或定位数值异常时     |
 | [`references/validation.md`](references/validation.md)         | 导入流程、语义校验、常见错误修复、生成前检查清单                                                  | 导入失败、校验报错或交付前自检时           |
 | [`references/debugging.md`](references/debugging.md)           | 运行时诊断字段、问题分类与协作调试流程                                                            | 用户反馈运行错误、波形异常或需要迭代修正时 |
 | [`references/maintenance.md`](references/maintenance.md)       | 规范维护清单                                                                                      | 仅在维护 LoopSong 自身规范 / 内置库时参考  |
@@ -37,8 +38,8 @@ description: 为 LoopSong 创建、修改或排查控制系统工程 JSON。Use 
 3. **产出完整工程 JSON**
    - 根节点固定 `version: 1`，包含完整 `blocks` / `connections` 及必要的 `components` / `functionModules` / `functionInstances`。
    - 优先使用 `functionCall` + `builtin.module.*` 内置函数对象，按规范组件化，遵守触发作用域与反馈延迟规则。
-4. **校验与试跑（环境支持时）**
-   - 在 LoopSong 仓库中可用 `npm run sim -- -p <工程.json> --audit-layout --quiet` 与 `--seconds 2 --json ...` 校验试跑；没有命令行工具时按 `references/validation.md` 的检查清单逐项自检。
+4. **校验、试跑与调参（环境支持时）**
+   - 在 LoopSong 仓库中可用 `npm run sim -- -p <工程.json> --audit-layout --quiet` 与 `--seconds 2 --json ...` 校验试跑；需要按指标调参时按 `references/tuning.md` 使用 `--evaluate / --sweep / --summary / --trace`；没有命令行工具时按 `references/validation.md` 的检查清单逐项自检。
 5. **协作调试**
    - 按 `references/debugging.md` 根据诊断定位并返回修正后的完整 JSON。
 

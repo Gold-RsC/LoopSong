@@ -4,10 +4,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- 设计目标 / 测试台（`testbench`）：工程 JSON 可选 `testbench` 字段定义验收工况与指标（`first / final / min / max / peakToPeak / absoluteMax / mean / rms / thd / rmsError / maxAbsError / meanError / steadyStateError / overshoot / riseTime / settlingTime`），支持数值 / 信号参考、时间窗口、`min / max` 合格线、权重、多工况参数 / 输入设定值 / 函数实例 `initArgs` 覆盖；新增评估引擎与命令行 `--evaluate` / `--testbench <文件>`，返回每项指标值、通过状态、加权得分、违例与工况结果；指标未达标或运行失败时返回码为 1 且结果 JSON 仍会写出。
+- 命令行参数扫描：`--sweep path=值列表 | 起..止:步长 | JSON数组` 可重复形成笛卡尔积（上限 5000 候选），支持顶层参数、输入设定值、函数实例 `initArgs`（`instance:` / `function:`）与组件内部块参数（`component:`）覆盖；有 `testbench` 时自动按评估结果排序并输出紧凑候选排行，否则输出最终值与测量摘要；单个候选编译 / 运行失败记录在 `error` 字段并继续其余候选。
+- 命令行测量摘要与运行诊断：`--summary / --measure` 复用示波器测量算法输出所选信号的 `min / max / peakToPeak / mean / rms / frequencyHz / periodSeconds / first / last / change / sampleCount`（`--quiet` 无 `--json` 时直接输出 JSON）；`--trace <文件>` 导出结构化 trace（拓扑执行顺序、冻结 / 跳过原因与门控信号值、饱和与近零除次数及首末样本、首次异常事件、运行错误、`--trace-tick` 指定 tick 的逐块输入 / 输出快照）。
+- 工程 Skill 新增 `references/tuning.md`：说明 testbench 字段、全部指标计算口径、评估 / 扫描 / 摘要 / trace 用法与 AI 调参流程；同步更新 `SKILL.md` 导航与 `cli / debugging / maintenance` 参考文档。
+
 ### Changed
 
 - 新增用户教程 [docs/tutorial.md](docs/tutorial.md)，面向普通用户介绍界面、建模、仿真、示波器、组件、函数、触发作用域与文件管理。
-- 将 AI 工程规范拆分并整理进自包含工程 Skill 目录 `docs/skills/loopsong-project/`：入口 `SKILL.md` + 分门别类的 `references/`（工程格式 / 基础元件 / 组件 / 函数对象 / 仿真搭建 / 命令行 / 校验 / 调试 / 维护），整个目录可直接复制到其他项目使用。
+- 将 AI 工程规范拆分并整理进自包含工程 Skill 目录 `docs/skills/loopsong-project/`：入口 `SKILL.md` + 分门别类的 `references/`（工程格式 / 基础元件 / 组件 / 函数对象 / 仿真搭建 / 命令行 / 校验 / 调试 / 维护 / 调参），整个目录可直接复制到其他项目使用。
 - 为用户教程 [docs/tutorial.md](docs/tutorial.md) 配图：新增界面、第一个回路、调试单步、触发跳过、组件编辑器、函数对象与 getter、示例库等截图，以及信号类型、反馈回边、触发作用域三张示意图；所有文档配图统一迁移到根目录 `assets/`（`assets/screenshots/` 与 `assets/diagrams/`）。
 
 ## [1.9.0] - 2026-12-17

@@ -11,4 +11,5 @@
 - 内置组件库的 id、输入 / 输出、参数、默认值，或新增 / 删除组件；
 - 内置函数库的 id、接口、参数、默认值、方法签名，或新增 / 删除函数对象模块；
 - 触发、反馈、单位延迟、constexpr、导入解析等仿真语义；
-- 便捷导入字段（如 `componentId`、`moduleId`、旧 `userFunction` 的 `functionId`）或迁移规则。
+- 便捷导入字段（如 `componentId`、`moduleId`、旧 `userFunction` 的 `functionId`）或迁移规则；
+- `testbench` 字段、指标类型 / 评估规则，或命令行 `--evaluate` / `--sweep` / `--summary` / `--trace` 的参数与输出结构（同步 `references/tuning.md` 与 `references/cli.md`）。

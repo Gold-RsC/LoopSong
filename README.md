@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-332%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/unit%20tests-354%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![E2E](https://img.shields.io/badge/e2e-71%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -41,6 +41,7 @@ LoopSong 是一个**纯浏览器运行**的控制系统建模、仿真与调参�
 - **组件与函数复用**：任意子图可封装为可嵌套组件；内置函数对象库，也支持编写自定义函数对象与 getter。
 - **信号与反馈**：自动区分数值、布尔与触发信号；数据反馈回边自动延迟一拍，画布上清晰标出。
 - **工程与恢复**：自动草稿、最近工程、文件覆盖保存、外部修改冲突提醒；内置示例工程与新手教程。
+- **AI 协同调参**：工程可定义 `testbench` 设计目标与权重指标；命令行支持按指标评估、参数扫描、测量摘要与逐块运行 trace，方便 AI 围绕目标迭代参数。
 - **本地优先**：无需账号，不上传工程数据，断网也能使用已打开的页面。
 
 ## 快速开始
@@ -68,6 +69,8 @@ npm run preview   # 本地预览构建结果
 
 ```bash
 npm run sim -- -p project.json --seconds 2 --csv out.csv
+npm run sim -- -p project.json --evaluate --json eval.json
+npm run sim -- -p project.json --sweep pi.kp=1..5:0.5 --json sweep.json
 npm run sim -- --help
 ```
 
