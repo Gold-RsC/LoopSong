@@ -1,5 +1,6 @@
 import type { DebugStepState, ProbeReading, ScopeFrame } from './types'
 import type { RuntimeBlock, StepArgs } from './runtime'
+import type { SimulationTraceSink } from './trace'
 
 export type SimulationErrorPhase = 'update' | 'constexpr' | 'reset' | 'endTick' | 'params'
 
@@ -160,6 +161,7 @@ export class Simulation {
       instanceId: string,
       initArgs: Record<string, unknown> | null,
     ) => void,
+    private readonly traceSink?: SimulationTraceSink,
   ) {
     this.blocks = blocks
     this.tickRate = tickRate
@@ -353,6 +355,16 @@ export class Simulation {
 
   getFrozenBlockIds(): readonly string[] {
     return this.lastFrozenBlockIds
+  }
+
+  /** 按拓扑序排列的非 constexpr 可调度块（每 tick 实际执行顺序）。 */
+  getScheduledOrder(): RuntimeBlock[] {
+    return [...this.scheduledOrder]
+  }
+
+  /** 按拓扑序排列的 constexpr 块（启动与上游参数变化时求值）。 */
+  getConstexprOrder(): RuntimeBlock[] {
+    return [...this.constexprOrder]
   }
 
   getScopeFrames(): ScopeFrame[] {
@@ -613,6 +625,10 @@ export class Simulation {
     if (block.scopeGates.length > 0 && !this.isBlockTriggered(block)) {
       this.lastFrozenBlockIds.push(block.id)
       this.freezeBlockOutputs(block)
+      if (this.traceSink) {
+        const gates = block.scopeGates.map((offset) => (offset >= 0 ? this.values[offset] : 0))
+        this.traceSink.onBlock(this.tick, time, block, false, gates)
+      }
       return false
     }
     this.readInputs(block)
@@ -622,6 +638,10 @@ export class Simulation {
     }
     this.checkAndWriteOutputs(block)
     this.executed.push(block)
+    if (this.traceSink) {
+      const gates = block.scopeGates.map((offset) => (offset >= 0 ? this.values[offset] : 0))
+      this.traceSink.onBlock(this.tick, time, block, true, gates)
+    }
     return true
   }
 

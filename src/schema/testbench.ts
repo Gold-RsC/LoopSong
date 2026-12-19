@@ -1,0 +1,162 @@
+import { z } from 'zod'
+
+const finiteNumber = z.number().refine(Number.isFinite, { message: '必须是有限数值' })
+const positiveNumber = finiteNumber.refine((value) => value > 0, { message: '必须大于 0' })
+const nonNegativeNumber = finiteNumber.refine((value) => value >= 0, { message: '不能小于 0' })
+
+export const testbenchMetricTypes = [
+  'first',
+  'final',
+  'min',
+  'max',
+  'peakToPeak',
+  'absoluteMax',
+  'mean',
+  'rms',
+  'thd',
+  'rmsError',
+  'maxAbsError',
+  'meanError',
+  'steadyStateError',
+  'overshoot',
+  'riseTime',
+  'settlingTime',
+] as const
+
+export type TestbenchMetricType = (typeof testbenchMetricTypes)[number]
+
+/** 需要 reference（数值目标或参考信号）的指标类型。 */
+export const referenceMetricTypes = new Set<TestbenchMetricType>([
+  'rmsError',
+  'maxAbsError',
+  'meanError',
+  'steadyStateError',
+  'overshoot',
+  'riseTime',
+  'settlingTime',
+])
+
+export const testbenchWindowSchema = z
+  .object({
+    fromSeconds: nonNegativeNumber.optional(),
+    toSeconds: nonNegativeNumber.optional(),
+  })
+  .refine(
+    (window) =>
+      window.fromSeconds === undefined ||
+      window.toSeconds === undefined ||
+      window.toSeconds > window.fromSeconds,
+    { message: 'window.toSeconds 必须大于 fromSeconds' },
+  )
+
+export const testbenchMetricSchema = z
+  .object({
+    id: z.string().min(1).max(120).optional(),
+    type: z.enum(testbenchMetricTypes),
+    signal: z.string().min(1).max(200),
+    reference: z.union([finiteNumber, z.string().min(1).max(200)]).optional(),
+    fundamentalHz: positiveNumber.optional(),
+    tolerance: positiveNumber.optional(),
+    tolerancePercent: positiveNumber.optional(),
+    initial: finiteNumber.optional(),
+    window: testbenchWindowSchema.optional(),
+    unit: z.string().max(40).optional(),
+    weight: positiveNumber.optional(),
+    min: finiteNumber.optional(),
+    max: finiteNumber.optional(),
+  })
+  .superRefine((metric, ctx) => {
+    if (referenceMetricTypes.has(metric.type) && metric.reference === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['reference'],
+        message: `指标 ${metric.type} 需要 reference（目标数值或参考信号）`,
+      })
+    }
+    if (metric.type === 'thd' && metric.fundamentalHz === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fundamentalHz'],
+        message: '指标 thd 需要 fundamentalHz（基波频率，单位 Hz）',
+      })
+    }
+    if (metric.min !== undefined && metric.max !== undefined && metric.min > metric.max) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['min'],
+        message: '指标 min 不能大于 max',
+      })
+    }
+  })
+
+export const testbenchScenarioSchema = z
+  .object({
+    id: z.string().min(1).max(120),
+    name: z.string().min(1).max(120).optional(),
+    seconds: positiveNumber.optional(),
+    ticks: z.number().int().positive().optional(),
+    /** 工况参数覆盖：blockId -> { paramId: value }。 */
+    params: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+    /** 工况输入设定值覆盖：blockId -> { portId: number }。 */
+    inputValues: z.record(z.string(), z.record(z.string(), finiteNumber)).optional(),
+    /** 工况函数实例 initArgs 覆盖：instanceId -> { paramId: value }。 */
+    functionInstances: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+  })
+  .superRefine((scenario, ctx) => {
+    if (scenario.seconds !== undefined && scenario.ticks !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['seconds'],
+        message: `工况 ${scenario.id} 的 seconds 与 ticks 只能二选一`,
+      })
+    }
+  })
+
+export const testbenchSchema = z
+  .object({
+    name: z.string().min(1).max(120).optional(),
+    description: z.string().max(2000).optional(),
+    seconds: positiveNumber.optional(),
+    ticks: z.number().int().positive().optional(),
+    scenarios: z.array(testbenchScenarioSchema).max(50).optional(),
+    metrics: z.array(testbenchMetricSchema).min(1).max(200),
+  })
+  .superRefine((testbench, ctx) => {
+    if (testbench.seconds !== undefined && testbench.ticks !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['seconds'],
+        message: 'testbench.seconds 与 testbench.ticks 只能二选一',
+      })
+    }
+    const seenScenarioIds = new Set<string>()
+    testbench.scenarios?.forEach((scenario, index) => {
+      if (seenScenarioIds.has(scenario.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['scenarios', index, 'id'],
+          message: `工况 id 重复：${scenario.id}`,
+        })
+      }
+      seenScenarioIds.add(scenario.id)
+    })
+    const seenMetricIds = new Set<string>()
+    testbench.metrics.forEach((metric, index) => {
+      if (!metric.id) {
+        return
+      }
+      if (seenMetricIds.has(metric.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['metrics', index, 'id'],
+          message: `指标 id 重复：${metric.id}`,
+        })
+      }
+      seenMetricIds.add(metric.id)
+    })
+  })
+
+export type TestbenchWindow = z.infer<typeof testbenchWindowSchema>
+export type TestbenchMetric = z.infer<typeof testbenchMetricSchema>
+export type TestbenchScenario = z.infer<typeof testbenchScenarioSchema>
+export type TestbenchConfig = z.infer<typeof testbenchSchema>

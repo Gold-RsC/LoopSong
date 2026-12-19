@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isForcedConstexprType } from '../blocks/catalog'
+import { testbenchSchema } from './testbench'
 
 const finiteNumber = z.number().refine(Number.isFinite, { message: '必须是有限数值' })
 
@@ -142,6 +143,8 @@ export const projectSchema = z.object({
   components: z.array(componentDefinitionSchema).default([]),
   functionModules: z.array(functionModuleSchema).optional(),
   functionInstances: z.array(functionInstanceConfigSchema).optional(),
+  /** 可选的设计目标 / 测试台：供命令行评估与 AI 调参使用，不影响正常仿真。 */
+  testbench: testbenchSchema.optional(),
 })
 
 export type BlockInstance = z.infer<typeof blockInstanceSchema>
@@ -154,6 +157,7 @@ export type FunctionGetterField = z.infer<typeof functionGetterFieldSchema>
 export type FunctionGetterDefinition = z.infer<typeof functionGetterSchema>
 export type FunctionModuleDefinition = z.infer<typeof functionModuleSchema>
 export type FunctionInstanceConfig = z.infer<typeof functionInstanceConfigSchema>
+export type { TestbenchConfig, TestbenchMetric, TestbenchScenario } from './testbench'
 export type ProjectMeta = z.infer<typeof projectMetaSchema>
 export type GlobalConfig = z.infer<typeof globalSchema>
 export type Project = z.infer<typeof projectSchema>

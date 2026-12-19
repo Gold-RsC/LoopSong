@@ -6,6 +6,7 @@ import { createRuntimeBlock } from './blocks/factory'
 import { expandProject } from './expand'
 import type { RuntimeBlock } from './runtime'
 import { Simulation } from './simulation'
+import type { SimulationTraceSink } from './trace'
 import { FunctionModuleHost } from './functionRuntime'
 
 export interface Compilation {
@@ -13,7 +14,11 @@ export interface Compilation {
   issues: ValidationIssue[]
 }
 
-export function compileProject(project: Project): Compilation {
+export interface CompileOptions {
+  traceSink?: SimulationTraceSink
+}
+
+export function compileProject(project: Project, options: CompileOptions = {}): Compilation {
   const issues = validateProject(project)
   if (hasErrors(issues)) {
     return { simulation: null, issues }
@@ -286,6 +291,7 @@ export function compileProject(project: Project): Compilation {
       () => functionHost.clear(),
       (moduleId, instanceId, initArgs) =>
         functionHost.updateInstanceInitArgs(moduleId, instanceId, initArgs),
+      options.traceSink,
     ),
     issues,
   }
