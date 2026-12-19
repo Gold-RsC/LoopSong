@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="320" viewBox="0 0 960 320" role="img" aria-label="LoopSong 三种信号类型">
+  <defs>
+    <marker id="arrow-number" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#ffffff" />
+    </marker>
+    <marker id="arrow-bool" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#9bd49d" />
+    </marker>
+    <marker id="arrow-trigger" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#e879f9" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="320" rx="18" fill="#0d1117" stroke="#273244" stroke-width="2" />
+  <text x="36" y="40" fill="#e6edf3" font-size="19" font-weight="700" font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif">LoopSong 三种信号类型</text>
+  <text x="924" y="40" text-anchor="end" fill="#8b98a9" font-size="13" font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif">按来源自动推导 · 画布按类型校验连线</text>
+
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif">
+    <rect x="48" y="64" width="196" height="60" rx="10" fill="#161d28" stroke="#3a4759" />
+    <text x="146" y="90" text-anchor="middle" fill="#e6edf3" font-size="15" font-weight="600">数值 number</text>
+    <text x="146" y="110" text-anchor="middle" fill="#8b98a9" font-size="12">常量 · 增益 · 控制器</text>
+    <line x1="244" y1="94" x2="716" y2="94" stroke="#ffffff" stroke-width="2.6" marker-end="url(#arrow-number)" />
+    <circle cx="244" cy="94" r="6" fill="#ffffff" stroke="#0b0e13" stroke-width="2" />
+    <text x="480" y="84" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="600">白色 · 数值连线</text>
+    <rect x="716" y="64" width="196" height="60" rx="10" fill="#161d28" stroke="#3a4759" />
+    <text x="814" y="90" text-anchor="middle" fill="#e6edf3" font-size="15" font-weight="600">目标输入</text>
+    <text x="814" y="110" text-anchor="middle" fill="#8b98a9" font-size="12">端口自动匹配</text>
+
+    <rect x="48" y="142" width="196" height="60" rx="10" fill="#161d28" stroke="#3a4759" />
+    <text x="146" y="168" text-anchor="middle" fill="#e6edf3" font-size="15" font-weight="600">布尔 bool</text>
+    <text x="146" y="188" text-anchor="middle" fill="#8b98a9" font-size="12">比较 · 逻辑运算 · 使能</text>
+    <line x1="244" y1="172" x2="716" y2="172" stroke="#9bd49d" stroke-width="2.6" marker-end="url(#arrow-bool)" />
+    <circle cx="244" cy="172" r="6" fill="#9bd49d" stroke="#0b0e13" stroke-width="2" />
+    <text x="480" y="162" text-anchor="middle" fill="#9bd49d" font-size="13" font-weight="600">绿色 · bool 连线</text>
+    <rect x="716" y="142" width="196" height="60" rx="10" fill="#161d28" stroke="#3a4759" />
+    <text x="814" y="168" text-anchor="middle" fill="#e6edf3" font-size="15" font-weight="600">bool 输入</text>
+    <text x="814" y="188" text-anchor="middle" fill="#8b98a9" font-size="12">只接受 0 / 1</text>
+
+    <rect x="48" y="220" width="196" height="60" rx="10" fill="#161d28" stroke="#3a4759" />
+    <text x="146" y="246" text-anchor="middle" fill="#e6edf3" font-size="15" font-weight="600">触发 trigger</text>
+    <text x="146" y="266" text-anchor="middle" fill="#8b98a9" font-size="12">触发源 · __done · trigger 输出</text>
+    <line x1="244" y1="250" x2="716" y2="250" stroke="#e879f9" stroke-width="2.6" marker-end="url(#arrow-trigger)" />
+    <rect x="238" y="244" width="12" height="12" rx="1" transform="rotate(45 244 250)" fill="#e879f9" stroke="#0b0e13" stroke-width="2" />
+    <text x="480" y="240" text-anchor="middle" fill="#e879f9" font-size="13" font-weight="600">洋红 · 触发连线</text>
+    <rect x="716" y="220" width="196" height="60" rx="10" fill="#161d28" stroke="#3a4759" />
+    <text x="814" y="246" text-anchor="middle" fill="#e6edf3" font-size="15" font-weight="600">触发输入 __trigger</text>
+    <text x="814" y="266" text-anchor="middle" fill="#8b98a9" font-size="12">每个输入只允许一个来源</text>
+  </g>
+</svg>
