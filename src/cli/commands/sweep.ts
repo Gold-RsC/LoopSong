@@ -1,3 +1,4 @@
+/** 命令层：参数扫描模式（按评估或摘要排序）。 */
 import { resolve } from 'node:path'
 import { compileProject } from '../../engine/compile'
 import { EventConfigError, EventScheduler, type EventBatch } from '../../engine/events'

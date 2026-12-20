@@ -1,3 +1,4 @@
+/** 命令层：普通仿真运行、信号导出、摘要与 trace 落盘。 */
 import { resolve } from 'node:path'
 import { compileProject } from '../../engine/compile'
 import { EventConfigError, EventScheduler, type EventBatch } from '../../engine/events'

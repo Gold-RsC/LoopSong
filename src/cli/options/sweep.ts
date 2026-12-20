@@ -1,3 +1,4 @@
+/** 参数层：--sweep 语法解析与扫描组合展开。 */
 import { parseOverrideValue } from './overrides'
 import { CliUsageError } from './usage'
 

@@ -1,3 +1,4 @@
+/** IO 层：testbench / 事件文件读取、JSON 写出与查询结果输出。 */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { eventScheduleSchema, type SimulationEvent } from '../../schema/events'

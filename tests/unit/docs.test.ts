@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { blockDefinitions } from '../../src/blocks/catalog'
@@ -33,12 +33,12 @@ const guide = skillFiles.map((entry) => entry.content).join('\n\n')
 const jsonFences = [...guide.matchAll(/```json\r?\n([\s\S]*?)```/g)].map((match) => match[1])
 
 describe('AI 工程 Skill 规范', () => {
-  it('SKILL.md 导航覆盖全部 reference 文件，且 docs/skills/README.md 列出 tuning.md', () => {
-    const referenceFiles = collectMarkdown(join(skillDir, 'references'))
-      .map((entry) => entry.file.replace(/\\/g, '/'))
-      .map((file) => file.slice(file.lastIndexOf('/') + 1))
+  it('SKILL.md 导航覆盖全部 reference 文件，且 docs/skills/README.md 列出全部 reference 文件', () => {
+    const referencesDir = join(skillDir, 'references')
+    const referenceFiles = collectMarkdown(referencesDir)
+      .map((entry) => relative(referencesDir, entry.file).split(sep).join('/'))
       .sort()
-    expect(referenceFiles.length).toBeGreaterThanOrEqual(8)
+    expect(referenceFiles.length).toBeGreaterThanOrEqual(15)
     for (const file of referenceFiles) {
       expect(skillEntry).toContain(`references/${file}`)
     }

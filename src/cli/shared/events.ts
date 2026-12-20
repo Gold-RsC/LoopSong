@@ -1,3 +1,4 @@
+/** 共享层：CLI 事件批次构建。 */
 import type { EventBatch } from '../../engine/events'
 import type { SimulationEvent } from '../../schema/events'
 

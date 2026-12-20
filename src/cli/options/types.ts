@@ -1,3 +1,4 @@
+/** 参数层：命令行选项与运行时辅助类型定义。 */
 import type { EventExecutionSummary } from '../../engine/events'
 import type { RuntimeBlock } from '../../engine/runtime'
 import type { SignalSummary } from '../../engine/signalSummary'

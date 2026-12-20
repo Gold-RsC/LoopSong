@@ -1,3 +1,4 @@
+/** 共享层：trace 采集器创建、信号过滤校验、落盘与摘要。 */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type { RuntimeBlock } from '../../engine/runtime'

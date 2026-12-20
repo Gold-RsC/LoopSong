@@ -153,7 +153,7 @@ roles: reference, error, controller, limiter, modulator, protection, plant, meas
 - [ ] 参考、误差、控制器、限幅 / 输出级等关键控制链路块在顶层可见，没有被强行封装隐藏。
 - [ ] 关键块有 `role`，控制区域有 `groups` 且块通过 `group` 归属，关键控制律有 `comment`。
 - [ ] 关键观测 / 验收信号有 `signals` 别名（如使用 testbench）。
-- [ ] 布局仍通过 `--audit-layout`，端口与块命名语义化。
+- [ ] 布局仍通过 `check layout` 审计，端口与块命名语义化。
 - [ ] 没有把 `compact` 模式的“块数 ≤ 12 / 必须封装”当作 `control-flow` 的失败条件。
 
 #### 8.7.7 节点布局硬性规则（两种模式均适用）
@@ -166,7 +166,7 @@ roles: reference, error, controller, limiter, modulator, protection, plant, meas
 - 生成后必须执行：
 
   ```bash
-  npm run sim -- -p <工程.json> --audit-layout --quiet
+  npm run sim -- check layout -p <工程.json> --quiet
   ```
 
   返回 0 表示布局检查通过；返回 1 表示存在重叠、间距过小或组件接口方向错误。该命令离线检查节点矩形，不检查屏幕上的导线路径。

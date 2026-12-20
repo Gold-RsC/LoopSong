@@ -17,35 +17,35 @@
 
 ```bash
 # 评估控制展示示例
-npm run sim -- -p docs/skills/loopsong-project/examples/control-flow-demo.json --evaluate --quiet
+npm run sim -- eval evaluate -p docs/skills/loopsong-project/examples/control-flow-demo.json --quiet
 
 # 评估功率 / 效率 / 谐波 / 相位示例
-npm run sim -- -p docs/skills/loopsong-project/examples/metrics-demo.json --evaluate --quiet
+npm run sim -- eval evaluate -p docs/skills/loopsong-project/examples/metrics-demo.json --quiet
 
 # 评估跨工况调整率示例（结果含 crossMetrics）
-npm run sim -- -p docs/skills/loopsong-project/examples/cross-scenario-demo.json --evaluate --quiet
+npm run sim -- eval evaluate -p docs/skills/loopsong-project/examples/cross-scenario-demo.json --quiet
 
 # 评估事件与保护指标示例
-npm run sim -- -p docs/skills/loopsong-project/examples/events-demo.json --evaluate --quiet
+npm run sim -- eval evaluate -p docs/skills/loopsong-project/examples/events-demo.json --quiet
 
 # 使用外部事件文件 / 内联 tick 事件覆盖运行（普通单次运行同样生效）
-npm run sim -- -p docs/skills/loopsong-project/examples/events-demo.json -n 10 \
-  --at-tick 2:src.value=5 --at-tick 5:src.value=2 --summary --json result.json --quiet
+npm run sim -- sim summary -p docs/skills/loopsong-project/examples/events-demo.json -n 10 \
+  --at-tick 2:src.value=5 --at-tick 5:src.value=2 --json result.json --quiet
 
 # 参数扫描：有 testbench 时自动按评估结果排序
-npm run sim -- -p docs/skills/loopsong-project/examples/control-flow-demo.json \
+npm run sim -- eval sweep -p docs/skills/loopsong-project/examples/control-flow-demo.json \
   --sweep ctrl.k=0.2,0.4 --json sweep.json --quiet
 
 # 校验与结构化查询
-npm run sim -- -p docs/skills/loopsong-project/examples/control-flow-demo.json \
-  --validate --audit-layout --json validate.json --quiet
-npm run sim -- -p docs/skills/loopsong-project/examples/control-flow-demo.json \
-  --list-signals --json signals.json --quiet
+npm run sim -- check validate -p docs/skills/loopsong-project/examples/control-flow-demo.json \
+  --audit-layout --json validate.json --quiet
+npm run sim -- query signals -p docs/skills/loopsong-project/examples/control-flow-demo.json \
+  --json signals.json --quiet
 
 # 运行 trace：区间采样 + 信号过滤 + 参数变化事件
-npm run sim -- -p docs/skills/loopsong-project/examples/events-demo.json -n 10 \
+npm run sim -- sim trace -p docs/skills/loopsong-project/examples/events-demo.json -n 10 \
   --at-tick 2:src.value=5 --trace trace.json --trace-from 0 --trace-to 6 --trace-every 2 \
   --trace-signal Iout --json result.json --quiet
 ```
 
-说明：`--evaluate` 的返回码为 `0` 全部通过 / `1` 指标未达标（`failureKind: "metric"`）/ `2` 配置或校验错误（`config`）/ `3` 运行错误（`runtime`）；`--evaluate` 与 `--sweep` 的完整 JSON 字段见 [`../references/tuning.md`](../references/tuning.md)。
+说明：`eval evaluate` 的返回码为 `0` 全部通过 / `1` 指标未达标（`failureKind: "metric"`）/ `2` 配置或校验错误（`config`）/ `3` 运行错误（`runtime`）；命令总览与各模块选项见 [`../references/cli/overview.md`](../references/cli/overview.md)，评估 / 扫描完整 JSON 字段见 [`../references/cli/eval.md`](../references/cli/eval.md)。

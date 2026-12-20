@@ -1,3 +1,4 @@
+/** 共享层：信号选择（--signal / 示波器 / 默认）、别名解析与信号列表。 */
 import { expandProject } from '../../engine/expand'
 import type { RuntimeBlock } from '../../engine/runtime'
 import { resolveSignalSpec } from '../../engine/signalAliases'

@@ -1,0 +1,38 @@
+# check：校验与布局
+
+> `check` 模块只做工程检查，不运行仿真。格式 / 语义规则见 [`../validation.md`](../validation.md)。
+
+## 1. `check validate`
+
+```bash
+npm run sim -- check validate -p project.json --json validate.json --quiet
+npm run sim -- check validate -p project.json --audit-layout --json validate.json --quiet
+```
+
+| 选项                   | 说明                                                           |
+| ---------------------- | -------------------------------------------------------------- |
+| `--project, -p <文件>` | 工程 JSON 路径（必填）                                         |
+| `--set <path=值>`      | 覆盖参数，可重复                                               |
+| `--audit-layout`       | 同时执行布局审计并把问题写入 `layout` 字段                     |
+| `--json <文件>`        | 写出校验结果 JSON                                              |
+| `--quiet`              | 只输出错误与最终文件信息；无 `--json` 时把 JSON 打印到标准输出 |
+
+输出与行为：
+
+- `{ project, name, ok, formatErrors, issues, compile: { ok, simulation, issues }, layout?, presentation, groups, signals, testbench }`；
+- 会执行 `decodeProject` → `hydrateBuiltinProject` → `applyOverrides` → `compileProject`；指定 `--audit-layout` 时同时附加布局问题；
+- 返回码：`0` 无错误，`1` 有错误。
+
+## 2. `check layout`
+
+```bash
+npm run sim -- check layout -p project.json --quiet
+```
+
+| 选项                   | 说明                         |
+| ---------------------- | ---------------------------- |
+| `--project, -p <文件>` | 工程 JSON 路径（必填）       |
+| `--set <path=值>`      | 覆盖参数，可重复             |
+| `--quiet`              | 通过时不输出说明，只保留结果 |
+
+检查节点重叠、间距与接口方向；返回码：`0` 表示布局通过，`1` 表示存在重叠、间距过小或接口方向问题。

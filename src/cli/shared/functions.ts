@@ -1,3 +1,4 @@
+/** 共享层：函数对象目录汇总与列表输出。 */
 import { builtinFunctionModules } from '../../functions/builtinModules'
 import type { FunctionModuleDefinition, Project } from '../../schema/project'
 

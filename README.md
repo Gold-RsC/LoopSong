@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-407%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/unit%20tests-414%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![E2E](https://img.shields.io/badge/e2e-73%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -68,17 +68,17 @@ npm run preview   # 本地预览构建结果
 不打开浏览器也可以运行工程并导出数据：
 
 ```bash
-npm run sim -- -p project.json --seconds 2 --csv out.csv
-npm run sim -- -p project.json --evaluate --json eval.json
-npm run sim -- -p project.json --sweep pi.kp=1..5:0.5 --json sweep.json
-npm run sim -- -p project.json -n 40000 --at-tick 4000:load.current=5 --json result.json
+npm run sim -- sim run -p project.json -s 2 --csv out.csv
+npm run sim -- eval evaluate -p project.json --json eval.json
+npm run sim -- eval sweep -p project.json --sweep pi.kp=1..5:0.5 --json sweep.json
+npm run sim -- sim run -p project.json -n 40000 --at-tick 4000:load.current=5 --json result.json
 npm run sim -- --help
 ```
 
 ## 文档
 
 - [用户教程](docs/tutorial.md)：从第一个控制回路到仿真、示波器、组件、函数、触发作用域与文件管理的完整上手说明
-- [LoopSong 工程 Skill](docs/skills/loopsong-project/SKILL.md)：自包含的 AI 工程生成与协作调试 Skill，可整体复制到其他项目使用；规范按主题拆分在 `references/`（工程格式 / 元件 / 组件 / 函数 / 仿真搭建 / 命令行 / 校验 / 调试 / 维护 / 调参），`examples/` 提供可运行示例工程与预期输出
+- [LoopSong 工程 Skill](docs/skills/loopsong-project/SKILL.md)：自包含的 AI 工程生成与协作调试 Skill，可整体复制到其他项目使用；规范按主题拆分在 `references/`（工程格式 / 元件 / 组件 / 函数 / 仿真搭建 / 命令行模块 / testbench 与指标 / 事件 / 校验 / 调试 / 维护 / 调参），`examples/` 提供可运行示例工程与预期输出
 - [CHANGELOG.md](CHANGELOG.md)：版本更新记录
 - [LICENSE](LICENSE)：MIT License
 

@@ -1,3 +1,4 @@
+/** 命令层：testbench 评估模式与配置错误输出。 */
 import { resolve } from 'node:path'
 import type { EventBatch } from '../../engine/events'
 import { evaluateProject, TestbenchError, type EvaluationResult } from '../../engine/testbench'

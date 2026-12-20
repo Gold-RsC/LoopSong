@@ -1,3 +1,4 @@
+/** 参数层：--set / 事件路径覆盖的 CLI 包装。 */
 import type { Project } from '../../schema/project'
 import {
   applyOverrideTarget,

@@ -1,76 +1,51 @@
+/** 参数层：argv 解析、子命令前缀处理与选项互斥检查。 */
 import { createInlineEvent } from '../../engine/events'
-import { parseOverrideValue } from './overrides'
+import { resolveCommand, type ResolvedCommand } from './commands'
+import { detectHelpRequest } from './help'
 import { expandSweepAssignments, parseSweepSpec } from './sweep'
 import { CliUsageError } from './usage'
 import type { CliOptions } from './types'
+import { parseInlineTimedEvent, parseIntArg, parseNonNegativeIntArg, parseSeconds } from './values'
 
-function parseIntArg(value: string | undefined, name: string): number {
-  if (value === undefined || !/^\d+$/.test(value)) {
-    throw new CliUsageError(`${name} 需要正整数`)
+export type ParseArgsResult = CliOptions | { help: string }
+
+function applyCommand(command: ResolvedCommand | null, options: CliOptions): void {
+  switch (command?.topic) {
+    case 'sim summary':
+      options.summary = true
+      break
+    case 'sim trace':
+      if (!options.tracePath) {
+        throw new CliUsageError('sim trace 需要 --trace <文件>')
+      }
+      break
+    case 'eval evaluate':
+      options.evaluate = true
+      break
+    case 'check validate':
+      options.validate = true
+      break
+    case 'check layout':
+      options.auditLayout = true
+      break
+    case 'query signals':
+      options.listSignals = true
+      break
+    case 'query functions':
+      options.listFunctions = true
+      break
+    default:
+      break
   }
-  const parsed = Number(value)
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    throw new CliUsageError(`${name} 需要正整数`)
-  }
-  return parsed
 }
 
-function parseNonNegativeIntArg(value: string | undefined, name: string): number {
-  if (value === undefined || !/^\d+$/.test(value)) {
-    throw new CliUsageError(`${name} 需要非负整数`)
+export function parseArgs(argv: string[]): ParseArgsResult {
+  const helpRequest = detectHelpRequest(argv)
+  if (helpRequest) {
+    return helpRequest
   }
-  const parsed = Number(value)
-  if (!Number.isSafeInteger(parsed) || parsed < 0) {
-    throw new CliUsageError(`${name} 需要非负整数`)
-  }
-  return parsed
-}
-
-function parseSeconds(value: string | undefined): number {
-  if (value === undefined) {
-    throw new CliUsageError('--seconds 需要数值')
-  }
-  const parsed = Number(value)
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new CliUsageError('--seconds 需要大于 0 的有限数值')
-  }
-  return parsed
-}
-
-function parseInlineTimedEvent(
-  raw: string,
-  mode: 'tick' | 'seconds',
-): { at: { tick: number } | { seconds: number }; path: string; value: unknown } {
-  const colon = raw.indexOf(':')
-  if (colon <= 0) {
-    throw new CliUsageError(`--at-${mode} 格式应为 <${mode}>:<path>=<value>：${raw}`)
-  }
-  const whenRaw = raw.slice(0, colon).trim()
-  const rest = raw.slice(colon + 1)
-  const equals = rest.indexOf('=')
-  if (equals <= 0) {
-    throw new CliUsageError(`--at-${mode} 格式应为 <${mode}>:<path>=<value>：${raw}`)
-  }
-  const path = rest.slice(0, equals).trim()
-  const value = parseOverrideValue(rest.slice(equals + 1))
-  if (mode === 'tick') {
-    if (!/^\d+$/.test(whenRaw)) {
-      throw new CliUsageError(`--at-tick 的 tick 必须是非负整数：${raw}`)
-    }
-    const tick = Number(whenRaw)
-    if (!Number.isSafeInteger(tick) || tick < 0) {
-      throw new CliUsageError(`--at-tick 的 tick 必须是非负整数：${raw}`)
-    }
-    return { at: { tick }, path, value }
-  }
-  const seconds = Number(whenRaw)
-  if (!Number.isFinite(seconds) || seconds < 0) {
-    throw new CliUsageError(`--at-seconds 的秒数必须是非负有限数值：${raw}`)
-  }
-  return { at: { seconds }, path, value }
-}
-
-export function parseArgs(argv: string[]): CliOptions | 'help' {
+  const command = resolveCommand(argv)
+  const args = command?.rest ?? argv
   const options: CliOptions = {
     projectPath: '',
     signals: [],
@@ -88,12 +63,13 @@ export function parseArgs(argv: string[]): CliOptions | 'help' {
     validate: false,
     listFunctions: false,
     traceSignals: [],
+    ...(command?.blockType ? { describeBlock: command.blockType } : {}),
   }
   const sweepSpecs: string[] = []
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]
     const next = (): string => {
-      const value = argv[index + 1]
+      const value = args[index + 1]
       if (value === undefined) {
         throw new CliUsageError(`${arg} 缺少参数`)
       }
@@ -101,9 +77,6 @@ export function parseArgs(argv: string[]): CliOptions | 'help' {
       return value
     }
     switch (arg) {
-      case '--help':
-      case '-h':
-        return 'help'
       case '--project':
       case '-p':
         options.projectPath = next()
@@ -206,6 +179,11 @@ export function parseArgs(argv: string[]): CliOptions | 'help' {
       default:
         throw new CliUsageError(`未知参数：${arg}`)
     }
+  }
+
+  applyCommand(command, options)
+  if (command?.topic === 'eval sweep' && sweepSpecs.length === 0) {
+    throw new CliUsageError('eval sweep 需要至少一个 --sweep <path=值列表|起..止:步长|JSON数组>')
   }
   const catalogQuery = Boolean(options.describeBlock || options.listFunctions)
   if (!options.projectPath && !catalogQuery) {

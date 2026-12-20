@@ -1,3 +1,4 @@
+/** IO 层：CSV 写出与数值 / 测量摘要格式化。 */
 import { closeSync, mkdirSync, openSync, writeSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type { SignalSummary } from '../../engine/signalSummary'

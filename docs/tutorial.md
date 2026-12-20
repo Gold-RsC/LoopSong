@@ -259,19 +259,19 @@ LoopSong 会根据信号来源自动判断信号类型并着色：
 
 ```bash
 # 运行 2 秒并导出 CSV
-npm run sim -- -p project.json --seconds 2 --csv out.csv
+npm run sim -- sim run -p project.json -s 2 --csv out.csv
 
 # 运行 20000 tick，指定信号
-npm run sim -- -p project.json -n 20000 --signal gain.y --json result.json
+npm run sim -- sim run -p project.json -n 20000 --signal gain.y --json result.json
 
-# 覆盖参数做参数扫描
-npm run sim -- -p project.json --set pi.kp=2 --set pi.ki=80 --seconds 2
+# 覆盖参数运行
+npm run sim -- sim run -p project.json --set pi.kp=2 --set pi.ki=80 -s 2
 
 # 检查节点布局
-npm run sim -- -p project.json --audit-layout
+npm run sim -- check layout -p project.json
 ```
 
-更多参数可运行 `npm run sim -- --help` 查看。
+更多参数可运行 `npm run sim -- --help` 查看总览，或 `npm run sim -- <模块> --help` / `npm run sim -- <模块> <子命令> --help` 查看模块与子命令帮助。
 
 ---
 

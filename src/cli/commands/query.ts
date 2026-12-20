@@ -1,3 +1,4 @@
+/** 命令层：结构化查询（--describe-block / --list-*）与布局审计。 */
 import { getBlockDefinition } from '../../blocks/catalog'
 import type { RuntimeBlock } from '../../engine/runtime'
 import { auditProjectLayout, formatLayoutIssue } from '../../layout/audit'

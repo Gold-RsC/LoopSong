@@ -1,3 +1,4 @@
+/** 命令层：--validate 工程格式 / 语义 / 编译 / 布局校验。 */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { hydrateBuiltinProject } from '../../components/hydrate'

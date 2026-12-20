@@ -1,10 +1,10 @@
+/** 命令层：runSimulationCli 总调度（加载工程并分派命令）。 */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { hydrateBuiltinProject } from '../../components/hydrate'
 import type { SimulationEvent } from '../../schema/events'
 import { decodeProject, ProjectFormatError, type Project } from '../../schema/project'
 import type { TestbenchConfig } from '../../schema/testbench'
-import { HELP } from '../options/help'
 import { loadEventScheduleFile, loadTestbenchFile } from '../io/files'
 import { parseArgs } from '../options/parse'
 import type { CliOptions } from '../options/types'
@@ -21,8 +21,8 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
   let options: CliOptions
   try {
     const parsed = parseArgs(argv)
-    if (parsed === 'help') {
-      console.log(HELP)
+    if ('help' in parsed) {
+      console.log(parsed.help)
       return 0
     }
     options = parsed
