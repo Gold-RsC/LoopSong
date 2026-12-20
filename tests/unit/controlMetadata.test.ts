@@ -110,9 +110,9 @@ describe('展示模式与信号别名 schema', () => {
     expect(roundTripped.testbench).toEqual(decoded.testbench)
   })
 
-  it('忽略旧工程遗留的 groups / role / comment / group 元数据', () => {
+  it('保留 groups / group，忽略旧工程遗留的 role / comment 元数据', () => {
     const legacy = rawProject({
-      groups: [{ id: 'ref', label: '参考生成', color: 'red' }],
+      groups: [{ id: 'loop', label: '控制回路', color: '#4ea8ff', description: '误差与控制器' }],
       blocks: [
         {
           id: 'src',
@@ -123,7 +123,6 @@ describe('展示模式与信号别名 schema', () => {
           constexpr: true,
           role: 'reference',
           comment: '旧注释',
-          group: 'ref',
         },
         {
           id: 'gain',
@@ -138,11 +137,76 @@ describe('展示模式与信号别名 schema', () => {
       ],
     })
     const decoded = decodeProject(JSON.stringify(legacy))
-    expect('groups' in decoded).toBe(false)
+    expect(decoded.groups).toEqual([
+      { id: 'loop', label: '控制回路', color: '#4ea8ff', description: '误差与控制器' },
+    ])
+    expect(decoded.blocks[1].group).toBe('loop')
     expect('role' in decoded.blocks[0]).toBe(false)
     expect('comment' in decoded.blocks[0]).toBe(false)
-    expect('group' in decoded.blocks[0]).toBe(false)
-    expect(decodeProject(encodeProject(decoded)).blocks[1]).not.toHaveProperty('role')
+    const roundTripped = decodeProject(encodeProject(hydrateBuiltinProject(decoded)))
+    expect(roundTripped.groups).toEqual(decoded.groups)
+    expect(roundTripped.blocks[1].group).toBe('loop')
+    expect(roundTripped.blocks[0]).not.toHaveProperty('role')
+  })
+
+  it('拒绝非法分组引用、重复分组与非法颜色', () => {
+    const missingGroup = rawProject({
+      blocks: [
+        {
+          id: 'src',
+          type: 'constant',
+          name: '参考',
+          position: { x: 0, y: 0 },
+          params: { value: 2 },
+          constexpr: true,
+          group: 'missing',
+        },
+      ],
+    })
+    expect(() => decodeProject(JSON.stringify(missingGroup))).toThrow(/不存在的分组/)
+
+    const duplicateGroup = rawProject({
+      groups: [
+        { id: 'ref', label: 'A' },
+        { id: 'ref', label: 'B' },
+      ],
+    })
+    expect(() => decodeProject(JSON.stringify(duplicateGroup))).toThrow(/分组 id 重复/)
+
+    const badColor = rawProject({
+      groups: [{ id: 'ref', label: 'A', color: 'red' }],
+    })
+    expect(() => decodeProject(JSON.stringify(badColor))).toThrow(/颜色/)
+  })
+
+  it('组件内部块可引用组件自己的 groups', () => {
+    const project = rawProject({
+      components: [
+        {
+          id: 'ctrl',
+          name: '控制组件',
+          description: '',
+          inputs: [],
+          outputs: [],
+          params: [],
+          groups: [{ id: 'inner-group', label: '内部组' }],
+          blocks: [
+            {
+              id: 'inner',
+              type: 'gain',
+              name: '内增益',
+              position: { x: 0, y: 0 },
+              params: { k: 1 },
+              group: 'inner-group',
+            },
+          ],
+          connections: [],
+        },
+      ],
+    })
+    const decoded = decodeProject(JSON.stringify(project))
+    expect(decoded.components[0].groups?.[0].id).toBe('inner-group')
+    expect(decoded.components[0].blocks[0].group).toBe('inner-group')
   })
 
   it('拒绝非法展示模式与非法信号别名', () => {

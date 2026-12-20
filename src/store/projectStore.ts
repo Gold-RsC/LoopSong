@@ -20,6 +20,7 @@ import {
   type FunctionModuleDefinition,
   type PresentationMode,
   type Project,
+  type ProjectGroup,
 } from '../schema/project'
 import {
   COMPONENT_BLOCK_TYPE,
@@ -103,6 +104,7 @@ export interface ProjectState {
   updateBlockInputValue: (id: string, portId: string, value: number | null) => void
   autoLayout: () => void
   updateBlockName: (id: string, name: string) => void
+  updateBlockGroup: (id: string, group: string | null) => void
   setPresentationMode: (mode: PresentationMode) => void
   updateBlockParams: (id: string, patch: Record<string, unknown>) => void
   updateBlockConstexpr: (id: string, enabled: boolean) => void
@@ -218,6 +220,7 @@ function ensureComponentDependencies(
 function currentGraph(state: Draft<ProjectState>): {
   blocks: Draft<BlockInstance>[]
   connections: Draft<Connection>[]
+  groups?: ProjectGroup[]
 } {
   const componentId = state.editStack[state.editStack.length - 1]
   const component = componentId
@@ -230,6 +233,7 @@ export interface CurrentGraph {
   blocks: BlockInstance[]
   connections: Connection[]
   component: ComponentDefinition | null
+  groups: ProjectGroup[]
 }
 
 export function currentGraphOf(project: Project, editStack: string[]): CurrentGraph {
@@ -238,9 +242,19 @@ export function currentGraphOf(project: Project, editStack: string[]): CurrentGr
     ? project.components.find((candidate) => candidate.id === componentId)
     : undefined
   if (component) {
-    return { blocks: component.blocks, connections: component.connections, component }
+    return {
+      blocks: component.blocks,
+      connections: component.connections,
+      component,
+      groups: component.groups ?? [],
+    }
   }
-  return { blocks: project.blocks, connections: project.connections, component: null }
+  return {
+    blocks: project.blocks,
+    connections: project.connections,
+    component: null,
+    groups: project.groups ?? [],
+  }
 }
 
 function findBlock(state: Draft<ProjectState>, id: string): Draft<BlockInstance> | undefined {
@@ -417,7 +431,7 @@ export const useProjectStore = create<ProjectState>()(
           return
         }
         pushHistory(state)
-        const positions = computeAutoLayout(graph.blocks, graph.connections)
+        const positions = computeAutoLayout(graph.blocks, graph.connections, graph.groups ?? [])
         for (const block of graph.blocks) {
           const position = positions.get(block.id)
           if (position) {
@@ -436,6 +450,25 @@ export const useProjectStore = create<ProjectState>()(
         }
         pushHistory(state)
         block.name = name
+      })
+    },
+
+    updateBlockGroup: (id, group) => {
+      set((state) => {
+        const block = findBlock(state, id)
+        if (!block) {
+          return
+        }
+        const next = group && group.trim() !== '' ? group : null
+        if ((block.group ?? null) === next) {
+          return
+        }
+        pushHistory(state)
+        if (next === null) {
+          delete block.group
+        } else {
+          block.group = next
+        }
       })
     },
 

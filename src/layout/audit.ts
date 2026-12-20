@@ -1,13 +1,27 @@
 import { COMPONENT_INPUT_TYPE, COMPONENT_OUTPUT_TYPE } from '../components/definitions'
-import type { BlockInstance, ComponentDefinition, Connection, Project } from '../schema/project'
+import type {
+  BlockInstance,
+  ComponentDefinition,
+  Connection,
+  Project,
+  ProjectGroup,
+} from '../schema/project'
+import { auditGroupLayout } from './groups'
 import { NODE_HEIGHT, NODE_WIDTH } from './positions'
 
-export type LayoutIssueKind = 'overlap' | 'too-close' | 'input-direction' | 'output-direction'
+export type LayoutIssueKind =
+  | 'overlap'
+  | 'too-close'
+  | 'input-direction'
+  | 'output-direction'
+  | 'group-overlap'
+  | 'group-block-overlap'
 
 export interface LayoutIssue {
   graph: string
   kind: LayoutIssueKind
   blockIds: string[]
+  groupIds?: string[]
   message: string
 }
 
@@ -56,6 +70,7 @@ export function auditGraphLayout(
   connections: Connection[],
   graph: string,
   options: LayoutAuditOptions = {},
+  groups: ProjectGroup[] = [],
 ): LayoutIssue[] {
   const merged = { ...DEFAULT_OPTIONS, ...options }
   const issues: LayoutIssue[] = []
@@ -112,6 +127,21 @@ export function auditGraphLayout(
     }
   }
 
+  if (groups.length > 0) {
+    const sizes = new Map(
+      blocks.map((block) => [block.id, { width: merged.width, height: merged.height }]),
+    )
+    for (const groupIssue of auditGroupLayout(groups, blocks, sizes)) {
+      issues.push({
+        graph,
+        kind: groupIssue.kind,
+        blockIds: groupIssue.blockIds,
+        groupIds: groupIssue.groupIds,
+        message: groupIssue.message,
+      })
+    }
+  }
+
   return issues
 }
 
@@ -124,6 +154,7 @@ export function auditProjectLayout(
     project.connections,
     `工程「${project.meta.name}」`,
     options,
+    project.groups ?? [],
   )
   for (const component of project.components) {
     issues.push(
@@ -132,6 +163,7 @@ export function auditProjectLayout(
         component.connections,
         `组件「${component.name}」`,
         options,
+        component.groups ?? [],
       ),
     )
   }
@@ -147,6 +179,7 @@ export function auditComponentLayout(
     component.connections,
     `组件「${component.name}」`,
     options,
+    component.groups ?? [],
   )
 }
 

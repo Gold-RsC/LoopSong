@@ -3,22 +3,19 @@ import { expect, test } from '@playwright/test'
 import { disableFileSystemAccess } from './helpers'
 
 test.describe('控制展示模式', () => {
-  test('画布不渲染分组、角色与注释，旧工程元数据被忽略', async ({ page }) => {
+  test('画布渲染分组背景，不渲染角色与注释，旧 role/comment 被忽略', async ({ page }) => {
     await disableFileSystemAccess(page)
     const projectText = await readFile(
       'docs/skills/loopsong-project/examples/control-flow-demo.json',
       'utf8',
     )
     const legacy = JSON.parse(projectText) as {
-      groups?: unknown[]
       blocks: Array<Record<string, unknown>>
     }
-    legacy.groups = [{ id: 'loop', label: '误差与控制器', color: '#4ea8ff' }]
     legacy.blocks[0] = {
       ...legacy.blocks[0],
       role: 'reference',
       comment: '旧注释',
-      group: 'loop',
     }
     await page.goto('/')
     await page.locator('[data-testid="project-file-input"]').setInputFiles({
@@ -29,18 +26,25 @@ test.describe('控制展示模式', () => {
     const controller = page.locator('.flow-node[data-block-id="ctrl"]')
     await expect(controller).toBeVisible()
 
-    await expect(page.locator('.flow-group')).toHaveCount(0)
+    const group = page.locator('.flow-group[data-group-id="loop"]')
+    await expect(group).toBeVisible()
+    await expect(group).toContainText('误差与控制器')
+    expect(await group.evaluate((element) => getComputedStyle(element).pointerEvents)).toBe('none')
+    expect(
+      await page
+        .locator('.flow-group-layer')
+        .evaluate((element) => getComputedStyle(element).zIndex),
+    ).toBe('-1')
     await expect(page.locator('.flow-node-role')).toHaveCount(0)
     await expect(page.locator('.flow-node-comment')).toHaveCount(0)
     await expect(controller).not.toHaveAttribute('data-role')
-    await expect(controller).not.toHaveAttribute('data-group')
     await expect(controller).not.toHaveAttribute('data-comment')
 
     await controller.locator('.flow-node-title').click()
     const inspector = page.locator('.inspector')
     await expect(inspector.getByLabel('块角色')).toHaveCount(0)
-    await expect(inspector.getByLabel('所属分组')).toHaveCount(0)
     await expect(inspector.getByLabel('块说明')).toHaveCount(0)
+    await expect(inspector.getByLabel('所属分组')).toHaveValue('loop')
   })
 
   test('工程设置可查看与切换展示模式', async ({ page }) => {

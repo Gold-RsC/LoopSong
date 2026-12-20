@@ -23,7 +23,7 @@ export const CHECK_VALIDATE_HELP = `check validate — 校验工程
   --quiet                 只输出错误与最终文件信息；无 --json 时输出 JSON
 
 输出：{ project, name, ok, formatErrors, issues, compile: { ok, simulation, issues }, layout?,
-presentation, signals, testbench }。返回码：0 无错误，1 有错误。
+presentation, groups, signals, testbench }。返回码：0 无错误，1 有错误。
 
 示例：
   npm run sim -- check validate -p proj.json --json validate.json --quiet

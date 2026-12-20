@@ -405,6 +405,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
       ? blocks.find((candidate) => candidate.id === selectedBlockIds[0])
       : undefined
   const updateBlockName = useProjectStore((state) => state.updateBlockName)
+  const updateBlockGroup = useProjectStore((state) => state.updateBlockGroup)
   const selectBlock = useProjectStore((state) => state.selectBlock)
   const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
   const updateBlockInputValue = useProjectStore((state) => state.updateBlockInputValue)
@@ -719,6 +720,29 @@ export default function Inspector({ onCollapse }: InspectorProps) {
             />
           </span>
         </label>
+
+        {graph.groups.length > 0 && (
+          <label className="field-row">
+            <span className="field-label">分组</span>
+            <span className="field-control">
+              <select
+                className="field-input"
+                value={block.group ?? ''}
+                aria-label="所属分组"
+                onChange={(event) =>
+                  updateBlockGroup(block.id, event.target.value ? event.target.value : null)
+                }
+              >
+                <option value="">未分组</option>
+                {graph.groups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.label}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </label>
+        )}
 
         {block.type === FUNCTION_CALL_BLOCK_TYPE && functionCallInfo && (
           <section

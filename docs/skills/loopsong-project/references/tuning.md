@@ -31,7 +31,7 @@
 
 完整可运行示例见 [`../examples/`](../examples/README.md)：
 
-- `control-flow-demo.json`：控制展示模式、`signals` 别名与评估；
+- `control-flow-demo.json`：控制展示模式、`groups` 分组、`signals` 别名与评估；
 - `metrics-demo.json`：功率、功率因数、效率、表达式、相位差、THD、谐波含有率与 RMS 比例；
 - `cross-scenario-demo.json`：多工况负载调整率（`scenarioDifference / scenarioRatio / scenarioErrorPercent`）；
 - `events-demo.json`：定时事件、`tripTime` / `tripPeak` 与 `lastSeconds` 窗口。
