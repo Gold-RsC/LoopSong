@@ -92,7 +92,7 @@
 
 以下块仍能加载，但不建议在新工程中使用：
 
-- 原生控制器：`pOnly`、`pi`、`pd`、`pid`、`pr`、`qpr`。请改用函数库中的 `builtin.module.p/pi/pd/pid/pr/qpr` 函数对象（优先，速度快），或组件库中的 `builtin.diansai-*` 控制器组件。
+- 原生控制器：`pOnly`、`pi`、`pd`、`pid`、`pr`、`qpr`。请改用函数库中的 `builtin.module.p/pi/pd/pid/pr/qpr` 函数对象（优先，速度快），或组件库中的 `builtin.diansai-*` 控制器组件；阈值保护、CV/CC 双环、下垂控制见 `builtin.module.protect` / `cv-cc` / `droop`（对应组件 `builtin.diansai-protect` / `cv-cc` / `droop`）。
 - 旧 `userFunction` 函数块：仅为兼容旧工程保留（详见 7.3）；新工程使用 `functionCall` + `functionModules`。
 - 组件接口块：`componentInput`、`componentOutput`、`componentParam`。只在组件定义的内部图中使用，详见第 6 节。
 - 旧工程中的 `clamp` 会在导入时自动迁移为 `saturation`。
