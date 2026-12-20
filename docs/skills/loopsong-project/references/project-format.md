@@ -108,7 +108,8 @@
   "functionModules": [],
   "functionInstances": [],
   "presentation": { "mode": "compact" },
-  "groups": []
+  "groups": [],
+  "signals": {}
 }
 ```
 
@@ -127,18 +128,18 @@
 | `testbench`                | 可选，设计目标 / 测试台配置：`{ name?, description?, seconds?, ticks?, scenarios?, metrics }`，供命令行 `--evaluate` / `--sweep` 与 AI 调参使用；不影响正常仿真。字段与指标类型详见 [`tuning.md`](tuning.md)。                                              |
 | `presentation`             | 可选，展示模式：`{ mode: "compact" \| "control-flow", title?, description? }`；缺省 `"compact"`，`"control-flow"` 用于显式展示控制逻辑。                                                                                                                    |
 | `groups`                   | 可选，画布分组数组 `[{ id, label, color?, description? }]`；块通过 `group` 引用分组 id，画布按成员节点包围盒渲染背景区域。                                                                                                                                  |
+| `signals`                  | 可选，信号别名映射 `{ "别名": "blockId.port" }`（如 `{ "Uo": "plant.v_out" }`）；别名只允许字母 / 数字 / 下划线且不以数字开头，目标为运行时信号 id；CLI、testbench 指标与表达式可引用别名。                                                                 |
 
 ID 规则（唯一标识用英文，中文只做显示名）：
 
 - **元素 `id` 是唯一引用键**：块 `id`、组件 `id`、函数对象模块 `id` 使用不重复的英文标识（小写字母、数字、下划线，如 `gain_1`、`pi_voltage`、`component_1`、`function_1`）；同类型多个元素用 `_1`、`_2` 等数字后缀区分；不要用中文、空格或标点作为 `id`。
-- **中文名只做显示**：`name`（块 / 组件 / 函数对象名称）与 `label`（端口 / 参数 / 方法显示名）写中文可读名称；连线、引用、事件路径、testbench 指标等一律使用 `id`，不依赖中文名。
+- **中文名只做显示**：`name`（块 / 组件 / 函数对象名称）与 `label`（端口 / 参数 / 方法显示名）写中文可读名称；连线、引用、事件路径、testbench 指标、别名目标等一律使用 `id`，不依赖中文名。
 - 同一张图内 `block.id` 唯一；`connection.id` 唯一（推荐 `wire_1` 等英文标识）；`variable` 元件的 `name` 也在同一张图内查重，必须唯一。
 - 组件 ID 在整个工程中唯一；组件实例块的 `id` 与组件定义 ID 属于不同命名空间但同样使用英文标识（如组件 `ctrl` 的实例 `ctrl_1`；自动生成的组件定义 `component_1` 对应实例块 `component_block_1`）。
 - 组件的接口 ID、参数 ID 在组件内唯一。
 - 组件参数 ID 不能叫 `componentId`；组件接口 ID 不能使用保留系统端口名 `__trigger` / `__done`。
 - 函数对象模块 ID 在 `functionModules` 中唯一，自定义模块不要以 `builtin.` 开头（内置模块保留 `builtin.module.*` 命名空间）；同一模块内方法名唯一；同一方法内端口 ID 唯一且不能使用保留系统端口名 `__trigger` / `__done`；getter 字段 ID 唯一且不能使用这两个保留名，也不能使用 `data_ready`（就绪标志只能由函数体内的 `dataReady()` 特殊方法读取并清除，通用 getter 禁止声明或读取）；模块 `params` 的 ID 唯一且不能叫 `componentId` / `functionDefinition`。
 - 界面新建元件 / 组件 / 函数对象会自动生成 `gain_1`、`component_1`、`function_1`、`pi_update_1` 这类英文唯一标识；旧工程已有的 ASCII 标识保持兼容，校验会对包含中文或空格的元素 `id` 给出警告。
-- **信号标识直接使用元素 id + 端口**：运行时信号 id 为 `blockId.port`（如 `plant.y`、`gain_1.y`），testbench 指标、CLI `--signal` / `--trace-signal`、事件条件、trace 与 `--list-signals` 均直接使用它；不存在独立的信号别名映射层，表达式变量通过 `vars` 绑定到这些信号 id。
 
 ---
 

@@ -97,13 +97,21 @@ describe('安全表达式求值器', () => {
 })
 
 describe('expression 指标', () => {
-  it('支持 vars 映射多信号计算效率', () => {
+  it('支持 vars 与顶层 signals 别名计算效率', () => {
     const raw = project(
       [sineBlock('vin', 10), sineBlock('iin', 2), sineBlock('vout', 9), sineBlock('iout', 2)],
       [],
       {
         seconds: 0.1,
         metrics: [
+          {
+            id: 'eff-alias',
+            type: 'expression',
+            expr: 'mean(vout*iout) / mean(vin*iin)',
+            window: { lastCycles: 2, fundamentalHz: 50 },
+            min: 0.88,
+            max: 0.92,
+          },
           {
             id: 'eff-vars',
             type: 'expression',
@@ -122,7 +130,9 @@ describe('expression 指标', () => {
           },
         ],
       },
-      {},
+      {
+        signals: { vin: 'vin.y', iin: 'iin.y', vout: 'vout.y', iout: 'iout.y' },
+      },
       20000,
     )
     const result = evaluate(raw)
@@ -130,11 +140,12 @@ describe('expression 指标', () => {
     const metrics = Object.fromEntries(
       result.scenarios[0].metrics.map((metric) => [metric.id, metric]),
     )
-    expect(metrics['eff-vars'].value).toBeCloseTo(0.9, 2)
-    expect(metrics['eff-vars'].details).toMatchObject({
-      expression: 'mean(vo*io) / mean(vi*ii)',
-      variables: { vo: 'vout.y' },
+    expect(metrics['eff-alias'].value).toBeCloseTo(0.9, 2)
+    expect(metrics['eff-alias'].details).toMatchObject({
+      expression: 'mean(vout*iout) / mean(vin*iin)',
+      variables: { vout: 'vout.y' },
     })
+    expect(metrics['eff-vars'].value).toBeCloseTo(0.9, 2)
     expect(metrics['scalar-math'].value).toBe(5)
   })
 

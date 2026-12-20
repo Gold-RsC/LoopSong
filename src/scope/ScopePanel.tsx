@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getBlockDefinition } from '../blocks/catalog'
 import { getEngineScopeCsv, updateEngineParams } from '../engine/client'
+import { signalAliasByTarget } from '../engine/signalAliases'
 import { useEngineStore } from '../store/engineStore'
 import { downloadText } from '../store/persistence'
 import { useProjectStore } from '../store/projectStore'
@@ -341,16 +342,21 @@ export default function ScopePanel() {
     const connections = project.connections
       .filter((connection) => connection.to.blockId === activeScope.id)
       .sort((left, right) => (order.get(left.to.port) ?? 99) - (order.get(right.to.port) ?? 99))
+    const aliasByTarget = signalAliasByTarget(project)
 
     return connections.map((connection, index) => {
       const source = project.blocks.find((block) => block.id === connection.from.blockId)
+      const canonical = `${connection.from.blockId}.${connection.from.port}`
+      const alias = aliasByTarget.get(canonical)
       return {
         key: connection.to.port,
-        label: `${source?.name ?? '?'} · ${connection.from.port}`,
+        label: alias
+          ? `${alias}（${source?.name ?? '?'} · ${connection.from.port}）`
+          : `${source?.name ?? '?'} · ${connection.from.port}`,
         color: channelColors[index % channelColors.length],
       }
     })
-  }, [activeScope, channelColors, project.blocks, project.connections])
+  }, [activeScope, channelColors, project])
 
   const visibleSeries = useMemo(
     () => series.filter((entry) => !hiddenChannels.has(entry.key)),

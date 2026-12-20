@@ -37,6 +37,10 @@
       "color": "#9bd49d"
     }
   ],
+  "signals": {
+    "Uo": "plant.y",
+    "error": "err.y"
+  },
   "blocks": [
     {
       "id": "ref",
@@ -103,7 +107,7 @@
         "triggerSource": ""
       },
       "role": "scope",
-      "comment": "观察输出电压 plant.y 的收敛过程"
+      "comment": "观察输出 Uo 的收敛过程"
     }
   ],
   "connections": [
@@ -146,14 +150,14 @@
       {
         "id": "uo_final",
         "type": "final",
-        "signal": "plant.y",
+        "signal": "Uo",
         "min": 0.27,
         "max": 0.3
       },
       {
         "id": "uo_settle",
         "type": "settlingTime",
-        "signal": "plant.y",
+        "signal": "Uo",
         "reference": 0.2857,
         "tolerance": 0.01,
         "max": 0.03,

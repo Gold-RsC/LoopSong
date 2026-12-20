@@ -102,25 +102,25 @@
 
 每条指标通用字段：
 
-| 字段                              | 说明                                                                                                                                                   |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                              | 可选，结果中的指标名；省略时自动生成                                                                                                                   |
-| `type`                            | 指标类型，见 §2.1–§2.4                                                                                                                                 |
-| `signal`                          | 观测信号：运行时 id `blockId.port`（组件内部块如 `inst::gain.y`，顶层块 id 为英文语义 id）；`expression` 与跨工况指标可省略 / 用 `signalA` / `signalB` |
-| `reference`                       | 参考目标：误差 / 阶跃 / 相位 / `rmsRatio` / `recoveryTime` 的数值或参考信号（`phaseDifferenceDeg` 与 `rmsRatio` 必须是参考信号）                       |
-| `expr` / `vars`                   | `expression` 必填安全表达式与局部变量映射（变量 -> 运行时信号 id `blockId.port`）；表达式中的变量必须先在 `vars` 中声明                                |
-| `voltage` / `current`             | `power` / `powerFactor` 必填电压、电流信号                                                                                                             |
-| `input` / `output`                | `efficiency` 必填 `{ voltage, current }` 输入与输出信号                                                                                                |
-| `fundamentalHz`                   | `thd` / `harmonicContent` / `harmonicFrequency` 必填；`phaseDifferenceDeg` 可选（缺省自动检测）                                                        |
-| `order` / `minOrder` / `maxOrder` | `harmonicContent` 的 `order` 必填（>=2）；`thd` 的 `maxOrder` 默认 20；`harmonicFrequency` 默认分析 2..20 次                                           |
-| `alignToCycles`                   | 谐波 / 相位指标是否整周期对齐，默认 `true`                                                                                                             |
-| `tolerance` / `tolerancePercent`  | `settlingTime` / `recoveryTime` 的误差带（绝对或相对阶跃幅度 %，默认 2%）                                                                              |
-| `initial`                         | 可选，阶跃类指标初始值；缺省取窗口内首个采样值                                                                                                         |
-| `tripSignal` / `edge` / `level`   | `tripPeak` 的保护 / 触发信号；`tripTime` / `tripPeak` / `recoveryTime.trigger` 的边沿（默认 `rising`）与阈值（默认 0.5）                               |
-| `trigger`                         | `recoveryTime` 可选 `{ signal, edge?, level? }`，缺省从窗口起点开始恢复计时                                                                            |
-| `aggregate` / `relativeTo`        | 跨工况指标：`aggregate` 取 `final`（默认）、`mean`、`rms`、`min`、`max`、`peakToPeak`、`absoluteMax`、`first`；`relativeTo` 为 `A` / `B`（默认 `B`）   |
-| `window`                          | 可选时间窗口（见 §1.1）；缺省取整段运行                                                                                                                |
-| `min` / `max` / `weight` / `unit` | 合格下限 / 上限（含边界，都缺省时仅要求结果有限）、权重（默认 1）、展示单位                                                                            |
+| 字段                              | 说明                                                                                                                                                 |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                              | 可选，结果中的指标名；省略时自动生成                                                                                                                 |
+| `type`                            | 指标类型，见 §2.1–§2.4                                                                                                                               |
+| `signal`                          | 观测信号：运行时 id `blockId.port`（组件内部块如 `inst::gain.y`）或工程 `signals` 别名；`expression` 与跨工况指标可省略 / 用 `signalA` / `signalB`   |
+| `reference`                       | 参考目标：误差 / 阶跃 / 相位 / `rmsRatio` / `recoveryTime` 的数值或参考信号（`phaseDifferenceDeg` 与 `rmsRatio` 必须是参考信号）                     |
+| `expr` / `vars`                   | `expression` 必填安全表达式与可选局部变量映射（变量 -> 信号 id / 别名）                                                                              |
+| `voltage` / `current`             | `power` / `powerFactor` 必填电压、电流信号                                                                                                           |
+| `input` / `output`                | `efficiency` 必填 `{ voltage, current }` 输入与输出信号                                                                                              |
+| `fundamentalHz`                   | `thd` / `harmonicContent` / `harmonicFrequency` 必填；`phaseDifferenceDeg` 可选（缺省自动检测）                                                      |
+| `order` / `minOrder` / `maxOrder` | `harmonicContent` 的 `order` 必填（>=2）；`thd` 的 `maxOrder` 默认 20；`harmonicFrequency` 默认分析 2..20 次                                         |
+| `alignToCycles`                   | 谐波 / 相位指标是否整周期对齐，默认 `true`                                                                                                           |
+| `tolerance` / `tolerancePercent`  | `settlingTime` / `recoveryTime` 的误差带（绝对或相对阶跃幅度 %，默认 2%）                                                                            |
+| `initial`                         | 可选，阶跃类指标初始值；缺省取窗口内首个采样值                                                                                                       |
+| `tripSignal` / `edge` / `level`   | `tripPeak` 的保护 / 触发信号；`tripTime` / `tripPeak` / `recoveryTime.trigger` 的边沿（默认 `rising`）与阈值（默认 0.5）                             |
+| `trigger`                         | `recoveryTime` 可选 `{ signal, edge?, level? }`，缺省从窗口起点开始恢复计时                                                                          |
+| `aggregate` / `relativeTo`        | 跨工况指标：`aggregate` 取 `final`（默认）、`mean`、`rms`、`min`、`max`、`peakToPeak`、`absoluteMax`、`first`；`relativeTo` 为 `A` / `B`（默认 `B`） |
+| `window`                          | 可选时间窗口（见 §1.1）；缺省取整段运行                                                                                                              |
+| `min` / `max` / `weight` / `unit` | 合格下限 / 上限（含边界，都缺省时仅要求结果有限）、权重（默认 1）、展示单位                                                                          |
 
 ### 2.1 基础与波形指标
 
@@ -163,7 +163,7 @@
 }
 ```
 
-- 变量解析：表达式中的标识符只解析 `vars` 中声明的信号，未声明的变量按未知变量报 config 错误；标识符规则 `[A-Za-z_][A-Za-z0-9_]*`；
+- 变量解析优先级：`vars` > 工程顶层 `signals` 别名；未在 `vars` 中声明的别名只要在表达式中出现就会自动解析；标识符规则 `[A-Za-z_][A-Za-z0-9_]*`；
 - 不使用 `eval` / `new Function` 执行用户表达式；支持语法：数字、变量（时间序列）、`+ - * / ^`、括号、一元正负；
 - 聚合函数（序列 → 标量）：`mean`、`rms`、`acRms`、`min`、`max`、`first`、`final`、`peakToPeak`、`absoluteMax`；
 - 标量 / 逐点函数：`abs`、`sqrt`、`ln`、`exp`、`pow`、`clamp(x, lo, hi)`、`min(a,b)`、`max(a,b)`（`min` / `max` 单参数且为序列时为聚合，双参数时为标量或逐点取小 / 取大）；常量 `pi`；
@@ -334,7 +334,7 @@ npm run sim -- -p project.json -s 2 --signal gain.y --summary --json result.json
 npm run sim -- -p project.json -s 0.1 --signal src.y --measure --quiet
 ```
 
-- 每 tick 采样一次（不受 `--sample-every` 影响），复用示波器测量算法；`signal` 为运行时 id `blockId.port`，输出键与之一致；
+- 每 tick 采样一次（不受 `--sample-every` 影响），复用示波器测量算法；`signal` 支持别名，输出键为规范化运行时 id；
 - `--json` 输出 `measurements`，每个信号包含：
   - 基础：`min / max / peakToPeak / mean / rms / first / last / change / sampleCount`；
   - 增强：`absoluteMax`、`acRms`（去直流有效值）、`crestFactor`（峰值因数 = absoluteMax / rms）；
@@ -348,7 +348,7 @@ npm run sim -- -p project.json -s 0.1 --signal src.y --measure --quiet
 ```bash
 npm run sim -- -p project.json -n 40000 --trace trace.json \
   --trace-tick 0 --trace-from 0 --trace-to 200 --trace-every 10 \
-  --trace-signal gain.y --trace-max-snapshots 200 --json result.json
+  --trace-signal Uo --trace-max-snapshots 200 --json result.json
 ```
 
 输出 JSON 字段：
@@ -359,7 +359,7 @@ npm run sim -- -p project.json -n 40000 --trace trace.json \
 - `events`：按 tick 排序的首次异常事件（`frozen / saturation / nearZeroDivisor / parameterChange`）与 `runtimeError`；
 - `tickSnapshots`：指定 tick 内逐块记录 `executed / frozen / reason / gateValues / inputs / outputs`；冻结块 `inputs: null`；
 - 快照 tick 选择：`--trace-tick` 显式指定（可重复）与 `--trace-from / --trace-to / --trace-every` 区间采样合并去重；默认最大 200 个快照，超过时返回用法错误（`--trace-max-snapshots` 可调整）；
-- `--trace-signal <blockId.port>`（可重复）：只保留选中运行时信号的输出端口值；块输入仅保留来自选中信号的连接；没有匹配端口的块仍保留执行 / 冻结状态记录（`outputs` 为空对象）；异常事件摘要仍覆盖所有块；
+- `--trace-signal <blockId.port|别名>`（可重复）：只保留选中运行时信号的输出端口值；块输入仅保留来自选中信号的连接；没有匹配端口的块仍保留执行 / 冻结状态记录（`outputs` 为空对象）；异常事件摘要仍覆盖所有块；
 - `signalFilter` 记录过滤后的信号列表（无过滤为 `null`）；`snapshotPolicy` 记录 `requested / requestedTicks / maxSnapshots / captured / truncated: false`；
 - 运行出现 NaN / Inf 或块异常时仍写出 trace，包含 `runtimeError` 与 `errors` 中的运行错误事件。
 
@@ -367,12 +367,12 @@ npm run sim -- -p project.json -n 40000 --trace trace.json \
 
 统一支持 `--json <文件>` 或 `--quiet` 直接输出 JSON：
 
-| 命令                          | 输出                                                                                                                                                      |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--validate [--audit-layout]` | `{ project, name, ok, formatErrors, issues, compile: { ok, simulation, issues }, layout?, presentation, groups, testbench }`；返回码 0 无错误 / 1 有错误  |
-| `--list-signals`              | 带 `--json` 或 `--quiet` 时输出数组 `[{ signal, blockId, blockName, blockType, port, portLabel, kind, unit }]`；否则保留文本列表                          |
-| `--list-functions`            | `{ functions: [{ id, name, source: "builtin" \| "project", description, params, methods, getter }] }`；无 `-p` 时列内置模块，带 `-p` 时合并工程自定义模块 |
-| `--describe-block <type>`     | `{ block: { type, label, category, description, inputs, outputs, defaultParams, fields, ... } }`；类型不存在返回 1                                        |
+| 命令                          | 输出                                                                                                                                                              |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--validate [--audit-layout]` | `{ project, name, ok, formatErrors, issues, compile: { ok, simulation, issues }, layout?, presentation, groups, signals, testbench }`；返回码 0 无错误 / 1 有错误 |
+| `--list-signals`              | 带 `--json` 或 `--quiet` 时输出数组 `[{ signal, alias, aliases, blockId, blockName, blockType, port, portLabel, kind, unit }]`；否则保留文本列表                  |
+| `--list-functions`            | `{ functions: [{ id, name, source: "builtin" \| "project", description, params, methods, getter }] }`；无 `-p` 时列内置模块，带 `-p` 时合并工程自定义模块         |
+| `--describe-block <type>`     | `{ block: { type, label, category, description, inputs, outputs, defaultParams, fields, ... } }`；类型不存在返回 1                                                |
 
 - `--list-functions` 与 `--describe-block` 不需要 `--project`；其余命令需要 `-p`；
 - `--validate` 会执行 `decodeProject` → `hydrateBuiltinProject` → `applyOverrides` → `compileProject`；指定 `--audit-layout` 时同时附加布局问题。
@@ -390,7 +390,7 @@ npm run sim -- -p project.json -n 40000 --trace trace.json \
 
 完整可运行示例见 [`../examples/`](../examples/README.md)：
 
-- `control-flow-demo.json`：控制展示模式、`groups` / `role` / `comment` 与评估；
+- `control-flow-demo.json`：控制展示模式、`groups` / `role` / `comment` / `signals` 别名与评估；
 - `metrics-demo.json`：功率、功率因数、效率、表达式、相位差、THD、谐波含有率与 RMS 比例；
 - `cross-scenario-demo.json`：多工况负载调整率（`scenarioDifference / scenarioRatio / scenarioErrorPercent`）；
 - `events-demo.json`：定时事件、`tripTime` / `tripPeak` 与 `lastSeconds` 窗口。

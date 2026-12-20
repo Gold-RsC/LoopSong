@@ -4,6 +4,7 @@ import type { Project } from '../schema/project'
 import type { RuntimeBlockOrigin } from './compile'
 import { OverrideError, parseOverridePath, type OverrideTarget } from './projectOverrides'
 import type { RuntimeBlock } from './runtime'
+import { resolveSignalSpec } from './signalAliases'
 import type { Simulation } from './simulation'
 
 export type EventSource = 'cli-inline' | 'cli-file' | 'testbench' | 'scenario'
@@ -120,25 +121,29 @@ function compare(value: number, op: string, level: number): boolean {
 }
 
 function resolveRuntimeSignal(
+  project: Project,
   simulation: Simulation,
   spec: string,
   eventId: string,
 ): { block: RuntimeBlock; portIndex: number; signal: string } {
-  const dot = spec.lastIndexOf('.')
-  if (dot <= 0 || dot === spec.length - 1) {
-    throw new EventConfigError(`事件 ${eventId} 的条件信号格式应为 blockId.port：${spec}`)
+  const resolved = resolveSignalSpec(project, spec)
+  const dot = resolved.lastIndexOf('.')
+  if (dot <= 0 || dot === resolved.length - 1) {
+    throw new EventConfigError(
+      `事件 ${eventId} 的条件信号格式应为 blockId.port 或信号别名：${spec}`,
+    )
   }
-  const blockId = spec.slice(0, dot)
-  const port = spec.slice(dot + 1)
+  const blockId = resolved.slice(0, dot)
+  const port = resolved.slice(dot + 1)
   const block = simulation.blocks.find((candidate) => candidate.id === blockId)
   if (!block) {
     throw new EventConfigError(`事件 ${eventId} 的条件信号找不到运行时块 ${blockId}`)
   }
   const portIndex = block.outputPortIds.indexOf(port)
   if (portIndex < 0) {
-    throw new EventConfigError(`事件 ${eventId} 的条件信号 ${spec} 找不到输出端口 ${port}`)
+    throw new EventConfigError(`事件 ${eventId} 的条件信号 ${resolved} 找不到输出端口 ${port}`)
   }
-  return { block, portIndex, signal: spec }
+  return { block, portIndex, signal: resolved }
 }
 
 /**
@@ -334,7 +339,12 @@ export class EventScheduler {
       return { event, id, source, order, triggerKind: 'at', atTick, actions }
     }
     if (event.when) {
-      const { block, portIndex, signal } = resolveRuntimeSignal(simulation, event.when.signal, id)
+      const { block, portIndex, signal } = resolveRuntimeSignal(
+        project,
+        simulation,
+        event.when.signal,
+        id,
+      )
       return {
         event,
         id,

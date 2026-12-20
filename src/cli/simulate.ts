@@ -13,6 +13,7 @@ import {
 } from '../engine/events'
 import type { RuntimeBlock } from '../engine/runtime'
 import { summarizeSignals, type SignalSummary } from '../engine/signalSummary'
+import { resolveSignalSpec } from '../engine/signalAliases'
 import { Simulation, SimulationError } from '../engine/simulation'
 import { evaluateProject, TestbenchError, type EvaluationResult } from '../engine/testbench'
 import { TraceCollector } from '../engine/trace'
@@ -47,7 +48,7 @@ const HELP = `LoopSong 命令行仿真
 输出：
   --csv <文件>            导出 CSV：tick,time,信号...
   --json <文件>           导出结果 JSON
-  --signal <blockId.port> 选择要导出的信号，可重复；默认取示波器通道源
+  --signal <blockId.port|别名> 选择要导出的信号，可重复；默认取示波器通道源
   --scope <scopeId>       指定使用哪个示波器的通道作为默认信号
   --sample-every <整数>   CSV 采样间隔 tick，默认 1
   --summary, --measure    输出测量摘要（min/max/mean/rms/acRms/峰值因数/频率/THD/谐波/RMS包络）
@@ -56,7 +57,7 @@ const HELP = `LoopSong 命令行仿真
   --trace-from <tick>     快照区间起点（含），默认 0
   --trace-to <tick>       快照区间终点（含），默认最后一个 tick
   --trace-every <n>       区间内每 n 个 tick 记录一个快照，默认 1
-  --trace-signal <ref>    只保留指定信号（运行时 id）的端口值，可重复
+  --trace-signal <ref>    只保留指定信号（运行时 id 或别名）的端口值，可重复
   --trace-max-snapshots <n> 快照数量上限，默认 200；超过时报用法错误
   --list-signals          列出运行时信号后退出；配合 --json 或 --quiet 输出 JSON
   --audit-layout          检查节点重叠、间距与接口方向后退出
@@ -64,7 +65,7 @@ const HELP = `LoopSong 命令行仿真
 
 查询命令（不需要运行仿真）：
   --validate [--json <文件>]       校验并输出 { ok, formatErrors, issues, compile, layout? }
-  --list-signals [--json <文件>]   列出 {signal, kind, unit, ...}（--quiet 输出 JSON）
+  --list-signals [--json <文件>]   列出 {signal, alias, kind, unit, ...}（--quiet 输出 JSON）
   --list-functions [--json <文件>] 列出内置 + 工程自定义函数对象（无 -p 时只列内置）
   --describe-block <type> [--json <文件>] 输出基础元件定义（端口、参数、字段等）
 
@@ -106,7 +107,7 @@ const HELP = `LoopSong 命令行仿真
 
 说明：
   - 仿真在命令行中按 "max" 模式尽可能快地推进；--evaluate 参考输出恒为 max 模式。
-  - 信号名使用运行时块 id（blockId.port）；组件内部块形如 inst::gain.y，可用 --list-signals 查看；块 / 组件 / 函数请使用英文语义 id。
+  - 信号名使用运行时块 id；组件内部块形如 inst::gain.y，可用 --list-signals 查看；也支持 signals 别名。
   - --evaluate 返回码：0 全部通过；1 指标未达标（failureKind=metric）；2 配置/校验/编译错误（config）；3 运行错误（runtime）。
   - --sweep 返回码 0 表示扫描完成且至少一个候选成功；候选失败记录 error / errorKind 字段。
   - 事件动作通过增量更新应用，不重置 tick；可用 --evaluate / --sweep 与场景事件组合。
@@ -485,19 +486,24 @@ function makeSignal(
   return signal
 }
 
-function resolveExplicitSignals(simulationBlocks: RuntimeBlock[], specs: string[]): SignalRef[] {
+function resolveExplicitSignals(
+  simulationBlocks: RuntimeBlock[],
+  specs: string[],
+  project?: Project,
+): SignalRef[] {
   const dedupe = new Map<string, SignalRef>()
   const result: SignalRef[] = []
-  for (const spec of specs) {
+  for (const rawSpec of specs) {
+    const spec = project ? resolveSignalSpec(project, rawSpec) : rawSpec
     const dot = spec.lastIndexOf('.')
     if (dot <= 0 || dot === spec.length - 1) {
-      throw new CliUsageError(`--signal 格式应为 blockId.port：${spec}`)
+      throw new CliUsageError(`--signal 格式应为 blockId.port 或信号别名：${rawSpec}`)
     }
     const blockId = spec.slice(0, dot)
     const port = spec.slice(dot + 1)
     const block = simulationBlocks.find((candidate) => candidate.id === blockId)
     if (!block) {
-      throw new CliUsageError(`--signal 找不到运行时块 ${blockId}`)
+      throw new CliUsageError(`--signal 找不到运行时块 ${blockId}（${rawSpec}）`)
     }
     const portIndex = block.outputPortIds.indexOf(port)
     if (portIndex < 0) {
@@ -576,11 +582,12 @@ function resolveDefaultSignals(simulationBlocks: RuntimeBlock[]): SignalRef[] {
 
 function resolveSignalsForSimulation(
   simulationBlocks: RuntimeBlock[],
+  project: Project,
   options: CliOptions,
   quiet: boolean,
 ): SignalRef[] {
   if (options.signals.length > 0) {
-    return resolveExplicitSignals(simulationBlocks, options.signals)
+    return resolveExplicitSignals(simulationBlocks, options.signals, project)
   }
   let signals = resolveScopeSignals(simulationBlocks, options.scopeId)
   if (signals.length === 0 && !options.scopeId) {
@@ -903,6 +910,12 @@ function buildSignalListPayload(project: Project, blocks: RuntimeBlock[]) {
   } catch {
     // 编译已通过时正常不会失败；降级为无端口元数据。
   }
+  const aliasesByTarget = new Map<string, string[]>()
+  for (const [alias, target] of Object.entries(project.signals ?? {})) {
+    const list = aliasesByTarget.get(target) ?? []
+    list.push(alias)
+    aliasesByTarget.set(target, list)
+  }
   const result: Array<Record<string, unknown>> = []
   for (const block of blocks) {
     const defs = outputDefs.get(block.id)
@@ -910,8 +923,11 @@ function buildSignalListPayload(project: Project, blocks: RuntimeBlock[]) {
       const port = block.outputPortIds[index] ?? `#${index}`
       const signal = `${block.id}.${port}`
       const def = defs?.[index]
+      const aliases = aliasesByTarget.get(signal) ?? []
       result.push({
         signal,
+        alias: aliases[0] ?? null,
+        aliases,
         blockId: block.id,
         blockName: block.name,
         blockType: block.type,
@@ -1187,7 +1203,12 @@ function runSweepMode(
             throw error
           }
         }
-        const signals = resolveSignalsForSimulation(simulation.blocks, options, true)
+        const signals = resolveSignalsForSimulation(
+          simulation.blocks,
+          candidateProject,
+          options,
+          true,
+        )
         if (signals.length === 0) {
           throw new Error('没有可导出的信号；请用 --signal 指定，或在工程中放置示波器。')
         }
@@ -1390,6 +1411,7 @@ function runValidateMode(options: CliOptions): number {
     ...(layout ? { layout } : {}),
     presentation: project.presentation?.mode ?? 'compact',
     groups: project.groups?.length ?? 0,
+    signals: Object.keys(project.signals ?? {}).length,
     testbench: project.testbench ? true : false,
   }
   if (!emitQueryResult(payload, options)) {
@@ -1567,7 +1589,7 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
       console.error(error instanceof Error ? error.message : String(error))
       return 2
     }
-    traceFilterSignals = [...options.traceSignals]
+    traceFilterSignals = options.traceSignals.map((spec) => resolveSignalSpec(project, spec))
   }
   const collector = options.tracePath
     ? new TraceCollector([], {
@@ -1637,7 +1659,7 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
 
   let signals: SignalRef[]
   try {
-    signals = resolveSignalsForSimulation(simulation.blocks, options, options.quiet)
+    signals = resolveSignalsForSimulation(simulation.blocks, project, options, options.quiet)
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     return 1

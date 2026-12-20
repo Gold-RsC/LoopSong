@@ -9,6 +9,12 @@
     "tickRate": 20000,
     "mode": "realtime"
   },
+  "signals": {
+    "vin": "vin.y",
+    "iin": "iin.y",
+    "vout": "vout.y",
+    "iout": "iout.y"
+  },
   "blocks": [
     {
       "id": "vin",
@@ -104,12 +110,6 @@
         "id": "efficiency_expr",
         "type": "expression",
         "expr": "mean(vout*iout) / mean(vin*iin)",
-        "vars": {
-          "vin": "vin.y",
-          "iin": "iin.y",
-          "vout": "vout.y",
-          "iout": "iout.y"
-        },
         "window": { "lastCycles": 2, "fundamentalHz": 50 },
         "min": 0.88,
         "max": 0.92

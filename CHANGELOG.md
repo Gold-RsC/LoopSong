@@ -6,15 +6,15 @@
 
 ### Added
 
-- 控制展示模式与元数据：顶层可选 `presentation.mode: "control-flow" | "compact"`（默认 compact）；块支持 `role / comment / group`，顶层与组件定义支持 `groups`；画布与组件编辑器渲染分组背景区域、节点角色徽标与注释标记，属性面板可编辑角色 / 分组 / 说明，工程设置可切换展示模式；Skill 规范拆分为 compact / control-flow 双模式并更新 building / validation / project-format 文档。
+- 控制展示模式与元数据：顶层可选 `presentation.mode: "control-flow" | "compact"`（默认 compact）；块支持 `role / comment / group`，顶层与组件定义支持 `groups`，顶层支持 `signals` 信号别名（CLI / testbench / 表达式 / trace / Scope 面板均可引用）；画布与组件编辑器渲染分组背景区域、节点角色徽标与注释标记，属性面板可编辑角色 / 分组 / 说明，工程设置可切换展示模式；Skill 规范拆分为 compact / control-flow 双模式并更新 building / validation / project-format 文档。
 - 设计目标 / 测试台（`testbench`）扩展：指标类型扩展为 `first / final / min / max / peakToPeak / absoluteMax / mean / rms / acRms / thd / frequencyHz / period / phaseDifferenceDeg / power / powerFactor / efficiency / harmonicContent / harmonicFrequency / rmsRatio / expression / scenarioDifference / scenarioRatio / scenarioErrorPercent / tripTime / tripPeak / recoveryTime / rmsError / maxAbsError / meanError / steadyStateError / overshoot / riseTime / settlingTime`；指标结果新增 `details`（有效窗口、基波、谐波、功率分量等）与跨工况 `crossMetrics`。
 - 统一事件调度：`testbench.events` / `scenario.events` 与 CLI `--events <文件>`、`--at-tick <tick>:<path>=<值>`、`--at-seconds <秒>:<path>=<值>` 共用事件 schema，支持 `at`（tick / 秒）、`when`（信号条件 + `forTicks` + `once`）与 `after`（事件后延迟）；事件动作支持与 `--set` 相同的全部参数路径（含运行时组件内部块参数与函数 `initArgs`），通过增量更新应用且不重置 tick；普通运行、`--evaluate`、`--sweep` 均生效，结果输出 `events` 回执，trace 记录 `parameterChange` 事件。
-- 测试台场景与窗口增强：scenario 支持 `overrides`（统一路径）与 `events`；窗口支持 `lastSeconds` / `lastCycles` / `triggerOn`（边沿 + 偏移 + 时长）；谐波 / 相位类指标支持整周期对齐（`alignToCycles`）与 `maxOrder / minOrder / order`；安全表达式指标 `expression`（白名单语法、`vars` 绑定信号 id，不使用 eval）与跨工况指标（`scenarioDifference / scenarioRatio / scenarioErrorPercent`）；保护类指标 `tripTime / tripPeak / recoveryTime`。
+- 测试台场景与窗口增强：scenario 支持 `overrides`（统一路径）与 `events`；窗口支持 `lastSeconds` / `lastCycles` / `triggerOn`（边沿 + 偏移 + 时长）；谐波 / 相位类指标支持整周期对齐（`alignToCycles`）与 `maxOrder / minOrder / order`；安全表达式指标 `expression`（白名单语法、`vars` / `signals` 别名，不使用 eval）与跨工况指标（`scenarioDifference / scenarioRatio / scenarioErrorPercent`）；保护类指标 `tripTime / tripPeak / recoveryTime`。
 - 评估失败分类与返回码：`--evaluate` 输出 `failureKind: "none" | "metric" | "runtime" | "config"`、`failureMessage`、`errors`，返回码拆分为 `0` 通过 / `1` 指标未达标 / `2` 配置或校验错误 / `3` 运行错误；`--sweep` 候选失败带 `errorKind`。
 - 命令行参数扫描 `--sweep` 与测量摘要 / 诊断：支持列表、范围、JSON 数组与组件 / 函数实例 / 输入设定值路径覆盖，有 testbench 时按 `passed → score → violationExcess` 排序；`--summary / --measure` 新增 `acRms / absoluteMax / crestFactor / frequencyMethod / frequencyReliable / thdPercent / harmonics / rmsEnvelope`；`--trace` 新增 `--trace-from / --trace-to / --trace-every / --trace-signal / --trace-max-snapshots` 与 `snapshotPolicy / signalFilter` 元数据。
-- 命令行结构化查询：新增 `--validate [--audit-layout]`、`--list-functions`、`--describe-block <type>`，`--list-signals` 支持 `--json` / `--quiet` 输出结构化 JSON（含元素名、端口类型、单位）。
-- 元素英文语义标识：界面新建元件 / 组件 / 函数对象自动使用不重复的英文 snake_case 标识（如 `gain_1`、`gain_2`、`component_1`、`component_block_1`、`pi_update_1`、`function_1`），中文 `name` / `label` 仅作为显示名称；复制 / 导入冲突时自动追加数字后缀；校验对包含中文或空格的元素 id 给出建议警告；信号标识直接使用元素 id + 端口（`blockId.port`），不提供独立的信号别名层；表达式变量统一通过 `vars` 绑定；Skill 规范同步明确该命名约定。
-- 自定义函数对象静态校验：新增 `acorn` 直接依赖，在导入 / 校验阶段检查源码语法、`module.exports` / `return` 对象导出、方法 / `init` 参数数量与 getter 字段；工具函数导出降级为警告；`testbench / presentation / groups / role / comment` 等字段完成往返保留测试。
+- 命令行结构化查询：新增 `--validate [--audit-layout]`、`--list-functions`、`--describe-block <type>`，`--list-signals` 支持 `--json` / `--quiet` 输出结构化 JSON（含别名、端口类型、单位）。
+- 元素英文语义标识：界面新建元件 / 组件 / 函数对象自动使用不重复的英文 snake_case 标识（如 `gain_1`、`gain_2`、`component_1`、`component_block_1`、`pi_update_1`、`function_1`），中文 `name` / `label` 仅作为显示名称；复制 / 导入冲突时自动追加数字后缀；校验对包含中文或空格的元素 id 给出建议警告；Skill 规范同步明确该命名约定。
+- 自定义函数对象静态校验：新增 `acorn` 直接依赖，在导入 / 校验阶段检查源码语法、`module.exports` / `return` 对象导出、方法 / `init` 参数数量与 getter 字段；工具函数导出降级为警告；`testbench / presentation / groups / role / comment / signals` 等字段完成往返保留测试。
 - 工程 Skill 新增 `references/tuning.md` 与 `examples/` 4 个可运行示例工程（控制展示 / 功率指标 / 跨工况 / 事件）及预期输出；`docs.test.ts` 校验 Skill README 目录、示例工程编译 / 布局 / testbench 与文档示例。
 
 ### Changed

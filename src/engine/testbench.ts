@@ -17,6 +17,7 @@ import {
 import { evaluateSeriesExpression, ExpressionError } from './expression'
 import { applyOverrideValue, OverrideError } from './projectOverrides'
 import type { RuntimeBlock } from './runtime'
+import { resolveSignalSpec } from './signalAliases'
 import { Simulation, SimulationError, type SimulationErrorDetails } from './simulation'
 
 export class TestbenchError extends Error {
@@ -30,6 +31,8 @@ export interface MetricResult {
   id: string
   type: TestbenchMetricType
   signal: string
+  /** 若 signal 使用别名，这里给出解析后的运行时 id。 */
+  resolvedSignal?: string
   reference?: string | number
   value: number | null
   unit?: string
@@ -704,11 +707,35 @@ function metricSignalLabel(metric: TestbenchMetric): string {
   return metric.signal ?? metric.signalA ?? metric.signalB ?? 'expression'
 }
 
-function expressionVariableEntries(metric: TestbenchMetric): Array<{ name: string; spec: string }> {
-  return Object.entries(metric.vars ?? {}).map(([name, spec]) => ({ name, spec }))
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function collectMetricSignalSpecs(metric: TestbenchMetric): string[] {
+function expressionMentioned(expression: string, name: string): boolean {
+  return new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(name)}(?![A-Za-z0-9_])`).test(expression)
+}
+
+function expressionVariableEntries(
+  metric: TestbenchMetric,
+  projectAliases: Record<string, string> | undefined,
+): Array<{ name: string; spec: string }> {
+  const entries = new Map<string, string>()
+  const expression = metric.expr ?? ''
+  for (const [alias, target] of Object.entries(projectAliases ?? {})) {
+    if (expressionMentioned(expression, alias)) {
+      entries.set(alias, target)
+    }
+  }
+  for (const [name, spec] of Object.entries(metric.vars ?? {})) {
+    entries.set(name, spec)
+  }
+  return [...entries.entries()].map(([name, spec]) => ({ name, spec }))
+}
+
+function collectMetricSignalSpecs(
+  metric: TestbenchMetric,
+  projectAliases: Record<string, string> | undefined,
+): string[] {
   const specs: string[] = []
   const push = (spec: string | undefined): void => {
     if (spec) {
@@ -729,7 +756,7 @@ function collectMetricSignalSpecs(metric: TestbenchMetric): string[] {
   push(metric.trigger?.signal)
   push(metric.window?.triggerOn?.signal)
   if (metric.type === 'expression') {
-    for (const entry of expressionVariableEntries(metric)) {
+    for (const entry of expressionVariableEntries(metric, projectAliases)) {
       push(entry.spec)
     }
   }
@@ -776,6 +803,7 @@ function computeMetricValue(
   series: ScenarioSeries,
   totalTime: number,
   resolveSignal: (spec: string) => string,
+  projectAliases?: Record<string, string>,
 ): ComputedMetric {
   if (crossScenarioMetricTypes.has(metric.type)) {
     return { value: null, note: '跨工况指标不在单工况中计算' }
@@ -1068,7 +1096,7 @@ function computeMetricValue(
         return finish(null, {}, '缺少 expr')
       }
       const variables = new Map<string, Float64Array>()
-      const entries = expressionVariableEntries(metric)
+      const entries = expressionVariableEntries(metric, projectAliases)
       for (const entry of entries) {
         const resolved = resolveSignal(entry.spec)
         const source = series.signals.get(resolved)
@@ -1368,13 +1396,14 @@ function evaluateMetric(
   series: ScenarioSeries,
   totalTime: number,
   resolveSignal: (spec: string) => string,
+  projectAliases?: Record<string, string>,
 ): { result: MetricResult; violations: MetricViolation[] } {
   const id = metricIdOf(metric, index)
   const signalLabel = metricSignalLabel(metric)
   const weight = metric.weight ?? 1
   let computed: ComputedMetric
   try {
-    computed = computeMetricValue(metric, series, totalTime, resolveSignal)
+    computed = computeMetricValue(metric, series, totalTime, resolveSignal, projectAliases)
   } catch (error) {
     if (error instanceof ExpressionError) {
       throw new TestbenchError(`指标 ${id} 表达式错误：${error.message}`)
@@ -1429,11 +1458,13 @@ function evaluateMetric(
     }
   }
 
+  const resolvedSignal = metric.signal ? resolveSignal(metric.signal) : undefined
   return {
     result: {
       id,
       type: metric.type,
       signal: signalLabel,
+      ...(resolvedSignal && resolvedSignal !== metric.signal ? { resolvedSignal } : {}),
       ...(metric.reference !== undefined ? { reference: metric.reference } : {}),
       value,
       unit: metric.unit ?? defaultUnit(metric.type),
@@ -1510,7 +1541,7 @@ function runScenario(
     }
   }
 
-  const resolveSignal = (spec: string): string => spec
+  const resolveSignal = (spec: string): string => resolveSignalSpec(project, spec)
   const signalSpecs = new Set<string>()
   const addSignalSpec = (spec: string | undefined): void => {
     if (spec) {
@@ -1521,7 +1552,7 @@ function runScenario(
     .map((metric, index) => ({ metric, index }))
     .filter(({ metric }) => !crossScenarioMetricTypes.has(metric.type))
   for (const { metric } of singleMetrics) {
-    for (const spec of collectMetricSignalSpecs(metric)) {
+    for (const spec of collectMetricSignalSpecs(metric, project.signals)) {
       addSignalSpec(spec)
     }
   }
@@ -1593,7 +1624,14 @@ function runScenario(
   let totalWeight = 0
   let passedWeight = 0
   for (const { metric, index } of singleMetrics) {
-    const evaluated = evaluateMetric(metric, index, collected, totalTime, resolveSignal)
+    const evaluated = evaluateMetric(
+      metric,
+      index,
+      collected,
+      totalTime,
+      resolveSignal,
+      project.signals,
+    )
     metrics.push(evaluated.result)
     totalWeight += evaluated.result.weight
     if (evaluated.result.passed) {
