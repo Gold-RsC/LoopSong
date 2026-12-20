@@ -25,9 +25,9 @@ function projectWith(overrides: Record<string, unknown> = {}): Record<string, un
     components: [
       {
         id: 'inner_group',
-        name: '分组组件',
+        name: '扁平组件',
         description: '',
-        presentation: 'group',
+        presentation: 'flat',
         inputs: [{ id: 'x', label: 'x' }],
         outputs: [{ id: 'y', label: 'y' }],
         params: [],
@@ -72,7 +72,7 @@ function projectWith(overrides: Record<string, unknown> = {}): Record<string, un
       {
         id: 'cg_1',
         type: 'component',
-        name: '分组组件',
+        name: '扁平组件',
         position: { x: 0, y: 0 },
         params: { componentId: 'inner_group' },
       },

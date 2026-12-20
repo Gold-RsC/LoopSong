@@ -25,7 +25,7 @@ export interface LayoutAuditOptions {
   height?: number
   /** 两个节点边缘的最小间隔。 */
   minGap?: number
-  /** 用于解析以分组形式展现的组件框尺寸（含嵌套组件）。 */
+  /** 用于解析以扁平模式展现的组件框尺寸（含嵌套组件）。 */
   components?: ComponentDefinition[]
   /** 用于解析函数调用节点尺寸。 */
   functionModules?: FunctionModuleDefinition[]

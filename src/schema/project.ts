@@ -5,15 +5,6 @@ import { testbenchSchema } from './testbench'
 const finiteNumber = z.number().refine(Number.isFinite, { message: '必须是有限数值' })
 const aliasKeyPattern = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-export const presentationSchema = z.object({
-  mode: z.enum(['compact', 'control-flow']),
-  title: z.string().min(1).max(120).optional(),
-  description: z.string().max(2000).optional(),
-})
-
-export type PresentationConfig = z.infer<typeof presentationSchema>
-export type PresentationMode = PresentationConfig['mode']
-
 export const positionSchema = z.object({
   x: finiteNumber,
   y: finiteNumber,
@@ -131,7 +122,7 @@ export const functionInstanceConfigSchema = z.object({
   initArgs: z.record(z.string(), z.unknown()).default({}),
 })
 
-export const componentPresentationSchema = z.enum(['node', 'group'])
+export const componentPresentationSchema = z.enum(['node', 'flat'])
 
 export type ComponentPresentation = z.infer<typeof componentPresentationSchema>
 
@@ -160,8 +151,6 @@ export const projectSchema = z
     components: z.array(componentDefinitionSchema).default([]),
     functionModules: z.array(functionModuleSchema).optional(),
     functionInstances: z.array(functionInstanceConfigSchema).optional(),
-    /** 可选展示模式：compact（封装复用优先）或 control-flow（控制逻辑显式展示）。 */
-    presentation: presentationSchema.optional(),
     /** 信号别名：别名 -> 运行时信号 blockId.port / inst::inner.port。 */
     signals: z.record(z.string(), z.string().min(1)).optional(),
     /** 可选的设计目标 / 测试台：供命令行评估与 AI 调参使用，不影响正常仿真。 */

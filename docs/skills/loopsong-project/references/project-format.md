@@ -14,9 +14,9 @@
 6. 使用内置组件时，工程 `components` 数组可以省略其定义；导入器会自动补齐（见第 6 节）。
 7. 使用自定义组件时，必须把完整组件定义放进 `components`。
 8. 使用函数调用时，`functionCall` 的 `params.moduleId` / `params.method` 必须能解析；自定义函数对象完整定义写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐（见第 7 节）。
-9. **内置能力优先使用函数库而非组件库（`compact` 模式性能要求）**：`compact` 模式下，内置组件与内置函数对象一一对应（21 个算法均有对应 `builtin.module.*`）。能用 `functionCall` 调用内置函数对象完成的功能，优先写成 `functionCall`，不要写成组件实例 `builtin.diansai-*`；内置组件展开后每 tick 都要调度内部几十到上百个基础块，而函数对象只占一个 `functionCall` 节点并直接调用 JS 方法，运行速度明显更快、节点与连线也更少（理由见第 7 节）。`control-flow` 控制展示模式下，为了显式展示控制链路，允许直接使用基础控制块，不受本条优先约束。
-10. **可读性按展示模式验收**：默认 `presentation.mode = "compact"`，按第 8.7 节紧凑复用规则在触发条件成立时封装为组件；`presentation.mode = "control-flow"` 时按控制展示规则，让参考、误差、PI/QPR、限幅、模式切换、保护等控制环节显式可见，不强制封装控制块（详见 `building.md` §8.7）。
-11. 生成完成后按当前展示模式执行第 10 节检查清单；`compact` 模式不要输出“能运行但扁平”的工程。
+9. **内置能力优先使用函数库而非组件库**：内置组件与内置函数对象一一对应（21 个算法均有对应 `builtin.module.*`）。能用 `functionCall` 调用内置函数对象完成的功能，优先写成 `functionCall`，不要写成组件实例 `builtin.diansai-*`；内置组件展开后每 tick 都要调度内部几十到上百个基础块，而函数对象只占一个 `functionCall` 节点并直接调用 JS 方法，运行速度明显更快、节点与连线也更少（理由见第 7 节）。为了显式展示控制链路时，允许直接使用基础控制块，不受本条优先约束。
+10. **可读性**：按 `building.md` §8.7 优先把可复用的控制环节封装为组件；需要显式展示控制链路时保留关键控制块并把参考、误差、PI/QPR、限幅、模式切换、保护等环节显式呈现，不强制封装控制块。
+11. 生成完成后执行第 10 节检查清单；不要输出大段散落在顶层、难以维护的重复控制逻辑。
 
 交付方式：只输出单个 JSON 工程文件，由用户导入 LoopSong；不需要依赖界面操作或快捷键。
 
@@ -107,7 +107,6 @@
   "components": [],
   "functionModules": [],
   "functionInstances": [],
-  "presentation": { "mode": "compact" },
   "signals": {}
 }
 ```
@@ -125,7 +124,6 @@
 | `functionModules`          | 可选，函数对象模块定义数组；引用 `builtin.module.*` 的内置模块可省略并在导入时自动补齐。自定义函数对象必须写在这里。                                                                                                                                                                           |
 | `functionInstances`        | 可选，对象实例初始化参数配置数组 `{id, moduleId, initArgs}`；`id` 对应 `functionCall.params.instanceId`，`moduleId` 对应 `params.moduleId`；缺省时使用模块 `params` 的默认值。                                                                                                                 |
 | `testbench`                | 可选，设计目标 / 测试台配置：`{ name?, description?, seconds?, ticks?, scenarios?, metrics }`，供命令行 `eval evaluate` / `eval sweep` 与 AI 调参使用；不影响正常仿真。字段与指标类型详见 [`testbench/overview.md`](testbench/overview.md) 与 [`testbench/metrics.md`](testbench/metrics.md)。 |
-| `presentation`             | 可选，展示模式：`{ mode: "compact" \| "control-flow", title?, description? }`；缺省 `"compact"`，`"control-flow"` 用于显式展示控制逻辑。                                                                                                                                                       |
 | `signals`                  | 可选，信号别名映射 `{ "别名": "blockId.port" }`（如 `{ "Uo": "plant.v_out" }`）；别名只允许字母 / 数字 / 下划线且不以数字开头，目标为运行时信号 id；CLI、testbench 指标与表达式可引用别名。                                                                                                    |
 
 ID 规则（唯一标识用英文，中文只做显示名）：
@@ -138,7 +136,7 @@ ID 规则（唯一标识用英文，中文只做显示名）：
 - 组件参数 ID 不能叫 `componentId`；组件接口 ID 不能使用保留系统端口名 `__trigger` / `__done`。
 - 函数对象模块 ID 在 `functionModules` 中唯一，自定义模块不要以 `builtin.` 开头（内置模块保留 `builtin.module.*` 命名空间）；同一模块内方法名唯一；同一方法内端口 ID 唯一且不能使用保留系统端口名 `__trigger` / `__done`；getter 字段 ID 唯一且不能使用这两个保留名，也不能使用 `data_ready`（就绪标志只能由函数体内的 `dataReady()` 特殊方法读取并清除，通用 getter 禁止声明或读取）；模块 `params` 的 ID 唯一且不能叫 `componentId` / `functionDefinition`。
 - 界面新建元件 / 组件 / 函数对象会自动生成 `gain_1`、`component_1`、`function_1`、`pi_update_1` 这类英文唯一标识；旧工程已有的 ASCII 标识保持兼容，校验会对包含中文或空格的元素 `id` 给出警告。
-- 旧工程中遗留的 `groups`、`group`、`role`、`comment` 字段会在加载时忽略并丢弃，不需要手动删除；需要画布分组时使用 `presentation: "group"` 的组件。
+- 旧工程中遗留的 `groups`、`group`、`role`、`comment` 与顶层 `presentation` 展示模式字段会在加载时忽略并丢弃，不需要手动删除；需要在画布上以分组样式展示组件内部图时使用 `presentation: "flat"` 的组件（见 `components.md`）。
 
 ---
 

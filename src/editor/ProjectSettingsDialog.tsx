@@ -17,15 +17,11 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
   const project = useProjectStore((state) => state.project)
   const setGlobal = useProjectStore((state) => state.setGlobal)
   const setMetaName = useProjectStore((state) => state.setMetaName)
-  const setPresentationMode = useProjectStore((state) => state.setPresentationMode)
   const running = useEngineStore((state) => state.status.running)
 
   const [name, setName] = useState(project.meta.name)
   const [tickRate, setTickRate] = useState(String(project.global.tickRate))
   const [mode, setMode] = useState(project.global.mode)
-  const [presentationMode, setPresentationModeDraft] = useState(
-    project.presentation?.mode ?? 'compact',
-  )
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -53,7 +49,6 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
       setMetaName(trimmed)
     }
     setGlobal({ tickRate: rate, mode })
-    setPresentationMode(presentationMode)
     onClose()
   }
 
@@ -127,25 +122,6 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
                 <option value="max">尽快（可超过实时）</option>
               </select>
             </span>
-          </label>
-
-          <label className="field-row">
-            <span className="field-label">展示模式</span>
-            <span className="field-control">
-              <select
-                className="field-input"
-                value={presentationMode}
-                disabled={running}
-                aria-label="展示模式"
-                onChange={(event) =>
-                  setPresentationModeDraft(event.target.value as 'compact' | 'control-flow')
-                }
-              >
-                <option value="compact">紧凑复用（控制算法封装为组件 / 函数对象）</option>
-                <option value="control-flow">控制展示（显式展示参考、误差、控制器、限幅等）</option>
-              </select>
-            </span>
-            <span className="field-help">控制展示模式适合查看控制链路；不影响仿真运行。</span>
           </label>
 
           {error && <p className="field-error">{error}</p>}

@@ -17,11 +17,6 @@ function rawProject(extra: Record<string, unknown> = {}): Record<string, unknown
       updatedAt: '2026-12-20T00:00:00.000Z',
     },
     global: { tickRate: 1000, mode: 'realtime' },
-    presentation: {
-      mode: 'control-flow',
-      title: '电压外环控制展示',
-      description: '参考 → 误差 → PI → 限幅',
-    },
     signals: {
       Uo: 'gain.y',
       duty: 'gain.y',
@@ -88,24 +83,26 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('展示模式与信号别名 schema', () => {
-  it('decode / encode 往返保留 presentation / signals / testbench', () => {
-    const decoded = decodeProject(JSON.stringify(rawProject()))
-    expect(decoded.presentation).toEqual({
-      mode: 'control-flow',
-      title: '电压外环控制展示',
-      description: '参考 → 误差 → PI → 限幅',
-    })
+describe('信号别名与组件展现 schema', () => {
+  it('decode / encode 往返保留 signals / testbench，并忽略旧工程顶层 presentation', () => {
+    const decoded = decodeProject(
+      JSON.stringify(
+        rawProject({
+          presentation: { mode: 'control-flow', title: '旧展示模式' },
+        }),
+      ),
+    )
+    expect('presentation' in decoded).toBe(false)
     expect(decoded.signals).toEqual({ Uo: 'gain.y', duty: 'gain.y' })
     expect(decoded.testbench?.metrics[0].id).toBe('final')
 
     const hydrated = hydrateBuiltinProject(decoded)
-    expect(hydrated.presentation).toEqual(decoded.presentation)
+    expect('presentation' in hydrated).toBe(false)
     expect(hydrated.signals).toEqual(decoded.signals)
     expect(hydrated.testbench).toEqual(decoded.testbench)
 
     const roundTripped = decodeProject(encodeProject(hydrated))
-    expect(roundTripped.presentation).toEqual(decoded.presentation)
+    expect('presentation' in roundTripped).toBe(false)
     expect(roundTripped.signals).toEqual(decoded.signals)
     expect(roundTripped.testbench).toEqual(decoded.testbench)
   })
@@ -147,14 +144,14 @@ describe('展示模式与信号别名 schema', () => {
     expect(roundTripped.blocks[1]).not.toHaveProperty('group')
   })
 
-  it('组件 presentation 往返保留并拒绝非法值', () => {
+  it('组件 presentation 支持 node / flat 往返保留并拒绝非法值', () => {
     const raw = rawProject({
       components: [
         {
           id: 'ctrl',
           name: '控制组件',
           description: '',
-          presentation: 'group',
+          presentation: 'flat',
           inputs: [],
           outputs: [],
           params: [],
@@ -172,9 +169,9 @@ describe('展示模式与信号别名 schema', () => {
       ],
     })
     const decoded = decodeProject(JSON.stringify(raw))
-    expect(decoded.components[0].presentation).toBe('group')
+    expect(decoded.components[0].presentation).toBe('flat')
     const roundTripped = decodeProject(encodeProject(hydrateBuiltinProject(decoded)))
-    expect(roundTripped.components[0].presentation).toBe('group')
+    expect(roundTripped.components[0].presentation).toBe('flat')
 
     const bad = rawProject({
       components: [
@@ -182,7 +179,7 @@ describe('展示模式与信号别名 schema', () => {
           id: 'ctrl',
           name: '控制组件',
           description: '',
-          presentation: 'dialog',
+          presentation: 'group',
           inputs: [],
           outputs: [],
           params: [],
@@ -192,6 +189,13 @@ describe('展示模式与信号别名 schema', () => {
       ],
     })
     expect(() => decodeProject(JSON.stringify(bad))).toThrow(ProjectFormatError)
+  })
+
+  it('拒绝非法信号别名', () => {
+    const badAliasKey = rawProject({ signals: { 'bad-alias': 'gain.y' } })
+    expect(() => decodeProject(JSON.stringify(badAliasKey))).toThrow(/信号别名/)
+    const badAliasTarget = rawProject({ signals: { Uo: 'no-dot' } })
+    expect(() => decodeProject(JSON.stringify(badAliasTarget))).toThrow(/目标/)
   })
 })
 

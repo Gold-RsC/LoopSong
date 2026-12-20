@@ -234,18 +234,18 @@ export default function ComponentEditor() {
             <select
               className="field-input component-presentation-select"
               aria-label="画布展现"
-              title="组件在画布上的展现形式：节点（折叠）或分组（展开显示内部图）"
-              value={component.presentation === 'group' ? 'group' : 'node'}
+              title="组件在画布上的展现形式：节点（折叠）或扁平模式（展开显示内部图）"
+              value={component.presentation === 'flat' ? 'flat' : 'node'}
               onFocus={beginEdit}
               onBlur={endEdit}
               onChange={(event) =>
                 updateComponentMeta(component.id, {
-                  presentation: event.target.value as 'node' | 'group',
+                  presentation: event.target.value as 'node' | 'flat',
                 })
               }
             >
               <option value="node">节点</option>
-              <option value="group">分组</option>
+              <option value="flat">扁平模式</option>
             </select>
           </div>
           <div className="component-editor-actions">

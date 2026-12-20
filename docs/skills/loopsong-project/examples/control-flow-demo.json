@@ -9,11 +9,6 @@
     "tickRate": 1000,
     "mode": "realtime"
   },
-  "presentation": {
-    "mode": "control-flow",
-    "title": "显式控制链路",
-    "description": "参考 → 误差 → 比例控制器 → 限幅 → 被控对象 → 测量反馈"
-  },
   "signals": {
     "Uo": "plant.y",
     "error": "loop_1::err.y"
@@ -22,8 +17,8 @@
     {
       "id": "control_loop",
       "name": "控制区段",
-      "description": "以分组形式展现的组件：双击外层节点可进入组件编辑内部图",
-      "presentation": "group",
+      "description": "以扁平模式展现的组件：双击外层节点可进入组件编辑内部图",
+      "presentation": "flat",
       "inputs": [
         {
           "id": "in1",

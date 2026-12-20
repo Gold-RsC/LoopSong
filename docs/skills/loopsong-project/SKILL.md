@@ -39,20 +39,20 @@ description: 为 LoopSong 创建、修改、调参或排查控制系统工程 JS
 
 ## 工作流
 
-1. **明确任务与展示模式**
+1. **明确任务与工程约束**
    - 新建工程：确认控制对象、目标指标、关键参数、观测信号与仿真节拍；信息不足时选用合理默认并说明关键假设。
    - 修改已有工程：保留与需求无关的 block id、实例 id、布局、组件定义与 `signals` 别名。
    - 排查问题：先读取用户提供的工程 JSON 与诊断 / 运行错误。
-   - **展示模式**：如果用户要求“显式看控制怎么控制 / 不要封装控制器 / 软件视角 / 控制链路展示”或工程 `presentation.mode === "control-flow"`，采用**控制展示模式**，写 `presentation.mode: "control-flow"` 并读取 `building.md` §8.7 的控制展示规则；否则采用默认 `compact` 紧凑复用模式。
+   - **可读性**：默认优先把可复用 / 成体系的控制环节封装为组件；需要显式展示控制链路时，保留顶层关键控制块并用语义化块名与 `signals` 别名说明；需要把组件内部图作为区域展示时，在组件定义上写 `presentation: "flat"`（扁平模式）。
 2. **按导航读取规范**
    - 生成 / 修改前先读 `references/project-format.md`，再按使用内容读取 `blocks` / `components` / `functions` 与 `building`。
    - 需要命令行校验时读 `references/cli/overview.md`，再按模块读取 `references/cli/` 下的 `sim.md` / `eval.md` / `check.md` / `query.md`；校验或运行报错时读 `references/validation.md` 与 `references/debugging.md`。
 3. **产出完整工程 JSON**
    - 根节点固定 `version: 1`，包含完整 `blocks` / `connections` 及必要的 `components` / `functionModules` / `functionInstances`。
-   - `compact` 模式：优先使用 `functionCall` + `builtin.module.*` 内置函数对象，按规范组件化。
-   - `control-flow` 模式：参考、误差、PI/QPR、软启动、限幅、模式切换、保护 / 均流等控制环节显式呈现在顶层，用语义化块名、组件分组展现（`components[].presentation: "group"`，可选，展开组件内部图但仍保持组件端口 / 参数 / 触发 / `__done` 与嵌套语义）与 `signals` 别名说明控制结构；被控对象 / 功率级可用单个黑盒 `plant`。
-   - 所有模式都遵守触发作用域与反馈延迟规则。
-   - **生成 / 修改后先自动布局**：环境提供 `npm run sim` 时，输出完整工程 JSON 后先执行 `npm run sim -- check autolayout -p <工程.json> --write --quiet` 自动排布顶层与组件内部节点并写回，再执行 `npm run sim -- check layout -p <工程.json> --quiet` 校验布局；没有命令行工具时按自动布局规则手写坐标（分组组件按展开框尺寸留白，组与元件、组与组不重叠，节点不重叠且间距 ≥16px）。
+   - 内置算法优先使用 `functionCall` + `builtin.module.*` 内置函数对象；按 `building.md` §8.7 封装可复用的控制环节。
+   - 显式控制链路：参考、误差、PI/QPR、软启动、限幅、模式切换、保护 / 均流等控制环节可显式呈现在顶层，用语义化块名与 `signals` 别名说明控制结构；被控对象 / 功率级可用单个黑盒 `plant`；需要将组件内部图作为区域展示时可设 `components[].presentation: "flat"`（扁平模式，类似分组的窄虚线框，但仍保持组件端口 / 参数 / 触发 / `__done` 与嵌套语义）。
+   - 所有工程都遵守触发作用域与反馈延迟规则。
+   - **生成 / 修改后先自动布局**：环境提供 `npm run sim` 时，输出完整工程 JSON 后先执行 `npm run sim -- check autolayout -p <工程.json> --write --quiet` 自动排布顶层与组件内部节点并写回，再执行 `npm run sim -- check layout -p <工程.json> --quiet` 校验布局；没有命令行工具时按自动布局规则手写坐标（扁平模式组件按展开框尺寸留白，不与元件或其它扁平组件框重叠，节点不重叠且间距 ≥16px）。
 4. **校验、试跑与调参（环境支持时）**
    - 在 LoopSong 仓库中可用 `npm run sim -- check layout -p <工程.json> --quiet` 与 `npm run sim -- sim run -p <工程.json> -s 2 --json ...` 校验试跑；需要按指标调参时按 `references/tuning.md` 与 `references/cli/eval.md` 使用 `eval evaluate / eval sweep / sim summary / sim trace` 与事件参数；没有命令行工具时按 `references/validation.md` 的检查清单逐项自检。
 5. **协作调试**
@@ -64,6 +64,6 @@ description: 为 LoopSong 创建、修改、调参或排查控制系统工程 JS
 - 同类型元素（元件 / 组件 / 函数对象）用不重复的英文 / 数字 / 下划线 `id`（如 `gain_1`、`component_1`、`function_1`、`pi_update_1`）作为唯一标识；中文只写在 `name` / `label` 显示名中。
 - 不修改内置组件 / 函数对象定义，也不要求把内置内容写入本地组件库 / 函数库。
 - 触发关系单父来源、不允许触发环；数据 / bool 反馈环直接连接，不要额外插入 `unitDelay`。
-- 可读性规则按 `presentation.mode` 判定：`compact` 遵守封装阈值；`control-flow` 不强制封装控制块，按控制展示清单自检。
-- 分组是组件的另一种展现形式（`presentation: "group"`），不存在独立的 `groups` 元数据；分组组件展开框不得与其它元件或分组组件框重叠；自动布局与 `check layout` 均遵守该规则。组件嵌套时内部块参数绑定 `$param`、输入输出、触发与 `__done` 递归适配。
+- 可读性：优先把可复用的控制环节封装为组件；需要显式展示控制链路时保留关键控制块并用语义化命名与 `signals` 别名说明（详见 `building.md` §8.7）。
+- 扁平模式是组件的另一种画布展现（`presentation: "flat"`），类似分组的窄虚线框，不存在独立的 `groups` 元数据；扁平组件框不得与其它元件或其它扁平组件框重叠；自动布局与 `check layout` 均遵守该规则。组件嵌套时内部块参数绑定 `$param`、输入输出、触发与 `__done` 递归适配。
 - 不输出界面操作步骤、菜单路径或快捷键说明；只提供工程 JSON 与必要的参数 / 假设说明。

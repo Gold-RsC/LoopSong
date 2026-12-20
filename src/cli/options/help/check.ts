@@ -25,7 +25,7 @@ export const CHECK_VALIDATE_HELP = `check validate — 校验工程
   --quiet                 只输出错误与最终文件信息；无 --json 时输出 JSON
 
 输出：{ project, name, ok, formatErrors, issues, compile: { ok, simulation, issues }, layout?,
-presentation, signals, testbench }。返回码：0 无错误，1 有错误。
+signals, testbench }。返回码：0 无错误，1 有错误。
 
 示例：
   npm run sim -- check validate -p proj.json --json validate.json --quiet
@@ -37,8 +37,8 @@ export const CHECK_AUTOLAYOUT_HELP = `check autolayout — 自动布局并写出
 用法：
   npm run sim -- check autolayout -p <工程.json> [--out <文件> | --write] [--quiet]
 
-按数据流分层重新排布顶层与各组件定义的节点坐标（含分组展现组件 / 嵌套组件的展开框留白），
-自动避免元件、分组组件框之间的重叠与遮挡，不改变仿真语义。
+按数据流分层重新排布顶层与各组件定义的节点坐标（含扁平模式组件 / 嵌套组件的展开框留白），
+自动避免元件、扁平组件框之间的重叠与遮挡，不改变仿真语义。
 
 选项：
   --project, -p <文件>    工程 JSON 路径（必填）

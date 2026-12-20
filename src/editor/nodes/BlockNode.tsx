@@ -24,7 +24,7 @@ import {
   resolveComponentPresentation,
 } from '../../layout/componentFrame'
 import type { FeedbackInput } from '../feedbackEdges'
-import ComponentGroupView from './ComponentGroupView'
+import ComponentFlatView from './ComponentFlatView'
 
 export type BlockFlowNode = Node<
   {
@@ -235,8 +235,8 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
           typeof block.params.componentId === 'string' ? block.params.componentId : undefined,
         )
       : undefined
-  const groupView = component && resolveComponentPresentation(component) === 'group'
-  const groupLayout = groupView
+  const flatView = component && resolveComponentPresentation(component) === 'flat'
+  const flatLayout = flatView
     ? computeComponentFrameLayout(component, {
         components: project.components,
         functionModules: project.functionModules ?? [],
@@ -249,7 +249,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     : category.color
   const style = {
     '--node-color': nodeColor,
-    ...(groupLayout ? { width: groupLayout.width, height: groupLayout.height } : {}),
+    ...(flatLayout ? { width: flatLayout.width, height: flatLayout.height } : {}),
   } as CSSProperties
   const constexpr = isForcedConstexprType(block.type) || block.constexpr === true
   const connectedPorts = new Set(connectedPortKey ? connectedPortKey.split('|') : [])
@@ -285,7 +285,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   return (
     <div
       className={`flow-node${block.type === 'component' ? ' flow-node-component' : ''}${
-        groupView ? ' flow-node-group' : ''
+        flatView ? ' flow-node-flat' : ''
       }${
         isProbe ? ' flow-node-probe' : ''
       }${isGetter ? ' flow-node-getter' : ''}${constexpr ? ' flow-node-constexpr' : ''}${
@@ -367,21 +367,21 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
             {definition.label}
           </span>
         )}
-        {groupView && (
+        {flatView && (
           <span
-            className="flow-node-group-badge"
-            title="组件以分组形式展开显示内部图；双击进入组件编辑"
+            className="flow-node-flat-badge"
+            title="组件以扁平模式展开显示内部图；双击进入组件编辑"
           >
-            分组
+            扁平
           </span>
         )}
       </header>
 
-      {groupView && component && groupLayout ? (
-        <ComponentGroupView
+      {flatView && component && flatLayout ? (
+        <ComponentFlatView
           component={component}
           instanceBlock={block}
-          layout={groupLayout}
+          layout={flatLayout}
           components={project.components}
           functionModules={project.functionModules ?? []}
           definition={definition}

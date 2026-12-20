@@ -19,7 +19,7 @@ npm run sim -- check validate -p project.json --audit-layout --json validate.jso
 
 输出与行为：
 
-- `{ project, name, ok, formatErrors, issues, compile: { ok, simulation, issues }, layout?, presentation, signals, testbench }`；
+- `{ project, name, ok, formatErrors, issues, compile: { ok, simulation, issues }, layout?, signals, testbench }`；
 - 会执行 `decodeProject` → `hydrateBuiltinProject` → `applyOverrides` → `compileProject`；指定 `--audit-layout` 时同时附加布局问题；
 - 返回码：`0` 无错误，`1` 有错误。
 
@@ -56,8 +56,8 @@ npm run sim -- check autolayout -p project.json --out project.layout.json --quie
 | `--write`              | 原地覆盖写入工程文件                         |
 | `--quiet`              | 不打印写入提示                               |
 
-- 按数据流分层自动排布顶层与各自定义组件定义的节点坐标，自底向上处理组件嵌套，让外层分组展现组件的展开框尺寸与内部最终布局一致；
-- 按节点真实高度估算占位（端口行 / 参数行 / 探针读数区 / 分组组件展开框），不改变仿真语义与参数，只更新节点 `position`；
+- 按数据流分层自动排布顶层与各自定义组件定义的节点坐标，自底向上处理组件嵌套，让外层扁平模式组件的展开框尺寸与内部最终布局一致；
+- 按节点真实高度估算占位（端口行 / 参数行 / 探针读数区 / 扁平组件展开框），不改变仿真语义与参数，只更新节点 `position`；
 - 不指定 `--out` / `--write` 时把自动布局后的工程 JSON 打印到标准输出；
 - `--out` 与 `--write` 只能二选一，且只能与 `check autolayout` 一起使用；
 - 推荐 AI 生成 / 修改工程后先 `check autolayout --write`，再 `check layout` 校验。

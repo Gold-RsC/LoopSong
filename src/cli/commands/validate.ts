@@ -62,7 +62,6 @@ export function runValidateMode(options: CliOptions): number {
       issues,
     },
     ...(layout ? { layout } : {}),
-    presentation: project.presentation?.mode ?? 'compact',
     signals: Object.keys(project.signals ?? {}).length,
     testbench: project.testbench ? true : false,
   }

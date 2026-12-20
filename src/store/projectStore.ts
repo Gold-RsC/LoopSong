@@ -18,7 +18,6 @@ import {
   type ComponentPort,
   type Connection,
   type FunctionModuleDefinition,
-  type PresentationMode,
   type Project,
 } from '../schema/project'
 import {
@@ -103,7 +102,6 @@ export interface ProjectState {
   updateBlockInputValue: (id: string, portId: string, value: number | null) => void
   autoLayout: () => void
   updateBlockName: (id: string, name: string) => void
-  setPresentationMode: (mode: PresentationMode) => void
   updateBlockParams: (id: string, patch: Record<string, unknown>) => void
   updateBlockConstexpr: (id: string, enabled: boolean) => void
   addConnection: (connection: Connection) => void
@@ -441,20 +439,6 @@ export const useProjectStore = create<ProjectState>()(
         }
         pushHistory(state)
         block.name = name
-      })
-    },
-
-    setPresentationMode: (mode) => {
-      set((state) => {
-        const currentMode = state.project.presentation?.mode ?? 'compact'
-        if (currentMode === mode) {
-          return
-        }
-        pushHistory(state)
-        state.project.presentation = {
-          ...(state.project.presentation ?? {}),
-          mode,
-        }
       })
     },
 

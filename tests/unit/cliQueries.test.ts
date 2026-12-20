@@ -132,7 +132,6 @@ describe('CLI 查询命令', () => {
       issues: unknown[]
       compile: { ok: boolean; simulation: boolean; issues: unknown[] }
       layout: { ok: boolean; issues: unknown[] }
-      presentation: string
       signals: number
       testbench: boolean
     }
@@ -142,7 +141,6 @@ describe('CLI 查询命令', () => {
       formatErrors: [],
       compile: { ok: true, simulation: true },
       layout: { ok: true },
-      presentation: 'compact',
       signals: 1,
       testbench: false,
     })

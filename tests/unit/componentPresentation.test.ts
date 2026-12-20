@@ -18,7 +18,7 @@ function gainComponent(overrides: Partial<ComponentDefinition> = {}): ComponentD
     id: 'gain_group',
     name: '增益分组',
     description: '',
-    presentation: 'group',
+    presentation: 'flat',
     inputs: [{ id: 'x', label: '输入 x' }],
     outputs: [{ id: 'y', label: '输出 y' }],
     params: [{ id: 'k', label: '增益', kind: 'number', defaultValue: 2 }],
@@ -96,11 +96,11 @@ function gainBlock(id: string, k: number, x = 0, y = 0): BlockInstance {
 }
 
 describe('组件以分组形式展现', () => {
-  it('分组框尺寸由内部布局与端口栏计算，并支持嵌套组件尺寸适配', () => {
+  it('扁平框尺寸由内部布局与端口栏计算，并支持嵌套组件尺寸适配', () => {
     const component = gainComponent()
     const layout = computeComponentFrameLayout(component)
-    expect(layout.width).toBe(96 + 20 + (600 + NODE_WIDTH) + 20 + 96)
-    expect(layout.height).toBe(38 + NODE_HEIGHT + 18 * 2)
+    expect(layout.width).toBe(84 + 14 + (600 + NODE_WIDTH) + 14 + 84)
+    expect(layout.height).toBe(32 + NODE_HEIGHT + 14 * 2)
     expect(layout.blocks.map((entry) => entry.block.id)).toEqual(['in_x', 'gain', 'out_y'])
 
     const nestedOuter: ComponentDefinition = {
@@ -142,7 +142,7 @@ describe('组件以分组形式展现', () => {
     expect(nestedEntry?.nested?.width).toBe(layout.width)
   })
 
-  it('自动布局把分组组件当作整体占位，分组框不与元件或分组框重叠', () => {
+  it('自动布局把扁平组件当作整体占位，扁平框不与元件或扁平框重叠', () => {
     const component = gainComponent()
     const blocks: BlockInstance[] = [
       constantBlock('src', 3, 0, 0),
@@ -180,10 +180,10 @@ describe('组件以分组形式展现', () => {
         Math.min(placedCg.position.y + cgSize.height, other.position.y + NODE_HEIGHT) -
           Math.max(placedCg.position.y, other.position.y) >
         0
-      expect(overlapX && overlapY, `分组框与 ${other.id} 重叠`).toBe(false)
+      expect(overlapX && overlapY, `扁平框与 ${other.id} 重叠`).toBe(false)
     }
 
-    // 两个分组组件之间也不重叠
+    // 两个扁平组件之间也不重叠
     const twoGroups: BlockInstance[] = [
       {
         id: 'cg_1',
@@ -208,7 +208,7 @@ describe('组件以分组形式展现', () => {
     expect(auditGraphLayout(twoPlaced, [], '双分组', { components: [component] })).toEqual([])
   })
 
-  it('组件参数、输入输出在分组展现下保持可覆盖与正确映射', () => {
+  it('组件参数、输入输出在扁平模式下保持可覆盖与正确映射', () => {
     const component = gainComponent()
     const raw = makeProject(
       [component],
@@ -293,7 +293,7 @@ describe('组件以分组形式展现', () => {
       id: 'outer_group',
       name: '外层分组',
       description: '',
-      presentation: 'group',
+      presentation: 'flat',
       inputs: [{ id: 'x', label: '输入 x' }],
       outputs: [{ id: 'y', label: '输出 y' }],
       params: [{ id: 'k', label: '外层增益', kind: 'number', defaultValue: 2 }],
@@ -359,7 +359,7 @@ describe('组件以分组形式展现', () => {
     expect(auditProjectLayout(project)).toEqual([])
   })
 
-  it('组件触发输入 __trigger 与完成输出 __done 在分组展现下语义不变', () => {
+  it('组件触发输入 __trigger 与完成输出 __done 在扁平模式下语义不变', () => {
     const component = gainComponent()
     const raw = makeProject(
       [component],

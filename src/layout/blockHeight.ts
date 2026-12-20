@@ -26,7 +26,7 @@ function paramsRowHeight(nodeFieldCount: number): number {
   return PARAMS_BASE_HEIGHT + rows * PARAM_ROW_HEIGHT + (rows - 1) * PARAM_ROW_GAP
 }
 
-/** 估算普通（非分组展开）节点按 BlockNode DOM 结构渲染后的实际高度。 */
+/** 估算普通（非扁平模式展开）节点按 BlockNode DOM 结构渲染后的实际高度。 */
 export function estimateRenderedBlockHeight(
   block: BlockInstance,
   definition: BlockDefinition,

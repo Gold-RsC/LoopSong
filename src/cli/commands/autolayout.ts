@@ -40,7 +40,7 @@ export function runAutoLayoutMode(options: CliOptions): number {
     original.components.map((component) => [component.id, component]),
   )
 
-  // 先自底向上排布自定义组件内部图：外层分组展现组件的展开框尺寸依赖内部块的最终位置。
+  // 先自底向上排布自定义组件内部图：外层扁平模式组件的展开框尺寸依赖内部块的最终位置。
   const laidOutComponents = new Set<string>()
   const layoutComponent = (componentId: string, stack: Set<string>): void => {
     if (laidOutComponents.has(componentId) || stack.has(componentId)) {

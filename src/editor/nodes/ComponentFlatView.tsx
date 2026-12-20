@@ -20,15 +20,15 @@ import type {
   FunctionModuleDefinition,
 } from '../../schema/project'
 import {
-  GROUP_HEADER_HEIGHT,
-  GROUP_PORT_ROW_HEIGHT,
+  FLAT_HEADER_HEIGHT,
+  FLAT_PORT_ROW_HEIGHT,
   resolveComponentPresentation,
 } from '../../layout/componentFrame'
 
 const PREVIEW_PORT_TOP = 36
 const PREVIEW_PORT_STEP = 15
 
-export interface ComponentGroupViewProps {
+export interface ComponentFlatViewProps {
   component: ComponentDefinition
   instanceBlock: BlockInstance
   layout: ComponentFrameLayout
@@ -219,8 +219,7 @@ function FrameContent({
       )
       return {
         x: direction === 'input' ? entry.x : entry.x + entry.width,
-        y:
-          entry.y + GROUP_HEADER_HEIGHT + index * GROUP_PORT_ROW_HEIGHT + GROUP_PORT_ROW_HEIGHT / 2,
+        y: entry.y + FLAT_HEADER_HEIGHT + index * FLAT_PORT_ROW_HEIGHT + FLAT_PORT_ROW_HEIGHT / 2,
       }
     }
     const ports = direction === 'input' ? (definition?.inputs ?? []) : (definition?.outputs ?? [])
@@ -242,7 +241,7 @@ function FrameContent({
   const previewTop = layout.preview.y
   return (
     <div
-      className="group-preview-canvas"
+      className="flat-preview-canvas"
       style={{
         left: previewLeft,
         top: previewTop,
@@ -251,7 +250,7 @@ function FrameContent({
       }}
     >
       <svg
-        className="group-preview-svg"
+        className="flat-preview-svg"
         width={layout.preview.width}
         height={layout.preview.height}
         aria-hidden="true"
@@ -309,25 +308,25 @@ function FrameContent({
         if (
           entry.nested &&
           nestedComponent &&
-          resolveComponentPresentation(nestedComponent) === 'group' &&
+          resolveComponentPresentation(nestedComponent) === 'flat' &&
           depth < 4
         ) {
           return (
             <div
               key={block.id}
-              className="group-preview-nested"
+              className="flat-preview-nested"
               style={{
                 left: localX,
                 top: localY,
                 width: entry.width,
                 height: entry.height,
               }}
-              title={`嵌套分组组件：${nestedComponent.name}`}
+              title={`嵌套扁平组件：${nestedComponent.name}`}
             >
-              <div className="group-preview-nested-header">
+              <div className="flat-preview-nested-header">
                 <span className="flow-node-dot" aria-hidden="true" />
                 <span>{block.name}</span>
-                <span className="group-preview-badge">分组</span>
+                <span className="flat-preview-badge">扁平</span>
               </div>
               <FrameContent
                 component={nestedComponent}
@@ -345,8 +344,8 @@ function FrameContent({
         return (
           <div
             key={block.id}
-            className={`group-preview-block${isInterface ? ' group-preview-interface' : ''}${
-              block.type === COMPONENT_BLOCK_TYPE ? ' group-preview-component' : ''
+            className={`flat-preview-block${isInterface ? ' flat-preview-interface' : ''}${
+              block.type === COMPONENT_BLOCK_TYPE ? ' flat-preview-component' : ''
             }`}
             style={{
               left: localX,
@@ -356,15 +355,15 @@ function FrameContent({
             }}
             title={block.name}
           >
-            <div className="group-preview-block-header">
+            <div className="flat-preview-block-header">
               <span className="flow-node-dot" aria-hidden="true" />
-              <span className="group-preview-block-name">{block.name}</span>
+              <span className="flat-preview-block-name">{block.name}</span>
             </div>
             {definition && definition.label !== block.name && (
-              <div className="group-preview-block-type">{definition.label}</div>
+              <div className="flat-preview-block-type">{definition.label}</div>
             )}
             {lines.length > 0 && (
-              <div className="group-preview-block-params">
+              <div className="flat-preview-block-params">
                 {lines.map((line) => (
                   <span key={line}>{line}</span>
                 ))}
@@ -374,13 +373,13 @@ function FrameContent({
         )
       })}
       {layout.blocks.length === 0 && (
-        <div className="group-preview-empty">空组件（双击进入编辑添加内部元件）</div>
+        <div className="flat-preview-empty">空组件（双击进入编辑添加内部元件）</div>
       )}
     </div>
   )
 }
 
-export default function ComponentGroupView({
+export default function ComponentFlatView({
   component,
   instanceBlock,
   layout,
@@ -393,7 +392,7 @@ export default function ComponentGroupView({
   feedbackInputs,
   debugValues,
   onSourcePortClick,
-}: ComponentGroupViewProps) {
+}: ComponentFlatViewProps) {
   const inputKinds = new Map<string, 'number' | 'bool' | 'trigger'>()
   const inputFallbacks = new Map<string, number>()
   for (const port of definition.inputs) {
@@ -419,7 +418,7 @@ export default function ComponentGroupView({
   return (
     <>
       <div
-        className="flow-group-port-rail flow-group-port-rail-input"
+        className="flat-port-rail flat-port-rail-input"
         style={{ top: layout.headerHeight, width: layout.inputRailWidth }}
       >
         {definition.inputs.map((port) => {
@@ -433,7 +432,7 @@ export default function ComponentGroupView({
               className={`flow-port flow-port-input flow-port-${kind}${
                 fallbackValue !== undefined ? ' flow-port-has-param' : ''
               }${fallbackValue !== undefined ? ' flow-port-constant-active' : ''}`}
-              key={`group-in-${port.id}`}
+              key={`flat-in-${port.id}`}
             >
               <Handle
                 className="flow-handle"
@@ -481,7 +480,7 @@ export default function ComponentGroupView({
       </div>
 
       <div
-        className="flow-group-port-rail flow-group-port-rail-output"
+        className="flat-port-rail flat-port-rail-output"
         style={{ top: layout.headerHeight, width: layout.outputRailWidth }}
       >
         {definition.outputs.map((port) => {
@@ -495,7 +494,7 @@ export default function ComponentGroupView({
               className={`flow-port flow-port-output flow-port-${signalType}${
                 isDonePort ? ' flow-port-system-done' : ''
               }`}
-              key={`group-out-${port.id}`}
+              key={`flat-out-${port.id}`}
             >
               {port.unit && <span className="flow-port-unit">{port.unit}</span>}
               <span className="flow-port-label">{port.label}</span>
