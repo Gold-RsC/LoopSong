@@ -25,6 +25,13 @@ export const testbenchMetricTypes = [
   'harmonicContent',
   'harmonicFrequency',
   'rmsRatio',
+  'expression',
+  'scenarioDifference',
+  'scenarioRatio',
+  'scenarioErrorPercent',
+  'tripTime',
+  'tripPeak',
+  'recoveryTime',
   'rmsError',
   'maxAbsError',
   'meanError',
@@ -47,6 +54,24 @@ export const referenceMetricTypes = new Set<TestbenchMetricType>([
   'settlingTime',
   'phaseDifferenceDeg',
   'rmsRatio',
+  'recoveryTime',
+])
+
+export const crossScenarioMetricTypes = new Set<TestbenchMetricType>([
+  'scenarioDifference',
+  'scenarioRatio',
+  'scenarioErrorPercent',
+])
+
+export const crossAggregateSchema = z.enum([
+  'final',
+  'mean',
+  'rms',
+  'min',
+  'max',
+  'peakToPeak',
+  'absoluteMax',
+  'first',
 ])
 
 /** reference 必须是参考信号（不能是数值常量）的指标类型。 */
@@ -111,8 +136,21 @@ export const testbenchMetricSchema = z
   .object({
     id: z.string().min(1).max(120).optional(),
     type: z.enum(testbenchMetricTypes),
-    signal: z.string().min(1).max(200),
+    signal: z.string().min(1).max(200).optional(),
     reference: z.union([finiteNumber, z.string().min(1).max(200)]).optional(),
+    expr: z.string().min(1).max(2000).optional(),
+    vars: z.record(z.string(), z.string().min(1).max(200)).optional(),
+    scenarioA: z.string().min(1).max(120).optional(),
+    scenarioB: z.string().min(1).max(120).optional(),
+    signalA: z.string().min(1).max(200).optional(),
+    signalB: z.string().min(1).max(200).optional(),
+    aggregate: crossAggregateSchema.optional(),
+    relativeTo: z.enum(['A', 'B']).optional(),
+    tripSignal: z.string().min(1).max(200).optional(),
+    edge: z.enum(['rising', 'falling']).optional(),
+    level: finiteNumber.optional(),
+    trigger: testbenchTriggerOnSchema.optional(),
+    absolute: z.boolean().optional(),
     voltage: z.string().min(1).max(200).optional(),
     current: z.string().min(1).max(200).optional(),
     input: z
@@ -142,6 +180,52 @@ export const testbenchMetricSchema = z
     max: finiteNumber.optional(),
   })
   .superRefine((metric, ctx) => {
+    if (metric.type === 'expression') {
+      if (metric.expr === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['expr'],
+          message: '指标 expression 需要 expr（安全表达式）',
+        })
+      }
+    } else if (crossScenarioMetricTypes.has(metric.type)) {
+      if (metric.scenarioA === undefined || metric.scenarioB === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['scenarioA'],
+          message: `指标 ${metric.type} 需要 scenarioA 与 scenarioB`,
+        })
+      } else if (metric.scenarioA === metric.scenarioB) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['scenarioB'],
+          message: `指标 ${metric.type} 的 scenarioA 与 scenarioB 不能相同`,
+        })
+      }
+      if (
+        metric.signal === undefined &&
+        (metric.signalA === undefined || metric.signalB === undefined)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['signal'],
+          message: `指标 ${metric.type} 需要 signal，或同时提供 signalA 与 signalB`,
+        })
+      }
+    } else if (metric.signal === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['signal'],
+        message: `指标 ${metric.type} 需要 signal`,
+      })
+    }
+    if (metric.type === 'tripPeak' && metric.tripSignal === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['tripSignal'],
+        message: '指标 tripPeak 需要 tripSignal（保护 / 触发信号）',
+      })
+    }
     if (referenceMetricTypes.has(metric.type) && metric.reference === undefined) {
       ctx.addIssue({
         code: 'custom',
@@ -306,6 +390,22 @@ export const testbenchSchema = z
     checkEventIds(testbench.events, ['events'])
     testbench.scenarios?.forEach((scenario, index) => {
       checkEventIds(scenario.events, ['scenarios', index, 'events'])
+    })
+    const scenarioIds = new Set(testbench.scenarios?.map((scenario) => scenario.id) ?? [])
+    testbench.metrics.forEach((metric, index) => {
+      if (!crossScenarioMetricTypes.has(metric.type)) {
+        return
+      }
+      for (const key of ['scenarioA', 'scenarioB'] as const) {
+        const scenarioId = metric[key]
+        if (scenarioId !== undefined && !scenarioIds.has(scenarioId)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['metrics', index, key],
+            message: `指标 ${metric.id ?? metric.type} 引用了不存在的工况 ${scenarioId}`,
+          })
+        }
+      }
     })
   })
 

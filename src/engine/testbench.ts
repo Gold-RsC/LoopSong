@@ -6,6 +6,7 @@ import type {
   TestbenchScenario,
 } from '../schema/testbench'
 import { analyzeHarmonics, measureChannel } from '../scope/scopeAnalysis'
+import { crossScenarioMetricTypes } from '../schema/testbench'
 import { compileProject } from './compile'
 import {
   EventConfigError,
@@ -13,6 +14,7 @@ import {
   type EventBatch,
   type EventExecutionSummary,
 } from './events'
+import { evaluateSeriesExpression, ExpressionError } from './expression'
 import { applyOverrideValue, OverrideError } from './projectOverrides'
 import type { RuntimeBlock } from './runtime'
 import { resolveSignalSpec } from './signalAliases'
@@ -44,6 +46,11 @@ export interface MetricResult {
   note?: string
   /** 指标辅助信息：有效窗口、基波、谐波、功率分量等。 */
   details?: Record<string, unknown>
+  /** 跨工况指标的两个工况及各自统计值。 */
+  scenarioA?: string
+  scenarioB?: string
+  valueA?: number | null
+  valueB?: number | null
 }
 
 export interface MetricViolation {
@@ -56,6 +63,8 @@ export interface MetricViolation {
   bound: number | null
   excess: number | null
   reason?: string
+  scenarioA?: string
+  scenarioB?: string
 }
 
 export type FailureKind = 'none' | 'metric' | 'runtime' | 'config'
@@ -92,6 +101,8 @@ export interface EvaluationResult {
   score: number
   violationExcess: number
   scenarios: ScenarioEvaluationResult[]
+  /** 跨工况指标结果（按权重计入总分，结果中单列）。 */
+  crossMetrics: MetricResult[]
   violations: MetricViolation[]
   errors: EvaluationError[]
 }
@@ -685,19 +696,125 @@ function harmonicDetails(
     }))
 }
 
+function metricIdOf(metric: TestbenchMetric, index: number): string {
+  return (
+    metric.id ??
+    `${metric.type}:${metric.signal ?? metric.signalA ?? metric.signalB ?? 'expr'}#${index + 1}`
+  )
+}
+
+function metricSignalLabel(metric: TestbenchMetric): string {
+  return metric.signal ?? metric.signalA ?? metric.signalB ?? 'expression'
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function expressionMentioned(expression: string, name: string): boolean {
+  return new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(name)}(?![A-Za-z0-9_])`).test(expression)
+}
+
+function expressionVariableEntries(
+  metric: TestbenchMetric,
+  projectAliases: Record<string, string> | undefined,
+): Array<{ name: string; spec: string }> {
+  const entries = new Map<string, string>()
+  const expression = metric.expr ?? ''
+  for (const [alias, target] of Object.entries(projectAliases ?? {})) {
+    if (expressionMentioned(expression, alias)) {
+      entries.set(alias, target)
+    }
+  }
+  for (const [name, spec] of Object.entries(metric.vars ?? {})) {
+    entries.set(name, spec)
+  }
+  return [...entries.entries()].map(([name, spec]) => ({ name, spec }))
+}
+
+function collectMetricSignalSpecs(
+  metric: TestbenchMetric,
+  projectAliases: Record<string, string> | undefined,
+): string[] {
+  const specs: string[] = []
+  const push = (spec: string | undefined): void => {
+    if (spec) {
+      specs.push(spec)
+    }
+  }
+  push(metric.signal)
+  if (typeof metric.reference === 'string') {
+    push(metric.reference)
+  }
+  push(metric.voltage)
+  push(metric.current)
+  push(metric.input?.voltage)
+  push(metric.input?.current)
+  push(metric.output?.voltage)
+  push(metric.output?.current)
+  push(metric.tripSignal)
+  push(metric.trigger?.signal)
+  push(metric.window?.triggerOn?.signal)
+  if (metric.type === 'expression') {
+    for (const entry of expressionVariableEntries(metric, projectAliases)) {
+      push(entry.spec)
+    }
+  }
+  return specs
+}
+
+function aggregateValues(
+  values: ArrayLike<number>,
+  aggregate: NonNullable<TestbenchMetric['aggregate']>,
+): number | null {
+  const stats = finiteStats(values)
+  if (!stats) {
+    return null
+  }
+  switch (aggregate) {
+    case 'first':
+      return firstFinite(values)
+    case 'final':
+      return lastFinite(values)
+    case 'min':
+      return stats.min
+    case 'max':
+      return stats.max
+    case 'mean':
+      return stats.mean
+    case 'rms':
+      return stats.rms
+    case 'peakToPeak':
+      return stats.max - stats.min
+    case 'absoluteMax':
+      return Math.max(Math.abs(stats.min), Math.abs(stats.max))
+    default:
+      return null
+  }
+}
+
+interface CrossSideValue {
+  value: number | null
+  note?: string
+}
+
 function computeMetricValue(
   metric: TestbenchMetric,
   series: ScenarioSeries,
   totalTime: number,
   resolveSignal: (spec: string) => string,
+  projectAliases?: Record<string, string>,
 ): ComputedMetric {
+  if (crossScenarioMetricTypes.has(metric.type)) {
+    return { value: null, note: '跨工况指标不在单工况中计算' }
+  }
   const resolution = resolveMetricWindow(metric, series, totalTime, resolveSignal)
   if (!resolution.window) {
     return { value: null, note: resolution.note ?? '测量窗口为空' }
   }
   let { times, indices } = resolution.window
   let alignmentNote: string | undefined
-  const signalResolved = resolveSignal(metric.signal)
+  const signalResolved = metric.signal ? resolveSignal(metric.signal) : ''
 
   let fundamentalHz = metric.fundamentalHz ?? metric.window?.fundamentalHz
   if (metric.type === 'phaseDifferenceDeg' && fundamentalHz === undefined) {
@@ -742,7 +859,7 @@ function computeMetricValue(
     }
   }
 
-  const signal = pickValues(series, signalResolved, indices)
+  const signal = metric.signal ? pickValues(series, signalResolved, indices) : new Float64Array(0)
   const reference =
     metric.reference !== undefined
       ? referenceValues(
@@ -974,6 +1091,152 @@ function computeMetricValue(
         differenceDeg: difference,
       })
     }
+    case 'expression': {
+      if (!metric.expr) {
+        return finish(null, {}, '缺少 expr')
+      }
+      const variables = new Map<string, Float64Array>()
+      const entries = expressionVariableEntries(metric, projectAliases)
+      for (const entry of entries) {
+        const resolved = resolveSignal(entry.spec)
+        const source = series.signals.get(resolved)
+        if (!source) {
+          throw new ExpressionError(`变量 ${entry.name} 对应的信号 ${entry.spec} 不存在或未被采样`)
+        }
+        variables.set(entry.name, pickValues(series, resolved, indices))
+      }
+      const value = evaluateSeriesExpression(metric.expr, variables)
+      if (!Number.isFinite(value)) {
+        return finish(
+          null,
+          {
+            expression: metric.expr,
+            variables: Object.fromEntries(
+              entries.map((entry) => [entry.name, resolveSignal(entry.spec)]),
+            ),
+          },
+          '表达式结果非有限（NaN / Infinity 或除零）',
+        )
+      }
+      return finish(value, {
+        expression: metric.expr,
+        variables: Object.fromEntries(
+          entries.map((entry) => [entry.name, resolveSignal(entry.spec)]),
+        ),
+      })
+    }
+    case 'tripTime': {
+      const edge = metric.edge ?? 'rising'
+      const level = metric.level ?? 0.5
+      const crossing = findCrossing(times, signal, 1, level, edge === 'rising')
+      if (!crossing) {
+        return finish(null, { edge, level }, '触发 / 保护信号在窗口内未达到触发条件')
+      }
+      return finish(crossing.time, {
+        edge,
+        level,
+        crossingIndex: crossing.index,
+      })
+    }
+    case 'tripPeak': {
+      if (!metric.tripSignal) {
+        return finish(null, {}, '缺少 tripSignal')
+      }
+      const edge = metric.edge ?? 'rising'
+      const level = metric.level ?? 0.5
+      const tripValues = pickValues(series, resolveSignal(metric.tripSignal), indices)
+      const crossing = findCrossing(times, tripValues, 1, level, edge === 'rising')
+      if (!crossing) {
+        return finish(null, { edge, level }, '触发 / 保护信号在窗口内未触发')
+      }
+      let maxAbsolute = 0
+      let maxSigned = Number.NEGATIVE_INFINITY
+      let count = 0
+      const endIndex = Math.min(signal.length - 1, crossing.index)
+      for (let index = 0; index <= endIndex; index += 1) {
+        const value = signal[index]
+        if (!Number.isFinite(value)) {
+          continue
+        }
+        count += 1
+        const magnitude = Math.abs(value)
+        if (magnitude > maxAbsolute) {
+          maxAbsolute = magnitude
+        }
+        if (value > maxSigned) {
+          maxSigned = value
+        }
+      }
+      if (count === 0) {
+        return finish(
+          null,
+          { edge, level, tripTime: crossing.time },
+          '触发前没有被测量信号的有效采样',
+        )
+      }
+      const value = metric.absolute === false ? maxSigned : maxAbsolute
+      return finish(value, {
+        edge,
+        level,
+        tripTime: crossing.time,
+        sampleCount: count,
+      })
+    }
+    case 'recoveryTime': {
+      if (!reference) {
+        return finish(null, {}, '缺少 reference')
+      }
+      const pair = resolveTargetPair(metric, signal, reference)
+      if (!pair) {
+        return finish(null, {}, '窗口内没有有效数值')
+      }
+      const band = metric.tolerance ?? (Math.abs(pair.delta) * (metric.tolerancePercent ?? 2)) / 100
+      let triggerTime = times[0] ?? 0
+      let startIndex = 0
+      if (metric.trigger) {
+        const edge = metric.trigger.edge ?? 'rising'
+        const level = metric.trigger.level ?? 0.5
+        const triggerValues = pickValues(series, resolveSignal(metric.trigger.signal), indices)
+        const crossing = findCrossing(times, triggerValues, 1, level, edge === 'rising')
+        if (!crossing) {
+          return finish(
+            null,
+            { band, triggerEdge: edge, triggerLevel: level },
+            '触发信号在窗口内未触发',
+          )
+        }
+        triggerTime = crossing.time
+        startIndex = 0
+        while (startIndex < times.length && times[startIndex] < triggerTime - 1e-12) {
+          startIndex += 1
+        }
+        if (startIndex >= times.length) {
+          return finish(null, { band, triggerTime }, '触发时刻位于窗口末尾')
+        }
+      }
+      let lastOutside = -1
+      for (let index = startIndex; index < signal.length; index += 1) {
+        const value = signal[index]
+        if (!Number.isFinite(value) || Math.abs(value - pair.target) > band) {
+          lastOutside = index
+        }
+      }
+      if (lastOutside >= signal.length - 1) {
+        return finish(
+          null,
+          { triggerTime, target: pair.target, band },
+          '信号在观察窗口结束前未恢复到误差带',
+        )
+      }
+      const recoveredIndex = lastOutside < startIndex ? startIndex : lastOutside + 1
+      const value = Math.max(0, times[recoveredIndex] - triggerTime)
+      return finish(value, {
+        triggerTime,
+        recoveredAt: times[recoveredIndex],
+        target: pair.target,
+        band,
+      })
+    }
     case 'rmsError':
     case 'maxAbsError':
     case 'meanError':
@@ -1103,7 +1366,13 @@ function computeMetricValue(
 }
 
 function defaultUnit(type: TestbenchMetricType): string | undefined {
-  if (type === 'riseTime' || type === 'settlingTime' || type === 'period') {
+  if (
+    type === 'riseTime' ||
+    type === 'settlingTime' ||
+    type === 'period' ||
+    type === 'tripTime' ||
+    type === 'recoveryTime'
+  ) {
     return 's'
   }
   if (type === 'overshoot' || type === 'thd' || type === 'harmonicContent') {
@@ -1127,10 +1396,20 @@ function evaluateMetric(
   series: ScenarioSeries,
   totalTime: number,
   resolveSignal: (spec: string) => string,
+  projectAliases?: Record<string, string>,
 ): { result: MetricResult; violations: MetricViolation[] } {
-  const id = metric.id ?? `${metric.type}:${metric.signal}#${index + 1}`
+  const id = metricIdOf(metric, index)
+  const signalLabel = metricSignalLabel(metric)
   const weight = metric.weight ?? 1
-  const computed = computeMetricValue(metric, series, totalTime, resolveSignal)
+  let computed: ComputedMetric
+  try {
+    computed = computeMetricValue(metric, series, totalTime, resolveSignal, projectAliases)
+  } catch (error) {
+    if (error instanceof ExpressionError) {
+      throw new TestbenchError(`指标 ${id} 表达式错误：${error.message}`)
+    }
+    throw error
+  }
   const value = computed.value
   const violations: MetricViolation[] = []
   const finite = value !== null && Number.isFinite(value)
@@ -1141,7 +1420,7 @@ function evaluateMetric(
     violations.push({
       metricId: id,
       type: metric.type,
-      signal: metric.signal,
+      signal: signalLabel,
       value: value ?? null,
       limit: 'value',
       bound: null,
@@ -1156,7 +1435,7 @@ function evaluateMetric(
       violations.push({
         metricId: id,
         type: metric.type,
-        signal: metric.signal,
+        signal: signalLabel,
         value,
         limit: 'max',
         bound: metric.max,
@@ -1170,7 +1449,7 @@ function evaluateMetric(
       violations.push({
         metricId: id,
         type: metric.type,
-        signal: metric.signal,
+        signal: signalLabel,
         value,
         limit: 'min',
         bound: metric.min,
@@ -1179,14 +1458,13 @@ function evaluateMetric(
     }
   }
 
+  const resolvedSignal = metric.signal ? resolveSignal(metric.signal) : undefined
   return {
     result: {
       id,
       type: metric.type,
-      signal: metric.signal,
-      ...(resolveSignal(metric.signal) !== metric.signal
-        ? { resolvedSignal: resolveSignal(metric.signal) }
-        : {}),
+      signal: signalLabel,
+      ...(resolvedSignal && resolvedSignal !== metric.signal ? { resolvedSignal } : {}),
       ...(metric.reference !== undefined ? { reference: metric.reference } : {}),
       value,
       unit: metric.unit ?? defaultUnit(metric.type),
@@ -1203,12 +1481,25 @@ function evaluateMetric(
   }
 }
 
+interface ScenarioRunOutput {
+  result: ScenarioEvaluationResult
+  crossValues: Map<string, CrossSideValue>
+}
+
+interface CrossRequest {
+  key: string
+  metric: TestbenchMetric
+  metricIndex: number
+  spec: string
+  side: 'A' | 'B'
+}
+
 function runScenario(
   baseProject: Project,
   testbench: TestbenchConfig,
   scenario: TestbenchScenario,
   options: EvaluateProjectOptions,
-): ScenarioEvaluationResult {
+): ScenarioRunOutput {
   const project = structuredClone(baseProject)
   project.global = { ...project.global, mode: 'max' }
   applyScenario(project, scenario)
@@ -1236,7 +1527,12 @@ function runScenario(
   let scheduler: EventScheduler | null = null
   if (eventBatches.length > 0) {
     try {
-      scheduler = new EventScheduler({ project, simulation, origins, batches: eventBatches })
+      scheduler = new EventScheduler({
+        project,
+        simulation,
+        origins,
+        batches: eventBatches,
+      })
     } catch (error) {
       if (error instanceof EventConfigError) {
         throw new TestbenchError(`工况「${scenario.id}」事件配置错误：${error.message}`)
@@ -1252,19 +1548,40 @@ function runScenario(
       signalSpecs.add(resolveSignal(spec))
     }
   }
-  for (const metric of testbench.metrics) {
-    addSignalSpec(metric.signal)
-    if (typeof metric.reference === 'string') {
-      addSignalSpec(metric.reference)
+  const singleMetrics = testbench.metrics
+    .map((metric, index) => ({ metric, index }))
+    .filter(({ metric }) => !crossScenarioMetricTypes.has(metric.type))
+  for (const { metric } of singleMetrics) {
+    for (const spec of collectMetricSignalSpecs(metric, project.signals)) {
+      addSignalSpec(spec)
     }
-    addSignalSpec(metric.voltage)
-    addSignalSpec(metric.current)
-    addSignalSpec(metric.input?.voltage)
-    addSignalSpec(metric.input?.current)
-    addSignalSpec(metric.output?.voltage)
-    addSignalSpec(metric.output?.current)
-    addSignalSpec(metric.window?.triggerOn?.signal)
   }
+
+  const crossRequests: CrossRequest[] = []
+  testbench.metrics.forEach((metric, index) => {
+    if (!crossScenarioMetricTypes.has(metric.type)) {
+      return
+    }
+    const id = metricIdOf(metric, index)
+    if (metric.scenarioA === scenario.id) {
+      const spec = metric.signalA ?? metric.signal
+      if (spec) {
+        crossRequests.push({ key: `${id}:A`, metric, metricIndex: index, spec, side: 'A' })
+      }
+      addSignalSpec(metric.window?.triggerOn?.signal)
+    }
+    if (metric.scenarioB === scenario.id) {
+      const spec = metric.signalB ?? metric.signal
+      if (spec) {
+        crossRequests.push({ key: `${id}:B`, metric, metricIndex: index, spec, side: 'B' })
+      }
+      addSignalSpec(metric.window?.triggerOn?.signal)
+    }
+  })
+  for (const request of crossRequests) {
+    addSignalSpec(request.spec)
+  }
+
   let resolved: RuntimeSignal[]
   try {
     resolved = [...signalSpecs].map((spec) => resolveRuntimeSignal(simulation.blocks, spec))
@@ -1280,19 +1597,22 @@ function runScenario(
   } catch (error) {
     if (error instanceof SimulationError) {
       return {
-        id: scenario.id,
-        ...(scenario.name ? { name: scenario.name } : {}),
-        ticks: simulation.tick,
-        time: simulation.tick / simulation.tickRate,
-        tickRate: simulation.tickRate,
-        passed: false,
-        score: 0,
-        metrics: [],
-        violations: [],
-        events: scheduler?.getSummary() ?? { ...EMPTY_EVENT_SUMMARY },
-        error: error.message,
-        errorKind: 'runtime',
-        runtimeError: error.details,
+        crossValues: new Map(),
+        result: {
+          id: scenario.id,
+          ...(scenario.name ? { name: scenario.name } : {}),
+          ticks: simulation.tick,
+          time: simulation.tick / simulation.tickRate,
+          tickRate: simulation.tickRate,
+          passed: false,
+          score: 0,
+          metrics: [],
+          violations: [],
+          events: scheduler?.getSummary() ?? { ...EMPTY_EVENT_SUMMARY },
+          error: error.message,
+          errorKind: 'runtime',
+          runtimeError: error.details,
+        },
       }
     }
     throw error
@@ -1303,8 +1623,15 @@ function runScenario(
   const violations: MetricViolation[] = []
   let totalWeight = 0
   let passedWeight = 0
-  testbench.metrics.forEach((metric, index) => {
-    const evaluated = evaluateMetric(metric, index, collected, totalTime, resolveSignal)
+  for (const { metric, index } of singleMetrics) {
+    const evaluated = evaluateMetric(
+      metric,
+      index,
+      collected,
+      totalTime,
+      resolveSignal,
+      project.signals,
+    )
     metrics.push(evaluated.result)
     totalWeight += evaluated.result.weight
     if (evaluated.result.passed) {
@@ -1313,20 +1640,172 @@ function runScenario(
     for (const violation of evaluated.violations) {
       violations.push({ ...violation, scenarioId: scenario.id })
     }
-  })
+  }
+
+  const crossValues = new Map<string, CrossSideValue>()
+  for (const request of crossRequests) {
+    const resolution = resolveMetricWindow(request.metric, collected, totalTime, resolveSignal)
+    if (!resolution.window) {
+      crossValues.set(request.key, {
+        value: null,
+        note: resolution.note ?? '测量窗口为空',
+      })
+      continue
+    }
+    const values = pickValues(collected, resolveSignal(request.spec), resolution.window.indices)
+    const value = aggregateValues(values, request.metric.aggregate ?? 'final')
+    crossValues.set(
+      request.key,
+      value === null ? { value: null, note: '窗口内没有有效数值' } : { value },
+    )
+  }
+
   const passed = violations.length === 0
   const score = passed ? 100 : totalWeight > 0 ? roundScore((passedWeight / totalWeight) * 100) : 0
   return {
-    id: scenario.id,
-    ...(scenario.name ? { name: scenario.name } : {}),
-    ticks: simulation.tick,
-    time: simulation.tick / simulation.tickRate,
-    tickRate: simulation.tickRate,
-    passed,
-    score,
-    metrics,
+    crossValues,
+    result: {
+      id: scenario.id,
+      ...(scenario.name ? { name: scenario.name } : {}),
+      ticks: simulation.tick,
+      time: simulation.tick / simulation.tickRate,
+      tickRate: simulation.tickRate,
+      passed,
+      score,
+      metrics,
+      violations,
+      events: scheduler?.getSummary() ?? { ...EMPTY_EVENT_SUMMARY },
+    },
+  }
+}
+
+function evaluateCrossMetric(
+  metric: TestbenchMetric,
+  index: number,
+  scenarioData: Map<string, Map<string, CrossSideValue>>,
+): { result: MetricResult; violations: MetricViolation[] } {
+  const id = metricIdOf(metric, index)
+  const signalLabel = metricSignalLabel(metric)
+  const weight = metric.weight ?? 1
+  const scenarioA = metric.scenarioA ?? ''
+  const scenarioB = metric.scenarioB ?? ''
+  const dataA = scenarioData.get(scenarioA)?.get(`${id}:A`)
+  const dataB = scenarioData.get(scenarioB)?.get(`${id}:B`)
+  const valueA = dataA?.value ?? null
+  const valueB = dataB?.value ?? null
+  let value: number | null = null
+  let note: string | undefined
+  if (valueA === null || valueB === null) {
+    note = dataA?.note ?? dataB?.note ?? '依赖工况未产生有效统计值'
+  } else {
+    switch (metric.type) {
+      case 'scenarioDifference':
+        value = valueA - valueB
+        break
+      case 'scenarioRatio':
+        if (valueB === 0) {
+          note = '工况 B 统计值为 0，无法计算比值'
+        } else {
+          value = valueA / valueB
+        }
+        break
+      case 'scenarioErrorPercent': {
+        const reference = metric.relativeTo === 'A' ? valueA : valueB
+        if (reference === 0) {
+          note = `参考工况 ${metric.relativeTo === 'A' ? scenarioA : scenarioB} 统计值为 0，无法计算相对误差`
+        } else {
+          value = (Math.abs(valueA - valueB) / Math.abs(reference)) * 100
+        }
+        break
+      }
+      default:
+        note = `未知跨工况指标类型 ${String(metric.type)}`
+    }
+  }
+  if (value !== null && !Number.isFinite(value)) {
+    value = null
+    note = '跨工况计算结果非有限'
+  }
+  const details = {
+    scenarioA,
+    scenarioB,
+    valueA,
+    valueB,
+    aggregate: metric.aggregate ?? 'final',
+    ...(metric.relativeTo ? { relativeTo: metric.relativeTo } : {}),
+  }
+  const violations: MetricViolation[] = []
+  let passed = value !== null && Number.isFinite(value)
+  let excess: number | null = passed ? 0 : null
+  if (value === null || !Number.isFinite(value)) {
+    violations.push({
+      metricId: id,
+      type: metric.type,
+      signal: signalLabel,
+      value: value ?? null,
+      limit: 'value',
+      bound: null,
+      excess: null,
+      reason: note ?? '无法计算指标',
+      scenarioA,
+      scenarioB,
+    })
+  } else {
+    const checked = value
+    if (metric.max !== undefined && checked > metric.max) {
+      passed = false
+      const overflow = checked - metric.max
+      excess = (excess ?? 0) + overflow
+      violations.push({
+        metricId: id,
+        type: metric.type,
+        signal: signalLabel,
+        value: checked,
+        limit: 'max',
+        bound: metric.max,
+        excess: overflow,
+        scenarioA,
+        scenarioB,
+      })
+    }
+    if (metric.min !== undefined && checked < metric.min) {
+      passed = false
+      const overflow = metric.min - checked
+      excess = (excess ?? 0) + overflow
+      violations.push({
+        metricId: id,
+        type: metric.type,
+        signal: signalLabel,
+        value: checked,
+        limit: 'min',
+        bound: metric.min,
+        excess: overflow,
+        scenarioA,
+        scenarioB,
+      })
+    }
+  }
+  return {
+    result: {
+      id,
+      type: metric.type,
+      signal: signalLabel,
+      scenarioA,
+      scenarioB,
+      valueA,
+      valueB,
+      value,
+      unit: metric.unit,
+      weight,
+      ...(metric.min !== undefined ? { min: metric.min } : {}),
+      ...(metric.max !== undefined ? { max: metric.max } : {}),
+      passed,
+      score: passed ? 1 : 0,
+      excess,
+      ...(note ? { note } : {}),
+      details,
+    },
     violations,
-    events: scheduler?.getSummary() ?? { ...EMPTY_EVENT_SUMMARY },
   }
 }
 
@@ -1342,6 +1821,7 @@ export function evaluateProject(
   const results: ScenarioEvaluationResult[] = []
   const allViolations: MetricViolation[] = []
   const errors: EvaluationError[] = []
+  const scenarioData = new Map<string, Map<string, CrossSideValue>>()
   let totalWeight = 0
   let passedWeight = 0
   let hasError = false
@@ -1351,7 +1831,9 @@ export function evaluateProject(
   for (const scenario of scenarios) {
     let result: ScenarioEvaluationResult
     try {
-      result = runScenario(project, testbench, scenario, options)
+      const run = runScenario(project, testbench, scenario, options)
+      result = run.result
+      scenarioData.set(scenario.id, run.crossValues)
     } catch (error) {
       if (!(error instanceof TestbenchError)) {
         throw error
@@ -1398,7 +1880,26 @@ export function evaluateProject(
       }
     }
   }
-  const passed = !hasError && results.every((result) => result.passed)
+
+  const crossMetrics: MetricResult[] = []
+  testbench.metrics.forEach((metric, index) => {
+    if (!crossScenarioMetricTypes.has(metric.type)) {
+      return
+    }
+    const evaluated = evaluateCrossMetric(metric, index, scenarioData)
+    crossMetrics.push(evaluated.result)
+    allViolations.push(...evaluated.violations)
+    totalWeight += evaluated.result.weight
+    if (evaluated.result.passed) {
+      passedWeight += evaluated.result.weight
+    }
+    if (typeof evaluated.result.excess === 'number') {
+      violationExcess += evaluated.result.excess
+    }
+  })
+
+  const passed =
+    !hasError && results.every((result) => result.passed) && crossMetrics.every((m) => m.passed)
   const score = hasError
     ? 0
     : passed
@@ -1422,6 +1923,7 @@ export function evaluateProject(
     score,
     violationExcess: Number.isFinite(violationExcess) ? violationExcess : 0,
     scenarios: results,
+    crossMetrics,
     violations: allViolations,
     errors,
   }

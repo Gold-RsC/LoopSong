@@ -731,6 +731,23 @@ function printEvaluation(result: EvaluationResult): void {
       console.log(`  ${metric.passed ? '✓' : '✗'} ${metric.id} = ${value}${expectation}${note}`)
     }
   }
+  if (result.crossMetrics.length > 0) {
+    console.log('跨工况指标：')
+    for (const metric of result.crossMetrics) {
+      const value =
+        metric.value === null
+          ? '—'
+          : `${csvNumber(metric.value)}${metric.unit ? ` ${metric.unit}` : ''}`
+      const bounds: string[] = []
+      if (metric.min !== undefined) bounds.push(`≥ ${csvNumber(metric.min)}`)
+      if (metric.max !== undefined) bounds.push(`≤ ${csvNumber(metric.max)}`)
+      const expectation = bounds.length > 0 ? `（${bounds.join('，')}）` : ''
+      const note = metric.note ? `，${metric.note}` : ''
+      console.log(
+        `  ${metric.passed ? '✓' : '✗'} ${metric.id} = ${value}${expectation}${note}（${metric.scenarioA} vs ${metric.scenarioB}）`,
+      )
+    }
+  }
 }
 
 function emitEvaluationConfigError(
@@ -1071,6 +1088,7 @@ function runEvaluateMode(
     score: result.score,
     violationExcess: result.violationExcess,
     scenarios: result.scenarios,
+    crossMetrics: result.crossMetrics,
     violations: result.violations,
     errors: result.errors,
   }
