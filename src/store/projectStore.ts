@@ -13,7 +13,6 @@ import { createId, semanticBaseFromId, toSnakeCaseId, uniqueSemanticId } from '.
 import {
   createEmptyProject,
   type BlockInstance,
-  type BlockRole,
   type ComponentDefinition,
   type ComponentParam,
   type ComponentPort,
@@ -21,7 +20,6 @@ import {
   type FunctionModuleDefinition,
   type PresentationMode,
   type Project,
-  type ProjectGroup,
 } from '../schema/project'
 import {
   COMPONENT_BLOCK_TYPE,
@@ -105,10 +103,6 @@ export interface ProjectState {
   updateBlockInputValue: (id: string, portId: string, value: number | null) => void
   autoLayout: () => void
   updateBlockName: (id: string, name: string) => void
-  updateBlockMeta: (
-    id: string,
-    patch: { role?: BlockRole | null; comment?: string | null; group?: string | null },
-  ) => void
   setPresentationMode: (mode: PresentationMode) => void
   updateBlockParams: (id: string, patch: Record<string, unknown>) => void
   updateBlockConstexpr: (id: string, enabled: boolean) => void
@@ -236,7 +230,6 @@ export interface CurrentGraph {
   blocks: BlockInstance[]
   connections: Connection[]
   component: ComponentDefinition | null
-  groups: ProjectGroup[]
 }
 
 export function currentGraphOf(project: Project, editStack: string[]): CurrentGraph {
@@ -245,19 +238,9 @@ export function currentGraphOf(project: Project, editStack: string[]): CurrentGr
     ? project.components.find((candidate) => candidate.id === componentId)
     : undefined
   if (component) {
-    return {
-      blocks: component.blocks,
-      connections: component.connections,
-      component,
-      groups: component.groups ?? [],
-    }
+    return { blocks: component.blocks, connections: component.connections, component }
   }
-  return {
-    blocks: project.blocks,
-    connections: project.connections,
-    component: null,
-    groups: project.groups ?? [],
-  }
+  return { blocks: project.blocks, connections: project.connections, component: null }
 }
 
 function findBlock(state: Draft<ProjectState>, id: string): Draft<BlockInstance> | undefined {
@@ -453,50 +436,6 @@ export const useProjectStore = create<ProjectState>()(
         }
         pushHistory(state)
         block.name = name
-      })
-    },
-
-    updateBlockMeta: (id, patch) => {
-      set((state) => {
-        const block = findBlock(state, id)
-        if (!block) {
-          return
-        }
-        let changed = false
-        if (patch.role !== undefined && (block.role ?? null) !== patch.role) {
-          changed = true
-        }
-        if (patch.comment !== undefined && (block.comment ?? null) !== patch.comment) {
-          changed = true
-        }
-        if (patch.group !== undefined && (block.group ?? null) !== patch.group) {
-          changed = true
-        }
-        if (!changed) {
-          return
-        }
-        pushHistory(state)
-        if (patch.role !== undefined) {
-          if (patch.role === null) {
-            delete block.role
-          } else {
-            block.role = patch.role
-          }
-        }
-        if (patch.comment !== undefined) {
-          if (patch.comment === null || patch.comment.trim() === '') {
-            delete block.comment
-          } else {
-            block.comment = patch.comment
-          }
-        }
-        if (patch.group !== undefined) {
-          if (patch.group === null || patch.group.trim() === '') {
-            delete block.group
-          } else {
-            block.group = patch.group
-          }
-        }
       })
     },
 

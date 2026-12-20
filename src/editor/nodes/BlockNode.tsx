@@ -18,7 +18,6 @@ import { resetProbeReading } from '../../engine/client'
 import { FUNCTION_CALL_BLOCK_TYPE } from '../../functions/functionCall'
 import { useEngineStore } from '../../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../../store/projectStore'
-import { BLOCK_ROLE_COLORS, BLOCK_ROLE_LABELS } from '../blockRoles'
 import type { FeedbackInput } from '../feedbackEdges'
 
 export type BlockFlowNode = Node<
@@ -272,9 +271,6 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
       data-testid="block-node"
       data-block-id={block.id}
       data-block-type={block.type}
-      data-role={block.role}
-      data-group={block.group}
-      data-comment={block.comment ? 'true' : undefined}
       data-getter={isGetter ? 'true' : undefined}
       data-constexpr={constexpr ? 'true' : undefined}
     >
@@ -301,23 +297,6 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         >
           {block.name}
         </span>
-        {block.role && (
-          <span
-            className="flow-node-role"
-            style={{
-              color: BLOCK_ROLE_COLORS[block.role],
-              borderColor: `${BLOCK_ROLE_COLORS[block.role]}66`,
-            }}
-            title={`块角色：${BLOCK_ROLE_LABELS[block.role]}`}
-          >
-            {BLOCK_ROLE_LABELS[block.role]}
-          </span>
-        )}
-        {block.comment && block.comment.trim().length > 0 && (
-          <span className="flow-node-comment" title={block.comment}>
-            注
-          </span>
-        )}
         {block.type === FUNCTION_CALL_BLOCK_TYPE && (
           <span
             className="flow-node-instance"

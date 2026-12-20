@@ -82,7 +82,7 @@
 - [ ] 连线类型合法：触发输出只连接触发输入或 bool 使能输入，非触发输出不连接触发输入，触发输出不连接 `number` 输入；触发用于数值计算时经 `triggerToData` 显式转 0/1。
 - [ ] `scope` 与 `probe`（数显笔）只出现在顶层；`scope` 至少连接一个通道，`probe` 的 `u` 已连接或设定。
 - [ ] 数据 / bool 反馈环直接连接即可；没有为了“断开反馈环”而滥用 `unitDelay`，只有算法明确需要一拍状态（历史值 / 延迟线）时才使用；触发边不构成反馈环。
-- [ ] 可读性检查按 `presentation.mode` 分支执行：`compact`（默认）顶层没有 PI / QPR / 误差求和 / 控制滤波 / 限幅等控制内部块，反馈通过组件输入接入，任一层块数 ≤ 12 且闭环 ≤ 2；`control-flow` 关键控制链显式可见、关键块有 `role` / `comment`、控制区域有 `groups` 且通过 `group` 归属、关键信号有 `signals` 别名，不套用块数阈值与强制封装要求。
+- [ ] 可读性检查按 `presentation.mode` 分支执行：`compact`（默认）顶层没有 PI / QPR / 误差求和 / 控制滤波 / 限幅等控制内部块，反馈通过组件输入接入，任一层块数 ≤ 12 且闭环 ≤ 2；`control-flow` 关键控制链显式可见、关键块命名语义化、关键信号有 `signals` 别名，不套用块数阈值与强制封装要求。
 - [ ] 常量源之外没有随意标记 constexpr；被 `__trigger` 门控的块、`functionCall`（含 getter）与 `probe` 不标记 constexpr。
 - [ ] 文件可被 JSON 解析，没有注释、尾逗号、NaN、Infinity。
 - [ ] 自定义函数对象源码通过静态校验：语法、`module.exports` 导出、`init` / 方法参数数量与 getter 字段一致（详见 `functions.md` §7.2）。
@@ -103,7 +103,7 @@ global.mode 默认写 "realtime"，只有用户明确要求离线批量 / 尽快
 bool / trigger 输入的设定值只能是 0 或 1；组件接口端口按需声明 kind（number/bool/trigger），不使用保留系统端口名 __trigger / __done；
 触发作用域：未接 __trigger 的节点处于根作用域且没有 __done；接入 __trigger 后获得 __done，用 __done → 下游.__trigger 延续作用域，不允许多个来源汇合、不允许触发回边成环；跨作用域条件用 bool 标志 + 逻辑运算 + triggerOut 解耦；触发转数值用 triggerToData；
 数据 / bool 反馈环直接连线即可，不要为了“断开反馈环”添加 unitDelay；触发边不可成环；只有算法明确需要一拍延迟或历史状态时才使用 unitDelay；
-如果 presentation.mode 为 "control-flow"（用户要求显式看控制逻辑 / 不要封装控制器）：关键控制链必须显式放在顶层并用 role / group / groups / comment / signals 说明；不要套用 compact 的块数 ≤ 12 与强制封装规则；
+如果 presentation.mode 为 "control-flow"（用户要求显式看控制逻辑 / 不要封装控制器）：关键控制链必须显式放在顶层并用语义化块名与 signals 别名说明；不要套用 compact 的块数 ≤ 12 与强制封装规则；
 如果 presentation.mode 为 "compact"（默认）：顶层块数超过 12、闭环子系统超过 2，或控制器内部算法直接出现在顶层时，必须先封装为组件并重新自检，不得输出“能运行但扁平”的工程；
 最后按第 10 节检查清单自检；环境允许时用 npm run sim -- sim run -p <文件> -n 100 --quiet 做一次无界面运行验证。
 ```

@@ -19,7 +19,7 @@ npm run sim -- check validate -p project.json --audit-layout --json validate.jso
 
 输出与行为：
 
-- `{ project, name, ok, formatErrors, issues, compile: { ok, simulation, issues }, layout?, presentation, groups, signals, testbench }`；
+- `{ project, name, ok, formatErrors, issues, compile: { ok, simulation, issues }, layout?, presentation, signals, testbench }`；
 - 会执行 `decodeProject` → `hydrateBuiltinProject` → `applyOverrides` → `compileProject`；指定 `--audit-layout` 时同时附加布局问题；
 - 返回码：`0` 无错误，`1` 有错误。
 

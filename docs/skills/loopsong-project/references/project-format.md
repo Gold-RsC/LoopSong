@@ -108,7 +108,6 @@
   "functionModules": [],
   "functionInstances": [],
   "presentation": { "mode": "compact" },
-  "groups": [],
   "signals": {}
 }
 ```
@@ -127,7 +126,6 @@
 | `functionInstances`        | 可选，对象实例初始化参数配置数组 `{id, moduleId, initArgs}`；`id` 对应 `functionCall.params.instanceId`，`moduleId` 对应 `params.moduleId`；缺省时使用模块 `params` 的默认值。                                                                                                                 |
 | `testbench`                | 可选，设计目标 / 测试台配置：`{ name?, description?, seconds?, ticks?, scenarios?, metrics }`，供命令行 `eval evaluate` / `eval sweep` 与 AI 调参使用；不影响正常仿真。字段与指标类型详见 [`testbench/overview.md`](testbench/overview.md) 与 [`testbench/metrics.md`](testbench/metrics.md)。 |
 | `presentation`             | 可选，展示模式：`{ mode: "compact" \| "control-flow", title?, description? }`；缺省 `"compact"`，`"control-flow"` 用于显式展示控制逻辑。                                                                                                                                                       |
-| `groups`                   | 可选，画布分组数组 `[{ id, label, color?, description? }]`；块通过 `group` 引用分组 id，画布按成员节点包围盒渲染背景区域。                                                                                                                                                                     |
 | `signals`                  | 可选，信号别名映射 `{ "别名": "blockId.port" }`（如 `{ "Uo": "plant.v_out" }`）；别名只允许字母 / 数字 / 下划线且不以数字开头，目标为运行时信号 id；CLI、testbench 指标与表达式可引用别名。                                                                                                    |
 
 ID 规则（唯一标识用英文，中文只做显示名）：
@@ -140,6 +138,7 @@ ID 规则（唯一标识用英文，中文只做显示名）：
 - 组件参数 ID 不能叫 `componentId`；组件接口 ID 不能使用保留系统端口名 `__trigger` / `__done`。
 - 函数对象模块 ID 在 `functionModules` 中唯一，自定义模块不要以 `builtin.` 开头（内置模块保留 `builtin.module.*` 命名空间）；同一模块内方法名唯一；同一方法内端口 ID 唯一且不能使用保留系统端口名 `__trigger` / `__done`；getter 字段 ID 唯一且不能使用这两个保留名，也不能使用 `data_ready`（就绪标志只能由函数体内的 `dataReady()` 特殊方法读取并清除，通用 getter 禁止声明或读取）；模块 `params` 的 ID 唯一且不能叫 `componentId` / `functionDefinition`。
 - 界面新建元件 / 组件 / 函数对象会自动生成 `gain_1`、`component_1`、`function_1`、`pi_update_1` 这类英文唯一标识；旧工程已有的 ASCII 标识保持兼容，校验会对包含中文或空格的元素 `id` 给出警告。
+- 旧工程中遗留的 `groups`、`role`、`comment`、`group` 字段会在加载时忽略并丢弃，不需要手动删除。
 
 ---
 
@@ -165,9 +164,6 @@ ID 规则（唯一标识用英文，中文只做显示名）：
 | `params`      | 是   | 类型相关参数；缺失键按元件默认值补齐。推荐显式写全。                                                                                                                                                           |
 | `constexpr`   | 否   | 常量表达式标记；常量源强制为 `true`。一般生成工程时只给常量源写 `true`。                                                                                                                                       |
 | `inputValues` | 否   | 未连接输入端口的直接设定常数，格式 `{"端口id": 数值}`（bool / trigger 端口只能为 `0` 或 `1`）。端口一旦接线，对应设定值自动停用；用于替代只为一个常数输入而添加的常量块（例如 `a+1` 给 `sum` 的 `b` 写 `1`）。 |
-| `role`        | 否   | 控制展示角色：`reference / error / controller / limiter / modulator / mode / protection / plant / measurement / source / scope / other`。仅用于展示与自检，不影响仿真。                                        |
-| `comment`     | 否   | 控制说明 / 调参备注 / 保护逻辑说明，最长 2000 字；画布节点显示注释标记，属性面板可编辑。                                                                                                                       |
-| `group`       | 否   | 所属分组 id，引用顶层 `groups`（组件内块引用组件定义的 `groups`）。画布按分组渲染背景区域；分组不参与节点重叠审计。                                                                                            |
 
 ### 3.1 触发作用域、`__done` 与冻结语义
 

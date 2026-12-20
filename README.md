@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-425%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/unit%20tests-424%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![E2E](https://img.shields.io/badge/e2e-73%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -34,7 +34,7 @@ LoopSong 是一个**纯浏览器运行**的控制系统建模、仿真与调参�
 
 ## 能做什么
 
-- **拖拽建模**：用信号源、运算、控制、滤波、测量与功率级等模块搭建系统；支持控制展示模式、画布分组、角色 / 注释与信号别名，端口未接线时可直接设常数。
+- **拖拽建模**：用信号源、运算、控制、滤波、测量与功率级等模块搭建系统；支持控制展示模式与信号别名，端口未接线时可直接设常数。
 - **高速仿真**：仿真在 Web Worker 中运行，界面保持流畅；运行中修改参数立即生效，不会重置进度。
 - **波形观测**：8 通道示波器支持触发、缩放、游标测量、THD / FFT 分析与 CSV / PNG 导出；数显笔可直接查看单点读数与统计。
 - **触发与调试**：支持触发作用域与按拍执行；「调试单步」可按拓扑顺序逐块查看当前 tick 的执行与输出。
