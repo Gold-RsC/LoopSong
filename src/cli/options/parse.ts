@@ -34,6 +34,9 @@ function applyCommand(command: ResolvedCommand | null, options: CliOptions): voi
     case 'check layout':
       options.auditLayout = true
       break
+    case 'check autolayout':
+      options.autoLayout = true
+      break
     case 'query signals':
       options.listSignals = true
       break
@@ -58,6 +61,8 @@ export function parseArgs(argv: string[]): ParseArgsResult {
     sampleEvery: 1,
     listSignals: false,
     auditLayout: false,
+    autoLayout: false,
+    autolayoutWrite: false,
     quiet: false,
     overrides: [],
     summary: false,
@@ -201,6 +206,12 @@ export function parseArgs(argv: string[]): ParseArgsResult {
       case '--report':
         options.reportPath = next()
         break
+      case '--out':
+        options.autolayoutOut = next()
+        break
+      case '--write':
+        options.autolayoutWrite = true
+        break
       default:
         throw new CliUsageError(`未知参数：${arg}`)
     }
@@ -231,6 +242,12 @@ export function parseArgs(argv: string[]): ParseArgsResult {
   }
   if (options.reportPath !== undefined && !options.reportPath.toLowerCase().endsWith('.md')) {
     throw new CliUsageError('--report 目前只支持 .md 文件')
+  }
+  if ((options.autolayoutOut !== undefined || options.autolayoutWrite) && !options.autoLayout) {
+    throw new CliUsageError('--out / --write 只能与 check autolayout 一起使用')
+  }
+  if (options.autolayoutOut !== undefined && options.autolayoutWrite) {
+    throw new CliUsageError('--out 与 --write 只能二选一')
   }
   const catalogQuery = Boolean(
     options.describeBlock || options.describeFunction || options.listFunctions,
@@ -295,7 +312,7 @@ export function parseArgs(argv: string[]): ParseArgsResult {
   }
   if (
     (options.eventsPath || options.inlineEvents.length > 0) &&
-    (options.listSignals || options.auditLayout || options.validate)
+    (options.listSignals || options.auditLayout || options.autoLayout || options.validate)
   ) {
     throw new CliUsageError(
       '--events / --at-tick / --at-seconds 不能与 --list-signals / --audit-layout / --validate 同时使用',

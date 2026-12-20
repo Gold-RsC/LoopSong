@@ -17,6 +17,9 @@ export interface CliOptions {
   sampleEvery: number
   listSignals: boolean
   auditLayout: boolean
+  autoLayout: boolean
+  autolayoutOut?: string
+  autolayoutWrite: boolean
   quiet: boolean
   overrides: string[]
   summary: boolean

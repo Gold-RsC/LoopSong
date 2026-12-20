@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-432%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/unit%20tests-435%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![E2E](https://img.shields.io/badge/e2e-73%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
@@ -72,6 +72,7 @@ npm run sim -- sim run -p project.json -s 2 --csv out.csv
 npm run sim -- eval evaluate -p project.json --json eval.json
 npm run sim -- eval sweep -p project.json --sweep pi.kp=1..5:0.5 --json sweep.json
 npm run sim -- sim run -p project.json -n 40000 --at-tick 4000:load.current=5 --json result.json
+npm run sim -- check autolayout -p project.json --write
 npm run sim -- --help
 ```
 

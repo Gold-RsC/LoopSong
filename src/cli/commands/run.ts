@@ -13,6 +13,7 @@ import { buildEventBatches } from '../shared/events'
 import { CliUsageError } from '../options/usage'
 import { emitEvaluationConfigError, runEvaluateMode } from './evaluate'
 import { runAuditLayout, runDescribeBlock, runDescribeFunction, runListFunctions } from './query'
+import { runAutoLayoutMode } from './autolayout'
 import { runSimulateMode } from './simulate'
 import { runSweepMode } from './sweep'
 import { runValidateMode } from './validate'
@@ -43,6 +44,9 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
   }
   if (options.validate) {
     return runValidateMode(options)
+  }
+  if (options.autoLayout) {
+    return runAutoLayoutMode(options)
   }
 
   let project: Project

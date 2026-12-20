@@ -269,6 +269,9 @@ npm run sim -- sim run -p project.json --set pi.kp=2 --set pi.ki=80 -s 2
 
 # 检查节点布局
 npm run sim -- check layout -p project.json
+
+# 自动布局并写回工程
+npm run sim -- check autolayout -p project.json --write
 ```
 
 更多参数可运行 `npm run sim -- --help` 查看总览，或 `npm run sim -- <模块> --help` / `npm run sim -- <模块> <子命令> --help` 查看模块与子命令帮助。

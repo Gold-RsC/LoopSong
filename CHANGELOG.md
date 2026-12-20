@@ -18,6 +18,7 @@
 - 动态验收增强：`window.triggerOn` 支持 `{ event }` 按事件首次生效时刻开窗；显式窗口超出运行时长时给出明确 `note` 并在评估结果顶层输出 `warnings`；`metrics[].weight` 允许 `0` 作为硬约束（不计入得分权重但仍决定 `passed`）；`eval sweep` 新增 `--sweep-top <n>`。
 - 评估交付与回归对比：`eval evaluate` 新增 `--baseline <文件>`（按 `scenarioId:metricId` / `cross:metricId` 对比上次评估结果，记录 `regressions / missing / added / changed`）、`--baseline-tolerance`、`--fail-on-regression`，以及 `--report <文件.md>` 生成 Markdown 评估报告。
 - 查询与静态校验补充：新增 `query function <moduleId>` 查看单个函数对象模块详情（含源码 `code`），`check layout` 支持 `--json <文件>` 输出 `{ project, ok, issues }`；函数对象源码静态校验新增普通方法返回对象字面量字段与 `methods[].outputs` 声明不一致时的警告（缺失输出字段 / 未声明输出字段）。
+- 命令行自动布局 `check autolayout`：新增 `npm run sim -- check autolayout -p <工程.json> [--out <文件> | --write] [--quiet]`，按节点真实高度自动排布顶层与各组件定义节点（自底向上处理嵌套，分组展现组件按展开框尺寸留白），支持写回或输出到新文件；Skill 工作流与检查清单要求 AI 生成 / 修改工程后先自动布局再执行 `check layout`，并同步更新 CLI 文档、帮助与教程。
 - 命令行文档按主题拆分：原 `references/cli.md` 与 `references/tuning.md` 拆分为 `references/cli/`（`overview` / `sim` / `eval` / `check` / `query` / `overrides`）、`references/testbench/`（`overview` / `metrics` / `expressions` / `cross-scenario`）、`references/events.md` 与精简后的 `references/tuning.md`，同步更新 Skill 导航、示例命令与文档路径校验。
 - 同步更新 Skill 规范与示例文档：补充场景级指标、默认窗口、事件触发窗口、窗口越界 warning、`weight: 0` 硬约束、基线回归对比、Markdown 报告、`query function`、`check layout --json`、函数对象方法输出静态警告及初始条件 `overrides` 用法。
 - 分组统一为组件的另一种展现形式：组件定义新增 `presentation: "node" | "group"`（默认 `node`；`group` 在画布上展开为分组框显示内部图预览、端口栏与参数值），移除独立的 `groups` / `group` 元数据与 `role` / `comment` 字段（旧工程字段加载时忽略并丢弃）；`group` 组件框不遮挡画布，属性面板仍按组件实例编辑参数与输入设定值，外部连线走组件端口。

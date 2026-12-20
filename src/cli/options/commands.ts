@@ -11,7 +11,7 @@ export interface CliModuleDefinition {
 export const CLI_MODULES: Record<CliModuleName, CliModuleDefinition> = {
   sim: { summary: '仿真运行', actions: ['run', 'summary', 'trace'] },
   eval: { summary: '评估与调参', actions: ['evaluate', 'sweep'] },
-  check: { summary: '校验与布局', actions: ['validate', 'layout'] },
+  check: { summary: '校验与布局', actions: ['validate', 'layout', 'autolayout'] },
   query: { summary: '结构化查询', actions: ['signals', 'functions', 'function', 'block'] },
 }
 

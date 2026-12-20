@@ -52,6 +52,7 @@ description: 为 LoopSong 创建、修改、调参或排查控制系统工程 JS
    - `compact` 模式：优先使用 `functionCall` + `builtin.module.*` 内置函数对象，按规范组件化。
    - `control-flow` 模式：参考、误差、PI/QPR、软启动、限幅、模式切换、保护 / 均流等控制环节显式呈现在顶层，用语义化块名、组件分组展现（`components[].presentation: "group"`，可选，展开组件内部图但仍保持组件端口 / 参数 / 触发 / `__done` 与嵌套语义）与 `signals` 别名说明控制结构；被控对象 / 功率级可用单个黑盒 `plant`。
    - 所有模式都遵守触发作用域与反馈延迟规则。
+   - **生成 / 修改后先自动布局**：环境提供 `npm run sim` 时，输出完整工程 JSON 后先执行 `npm run sim -- check autolayout -p <工程.json> --write --quiet` 自动排布顶层与组件内部节点并写回，再执行 `npm run sim -- check layout -p <工程.json> --quiet` 校验布局；没有命令行工具时按自动布局规则手写坐标（分组组件按展开框尺寸留白，组与元件、组与组不重叠，节点不重叠且间距 ≥16px）。
 4. **校验、试跑与调参（环境支持时）**
    - 在 LoopSong 仓库中可用 `npm run sim -- check layout -p <工程.json> --quiet` 与 `npm run sim -- sim run -p <工程.json> -s 2 --json ...` 校验试跑；需要按指标调参时按 `references/tuning.md` 与 `references/cli/eval.md` 使用 `eval evaluate / eval sweep / sim summary / sim trace` 与事件参数；没有命令行工具时按 `references/validation.md` 的检查清单逐项自检。
 5. **协作调试**

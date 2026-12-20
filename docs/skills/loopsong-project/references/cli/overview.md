@@ -11,19 +11,20 @@ npm run sim -- <模块> <子命令> --help      # 子命令帮助
 npm run sim -- help [模块 [子命令]]        # 同上
 ```
 
-| 模块    | 子命令      | 作用                                                | 文档                   |
-| ------- | ----------- | --------------------------------------------------- | ---------------------- |
-| `sim`   | `run`       | 运行工程并导出信号（CSV / JSON）                    | [`sim.md`](sim.md)     |
-|         | `summary`   | 运行工程并输出测量摘要                              | [`sim.md`](sim.md)     |
-|         | `trace`     | 运行工程并导出结构化诊断 trace                      | [`sim.md`](sim.md)     |
-| `eval`  | `evaluate`  | 按 testbench 评估指标                               | [`eval.md`](eval.md)   |
-|         | `sweep`     | 参数扫描（有 testbench 时按评估结果排序）           | [`eval.md`](eval.md)   |
-| `check` | `validate`  | 校验工程格式 / 语义 / 编译（可加 `--audit-layout`） | [`check.md`](check.md) |
-|         | `layout`    | 仅做布局审计                                        | [`check.md`](check.md) |
-| `query` | `signals`   | 列出运行时信号                                      | [`query.md`](query.md) |
-|         | `functions` | 列出内置 + 工程自定义函数对象                       | [`query.md`](query.md) |
-|         | `function`  | 查看单个函数对象模块详情（含源码）                  | [`query.md`](query.md) |
-|         | `block`     | 查看基础元件定义                                    | [`query.md`](query.md) |
+| 模块    | 子命令       | 作用                                                | 文档                   |
+| ------- | ------------ | --------------------------------------------------- | ---------------------- |
+| `sim`   | `run`        | 运行工程并导出信号（CSV / JSON）                    | [`sim.md`](sim.md)     |
+|         | `summary`    | 运行工程并输出测量摘要                              | [`sim.md`](sim.md)     |
+|         | `trace`      | 运行工程并导出结构化诊断 trace                      | [`sim.md`](sim.md)     |
+| `eval`  | `evaluate`   | 按 testbench 评估指标                               | [`eval.md`](eval.md)   |
+|         | `sweep`      | 参数扫描（有 testbench 时按评估结果排序）           | [`eval.md`](eval.md)   |
+| `check` | `validate`   | 校验工程格式 / 语义 / 编译（可加 `--audit-layout`） | [`check.md`](check.md) |
+|         | `layout`     | 仅做布局审计                                        | [`check.md`](check.md) |
+|         | `autolayout` | 自动布局节点并写出工程（`--out` / `--write`）       | [`check.md`](check.md) |
+| `query` | `signals`    | 列出运行时信号                                      | [`query.md`](query.md) |
+|         | `functions`  | 列出内置 + 工程自定义函数对象                       | [`query.md`](query.md) |
+|         | `function`   | 查看单个函数对象模块详情（含源码）                  | [`query.md`](query.md) |
+|         | `block`      | 查看基础元件定义                                    | [`query.md`](query.md) |
 
 快速示例：
 
@@ -42,6 +43,7 @@ npm run sim -- eval sweep -p project.json --sweep pi.kp=1..5:0.5 --sweep pi.ki=2
 # 校验 / 布局 / 查询
 npm run sim -- check validate -p project.json --audit-layout --json validate.json --quiet
 npm run sim -- check layout -p project.json --quiet
+npm run sim -- check autolayout -p project.json --write --quiet
 npm run sim -- query signals -p project.json --json signals.json --quiet
 npm run sim -- query functions --json functions.json --quiet
 npm run sim -- query function builtin.module.pid --quiet

@@ -87,7 +87,7 @@
 - [ ] 常量源之外没有随意标记 constexpr；被 `__trigger` 门控的块、`functionCall`（含 getter）与 `probe` 不标记 constexpr。
 - [ ] 文件可被 JSON 解析，没有注释、尾逗号、NaN、Infinity。
 - [ ] 自定义函数对象源码通过静态校验：语法、`module.exports` 导出、`init` / 方法参数数量与 getter 字段一致（详见 `functions.md` §7.2）。
-- [ ] 每个块的 `position` 明确，节点不重叠、间距合理，组件输入接口在左、输出接口在右。
+- [ ] 每个块的 `position` 明确；生成 / 修改后已执行 `npm run sim -- check autolayout -p <工程.json> --write --quiet` 自动布局（或按自动布局规则排布），节点不重叠、间距合理，组件输入接口在左、输出接口在右。
 - [ ] 已用 `npm run sim -- check layout -p <工程.json> --quiet` 通过布局检查。
 - [ ] 已用 `npm run sim -- sim run -p <工程.json> -n <本次运行的 tick 数> --quiet` 或浏览器导入验证过编译与运行。
 
@@ -106,7 +106,7 @@ bool / trigger 输入的设定值只能是 0 或 1；组件接口端口按需声
 数据 / bool 反馈环直接连线即可，不要为了“断开反馈环”添加 unitDelay；触发边不可成环；只有算法明确需要一拍延迟或历史状态时才使用 unitDelay；
 如果 presentation.mode 为 "control-flow"（用户要求显式看控制逻辑 / 不要封装控制器）：关键控制链必须显式放在顶层并用语义化块名与 signals 别名说明；不要套用 compact 的块数 ≤ 12 与强制封装规则；如使用分组展现组件（presentation: "group"），组件框与其它元件 / 分组组件框不能重叠，组件端口、参数、触发与 __done 保持组件语义；
 如果 presentation.mode 为 "compact"（默认）：顶层块数超过 12、闭环子系统超过 2，或控制器内部算法直接出现在顶层时，必须先封装为组件并重新自检，不得输出“能运行但扁平”的工程；
-最后按第 10 节检查清单自检；环境允许时用 npm run sim -- sim run -p <文件> -n 100 --quiet 做一次无界面运行验证。
+最后按第 10 节检查清单自检；生成后先执行 npm run sim -- check autolayout -p <文件> --write --quiet 自动布局，再按第 10 节检查清单自检；环境允许时用 npm run sim -- check layout -p <文件> --quiet 与 npm run sim -- sim run -p <文件> -n 100 --quiet 做无界面验证。
 ```
 
 ---
