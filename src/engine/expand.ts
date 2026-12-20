@@ -174,7 +174,7 @@ function expandGraph(
         throw new Error(`组件「${component.name}」存在循环引用`)
       }
       const instanceId = `${context.prefix}${block.id}`
-      const params = getResolvedComponentParams(block, component)
+      const params = getResolvedComponentParams(block, component, context.graphParams)
       const binding: ComponentBinding = {
         instanceId,
         params,

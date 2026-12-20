@@ -10,6 +10,7 @@ import {
   COMPONENT_INPUT_TYPE,
   COMPONENT_OUTPUT_TYPE,
   COMPONENT_TRIGGER_PORT_ID,
+  findComponentDefinition,
   getDefinitionForBlock,
   isComponentInterfaceType,
 } from '../../components/definitions'
@@ -18,7 +19,12 @@ import { resetProbeReading } from '../../engine/client'
 import { FUNCTION_CALL_BLOCK_TYPE } from '../../functions/functionCall'
 import { useEngineStore } from '../../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../../store/projectStore'
+import {
+  computeComponentFrameLayout,
+  resolveComponentPresentation,
+} from '../../layout/componentFrame'
 import type { FeedbackInput } from '../feedbackEdges'
+import ComponentGroupView from './ComponentGroupView'
 
 export type BlockFlowNode = Node<
   {
@@ -222,11 +228,28 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
     return null
   }
 
+  const component =
+    block.type === 'component'
+      ? findComponentDefinition(
+          project.components,
+          typeof block.params.componentId === 'string' ? block.params.componentId : undefined,
+        )
+      : undefined
+  const groupView = component && resolveComponentPresentation(component) === 'group'
+  const groupLayout = groupView
+    ? computeComponentFrameLayout(component, {
+        components: project.components,
+        includeDone: hasTriggerConnection,
+      })
+    : null
   const category = getBlockCategory(definition.category)
   const nodeColor = isComponentInterfaceType(definition.type)
     ? getBlockCategory('source').color
     : category.color
-  const style = { '--node-color': nodeColor } as CSSProperties
+  const style = {
+    '--node-color': nodeColor,
+    ...(groupLayout ? { width: groupLayout.width, height: groupLayout.height } : {}),
+  } as CSSProperties
   const constexpr = isForcedConstexprType(block.type) || block.constexpr === true
   const connectedPorts = new Set(connectedPortKey ? connectedPortKey.split('|') : [])
   const isGetter = definition.isGetter === true
@@ -261,6 +284,8 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   return (
     <div
       className={`flow-node${block.type === 'component' ? ' flow-node-component' : ''}${
+        groupView ? ' flow-node-group' : ''
+      }${
         isProbe ? ' flow-node-probe' : ''
       }${isGetter ? ' flow-node-getter' : ''}${constexpr ? ' flow-node-constexpr' : ''}${
         selected ? ' flow-node-selected' : ''
@@ -341,236 +366,269 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
             {definition.label}
           </span>
         )}
+        {groupView && (
+          <span
+            className="flow-node-group-badge"
+            title="组件以分组形式展开显示内部图；双击进入组件编辑"
+          >
+            分组
+          </span>
+        )}
       </header>
 
-      {isProbe && (
-        <div
-          className={`probe-readout${probeIsLogic ? ` probe-readout-${probeSourceKind}` : ''}${
-            probeInvalid ? ' is-invalid' : ''
-          }`}
-          data-testid="probe-readout"
-        >
-          <div className="probe-main">
-            <span
-              className="probe-value"
-              title={probeReading ? `原始值：${probeReading.value}` : '等待仿真采样'}
-            >
-              {probeValueText}
-            </span>
-            <button
-              type="button"
-              className="probe-reset-btn"
-              title="归零：清空当前读数与最小 / 最大 / 平均 / RMS 统计，重新开始测量"
-              onPointerDown={(event) => event.stopPropagation()}
-              onMouseDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation()
-                void resetProbeReading(block.id)
-              }}
-            >
-              归零
-            </button>
-          </div>
-          <div className="probe-stats">
-            <span>最小 {probeStatText(probeReading?.min)}</span>
-            <span>最大 {probeStatText(probeReading?.max)}</span>
-            <span>平均 {probeStatText(probeReading?.average)}</span>
-            <span>RMS {probeStatText(probeReading?.rms)}</span>
-          </div>
-        </div>
-      )}
-
-      <div className="flow-node-body">
-        {definition.inputs.map((port, portIndex) => {
-          if (block.type === COMPONENT_INPUT_TYPE) {
-            return null
-          }
-          const connected = connectedPorts.has(port.id)
-          const sumSigns =
-            definition.type === 'sum' && Array.isArray(block.params.signs)
-              ? block.params.signs
-              : definition.type === 'sum' && Array.isArray(definition.defaultParams.signs)
-                ? definition.defaultParams.signs
-                : null
-          const coefficient =
-            sumSigns !== null && port.id !== COMPONENT_TRIGGER_PORT_ID
-              ? typeof sumSigns[portIndex] === 'number' && Number.isFinite(sumSigns[portIndex])
-                ? sumSigns[portIndex]
-                : 1
-              : undefined
-          const explicitMap = block.inputValues
-          const rawValue =
-            explicitMap && Object.prototype.hasOwnProperty.call(explicitMap, port.id)
-              ? explicitMap[port.id]
-              : undefined
-          const fallbackValue =
-            port.id !== COMPONENT_TRIGGER_PORT_ID &&
-            !connected &&
-            typeof rawValue === 'number' &&
-            Number.isFinite(rawValue)
-              ? rawValue
-              : undefined
-          const missing = !port.optional && !connected && fallbackValue === undefined
-          const source = incomingSources.get(port.id)
-          const sourceKind = source
-            ? signalTypes.get(`${source.blockId}:${source.port}`)
-            : undefined
-          const inputKind =
-            port.kind ??
-            (port.id === COMPONENT_TRIGGER_PORT_ID ? 'trigger' : undefined) ??
-            (sourceKind && sourceKind !== 'number' ? sourceKind : undefined)
-          const feedbackKind = feedbackInputs.get(port.id)
-          return (
+      {groupView && component && groupLayout ? (
+        <ComponentGroupView
+          component={component}
+          instanceBlock={block}
+          layout={groupLayout}
+          components={project.components}
+          functionModules={project.functionModules ?? []}
+          definition={definition}
+          connectedPorts={connectedPorts}
+          incomingSources={incomingSources}
+          signalTypes={signalTypes}
+          feedbackInputs={feedbackInputs}
+          debugValues={debugValues}
+          onSourcePortClick={(portId) => {
+            if (!running) {
+              startConnection(id, portId)
+            }
+          }}
+        />
+      ) : (
+        <>
+          {isProbe && (
             <div
-              className={`flow-port flow-port-input flow-port-${inputKind ?? 'number'}${
-                fallbackValue !== undefined ? ' flow-port-has-param' : ''
-              }${fallbackValue !== undefined ? ' flow-port-constant-active' : ''}`}
-              key={`in-${port.id}`}
-              title={
-                inputKind === 'trigger'
-                  ? '触发输入：脉冲或逻辑电平'
-                  : inputKind === 'bool'
-                    ? '布尔输入：逻辑 0 / 1'
-                    : undefined
-              }
-            >
-              <Handle
-                className="flow-handle"
-                type="target"
-                position={Position.Left}
-                id={port.id}
-                isConnectable
-              />
-              {fallbackValue !== undefined && (
-                <span className="flow-port-constant-x" aria-hidden="true" />
-              )}
-              <span className="flow-port-label">{port.label}</span>
-              {feedbackKind && (
-                <span
-                  className={`flow-port-delay-badge flow-port-delay-badge-${feedbackKind}`}
-                  title={
-                    feedbackKind === 'explicit'
-                      ? '反馈回边（经显式 z⁻¹ 元件断开）：本 tick 末采样输入，下一 tick 输出（延迟 1 tick）'
-                      : '反馈回边：该输入读取上一 tick 的快照（延迟 1 tick）'
-                  }
-                >
-                  z⁻¹
-                </span>
-              )}
-              {coefficient !== undefined && (
-                <span className="flow-port-coef" title="比例系数">
-                  ×{formatNumber(coefficient)}
-                </span>
-              )}
-              {missing && (
-                <span
-                  className="flow-port-required"
-                  title="必需输入未连接，也没有设定值：请连接输入或填写设定值"
-                />
-              )}
-              {fallbackValue !== undefined ? (
-                <span
-                  className="flow-port-param flow-port-param-constant"
-                  title="端口未接线：使用直接设定的常数；接线后该值自动停用"
-                >
-                  {formatNumber(fallbackValue)}
-                  {port.unit && <em>{port.unit}</em>}
-                </span>
-              ) : (
-                port.unit && <span className="flow-port-unit">{port.unit}</span>
-              )}
-            </div>
-          )
-        })}
-
-        {definition.outputs.map((port) => {
-          if (block.type === COMPONENT_OUTPUT_TYPE) {
-            return null
-          }
-          const signalType = signalTypes.get(`${block.id}:${port.id}`) ?? 'number'
-          const isDonePort = port.id === '__done'
-          const debugValue =
-            debugStep && debugValues && Object.prototype.hasOwnProperty.call(debugValues, port.id)
-              ? debugValues[port.id]
-              : undefined
-          return (
-            <div
-              className={`flow-port flow-port-output flow-port-${signalType}${
-                isDonePort ? ' flow-port-system-done' : ''
+              className={`probe-readout${probeIsLogic ? ` probe-readout-${probeSourceKind}` : ''}${
+                probeInvalid ? ' is-invalid' : ''
               }`}
-              key={`out-${port.id}`}
-              title={
-                isDonePort
-                  ? '完成输出 __done：本 tick 实际执行时有效，冻结时无效；连接下游 __trigger 可延续触发作用域'
-                  : signalType === 'trigger'
-                    ? '触发源：可连接到组件触发输入或下游 __trigger'
-                    : signalType === 'bool'
-                      ? '布尔信号：由逻辑运算、保 0/1 的运算或函数接口声明'
-                      : undefined
-              }
+              data-testid="probe-readout"
             >
-              {port.unit && <span className="flow-port-unit">{port.unit}</span>}
-              <span className="flow-port-label">{port.label}</span>
-              {debugValue !== undefined && (
+              <div className="probe-main">
                 <span
-                  className={`flow-port-debug-value flow-port-debug-value-${signalType}${
-                    debugValue >= 0.5 ? ' is-high' : ''
-                  }`}
-                  title={`${port.id} 当前输出：${debugValue}`}
+                  className="probe-value"
+                  title={probeReading ? `原始值：${probeReading.value}` : '等待仿真采样'}
                 >
-                  {formatNumber(debugValue)}
+                  {probeValueText}
                 </span>
-              )}
-              <Handle
-                className="flow-handle"
-                type="source"
-                position={Position.Right}
-                id={port.id}
-                isConnectable
-                onClick={(event) => {
-                  event.stopPropagation()
-                  if (!running) {
-                    startConnection(id, port.id)
-                  }
-                }}
-              />
+                <button
+                  type="button"
+                  className="probe-reset-btn"
+                  title="归零：清空当前读数与最小 / 最大 / 平均 / RMS 统计，重新开始测量"
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onMouseDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void resetProbeReading(block.id)
+                  }}
+                >
+                  归零
+                </button>
+              </div>
+              <div className="probe-stats">
+                <span>最小 {probeStatText(probeReading?.min)}</span>
+                <span>最大 {probeStatText(probeReading?.max)}</span>
+                <span>平均 {probeStatText(probeReading?.average)}</span>
+                <span>RMS {probeStatText(probeReading?.rms)}</span>
+              </div>
             </div>
-          )
-        })}
-      </div>
+          )}
 
-      {nodeFields.length > 0 && (
-        <div className="flow-node-params">
-          {nodeFields.map(({ key, field }) => {
-            const connectedInput = connectedPorts.has(key)
-            const liveValue =
-              connectedInput && liveParams && key in liveParams ? liveParams[key] : undefined
-            const value = liveValue ?? block.params[key] ?? definition.defaultParams[key]
-            return (
-              <span
-                className={`flow-node-param${connectedInput ? ' flow-node-param-connected' : ''}${
-                  liveValue !== undefined ? ' flow-node-param-live' : ''
-                }`}
-                key={key}
-                title={
-                  connectedInput
-                    ? liveValue !== undefined
-                      ? '当前跟随连接输入更新'
-                      : '参数端口已连接，当前使用输入信号'
-                    : undefined
-                }
-              >
-                <span className="flow-node-param-key">{SHORT_LABELS[key] ?? field.label}</span>
-                <span className="flow-node-param-value">
-                  {formatParamValue(field, value)}
-                  {field.kind === 'number' && field.unit && (
-                    <em className="flow-node-param-unit">{field.unit}</em>
+          <div className="flow-node-body">
+            {definition.inputs.map((port, portIndex) => {
+              if (block.type === COMPONENT_INPUT_TYPE) {
+                return null
+              }
+              const connected = connectedPorts.has(port.id)
+              const sumSigns =
+                definition.type === 'sum' && Array.isArray(block.params.signs)
+                  ? block.params.signs
+                  : definition.type === 'sum' && Array.isArray(definition.defaultParams.signs)
+                    ? definition.defaultParams.signs
+                    : null
+              const coefficient =
+                sumSigns !== null && port.id !== COMPONENT_TRIGGER_PORT_ID
+                  ? typeof sumSigns[portIndex] === 'number' && Number.isFinite(sumSigns[portIndex])
+                    ? sumSigns[portIndex]
+                    : 1
+                  : undefined
+              const explicitMap = block.inputValues
+              const rawValue =
+                explicitMap && Object.prototype.hasOwnProperty.call(explicitMap, port.id)
+                  ? explicitMap[port.id]
+                  : undefined
+              const fallbackValue =
+                port.id !== COMPONENT_TRIGGER_PORT_ID &&
+                !connected &&
+                typeof rawValue === 'number' &&
+                Number.isFinite(rawValue)
+                  ? rawValue
+                  : undefined
+              const missing = !port.optional && !connected && fallbackValue === undefined
+              const source = incomingSources.get(port.id)
+              const sourceKind = source
+                ? signalTypes.get(`${source.blockId}:${source.port}`)
+                : undefined
+              const inputKind =
+                port.kind ??
+                (port.id === COMPONENT_TRIGGER_PORT_ID ? 'trigger' : undefined) ??
+                (sourceKind && sourceKind !== 'number' ? sourceKind : undefined)
+              const feedbackKind = feedbackInputs.get(port.id)
+              return (
+                <div
+                  className={`flow-port flow-port-input flow-port-${inputKind ?? 'number'}${
+                    fallbackValue !== undefined ? ' flow-port-has-param' : ''
+                  }${fallbackValue !== undefined ? ' flow-port-constant-active' : ''}`}
+                  key={`in-${port.id}`}
+                  title={
+                    inputKind === 'trigger'
+                      ? '触发输入：脉冲或逻辑电平'
+                      : inputKind === 'bool'
+                        ? '布尔输入：逻辑 0 / 1'
+                        : undefined
+                  }
+                >
+                  <Handle
+                    className="flow-handle"
+                    type="target"
+                    position={Position.Left}
+                    id={port.id}
+                    isConnectable
+                  />
+                  {fallbackValue !== undefined && (
+                    <span className="flow-port-constant-x" aria-hidden="true" />
                   )}
-                </span>
-              </span>
-            )
-          })}
-        </div>
+                  <span className="flow-port-label">{port.label}</span>
+                  {feedbackKind && (
+                    <span
+                      className={`flow-port-delay-badge flow-port-delay-badge-${feedbackKind}`}
+                      title={
+                        feedbackKind === 'explicit'
+                          ? '反馈回边（经显式 z⁻¹ 元件断开）：本 tick 末采样输入，下一 tick 输出（延迟 1 tick）'
+                          : '反馈回边：该输入读取上一 tick 的快照（延迟 1 tick）'
+                      }
+                    >
+                      z⁻¹
+                    </span>
+                  )}
+                  {coefficient !== undefined && (
+                    <span className="flow-port-coef" title="比例系数">
+                      ×{formatNumber(coefficient)}
+                    </span>
+                  )}
+                  {missing && (
+                    <span
+                      className="flow-port-required"
+                      title="必需输入未连接，也没有设定值：请连接输入或填写设定值"
+                    />
+                  )}
+                  {fallbackValue !== undefined ? (
+                    <span
+                      className="flow-port-param flow-port-param-constant"
+                      title="端口未接线：使用直接设定的常数；接线后该值自动停用"
+                    >
+                      {formatNumber(fallbackValue)}
+                      {port.unit && <em>{port.unit}</em>}
+                    </span>
+                  ) : (
+                    port.unit && <span className="flow-port-unit">{port.unit}</span>
+                  )}
+                </div>
+              )
+            })}
+
+            {definition.outputs.map((port) => {
+              if (block.type === COMPONENT_OUTPUT_TYPE) {
+                return null
+              }
+              const signalType = signalTypes.get(`${block.id}:${port.id}`) ?? 'number'
+              const isDonePort = port.id === '__done'
+              const debugValue =
+                debugStep &&
+                debugValues &&
+                Object.prototype.hasOwnProperty.call(debugValues, port.id)
+                  ? debugValues[port.id]
+                  : undefined
+              return (
+                <div
+                  className={`flow-port flow-port-output flow-port-${signalType}${
+                    isDonePort ? ' flow-port-system-done' : ''
+                  }`}
+                  key={`out-${port.id}`}
+                  title={
+                    isDonePort
+                      ? '完成输出 __done：本 tick 实际执行时有效，冻结时无效；连接下游 __trigger 可延续触发作用域'
+                      : signalType === 'trigger'
+                        ? '触发源：可连接到组件触发输入或下游 __trigger'
+                        : signalType === 'bool'
+                          ? '布尔信号：由逻辑运算、保 0/1 的运算或函数接口声明'
+                          : undefined
+                  }
+                >
+                  {port.unit && <span className="flow-port-unit">{port.unit}</span>}
+                  <span className="flow-port-label">{port.label}</span>
+                  {debugValue !== undefined && (
+                    <span
+                      className={`flow-port-debug-value flow-port-debug-value-${signalType}${
+                        debugValue >= 0.5 ? ' is-high' : ''
+                      }`}
+                      title={`${port.id} 当前输出：${debugValue}`}
+                    >
+                      {formatNumber(debugValue)}
+                    </span>
+                  )}
+                  <Handle
+                    className="flow-handle"
+                    type="source"
+                    position={Position.Right}
+                    id={port.id}
+                    isConnectable
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      if (!running) {
+                        startConnection(id, port.id)
+                      }
+                    }}
+                  />
+                </div>
+              )
+            })}
+          </div>
+
+          {nodeFields.length > 0 && (
+            <div className="flow-node-params">
+              {nodeFields.map(({ key, field }) => {
+                const connectedInput = connectedPorts.has(key)
+                const liveValue =
+                  connectedInput && liveParams && key in liveParams ? liveParams[key] : undefined
+                const value = liveValue ?? block.params[key] ?? definition.defaultParams[key]
+                return (
+                  <span
+                    className={`flow-node-param${connectedInput ? ' flow-node-param-connected' : ''}${
+                      liveValue !== undefined ? ' flow-node-param-live' : ''
+                    }`}
+                    key={key}
+                    title={
+                      connectedInput
+                        ? liveValue !== undefined
+                          ? '当前跟随连接输入更新'
+                          : '参数端口已连接，当前使用输入信号'
+                        : undefined
+                    }
+                  >
+                    <span className="flow-node-param-key">{SHORT_LABELS[key] ?? field.label}</span>
+                    <span className="flow-node-param-value">
+                      {formatParamValue(field, value)}
+                      {field.kind === 'number' && field.unit && (
+                        <em className="flow-node-param-unit">{field.unit}</em>
+                      )}
+                    </span>
+                  </span>
+                )
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   )

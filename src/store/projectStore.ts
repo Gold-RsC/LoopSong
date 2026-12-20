@@ -20,7 +20,6 @@ import {
   type FunctionModuleDefinition,
   type PresentationMode,
   type Project,
-  type ProjectGroup,
 } from '../schema/project'
 import {
   COMPONENT_BLOCK_TYPE,
@@ -104,7 +103,6 @@ export interface ProjectState {
   updateBlockInputValue: (id: string, portId: string, value: number | null) => void
   autoLayout: () => void
   updateBlockName: (id: string, name: string) => void
-  updateBlockGroup: (id: string, group: string | null) => void
   setPresentationMode: (mode: PresentationMode) => void
   updateBlockParams: (id: string, patch: Record<string, unknown>) => void
   updateBlockConstexpr: (id: string, enabled: boolean) => void
@@ -161,7 +159,7 @@ export interface ProjectState {
     { ok: true; componentId: string } | { ok: false; error: string }
   updateComponentMeta: (
     id: string,
-    patch: Partial<Pick<ComponentDefinition, 'name' | 'description'>>,
+    patch: Partial<Pick<ComponentDefinition, 'name' | 'description' | 'presentation'>>,
   ) => void
   addComponentPort: (componentId: string, direction: 'input' | 'output') => string | null
   removeComponentPort: (componentId: string, direction: 'input' | 'output', portId: string) => void
@@ -220,7 +218,6 @@ function ensureComponentDependencies(
 function currentGraph(state: Draft<ProjectState>): {
   blocks: Draft<BlockInstance>[]
   connections: Draft<Connection>[]
-  groups?: ProjectGroup[]
 } {
   const componentId = state.editStack[state.editStack.length - 1]
   const component = componentId
@@ -233,7 +230,6 @@ export interface CurrentGraph {
   blocks: BlockInstance[]
   connections: Connection[]
   component: ComponentDefinition | null
-  groups: ProjectGroup[]
 }
 
 export function currentGraphOf(project: Project, editStack: string[]): CurrentGraph {
@@ -242,19 +238,9 @@ export function currentGraphOf(project: Project, editStack: string[]): CurrentGr
     ? project.components.find((candidate) => candidate.id === componentId)
     : undefined
   if (component) {
-    return {
-      blocks: component.blocks,
-      connections: component.connections,
-      component,
-      groups: component.groups ?? [],
-    }
+    return { blocks: component.blocks, connections: component.connections, component }
   }
-  return {
-    blocks: project.blocks,
-    connections: project.connections,
-    component: null,
-    groups: project.groups ?? [],
-  }
+  return { blocks: project.blocks, connections: project.connections, component: null }
 }
 
 function findBlock(state: Draft<ProjectState>, id: string): Draft<BlockInstance> | undefined {
@@ -431,7 +417,7 @@ export const useProjectStore = create<ProjectState>()(
           return
         }
         pushHistory(state)
-        const positions = computeAutoLayout(graph.blocks, graph.connections, graph.groups ?? [])
+        const positions = computeAutoLayout(graph.blocks, graph.connections, state.project.components)
         for (const block of graph.blocks) {
           const position = positions.get(block.id)
           if (position) {
@@ -450,25 +436,6 @@ export const useProjectStore = create<ProjectState>()(
         }
         pushHistory(state)
         block.name = name
-      })
-    },
-
-    updateBlockGroup: (id, group) => {
-      set((state) => {
-        const block = findBlock(state, id)
-        if (!block) {
-          return
-        }
-        const next = group && group.trim() !== '' ? group : null
-        if ((block.group ?? null) === next) {
-          return
-        }
-        pushHistory(state)
-        if (next === null) {
-          delete block.group
-        } else {
-          block.group = next
-        }
       })
     },
 
@@ -1349,6 +1316,13 @@ export const useProjectStore = create<ProjectState>()(
         const previousName = component.name
         component.name = patch.name ?? component.name
         component.description = patch.description ?? component.description
+        if (patch.presentation !== undefined) {
+          if (patch.presentation === 'node') {
+            delete component.presentation
+          } else {
+            component.presentation = patch.presentation
+          }
+        }
         if (component.name !== previousName) {
           for (const graph of allGraphs(state.project)) {
             for (const block of graph.blocks) {

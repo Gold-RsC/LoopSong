@@ -107,6 +107,7 @@
   "id": "ex.scale",
   "name": "比例环节",
   "description": "y = k · u",
+  "presentation": "node",
   "inputs": [{ "id": "in1", "label": "u" }],
   "outputs": [{ "id": "out1", "label": "y" }],
   "params": [{ "id": "k", "label": "增益 K", "kind": "number", "defaultValue": 2, "step": 0.1 }],
@@ -157,11 +158,13 @@
 
 组件定义规则：
 
+- `presentation` 可选：`"node"`（默认，折叠为单个组件节点）或 `"group"`（在画布上展开为分组框，直接显示内部块预览与组件端口）；`group` 展现仍保持组件语义，外部连线连接组件端口，内部参数 / 输入设定值 / `__trigger` / `__done` 照常生效，支持嵌套组件；组件框不得与其它元件或分组组件框重叠。
 - `inputs` / `outputs` 中每个接口都必须在内部图里有一个对应的 `componentInput` / `componentOutput` 接口块，且只能有一个。
 - `inputs` / `outputs` 端口可声明 `kind: "number" | "bool" | "trigger"`（缺省 `"number"`）；`bool` / `trigger` 端口按对应信号语义传播和着色，其输入 `inputValues` 只能是 `0` 或 `1`。
 - 每个 `params` 项都必须在内部图里有一个 `componentParam` 源块，且 `paramId` 匹配。
 - 接口块的 `portId` 必须匹配组件接口 id。
-- 内部元件参数绑定组件参数用 `{ "$param": "参数id" }`；该写法只能出现在组件定义内部。
+- 内部元件与嵌套组件实例的参数绑定组件参数用 `{ "$param": "参数id" }`；该写法只能出现在组件定义内部，嵌套组件实例的绑定会按父组件实例参数逐层解析。
+- 组件分级展现：`presentation: "group"` 的组件实例在画布上以分组框显示，框内展示内部块、参数绑定后的实际值、输入 / 输出接口映射与嵌套分组；属性面板仍编辑组件实例参数与输入设定值，双击进入组件编辑器修改内部图。
 - 组件内部不支持 `scope` 与 `probe`（示波器 / 数显笔只能在顶层）。
 - 嵌套组件必须在同一工程的 `components` 中，或使用可自动补齐的内置组件。
 - 组件定义不能直接声明保留系统端口名 `__trigger` / `__done`；触发输入 `__trigger`、条件性完成输出 `__done` 只存在于组件实例上，由引擎自动附加。

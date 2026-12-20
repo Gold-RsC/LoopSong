@@ -1,27 +1,15 @@
 import { COMPONENT_INPUT_TYPE, COMPONENT_OUTPUT_TYPE } from '../components/definitions'
-import type {
-  BlockInstance,
-  ComponentDefinition,
-  Connection,
-  Project,
-  ProjectGroup,
-} from '../schema/project'
-import { auditGroupLayout } from './groups'
+import { COMPONENT_TRIGGER_PORT_ID } from '../components/definitions'
+import type { BlockInstance, ComponentDefinition, Connection, Project } from '../schema/project'
+import { componentBlockSize } from './componentFrame'
 import { NODE_HEIGHT, NODE_WIDTH } from './positions'
 
-export type LayoutIssueKind =
-  | 'overlap'
-  | 'too-close'
-  | 'input-direction'
-  | 'output-direction'
-  | 'group-overlap'
-  | 'group-block-overlap'
+export type LayoutIssueKind = 'overlap' | 'too-close' | 'input-direction' | 'output-direction'
 
 export interface LayoutIssue {
   graph: string
   kind: LayoutIssueKind
   blockIds: string[]
-  groupIds?: string[]
   message: string
 }
 
@@ -32,9 +20,11 @@ export interface LayoutAuditOptions {
   height?: number
   /** 两个节点边缘的最小间隔。 */
   minGap?: number
+  /** 用于解析以分组形式展现的组件框尺寸（含嵌套组件）。 */
+  components?: ComponentDefinition[]
 }
 
-const DEFAULT_OPTIONS: Required<LayoutAuditOptions> = {
+const DEFAULT_OPTIONS: Required<Omit<LayoutAuditOptions, 'components'>> = {
   width: NODE_WIDTH,
   height: NODE_HEIGHT,
   minGap: 16,
@@ -48,14 +38,29 @@ interface Box {
   height: number
 }
 
-function boxesOf(blocks: BlockInstance[], options: Required<LayoutAuditOptions>): Box[] {
-  return blocks.map((block) => ({
-    id: block.id,
-    x: block.position.x,
-    y: block.position.y,
-    width: options.width,
-    height: options.height,
-  }))
+function boxesOf(
+  blocks: BlockInstance[],
+  connections: Connection[],
+  options: Required<Omit<LayoutAuditOptions, 'components'>>,
+  components: ComponentDefinition[],
+): Box[] {
+  const triggeredIds = new Set(
+    connections
+      .filter((connection) => connection.to.port === COMPONENT_TRIGGER_PORT_ID)
+      .map((connection) => connection.to.blockId),
+  )
+  return blocks.map((block) => {
+    const size = componentBlockSize(block, components, {
+      includeDone: triggeredIds.has(block.id),
+    })
+    return {
+      id: block.id,
+      x: block.position.x,
+      y: block.position.y,
+      width: size.layout ? size.width : options.width,
+      height: size.layout ? size.height : options.height,
+    }
+  })
 }
 
 function overlapArea(a: Box, b: Box, gap: number): { x: number; y: number } {
@@ -70,11 +75,11 @@ export function auditGraphLayout(
   connections: Connection[],
   graph: string,
   options: LayoutAuditOptions = {},
-  groups: ProjectGroup[] = [],
 ): LayoutIssue[] {
-  const merged = { ...DEFAULT_OPTIONS, ...options }
+  const { components = [], ...sizeOptions } = options
+  const merged = { ...DEFAULT_OPTIONS, ...sizeOptions }
   const issues: LayoutIssue[] = []
-  const boxes = boxesOf(blocks, merged)
+  const boxes = boxesOf(blocks, connections, merged, components)
 
   for (let left = 0; left < boxes.length; left += 1) {
     for (let right = left + 1; right < boxes.length; right += 1) {
@@ -127,21 +132,6 @@ export function auditGraphLayout(
     }
   }
 
-  if (groups.length > 0) {
-    const sizes = new Map(
-      blocks.map((block) => [block.id, { width: merged.width, height: merged.height }]),
-    )
-    for (const groupIssue of auditGroupLayout(groups, blocks, sizes)) {
-      issues.push({
-        graph,
-        kind: groupIssue.kind,
-        blockIds: groupIssue.blockIds,
-        groupIds: groupIssue.groupIds,
-        message: groupIssue.message,
-      })
-    }
-  }
-
   return issues
 }
 
@@ -149,12 +139,12 @@ export function auditProjectLayout(
   project: Project,
   options: LayoutAuditOptions = {},
 ): LayoutIssue[] {
+  const auditOptions = { ...options, components: project.components }
   const issues = auditGraphLayout(
     project.blocks,
     project.connections,
     `工程「${project.meta.name}」`,
-    options,
-    project.groups ?? [],
+    auditOptions,
   )
   for (const component of project.components) {
     issues.push(
@@ -162,8 +152,7 @@ export function auditProjectLayout(
         component.blocks,
         component.connections,
         `组件「${component.name}」`,
-        options,
-        component.groups ?? [],
+        auditOptions,
       ),
     )
   }
@@ -174,13 +163,10 @@ export function auditComponentLayout(
   component: ComponentDefinition,
   options: LayoutAuditOptions = {},
 ): LayoutIssue[] {
-  return auditGraphLayout(
-    component.blocks,
-    component.connections,
-    `组件「${component.name}」`,
-    options,
-    component.groups ?? [],
-  )
+  return auditGraphLayout(component.blocks, component.connections, `组件「${component.name}」`, {
+    ...options,
+    components: options.components ?? [component],
+  })
 }
 
 export function formatLayoutIssue(issue: LayoutIssue): string {

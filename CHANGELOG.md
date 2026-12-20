@@ -6,7 +6,7 @@
 
 ### Added
 
-- 控制展示模式与信号别名：顶层可选 `presentation.mode: "control-flow" | "compact"`（默认 compact）；顶层支持 `signals` 信号别名（CLI / testbench / 表达式 / trace / Scope 面板均可引用）；工程设置可切换展示模式；Skill 规范拆分为 compact / control-flow 双模式并更新 building / validation / project-format 文档。
+- 控制展示模式与信号别名：顶层可选 `presentation.mode: "control-flow" | "compact"`（默认 compact）；顶层支持 `signals` 信号别名（CLI / testbench / 表达式 / trace / Scope 面板均可引用）；组件支持 `presentation: "node" | "group"` 分组展现；工程设置可切换展示模式；Skill 规范拆分为 compact / control-flow 双模式并更新 building / validation / project-format 文档。
 - 设计目标 / 测试台（`testbench`）扩展：指标类型扩展为 `first / final / min / max / peakToPeak / absoluteMax / mean / rms / acRms / thd / frequencyHz / period / phaseDifferenceDeg / power / powerFactor / efficiency / harmonicContent / harmonicFrequency / rmsRatio / expression / scenarioDifference / scenarioRatio / scenarioErrorPercent / tripTime / tripPeak / recoveryTime / rmsError / maxAbsError / meanError / steadyStateError / overshoot / riseTime / settlingTime`；指标结果新增 `details`（有效窗口、基波、谐波、功率分量等）与跨工况 `crossMetrics`。
 - 统一事件调度：`testbench.events` / `scenario.events` 与 CLI `--events <文件>`、`--at-tick <tick>:<path>=<值>`、`--at-seconds <秒>:<path>=<值>` 共用事件 schema，支持 `at`（tick / 秒）、`when`（信号条件 + `forTicks` + `once`）与 `after`（事件后延迟）；事件动作支持与 `--set` 相同的全部参数路径（含运行时组件内部块参数与函数 `initArgs`），通过增量更新应用且不重置 tick；普通运行、`--evaluate`、`--sweep` 均生效，结果输出 `events` 回执，trace 记录 `parameterChange` 事件。
 - 测试台场景与窗口增强：scenario 支持 `overrides`（统一路径）与 `events`；窗口支持 `lastSeconds` / `lastCycles` / `triggerOn`（边沿 + 偏移 + 时长）；谐波 / 相位类指标支持整周期对齐（`alignToCycles`）与 `maxOrder / minOrder / order`；安全表达式指标 `expression`（白名单语法、`vars` / `signals` 别名，不使用 eval）与跨工况指标（`scenarioDifference / scenarioRatio / scenarioErrorPercent`）；保护类指标 `tripTime / tripPeak / recoveryTime`。
@@ -20,8 +20,8 @@
 - 查询与静态校验补充：新增 `query function <moduleId>` 查看单个函数对象模块详情（含源码 `code`），`check layout` 支持 `--json <文件>` 输出 `{ project, ok, issues }`；函数对象源码静态校验新增普通方法返回对象字面量字段与 `methods[].outputs` 声明不一致时的警告（缺失输出字段 / 未声明输出字段）。
 - 命令行文档按主题拆分：原 `references/cli.md` 与 `references/tuning.md` 拆分为 `references/cli/`（`overview` / `sim` / `eval` / `check` / `query` / `overrides`）、`references/testbench/`（`overview` / `metrics` / `expressions` / `cross-scenario`）、`references/events.md` 与精简后的 `references/tuning.md`，同步更新 Skill 导航、示例命令与文档路径校验。
 - 同步更新 Skill 规范与示例文档：补充场景级指标、默认窗口、事件触发窗口、窗口越界 warning、`weight: 0` 硬约束、基线回归对比、Markdown 报告、`query function`、`check layout --json`、函数对象方法输出静态警告及初始条件 `overrides` 用法。
-- 精简展示元数据并保留分组：移除 `role` / `comment` 字段及节点角色徽标、注释标记与属性面板对应字段（旧工程字段加载时忽略并丢弃）；保留 `groups` / `group` 画布分组与 `presentation.mode`、`signals` 信号别名；分组背景层固定在节点与连线下方不遮挡画布。
-- 分组不重叠布局规则：分组区域（成员节点包围盒 + 内边距）不得与未归属该分组的元件或其他分组重叠；自动布局将分组作为布局单元排布，`check layout` / `--audit-layout` 新增 `group-overlap` 与 `group-block-overlap` 问题类型；Skill 文档同步布局与校验规则。
+- 分组统一为组件的另一种展现形式：组件定义新增 `presentation: "node" | "group"`（默认 `node`；`group` 在画布上展开为分组框显示内部图预览、端口栏与参数值），移除独立的 `groups` / `group` 元数据与 `role` / `comment` 字段（旧工程字段加载时忽略并丢弃）；`group` 组件框不遮挡画布，属性面板仍按组件实例编辑参数与输入设定值，外部连线走组件端口。
+- 分组组件适配与不重叠布局：`presentation: "group"` 组件框按真实展开尺寸参与自动布局与 `check layout` 审计，保证不与其它元件或其他分组组件框重叠（支持嵌套分组尺寸递归计算）；组件端口（含 `__trigger` / 条件性 `__done`）、参数、`inputValues`、`$param` 绑定在展开展现下保持组件语义；支持组件套组件时的参数绑定（修复 `getResolvedComponentParams` 未向嵌套组件传递父参数）与输入输出 / 触发完成递归展开；组件编辑器可切换画布展现形式。
 - 元素英文语义标识：界面新建元件 / 组件 / 函数对象自动使用不重复的英文 snake_case 标识（如 `gain_1`、`gain_2`、`component_1`、`component_block_1`、`pi_update_1`、`function_1`），中文 `name` / `label` 仅作为显示名称；复制 / 导入冲突时自动追加数字后缀；校验对包含中文或空格的元素 id 给出建议警告；Skill 规范同步明确该命名约定。
 - 自定义函数对象静态校验：新增 `acorn` 直接依赖，在导入 / 校验阶段检查源码语法、`module.exports` / `return` 对象导出、方法 / `init` 参数数量与 getter 字段；工具函数导出降级为警告；`testbench / presentation / signals` 等字段完成往返保留测试。
 - 工程 Skill 新增 `references/tuning.md` 与 `examples/` 4 个可运行示例工程（控制展示 / 功率指标 / 跨工况 / 事件）及预期输出；`docs.test.ts` 校验 Skill README 目录、示例工程编译 / 布局 / testbench 与文档示例。

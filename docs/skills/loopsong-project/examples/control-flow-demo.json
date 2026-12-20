@@ -14,80 +14,202 @@
     "title": "显式控制链路",
     "description": "参考 → 误差 → 比例控制器 → 限幅 → 被控对象 → 测量反馈"
   },
-  "groups": [
-    {
-      "id": "reference",
-      "label": "参考生成",
-      "color": "#f2b94b"
-    },
-    {
-      "id": "loop",
-      "label": "误差与控制器",
-      "color": "#4ea8ff",
-      "description": "显式展示误差求和与比例控制"
-    },
-    {
-      "id": "limiter",
-      "label": "限幅",
-      "color": "#ff9f6b"
-    },
-    {
-      "id": "plant",
-      "label": "被控对象",
-      "color": "#9bd49d"
-    }
-  ],
   "signals": {
     "Uo": "plant.y",
-    "error": "err.y"
+    "error": "loop_1::err.y"
   },
+  "components": [
+    {
+      "id": "control_loop",
+      "name": "控制区段",
+      "description": "以分组形式展现的组件：双击外层节点可进入组件编辑内部图",
+      "presentation": "group",
+      "inputs": [
+        {
+          "id": "in1",
+          "label": "给定输入"
+        },
+        {
+          "id": "in2",
+          "label": "反馈输入"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "out1",
+          "label": "控制输出"
+        }
+      ],
+      "params": [],
+      "blocks": [
+        {
+          "id": "in_ref",
+          "type": "componentInput",
+          "name": "给定输入",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "params": {
+            "portId": "in1"
+          }
+        },
+        {
+          "id": "in_fb",
+          "type": "componentInput",
+          "name": "反馈输入",
+          "position": {
+            "x": 0,
+            "y": 200
+          },
+          "params": {
+            "portId": "in2"
+          }
+        },
+        {
+          "id": "err",
+          "type": "sum",
+          "name": "误差求和",
+          "position": {
+            "x": 320,
+            "y": 80
+          },
+          "params": {
+            "signs": [1, -1, 1, 1]
+          }
+        },
+        {
+          "id": "ctrl",
+          "type": "gain",
+          "name": "比例控制器",
+          "position": {
+            "x": 680,
+            "y": 80
+          },
+          "params": {
+            "k": 0.4
+          }
+        },
+        {
+          "id": "out_u",
+          "type": "componentOutput",
+          "name": "控制输出",
+          "position": {
+            "x": 1040,
+            "y": 80
+          },
+          "params": {
+            "portId": "out1"
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": "c_in1",
+          "from": {
+            "blockId": "in_ref",
+            "port": "y"
+          },
+          "to": {
+            "blockId": "err",
+            "port": "a"
+          }
+        },
+        {
+          "id": "c_in2",
+          "from": {
+            "blockId": "in_fb",
+            "port": "y"
+          },
+          "to": {
+            "blockId": "err",
+            "port": "b"
+          }
+        },
+        {
+          "id": "c_err_ctrl",
+          "from": {
+            "blockId": "err",
+            "port": "y"
+          },
+          "to": {
+            "blockId": "ctrl",
+            "port": "u"
+          }
+        },
+        {
+          "id": "c_ctrl_out",
+          "from": {
+            "blockId": "ctrl",
+            "port": "y"
+          },
+          "to": {
+            "blockId": "out_u",
+            "port": "u"
+          }
+        }
+      ]
+    }
+  ],
   "blocks": [
     {
       "id": "ref",
       "type": "constant",
       "name": "给定 1 V",
-      "position": { "x": 40, "y": 160 },
-      "params": { "value": 1 },
-      "constexpr": true,
-      "group": "reference"
+      "position": {
+        "x": 40,
+        "y": 240
+      },
+      "params": {
+        "value": 1
+      },
+      "constexpr": true
     },
     {
-      "id": "err",
-      "type": "sum",
-      "name": "误差求和",
-      "position": { "x": 300, "y": 160 },
-      "params": { "signs": [1, -1, 1, 1] },
-      "group": "loop"
-    },
-    {
-      "id": "ctrl",
-      "type": "gain",
-      "name": "比例控制器",
-      "position": { "x": 560, "y": 160 },
-      "params": { "k": 0.4 },
-      "group": "loop"
+      "id": "loop_1",
+      "type": "component",
+      "name": "误差与控制器",
+      "position": {
+        "x": 340,
+        "y": 120
+      },
+      "params": {
+        "componentId": "control_loop"
+      }
     },
     {
       "id": "limit",
       "type": "saturation",
       "name": "输出限幅",
-      "position": { "x": 820, "y": 160 },
-      "params": { "min": -5, "max": 5 },
-      "group": "limiter"
+      "position": {
+        "x": 1900,
+        "y": 240
+      },
+      "params": {
+        "min": -5,
+        "max": 5
+      }
     },
     {
       "id": "plant",
       "type": "gain",
       "name": "等效对象",
-      "position": { "x": 1080, "y": 160 },
-      "params": { "k": 1 },
-      "group": "plant"
+      "position": {
+        "x": 2180,
+        "y": 240
+      },
+      "params": {
+        "k": 1
+      }
     },
     {
       "id": "scope",
       "type": "scope",
       "name": "示波器",
-      "position": { "x": 1340, "y": 160 },
+      "position": {
+        "x": 2460,
+        "y": 240
+      },
       "params": {
         "bufferSize": 1000,
         "timeWindow": 0.05,
@@ -100,37 +222,61 @@
   ],
   "connections": [
     {
-      "id": "c_ref_err",
-      "from": { "blockId": "ref", "port": "v" },
-      "to": { "blockId": "err", "port": "a" }
+      "id": "c_ref_loop",
+      "from": {
+        "blockId": "ref",
+        "port": "v"
+      },
+      "to": {
+        "blockId": "loop_1",
+        "port": "in1"
+      }
     },
     {
-      "id": "c_err_ctrl",
-      "from": { "blockId": "err", "port": "y" },
-      "to": { "blockId": "ctrl", "port": "u" }
+      "id": "c_plant_loop",
+      "from": {
+        "blockId": "plant",
+        "port": "y"
+      },
+      "to": {
+        "blockId": "loop_1",
+        "port": "in2"
+      }
     },
     {
-      "id": "c_ctrl_limit",
-      "from": { "blockId": "ctrl", "port": "y" },
-      "to": { "blockId": "limit", "port": "u" }
+      "id": "c_loop_limit",
+      "from": {
+        "blockId": "loop_1",
+        "port": "out1"
+      },
+      "to": {
+        "blockId": "limit",
+        "port": "u"
+      }
     },
     {
       "id": "c_limit_plant",
-      "from": { "blockId": "limit", "port": "y" },
-      "to": { "blockId": "plant", "port": "u" }
+      "from": {
+        "blockId": "limit",
+        "port": "y"
+      },
+      "to": {
+        "blockId": "plant",
+        "port": "u"
+      }
     },
     {
-      "id": "c_feedback",
-      "from": { "blockId": "plant", "port": "y" },
-      "to": { "blockId": "err", "port": "b" }
-    },
-    {
-      "id": "c_scope",
-      "from": { "blockId": "plant", "port": "y" },
-      "to": { "blockId": "scope", "port": "ch1" }
+      "id": "c_plant_scope",
+      "from": {
+        "blockId": "plant",
+        "port": "y"
+      },
+      "to": {
+        "blockId": "scope",
+        "port": "ch1"
+      }
     }
   ],
-  "components": [],
   "testbench": {
     "name": "控制展示模式验收",
     "seconds": 0.05,

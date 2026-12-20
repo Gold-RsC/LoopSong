@@ -50,7 +50,7 @@ description: 为 LoopSong 创建、修改、调参或排查控制系统工程 JS
 3. **产出完整工程 JSON**
    - 根节点固定 `version: 1`，包含完整 `blocks` / `connections` 及必要的 `components` / `functionModules` / `functionInstances`。
    - `compact` 模式：优先使用 `functionCall` + `builtin.module.*` 内置函数对象，按规范组件化。
-   - `control-flow` 模式：参考、误差、PI/QPR、软启动、限幅、模式切换、保护 / 均流等控制环节显式呈现在顶层，用语义化块名、`groups` 分组（可选）与 `signals` 别名说明控制结构；被控对象 / 功率级可用单个黑盒 `plant`；分组区域不能与未归属元件或其他分组重叠。
+   - `control-flow` 模式：参考、误差、PI/QPR、软启动、限幅、模式切换、保护 / 均流等控制环节显式呈现在顶层，用语义化块名、组件分组展现（`components[].presentation: "group"`，可选，展开组件内部图但仍保持组件端口 / 参数 / 触发 / `__done` 与嵌套语义）与 `signals` 别名说明控制结构；被控对象 / 功率级可用单个黑盒 `plant`。
    - 所有模式都遵守触发作用域与反馈延迟规则。
 4. **校验、试跑与调参（环境支持时）**
    - 在 LoopSong 仓库中可用 `npm run sim -- check layout -p <工程.json> --quiet` 与 `npm run sim -- sim run -p <工程.json> -s 2 --json ...` 校验试跑；需要按指标调参时按 `references/tuning.md` 与 `references/cli/eval.md` 使用 `eval evaluate / eval sweep / sim summary / sim trace` 与事件参数；没有命令行工具时按 `references/validation.md` 的检查清单逐项自检。
@@ -64,5 +64,5 @@ description: 为 LoopSong 创建、修改、调参或排查控制系统工程 JS
 - 不修改内置组件 / 函数对象定义，也不要求把内置内容写入本地组件库 / 函数库。
 - 触发关系单父来源、不允许触发环；数据 / bool 反馈环直接连接，不要额外插入 `unitDelay`。
 - 可读性规则按 `presentation.mode` 判定：`compact` 遵守封装阈值；`control-flow` 不强制封装控制块，按控制展示清单自检。
-- 使用 `groups` 时，组区域（成员节点包围盒 + 内边距）不得与未归属该组的元件或其他分组重叠；自动布局与 `check layout` 均遵守该规则。
+- 分组是组件的另一种展现形式（`presentation: "group"`），不存在独立的 `groups` 元数据；分组组件展开框不得与其它元件或分组组件框重叠；自动布局与 `check layout` 均遵守该规则。组件嵌套时内部块参数绑定 `$param`、输入输出、触发与 `__done` 递归适配。
 - 不输出界面操作步骤、菜单路径或快捷键说明；只提供工程 JSON 与必要的参数 / 假设说明。

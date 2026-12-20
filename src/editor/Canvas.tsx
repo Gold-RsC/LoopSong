@@ -49,7 +49,8 @@ import { useViewStore } from '../store/viewStore'
 import RoutedEdge from './edges/RoutedEdge'
 import { buildRoutedEdges, type RoutingNode } from './edges/routing'
 import { detectFeedbackEdges, type FeedbackInput } from './feedbackEdges'
-import FlowGroups from './FlowGroups'
+import { componentBlockSize } from '../layout/componentFrame'
+import type { ComponentDefinition } from '../schema/project'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
 import { usePlacementContext } from './placement'
 
@@ -224,6 +225,7 @@ function buildNodes(
   triggerConnectedIds: ReadonlySet<string>,
   scopeStartNodeIds: ReadonlySet<string>,
   showTriggerLayer: boolean,
+  components: ComponentDefinition[],
 ): BlockFlowNode[] {
   const selected = new Set(selectedBlockIds)
   return blocks.map((block) => {
@@ -231,10 +233,14 @@ function buildNodes(
     const showScopeBar = Boolean(
       scope && triggerConnectedIds.has(block.id) && scopeStartNodeIds.has(block.id),
     )
+    const size = componentBlockSize(block, components, {
+      includeDone: triggerConnectedIds.has(block.id),
+    })
     return {
       id: block.id,
       type: 'block',
       position: block.position,
+      ...(size.layout ? { style: { width: size.width, height: size.height } } : {}),
       data: {
         blockId: block.id,
         connecting: block.id === connectingSourceId,
@@ -504,12 +510,14 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         triggerConnectedIds,
         scopeAnalysis.scopeStartNodeIds,
         showTriggerLayer,
+        project.components,
       ),
     [
       connectingSourceId,
       feedbackInputsByBlock,
       frozenBlockIds,
       graph.blocks,
+      project.components,
       scopeAnalysis,
       selectedBlockIds,
       showTriggerLayer,
@@ -522,15 +530,6 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
     () => new Map(internalNodes.map((node) => [node.id, node])),
     [internalNodes],
   )
-  const nodeSizes = useMemo(() => {
-    const sizes = new Map<string, { width?: number; height?: number }>()
-    for (const node of internalNodes) {
-      if (node.measured?.width && node.measured?.height) {
-        sizes.set(node.id, { width: node.measured.width, height: node.measured.height })
-      }
-    }
-    return sizes
-  }, [internalNodes])
   const visibleConnections = useMemo(
     () =>
       graph.connections.filter((connection) => {
@@ -1112,7 +1111,6 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         edgesReconnectable={!running}
         proOptions={{ hideAttribution: false }}
       >
-        <FlowGroups groups={graph.groups} blocks={graph.blocks} sizes={nodeSizes} />
         {showGrid && (
           <Background
             variant={BackgroundVariant.Dots}

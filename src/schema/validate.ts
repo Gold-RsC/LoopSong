@@ -147,14 +147,6 @@ function validateBoundValue(
     })
     return true
   }
-  if (block.type === COMPONENT_BLOCK_TYPE) {
-    issues.push({
-      severity: 'error',
-      message: `「${block.name}」组件实例参数暂不支持绑定`,
-      blockId: block.id,
-    })
-    return true
-  }
   const target = componentParams.find((param) => param.id === rawValue.$param)
   if (!target) {
     issues.push({
