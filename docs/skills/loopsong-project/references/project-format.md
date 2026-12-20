@@ -137,7 +137,7 @@ ID 规则（唯一标识用英文，中文只做显示名）：
 - 组件参数 ID 不能叫 `componentId`；组件接口 ID 不能使用保留系统端口名 `__trigger` / `__done`。
 - 函数对象模块 ID 在 `functionModules` 中唯一，自定义模块不要以 `builtin.` 开头（内置模块保留 `builtin.module.*` 命名空间）；同一模块内方法名唯一；同一方法内端口 ID 唯一且不能使用保留系统端口名 `__trigger` / `__done`；getter 字段 ID 唯一且不能使用这两个保留名，也不能使用 `data_ready`（就绪标志只能由函数体内的 `dataReady()` 特殊方法读取并清除，通用 getter 禁止声明或读取）；模块 `params` 的 ID 唯一且不能叫 `componentId` / `functionDefinition`。
 - 界面新建元件 / 组件 / 函数对象会自动生成 `gain_1`、`component_1`、`function_1`、`pi_update_1` 这类英文唯一标识；旧工程已有的 ASCII 标识保持兼容，校验会对包含中文或空格的元素 `id` 给出警告。
-- 旧工程中遗留的 `groups`、`group`、`role`、`comment`、顶层 `presentation` 展示模式与组件级 `presentation` 字段会在加载时忽略并丢弃，不需要手动删除；需要在画布上以分组样式展示组件内部图时，把工程 `flatMode` 设为 `true`（或在工程设置中开启扁平模式，见 `components.md`）。
+- 旧工程中遗留的 `groups`、`group`、`role`、`comment`、顶层 `presentation` 展示模式与组件级 `presentation` 字段会在加载时忽略并丢弃，不需要手动删除；需要按功率、控制等功能域分组展示时，把各功能域封装为组件并把工程 `flatMode` 设为 `true`（或在工程设置中开启扁平模式，见 `components.md`）。
 
 ---
 
