@@ -14,7 +14,17 @@ export const testbenchMetricTypes = [
   'absoluteMax',
   'mean',
   'rms',
+  'acRms',
   'thd',
+  'frequencyHz',
+  'period',
+  'phaseDifferenceDeg',
+  'power',
+  'powerFactor',
+  'efficiency',
+  'harmonicContent',
+  'harmonicFrequency',
+  'rmsRatio',
   'rmsError',
   'maxAbsError',
   'meanError',
@@ -26,7 +36,7 @@ export const testbenchMetricTypes = [
 
 export type TestbenchMetricType = (typeof testbenchMetricTypes)[number]
 
-/** 需要 reference（数值目标或参考信号）的指标类型。 */
+/** 需要 reference 的指标类型（误差 / 阶跃 / 相位 / RMS 比例）。 */
 export const referenceMetricTypes = new Set<TestbenchMetricType>([
   'rmsError',
   'maxAbsError',
@@ -35,20 +45,67 @@ export const referenceMetricTypes = new Set<TestbenchMetricType>([
   'overshoot',
   'riseTime',
   'settlingTime',
+  'phaseDifferenceDeg',
+  'rmsRatio',
 ])
+
+/** reference 必须是参考信号（不能是数值常量）的指标类型。 */
+export const signalReferenceMetricTypes = new Set<TestbenchMetricType>([
+  'phaseDifferenceDeg',
+  'rmsRatio',
+])
+
+export const testbenchTriggerOnSchema = z.object({
+  signal: z.string().min(1).max(200),
+  edge: z.enum(['rising', 'falling']).optional(),
+  level: finiteNumber.optional(),
+})
 
 export const testbenchWindowSchema = z
   .object({
     fromSeconds: nonNegativeNumber.optional(),
     toSeconds: nonNegativeNumber.optional(),
+    lastSeconds: positiveNumber.optional(),
+    lastCycles: positiveNumber.optional(),
+    fundamentalHz: positiveNumber.optional(),
+    triggerOn: testbenchTriggerOnSchema.optional(),
+    offsetSeconds: nonNegativeNumber.optional(),
+    durationSeconds: positiveNumber.optional(),
   })
-  .refine(
-    (window) =>
-      window.fromSeconds === undefined ||
-      window.toSeconds === undefined ||
-      window.toSeconds > window.fromSeconds,
-    { message: 'window.toSeconds 必须大于 fromSeconds' },
-  )
+  .superRefine((window, ctx) => {
+    if (
+      window.fromSeconds !== undefined &&
+      window.toSeconds !== undefined &&
+      window.toSeconds <= window.fromSeconds
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['toSeconds'],
+        message: 'window.toSeconds 必须大于 fromSeconds',
+      })
+    }
+    const modes = [
+      window.fromSeconds !== undefined || window.toSeconds !== undefined,
+      window.lastSeconds !== undefined,
+      window.lastCycles !== undefined,
+      window.triggerOn !== undefined,
+    ].filter(Boolean).length
+    if (modes > 1) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'window 的 from/to、lastSeconds、lastCycles、triggerOn 只能选择一种时间窗口方式',
+      })
+    }
+    if (
+      window.triggerOn === undefined &&
+      (window.offsetSeconds !== undefined || window.durationSeconds !== undefined)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'window.offsetSeconds / durationSeconds 只能与 triggerOn 一起使用',
+      })
+    }
+  })
 
 export const testbenchMetricSchema = z
   .object({
@@ -56,7 +113,25 @@ export const testbenchMetricSchema = z
     type: z.enum(testbenchMetricTypes),
     signal: z.string().min(1).max(200),
     reference: z.union([finiteNumber, z.string().min(1).max(200)]).optional(),
+    voltage: z.string().min(1).max(200).optional(),
+    current: z.string().min(1).max(200).optional(),
+    input: z
+      .object({
+        voltage: z.string().min(1).max(200),
+        current: z.string().min(1).max(200),
+      })
+      .optional(),
+    output: z
+      .object({
+        voltage: z.string().min(1).max(200),
+        current: z.string().min(1).max(200),
+      })
+      .optional(),
     fundamentalHz: positiveNumber.optional(),
+    order: z.number().int().min(2).max(128).optional(),
+    minOrder: z.number().int().min(2).max(128).optional(),
+    maxOrder: z.number().int().min(1).max(64).optional(),
+    alignToCycles: z.boolean().optional(),
     tolerance: positiveNumber.optional(),
     tolerancePercent: positiveNumber.optional(),
     initial: finiteNumber.optional(),
@@ -74,11 +149,59 @@ export const testbenchMetricSchema = z
         message: `指标 ${metric.type} 需要 reference（目标数值或参考信号）`,
       })
     }
-    if (metric.type === 'thd' && metric.fundamentalHz === undefined) {
+    if (signalReferenceMetricTypes.has(metric.type) && typeof metric.reference !== 'string') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['reference'],
+        message: `指标 ${metric.type} 的 reference 必须是参考信号 blockId.port 或别名`,
+      })
+    }
+    if (
+      ['thd', 'harmonicContent', 'harmonicFrequency'].includes(metric.type) &&
+      metric.fundamentalHz === undefined
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['fundamentalHz'],
-        message: '指标 thd 需要 fundamentalHz（基波频率，单位 Hz）',
+        message: `指标 ${metric.type} 需要 fundamentalHz（基波频率，单位 Hz）`,
+      })
+    }
+    if (metric.type === 'harmonicContent' && metric.order === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['order'],
+        message: '指标 harmonicContent 需要 order（谐波次数，>= 2）',
+      })
+    }
+    if (
+      (metric.type === 'power' || metric.type === 'powerFactor') &&
+      (metric.voltage === undefined || metric.current === undefined)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['voltage'],
+        message: `指标 ${metric.type} 需要 voltage 与 current 信号`,
+      })
+    }
+    if (
+      metric.type === 'efficiency' &&
+      (metric.input === undefined || metric.output === undefined)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['input'],
+        message: '指标 efficiency 需要 input 与 output（各含 voltage / current）',
+      })
+    }
+    if (
+      metric.minOrder !== undefined &&
+      metric.maxOrder !== undefined &&
+      metric.minOrder > metric.maxOrder
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['minOrder'],
+        message: 'minOrder 不能大于 maxOrder',
       })
     }
     if (metric.min !== undefined && metric.max !== undefined && metric.min > metric.max) {

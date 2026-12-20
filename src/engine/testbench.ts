@@ -5,8 +5,7 @@ import type {
   TestbenchMetricType,
   TestbenchScenario,
 } from '../schema/testbench'
-import { referenceMetricTypes } from '../schema/testbench'
-import { analyzeHarmonics } from '../scope/scopeAnalysis'
+import { analyzeHarmonics, measureChannel } from '../scope/scopeAnalysis'
 import { compileProject } from './compile'
 import {
   EventConfigError,
@@ -43,6 +42,8 @@ export interface MetricResult {
   /** 超出合格线的部分（原始单位）；通过时为 0，无法计算时为 null。 */
   excess: number | null
   note?: string
+  /** 指标辅助信息：有效窗口、基波、谐波、功率分量等。 */
+  details?: Record<string, unknown>
 }
 
 export interface MetricViolation {
@@ -394,6 +395,294 @@ function resolveTargetPair(
 interface ComputedMetric {
   value: number | null
   note?: string
+  details?: Record<string, unknown>
+}
+
+const ALIGN_TO_CYCLES_TYPES = new Set<TestbenchMetricType>([
+  'thd',
+  'harmonicContent',
+  'harmonicFrequency',
+  'phaseDifferenceDeg',
+])
+
+interface WindowResolution {
+  window: { times: Float64Array; indices: number[] } | null
+  note?: string
+}
+
+function findTriggerTime(
+  times: ArrayLike<number>,
+  values: ArrayLike<number>,
+  edge: 'rising' | 'falling',
+  level: number | undefined,
+): number | null {
+  const length = Math.min(times.length, values.length)
+  if (length < 2) {
+    return null
+  }
+  if (level !== undefined) {
+    for (let index = 1; index < length; index += 1) {
+      const previous = values[index - 1]
+      const current = values[index]
+      if (!Number.isFinite(previous) || !Number.isFinite(current)) {
+        continue
+      }
+      const crossed =
+        edge === 'rising'
+          ? previous < level && current >= level
+          : previous > level && current <= level
+      if (!crossed) {
+        continue
+      }
+      const denominator = current - previous
+      const ratio = denominator !== 0 ? (level - previous) / denominator : 0
+      const clamped = Math.min(1, Math.max(0, ratio))
+      return times[index - 1] + clamped * (times[index] - times[index - 1])
+    }
+    return null
+  }
+
+  let min = Number.POSITIVE_INFINITY
+  let max = Number.NEGATIVE_INFINITY
+  let count = 0
+  for (let index = 0; index < length; index += 1) {
+    const value = values[index]
+    if (!Number.isFinite(value)) {
+      continue
+    }
+    count += 1
+    if (value < min) min = value
+    if (value > max) max = value
+  }
+  const range = max - min
+  if (count < 2 || range <= Number.EPSILON * 64 * Math.max(Math.abs(min), Math.abs(max), 1)) {
+    return null
+  }
+  const threshold = (min + max) / 2
+  const hysteresis = range * 0.05
+  let armed = false
+  let previousTime = Number.NaN
+  let previousValue = Number.NaN
+  for (let index = 0; index < length; index += 1) {
+    const value = values[index]
+    if (!Number.isFinite(value)) {
+      armed = false
+      previousTime = Number.NaN
+      previousValue = Number.NaN
+      continue
+    }
+    const time = times[index]
+    if (edge === 'rising') {
+      if (!armed && value <= threshold - hysteresis) {
+        armed = true
+      }
+      if (
+        armed &&
+        Number.isFinite(previousValue) &&
+        previousValue < threshold &&
+        value >= threshold
+      ) {
+        const denominator = value - previousValue
+        const ratio = denominator > 0 ? (threshold - previousValue) / denominator : 0
+        return previousTime + ratio * (time - previousTime)
+      }
+    } else {
+      if (!armed && value >= threshold + hysteresis) {
+        armed = true
+      }
+      if (
+        armed &&
+        Number.isFinite(previousValue) &&
+        previousValue > threshold &&
+        value <= threshold
+      ) {
+        const denominator = value - previousValue
+        const ratio = denominator < 0 ? (threshold - previousValue) / denominator : 0
+        return previousTime + ratio * (time - previousTime)
+      }
+    }
+    previousTime = time
+    previousValue = value
+  }
+  return null
+}
+
+function resolveMetricWindow(
+  metric: TestbenchMetric,
+  series: ScenarioSeries,
+  totalTime: number,
+  resolveSignal: (spec: string) => string,
+): WindowResolution {
+  const config = metric.window
+  const missing = (note: string): WindowResolution => ({ window: null, note })
+  if (!config) {
+    const selected = selectWindow(series, 0, totalTime)
+    return selected ? { window: selected } : missing('测量窗口内没有采样点')
+  }
+  if (config.lastSeconds !== undefined) {
+    const from = Math.max(0, totalTime - config.lastSeconds)
+    const selected = selectWindow(series, from, totalTime)
+    return selected ? { window: selected } : missing('测量窗口内没有采样点')
+  }
+  if (config.lastCycles !== undefined) {
+    const fundamentalHz = config.fundamentalHz ?? metric.fundamentalHz
+    if (fundamentalHz === undefined) {
+      return missing('window.lastCycles 需要 fundamentalHz')
+    }
+    const from = Math.max(0, totalTime - config.lastCycles / fundamentalHz)
+    const selected = selectWindow(series, from, totalTime)
+    return selected ? { window: selected } : missing('测量窗口内没有采样点')
+  }
+  if (config.triggerOn) {
+    const triggerSpec = resolveSignal(config.triggerOn.signal)
+    const triggerValues = series.signals.get(triggerSpec)
+    if (!triggerValues) {
+      return missing(`找不到触发信号 ${config.triggerOn.signal}`)
+    }
+    const triggerTime = findTriggerTime(
+      series.times,
+      triggerValues,
+      config.triggerOn.edge ?? 'rising',
+      config.triggerOn.level,
+    )
+    if (triggerTime === null) {
+      return missing('触发窗口未在信号上找到指定边沿穿越')
+    }
+    const start = triggerTime + (config.offsetSeconds ?? 0)
+    const end = config.durationSeconds !== undefined ? start + config.durationSeconds : totalTime
+    if (end <= start) {
+      return missing('触发窗口为空')
+    }
+    const selected = selectWindow(series, start, end)
+    return selected ? { window: selected } : missing('测量窗口内没有采样点')
+  }
+  const from = config.fromSeconds ?? 0
+  const to = config.toSeconds ?? totalTime
+  if (to <= from) {
+    return missing('测量窗口为空')
+  }
+  const selected = selectWindow(series, from, to)
+  return selected ? { window: selected } : missing('测量窗口内没有采样点')
+}
+
+function alignWindowToCycles(
+  times: Float64Array,
+  indices: number[],
+  frequencyHz: number,
+): { times: Float64Array; indices: number[]; cycles: number } {
+  const length = times.length
+  if (length < 3 || !Number.isFinite(frequencyHz) || frequencyHz <= 0) {
+    return { times, indices, cycles: 0 }
+  }
+  const duration = times[length - 1] - times[0]
+  const cyclesRaw = duration * frequencyHz
+  if (cyclesRaw < 0.5) {
+    return { times, indices, cycles: 0 }
+  }
+  let cycles = Math.floor(cyclesRaw + 1e-9)
+  const fraction = cyclesRaw - cycles
+  const sampleStepCycles = Math.abs(times[1] - times[0]) * frequencyHz
+  if (fraction >= 1 - sampleStepCycles * 1.01 - 1e-9) {
+    cycles += 1
+  }
+  if (cycles < 1) {
+    return { times, indices, cycles: 0 }
+  }
+  const alignedDuration = cycles / frequencyHz
+  const targetStart = times[length - 1] - alignedDuration
+  if (targetStart <= times[0] + 1e-12) {
+    return { times, indices, cycles }
+  }
+  const newTimes: number[] = []
+  const newIndices: number[] = []
+  for (let index = 0; index < length; index += 1) {
+    if (times[index] >= targetStart - 1e-12) {
+      newTimes.push(times[index])
+      newIndices.push(indices[index])
+    }
+  }
+  if (newIndices.length < 2) {
+    return { times, indices, cycles: 0 }
+  }
+  return { times: Float64Array.from(newTimes), indices: newIndices, cycles }
+}
+
+interface PowerStats {
+  count: number
+  meanPower: number
+  voltageRms: number
+  currentRms: number
+}
+
+function computePowerStats(
+  voltage: ArrayLike<number>,
+  current: ArrayLike<number>,
+): PowerStats | null {
+  const length = Math.min(voltage.length, current.length)
+  let count = 0
+  let sumPower = 0
+  let sumVoltageSquares = 0
+  let sumCurrentSquares = 0
+  for (let index = 0; index < length; index += 1) {
+    const v = voltage[index]
+    const i = current[index]
+    if (!Number.isFinite(v) || !Number.isFinite(i)) {
+      continue
+    }
+    count += 1
+    sumPower += v * i
+    sumVoltageSquares += v * v
+    sumCurrentSquares += i * i
+  }
+  if (count === 0) {
+    return null
+  }
+  return {
+    count,
+    meanPower: sumPower / count,
+    voltageRms: Math.sqrt(Math.max(0, sumVoltageSquares / count)),
+    currentRms: Math.sqrt(Math.max(0, sumCurrentSquares / count)),
+  }
+}
+
+function normalizeDegrees(value: number): number {
+  let degrees = ((((value + 180) % 360) + 360) % 360) - 180
+  if (degrees === -180) {
+    degrees = 180
+  }
+  return degrees
+}
+
+function fundamentalAmplitudeValid(
+  analysis: ReturnType<typeof analyzeHarmonics>,
+  signal: ArrayLike<number>,
+): analysis is NonNullable<ReturnType<typeof analyzeHarmonics>> {
+  if (!analysis || !Number.isFinite(analysis.fundamentalAmplitude)) {
+    return false
+  }
+  const stats = finiteStats(signal)
+  if (!stats) {
+    return false
+  }
+  const maxAbs = Math.max(Math.abs(stats.min), Math.abs(stats.max))
+  return maxAbs > 0 && analysis.fundamentalAmplitude > maxAbs * 1e-9
+}
+
+function harmonicDetails(
+  analysis: NonNullable<ReturnType<typeof analyzeHarmonics>>,
+  limit = 5,
+): Array<Record<string, unknown>> {
+  return analysis.components
+    .filter((component) => component.order >= 2 && component.relativePercent !== null)
+    .slice()
+    .sort((left, right) => (right.relativePercent ?? 0) - (left.relativePercent ?? 0))
+    .slice(0, limit)
+    .map((component) => ({
+      order: component.order,
+      frequencyHz: component.frequencyHz,
+      amplitude: component.amplitude,
+      relativePercent: component.relativePercent,
+    }))
 }
 
 function computeMetricValue(
@@ -402,73 +691,295 @@ function computeMetricValue(
   totalTime: number,
   resolveSignal: (spec: string) => string,
 ): ComputedMetric {
-  const fromSeconds = metric.window?.fromSeconds ?? 0
-  const toSeconds = metric.window?.toSeconds ?? totalTime
-  if (toSeconds <= fromSeconds) {
-    return { value: null, note: '测量窗口为空' }
+  const resolution = resolveMetricWindow(metric, series, totalTime, resolveSignal)
+  if (!resolution.window) {
+    return { value: null, note: resolution.note ?? '测量窗口为空' }
   }
-  const window = selectWindow(series, fromSeconds, toSeconds)
-  if (!window) {
-    return { value: null, note: '测量窗口内没有采样点' }
+  let { times, indices } = resolution.window
+  let alignmentNote: string | undefined
+  const signalResolved = resolveSignal(metric.signal)
+
+  let fundamentalHz = metric.fundamentalHz ?? metric.window?.fundamentalHz
+  if (metric.type === 'phaseDifferenceDeg' && fundamentalHz === undefined) {
+    const initialSignal = pickValues(series, signalResolved, indices)
+    const detected = measureChannel(times, initialSignal).frequencyHz
+    if (detected !== null) {
+      fundamentalHz = detected
+    }
   }
-  const signal = pickValues(series, resolveSignal(metric.signal), window.indices)
+  const alignEnabled = ALIGN_TO_CYCLES_TYPES.has(metric.type) && metric.alignToCycles !== false
+  let alignedCycles: number | null = null
+  if (alignEnabled) {
+    if (fundamentalHz !== undefined) {
+      const aligned = alignWindowToCycles(times, indices, fundamentalHz)
+      times = aligned.times
+      indices = aligned.indices
+      alignedCycles = aligned.cycles
+      if (aligned.cycles === 0) {
+        alignmentNote = '有效窗口不足 1 个基波周期，未做整周期对齐'
+      }
+    } else if (metric.type === 'phaseDifferenceDeg') {
+      return { value: null, note: '无法检测基波频率，请指定 fundamentalHz' }
+    }
+  }
+
+  const effectiveWindow = {
+    fromSeconds: times[0] ?? 0,
+    toSeconds: times[times.length - 1] ?? 0,
+    sampleCount: times.length,
+    ...(alignedCycles !== null ? { cycles: alignedCycles } : {}),
+  }
+  const finish = (
+    value: number | null,
+    details: Record<string, unknown> = {},
+    caseNote?: string,
+  ): ComputedMetric => {
+    const note = caseNote ?? alignmentNote
+    return {
+      value,
+      ...(note ? { note } : {}),
+      details: { effectiveWindow, ...details },
+    }
+  }
+
+  const signal = pickValues(series, signalResolved, indices)
   const reference =
     metric.reference !== undefined
       ? referenceValues(
           series,
           typeof metric.reference === 'string' ? resolveSignal(metric.reference) : metric.reference,
-          window.indices,
+          indices,
         )
       : null
 
   switch (metric.type) {
     case 'first':
-      return { value: firstFinite(signal) }
+      return finish(firstFinite(signal))
     case 'final':
-      return { value: lastFinite(signal) }
+      return finish(lastFinite(signal))
     case 'min':
     case 'max':
     case 'mean':
     case 'rms':
     case 'peakToPeak':
-    case 'absoluteMax': {
+    case 'absoluteMax':
+    case 'acRms': {
       const stats = finiteStats(signal)
       if (!stats) {
-        return { value: null, note: '窗口内没有有效数值' }
+        return finish(null, {}, '窗口内没有有效数值')
       }
       switch (metric.type) {
         case 'min':
-          return { value: stats.min }
+          return finish(stats.min)
         case 'max':
-          return { value: stats.max }
+          return finish(stats.max)
         case 'mean':
-          return { value: stats.mean }
+          return finish(stats.mean)
         case 'rms':
-          return { value: stats.rms }
+          return finish(stats.rms)
         case 'peakToPeak':
-          return { value: stats.max - stats.min }
+          return finish(stats.max - stats.min)
         case 'absoluteMax':
-          return { value: Math.max(Math.abs(stats.min), Math.abs(stats.max)) }
+          return finish(Math.max(Math.abs(stats.min), Math.abs(stats.max)))
+        case 'acRms': {
+          const value = Math.sqrt(Math.max(0, stats.rms * stats.rms - stats.mean * stats.mean))
+          return finish(value, { rms: stats.rms, mean: stats.mean })
+        }
         default:
-          return { value: null }
+          return finish(null)
       }
     }
+    case 'frequencyHz':
+    case 'period': {
+      const measured = measureChannel(times, signal)
+      const value = metric.type === 'frequencyHz' ? measured.frequencyHz : measured.periodSeconds
+      return finish(
+        value,
+        {
+          method: 'midpoint-hysteresis',
+          frequencyHz: measured.frequencyHz,
+          periodSeconds: measured.periodSeconds,
+          min: measured.min,
+          max: measured.max,
+        },
+        value === null ? '无法估计频率（信号近似直流、幅值过低或不足两个周期）' : undefined,
+      )
+    }
+    case 'rmsRatio': {
+      if (!reference) {
+        return finish(null, {}, '缺少参考信号')
+      }
+      const signalStats = finiteStats(signal)
+      const referenceStats = finiteStats(reference)
+      if (!signalStats || !referenceStats) {
+        return finish(null, {}, '窗口内没有有效数值')
+      }
+      if (referenceStats.rms <= 0) {
+        return finish(null, {}, '参考信号 RMS 为 0，无法计算比例')
+      }
+      return finish(signalStats.rms / referenceStats.rms, {
+        signalRms: signalStats.rms,
+        referenceRms: referenceStats.rms,
+      })
+    }
+    case 'power':
+    case 'powerFactor': {
+      if (!metric.voltage || !metric.current) {
+        return finish(null, {}, '缺少 voltage 或 current 信号')
+      }
+      const voltage = pickValues(series, resolveSignal(metric.voltage), indices)
+      const current = pickValues(series, resolveSignal(metric.current), indices)
+      const stats = computePowerStats(voltage, current)
+      if (!stats) {
+        return finish(null, {}, '窗口内没有有效采样点')
+      }
+      if (metric.type === 'power') {
+        return finish(stats.meanPower, {
+          voltageRms: stats.voltageRms,
+          currentRms: stats.currentRms,
+          sampleCount: stats.count,
+        })
+      }
+      const apparentPower = stats.voltageRms * stats.currentRms
+      if (apparentPower <= 0 || !Number.isFinite(apparentPower)) {
+        return finish(null, {}, '电压或电流有效值为 0，无法计算功率因数')
+      }
+      return finish(stats.meanPower / apparentPower, {
+        activePower: stats.meanPower,
+        apparentPower,
+        voltageRms: stats.voltageRms,
+        currentRms: stats.currentRms,
+      })
+    }
+    case 'efficiency': {
+      if (!metric.input || !metric.output) {
+        return finish(null, {}, '缺少 input 或 output 电压 / 电流信号')
+      }
+      const inputVoltage = pickValues(series, resolveSignal(metric.input.voltage), indices)
+      const inputCurrent = pickValues(series, resolveSignal(metric.input.current), indices)
+      const outputVoltage = pickValues(series, resolveSignal(metric.output.voltage), indices)
+      const outputCurrent = pickValues(series, resolveSignal(metric.output.current), indices)
+      const inputStats = computePowerStats(inputVoltage, inputCurrent)
+      const outputStats = computePowerStats(outputVoltage, outputCurrent)
+      if (!inputStats || !outputStats) {
+        return finish(null, {}, '窗口内没有有效采样点')
+      }
+      if (Math.abs(inputStats.meanPower) < 1e-15) {
+        return finish(null, {}, '输入功率为 0，无法计算效率')
+      }
+      return finish(outputStats.meanPower / inputStats.meanPower, {
+        inputPower: inputStats.meanPower,
+        outputPower: outputStats.meanPower,
+        inputVoltageRms: inputStats.voltageRms,
+        inputCurrentRms: inputStats.currentRms,
+        outputVoltageRms: outputStats.voltageRms,
+        outputCurrentRms: outputStats.currentRms,
+      })
+    }
     case 'thd': {
-      if (metric.fundamentalHz === undefined) {
-        return { value: null, note: '缺少 fundamentalHz' }
+      if (fundamentalHz === undefined) {
+        return finish(null, {}, '缺少 fundamentalHz')
       }
-      const analysis = analyzeHarmonics(window.times, signal, metric.fundamentalHz)
+      const maxOrder = metric.maxOrder ?? 20
+      const analysis = analyzeHarmonics(times, signal, fundamentalHz, maxOrder)
       if (!analysis || analysis.thdPercent === null) {
-        return { value: null, note: '无法计算 THD（基波无效或采样不足）' }
+        return finish(null, {}, '无法计算 THD（基波无效或采样不足）')
       }
-      return { value: analysis.thdPercent }
+      return finish(analysis.thdPercent, {
+        fundamentalHz,
+        fundamentalAmplitude: analysis.fundamentalAmplitude,
+        fundamentalRms: analysis.fundamentalRms,
+        maxOrder,
+        harmonics: harmonicDetails(analysis),
+      })
+    }
+    case 'harmonicContent': {
+      if (fundamentalHz === undefined || metric.order === undefined) {
+        return finish(null, {}, '缺少 fundamentalHz 或 order')
+      }
+      const maxOrder = Math.max(metric.maxOrder ?? 20, metric.order)
+      const analysis = analyzeHarmonics(times, signal, fundamentalHz, maxOrder)
+      if (!analysis) {
+        return finish(null, {}, '采样不足或基波频率超出 Nyquist 限制')
+      }
+      const component = analysis.components.find((entry) => entry.order === metric.order)
+      if (!component) {
+        return finish(null, {}, `谐波次数 ${metric.order} 超出分析上限或 Nyquist 限制`)
+      }
+      if (component.relativePercent === null) {
+        return finish(null, {}, '基波无效，无法计算谐波含有率')
+      }
+      return finish(component.relativePercent, {
+        order: component.order,
+        frequencyHz: component.frequencyHz,
+        amplitude: component.amplitude,
+        relativePercent: component.relativePercent,
+        fundamentalHz,
+        fundamentalAmplitude: analysis.fundamentalAmplitude,
+      })
+    }
+    case 'harmonicFrequency': {
+      if (fundamentalHz === undefined) {
+        return finish(null, {}, '缺少 fundamentalHz')
+      }
+      const maxOrder = metric.maxOrder ?? 20
+      const minOrder = metric.minOrder ?? 2
+      if (minOrder > maxOrder) {
+        return finish(null, {}, 'minOrder 不能大于 maxOrder')
+      }
+      const analysis = analyzeHarmonics(times, signal, fundamentalHz, maxOrder)
+      if (!fundamentalAmplitudeValid(analysis, signal)) {
+        return finish(null, {}, '基波无效，无法分析谐波')
+      }
+      const candidates = analysis.components
+        .filter((component) => component.order >= minOrder && component.relativePercent !== null)
+        .slice()
+        .sort((left, right) => right.amplitude - left.amplitude)
+      if (candidates.length === 0) {
+        return finish(null, {}, '指定范围内没有可分析的谐波分量')
+      }
+      const dominant = candidates[0]
+      return finish(dominant.frequencyHz, {
+        order: dominant.order,
+        frequencyHz: dominant.frequencyHz,
+        amplitude: dominant.amplitude,
+        relativePercent: dominant.relativePercent,
+        fundamentalHz,
+        minOrder,
+        maxOrder,
+      })
+    }
+    case 'phaseDifferenceDeg': {
+      if (!reference) {
+        return finish(null, {}, '缺少参考信号')
+      }
+      if (fundamentalHz === undefined) {
+        return finish(null, {}, '缺少 fundamentalHz')
+      }
+      const signalAnalysis = analyzeHarmonics(times, signal, fundamentalHz, 1)
+      const referenceAnalysis = analyzeHarmonics(times, reference, fundamentalHz, 1)
+      if (
+        !fundamentalAmplitudeValid(signalAnalysis, signal) ||
+        !fundamentalAmplitudeValid(referenceAnalysis, reference)
+      ) {
+        return finish(null, {}, '信号或参考信号的基波幅值无效，无法计算相位差')
+      }
+      const signalPhase = signalAnalysis.components[0].phaseDeg
+      const referencePhase = referenceAnalysis.components[0].phaseDeg
+      const difference = normalizeDegrees(signalPhase - referencePhase)
+      return finish(difference, {
+        fundamentalHz,
+        signalPhaseDeg: signalPhase,
+        referencePhaseDeg: referencePhase,
+        differenceDeg: difference,
+      })
     }
     case 'rmsError':
     case 'maxAbsError':
     case 'meanError':
     case 'steadyStateError': {
       if (!reference) {
-        return { value: null, note: '缺少 reference' }
+        return finish(null, {}, '缺少 reference')
       }
       let count = 0
       let sum = 0
@@ -485,72 +996,78 @@ function computeMetricValue(
         sum += difference
         sumSquares += difference * difference
         const magnitude = Math.abs(difference)
-        if (magnitude > maxAbs) maxAbs = magnitude
+        if (magnitude > maxAbs) {
+          maxAbs = magnitude
+        }
       }
       if (count === 0) {
-        return { value: null, note: '窗口内没有有效数值' }
+        return finish(null, {}, '窗口内没有有效数值')
       }
       switch (metric.type) {
         case 'rmsError':
-          return { value: Math.sqrt(Math.max(0, sumSquares / count)) }
+          return finish(Math.sqrt(Math.max(0, sumSquares / count)))
         case 'maxAbsError':
-          return { value: maxAbs }
+          return finish(maxAbs)
         case 'meanError':
-          return { value: sum / count }
+          return finish(sum / count)
         case 'steadyStateError':
-          return { value: Math.abs(sum / count) }
+          return finish(Math.abs(sum / count))
         default:
-          return { value: null }
+          return finish(null)
       }
     }
     case 'overshoot': {
       if (!reference) {
-        return { value: null, note: '缺少 reference' }
+        return finish(null, {}, '缺少 reference')
       }
       const pair = resolveTargetPair(metric, signal, reference)
       const stats = finiteStats(signal)
       if (!pair || !stats) {
-        return { value: null, note: '窗口内没有有效数值' }
+        return finish(null, {}, '窗口内没有有效数值')
       }
       if (Math.abs(pair.delta) <= 1e-12) {
-        return { value: 0, note: '阶跃幅度为 0' }
+        return finish(0, { initial: pair.initial, target: pair.target }, '阶跃幅度为 0')
       }
       const excess =
         pair.delta > 0 ? Math.max(0, stats.max - pair.target) : Math.max(0, pair.target - stats.min)
-      return { value: (excess / Math.abs(pair.delta)) * 100 }
+      return finish((excess / Math.abs(pair.delta)) * 100, {
+        initial: pair.initial,
+        target: pair.target,
+        peak: pair.delta > 0 ? stats.max : stats.min,
+      })
     }
     case 'riseTime': {
       if (!reference) {
-        return { value: null, note: '缺少 reference' }
+        return finish(null, {}, '缺少 reference')
       }
       const pair = resolveTargetPair(metric, signal, reference)
       if (!pair) {
-        return { value: null, note: '窗口内没有有效数值' }
+        return finish(null, {}, '窗口内没有有效数值')
       }
       if (Math.abs(pair.delta) <= 1e-12) {
-        return { value: 0, note: '阶跃幅度为 0' }
+        return finish(0, { initial: pair.initial, target: pair.target }, '阶跃幅度为 0')
       }
       const rising = pair.delta > 0
       const level10 = pair.initial + 0.1 * pair.delta
       const level90 = pair.initial + 0.9 * pair.delta
-      const first = findCrossing(window.times, signal, 1, level10, rising)
+      const first = findCrossing(times, signal, 1, level10, rising)
       if (!first) {
-        return { value: null, note: '信号未到达 10% 阶跃位置' }
+        return finish(null, {}, '信号未到达 10% 阶跃位置')
       }
-      const second = findCrossing(window.times, signal, first.index, level90, rising)
+      const second = findCrossing(times, signal, first.index, level90, rising)
       if (!second) {
-        return { value: null, note: '信号未到达 90% 阶跃位置' }
+        return finish(null, {}, '信号未到达 90% 阶跃位置')
       }
-      const value = second.time - first.time
-      return { value: Math.max(0, value) }
+      const value = Math.max(0, second.time - first.time)
+      return finish(value, { initial: pair.initial, target: pair.target })
     }
     case 'settlingTime': {
       if (!reference) {
-        return { value: null, note: '缺少 reference' }
+        return finish(null, {}, '缺少 reference')
       }
       const pair = resolveTargetPair(metric, signal, reference)
       if (!pair) {
-        return { value: null, note: '窗口内没有有效数值' }
+        return finish(null, {}, '窗口内没有有效数值')
       }
       const band = metric.tolerance ?? (Math.abs(pair.delta) * (metric.tolerancePercent ?? 2)) / 100
       let lastOutside = -1
@@ -565,24 +1082,41 @@ function computeMetricValue(
         }
       }
       if (lastOutside < 0) {
-        return { value: 0 }
+        return finish(0, { initial: pair.initial, target: pair.target, band })
       }
       if (lastOutside >= signal.length - 1) {
-        return { value: null, note: '信号在窗口结束前未进入误差带' }
+        return finish(
+          null,
+          { initial: pair.initial, target: pair.target, band },
+          '信号在窗口结束前未进入误差带',
+        )
       }
-      return { value: window.times[lastOutside + 1] }
+      return finish(times[lastOutside + 1], {
+        initial: pair.initial,
+        target: pair.target,
+        band,
+      })
     }
     default:
-      return { value: null, note: `未知指标类型 ${String(metric.type)}` }
+      return finish(null, {}, `未知指标类型 ${String(metric.type)}`)
   }
 }
 
 function defaultUnit(type: TestbenchMetricType): string | undefined {
-  if (type === 'riseTime' || type === 'settlingTime') {
+  if (type === 'riseTime' || type === 'settlingTime' || type === 'period') {
     return 's'
   }
-  if (type === 'overshoot' || type === 'thd') {
+  if (type === 'overshoot' || type === 'thd' || type === 'harmonicContent') {
     return '%'
+  }
+  if (type === 'frequencyHz' || type === 'harmonicFrequency') {
+    return 'Hz'
+  }
+  if (type === 'phaseDifferenceDeg') {
+    return '°'
+  }
+  if (type === 'power') {
+    return 'W'
   }
   return undefined
 }
@@ -663,6 +1197,7 @@ function evaluateMetric(
       score: passed ? 1 : 0,
       excess,
       ...(computed.note ? { note: computed.note } : {}),
+      ...(computed.details ? { details: computed.details } : {}),
     },
     violations,
   }
@@ -712,11 +1247,23 @@ function runScenario(
 
   const resolveSignal = (spec: string): string => resolveSignalSpec(project, spec)
   const signalSpecs = new Set<string>()
-  for (const metric of testbench.metrics) {
-    signalSpecs.add(resolveSignal(metric.signal))
-    if (typeof metric.reference === 'string' && referenceMetricTypes.has(metric.type)) {
-      signalSpecs.add(resolveSignal(metric.reference))
+  const addSignalSpec = (spec: string | undefined): void => {
+    if (spec) {
+      signalSpecs.add(resolveSignal(spec))
     }
+  }
+  for (const metric of testbench.metrics) {
+    addSignalSpec(metric.signal)
+    if (typeof metric.reference === 'string') {
+      addSignalSpec(metric.reference)
+    }
+    addSignalSpec(metric.voltage)
+    addSignalSpec(metric.current)
+    addSignalSpec(metric.input?.voltage)
+    addSignalSpec(metric.input?.current)
+    addSignalSpec(metric.output?.voltage)
+    addSignalSpec(metric.output?.current)
+    addSignalSpec(metric.window?.triggerOn?.signal)
   }
   let resolved: RuntimeSignal[]
   try {
