@@ -7,7 +7,6 @@ import {
 import type {
   BlockInstance,
   ComponentDefinition,
-  ComponentPresentation,
   FunctionModuleDefinition,
 } from '../schema/project'
 import { estimateRenderedBlockHeight } from './blockHeight'
@@ -35,7 +34,7 @@ export interface ComponentFrameBlock {
   y: number
   width: number
   height: number
-  /** 嵌套组件同样以扁平模式展现时的递归布局。 */
+  /** 嵌套组件同样以扁平模式展开时的递归布局。 */
   nested?: ComponentFrameLayout
 }
 
@@ -45,28 +44,11 @@ export interface ComponentFrameLayout {
   headerHeight: number
   inputRailWidth: number
   outputRailWidth: number
+  /** 内部块坐标原点：取 min(0, 最小坐标)，保证非负坐标下拖拽时内部块坐标稳定。 */
+  origin: { x: number; y: number }
   /** 内部预览内容区域（相对组件框左上角）。 */
   preview: ComponentFramePreviewRect
   blocks: ComponentFrameBlock[]
-}
-
-export function resolveComponentPresentation(
-  component: Pick<ComponentDefinition, 'presentation'> | undefined,
-): ComponentPresentation {
-  return component?.presentation === 'flat' ? 'flat' : 'node'
-}
-
-/** 判断某块是否为以“扁平模式”展现的组件实例。 */
-export function isFlatComponentBlock(
-  block: BlockInstance,
-  components: ComponentDefinition[],
-): boolean {
-  if (block.type !== COMPONENT_BLOCK_TYPE) {
-    return false
-  }
-  const componentId = typeof block.params.componentId === 'string' ? block.params.componentId : ''
-  const component = findComponentDefinition(components, componentId)
-  return resolveComponentPresentation(component) === 'flat'
 }
 
 function blockIsTriggeredInGraph(
@@ -118,11 +100,7 @@ function computeFrameLayoutInternal(
     if (block.type === COMPONENT_BLOCK_TYPE) {
       const nestedId = typeof block.params.componentId === 'string' ? block.params.componentId : ''
       const nestedComponent = findComponentDefinition(components, nestedId)
-      if (
-        nestedComponent &&
-        resolveComponentPresentation(nestedComponent) === 'flat' &&
-        !stack.includes(nestedComponent.id)
-      ) {
+      if (nestedComponent && !stack.includes(nestedComponent.id)) {
         nested = computeFrameLayoutInternal(nestedComponent, {
           components,
           functionModules,
@@ -156,10 +134,11 @@ function computeFrameLayoutInternal(
     maxY = Math.max(maxY, block.position.y + height)
   }
 
+  const origin = placed.length > 0 ? { x: Math.min(0, minX), y: Math.min(0, minY) } : { x: 0, y: 0 }
   const contentWidth =
-    placed.length > 0 ? Math.max(maxX - minX, NODE_WIDTH) : FLAT_EMPTY_CONTENT_WIDTH
+    placed.length > 0 ? Math.max(maxX - origin.x, NODE_WIDTH) : FLAT_EMPTY_CONTENT_WIDTH
   const contentHeight =
-    placed.length > 0 ? Math.max(maxY - minY, NODE_HEIGHT) : FLAT_EMPTY_CONTENT_HEIGHT
+    placed.length > 0 ? Math.max(maxY - origin.y, NODE_HEIGHT) : FLAT_EMPTY_CONTENT_HEIGHT
   const bodyHeight = Math.max(contentHeight + FLAT_PADDING_Y * 2, railHeight + FLAT_PADDING_Y * 2)
   const preview: ComponentFramePreviewRect = {
     x: inputRailWidth + FLAT_PADDING_X,
@@ -168,8 +147,8 @@ function computeFrameLayoutInternal(
     height: contentHeight,
   }
   for (const entry of placed) {
-    entry.x = entry.x - minX + preview.x
-    entry.y = entry.y - minY + preview.y
+    entry.x = entry.x - origin.x + preview.x
+    entry.y = entry.y - origin.y + preview.y
   }
   return {
     width: inputRailWidth + FLAT_PADDING_X * 2 + contentWidth + outputRailWidth,
@@ -177,12 +156,13 @@ function computeFrameLayoutInternal(
     headerHeight: FLAT_HEADER_HEIGHT,
     inputRailWidth,
     outputRailWidth,
+    origin,
     preview,
     blocks: placed,
   }
 }
 
-/** 计算组件以扁平模式展现时的画布框尺寸与内部预览布局（支持组件嵌套）。 */
+/** 计算组件以扁平模式展现时的画布框尺寸与内部布局（支持组件嵌套）。 */
 export function computeComponentFrameLayout(
   component: ComponentDefinition,
   options: {
@@ -199,16 +179,20 @@ export function computeComponentFrameLayout(
   })
 }
 
-/** 组件实例块在画布上的实际占用尺寸：扁平模式使用展开框尺寸，其余使用标准节点尺寸。 */
+/** 组件实例块在画布上的实际占用尺寸：开启扁平模式时使用展开框尺寸，否则使用标准节点尺寸。 */
 export function componentBlockSize(
   block: BlockInstance,
   components: ComponentDefinition[],
-  options: { includeDone?: boolean; functionModules?: FunctionModuleDefinition[] } = {},
+  options: {
+    includeDone?: boolean
+    functionModules?: FunctionModuleDefinition[]
+    flatMode?: boolean
+  } = {},
 ): { width: number; height: number; layout?: ComponentFrameLayout } {
-  if (block.type === COMPONENT_BLOCK_TYPE) {
+  if (options.flatMode && block.type === COMPONENT_BLOCK_TYPE) {
     const componentId = typeof block.params.componentId === 'string' ? block.params.componentId : ''
     const component = findComponentDefinition(components, componentId)
-    if (component && resolveComponentPresentation(component) === 'flat') {
+    if (component) {
       const layout = computeComponentFrameLayout(component, {
         components,
         functionModules: options.functionModules,

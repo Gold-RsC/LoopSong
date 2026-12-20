@@ -12,6 +12,7 @@ import { computeAutoLayout } from '../layout/autoLayout'
 import { createId, semanticBaseFromId, toSnakeCaseId, uniqueSemanticId } from '../lib/id'
 import {
   createEmptyProject,
+  isFlatModeEnabled,
   type BlockInstance,
   type ComponentDefinition,
   type ComponentParam,
@@ -120,6 +121,7 @@ export interface ProjectState {
   loadProject: (project: Project) => void
   newProject: () => void
   setGlobal: (patch: Partial<Project['global']>) => void
+  setFlatMode: (enabled: boolean) => void
   setMetaName: (name: string) => void
   markProjectSaved: (updatedAt: string) => void
   enterComponent: (componentId: string) => void
@@ -157,7 +159,7 @@ export interface ProjectState {
     { ok: true; componentId: string } | { ok: false; error: string }
   updateComponentMeta: (
     id: string,
-    patch: Partial<Pick<ComponentDefinition, 'name' | 'description' | 'presentation'>>,
+    patch: Partial<Pick<ComponentDefinition, 'name' | 'description'>>,
   ) => void
   addComponentPort: (componentId: string, direction: 'input' | 'output') => string | null
   removeComponentPort: (componentId: string, direction: 'input' | 'output', portId: string) => void
@@ -241,8 +243,49 @@ export function currentGraphOf(project: Project, editStack: string[]): CurrentGr
   return { blocks: project.blocks, connections: project.connections, component: null }
 }
 
+interface GraphDraft {
+  blocks: Draft<BlockInstance>[]
+  connections: Draft<Connection>[]
+  component?: Draft<ComponentDefinition>
+}
+
+function splitScopedId(id: string): { scope: string[]; localId: string } {
+  const parts = id.split('::')
+  return { scope: parts.slice(0, -1), localId: parts[parts.length - 1] }
+}
+
+function scopeKeyOf(scope: string[]): string {
+  return scope.join('::')
+}
+
+function resolveScopedGraphDraft(
+  state: Draft<ProjectState>,
+  scope: string[],
+): GraphDraft | undefined {
+  if (scope.length === 0) {
+    return currentGraph(state)
+  }
+  let graph: GraphDraft = currentGraph(state)
+  for (const segment of scope) {
+    const instance = graph.blocks.find((block) => block.id === segment)
+    if (!instance || instance.type !== COMPONENT_BLOCK_TYPE) {
+      return undefined
+    }
+    const componentId =
+      typeof instance.params.componentId === 'string' ? instance.params.componentId : ''
+    const component = state.project.components.find((entry) => entry.id === componentId)
+    if (!component) {
+      return undefined
+    }
+    graph = component
+  }
+  return graph
+}
+
 function findBlock(state: Draft<ProjectState>, id: string): Draft<BlockInstance> | undefined {
-  return currentGraph(state).blocks.find((block) => block.id === id)
+  const { scope, localId } = splitScopedId(id)
+  const graph = resolveScopedGraphDraft(state, scope)
+  return graph?.blocks.find((block) => block.id === localId)
 }
 
 interface GraphLike {
@@ -352,28 +395,51 @@ export const useProjectStore = create<ProjectState>()(
       if (ids.length === 0) {
         return
       }
-      const removing = new Set(ids)
       set((state) => {
         pushHistory(state)
-        const graph = currentGraph(state)
-        const removedConnections = new Set(
-          graph.connections
-            .filter(
-              (connection) =>
-                removing.has(connection.from.blockId) || removing.has(connection.to.blockId),
-            )
-            .map((connection) => connection.id),
-        )
-        graph.blocks = graph.blocks.filter((block) => !removing.has(block.id))
-        graph.connections = graph.connections.filter(
-          (connection) => !removedConnections.has(connection.id),
-        )
-        state.selectedBlockIds = state.selectedBlockIds.filter((id) => !removing.has(id))
-        if (state.selectedConnectionId && removedConnections.has(state.selectedConnectionId)) {
-          state.selectedConnectionId = null
+        const groups = new Map<string, { scope: string[]; localIds: Set<string> }>()
+        for (const id of ids) {
+          const { scope, localId } = splitScopedId(id)
+          const key = scopeKeyOf(scope)
+          const group = groups.get(key) ?? { scope, localIds: new Set<string>() }
+          group.localIds.add(localId)
+          groups.set(key, group)
         }
-        if (state.pendingConnection && removing.has(state.pendingConnection.blockId)) {
-          state.pendingConnection = null
+        for (const [key, group] of groups) {
+          const graph = resolveScopedGraphDraft(state, group.scope)
+          if (!graph) {
+            continue
+          }
+          const removing = group.localIds
+          const removedConnectionIds = new Set(
+            graph.connections
+              .filter(
+                (connection) =>
+                  removing.has(connection.from.blockId) || removing.has(connection.to.blockId),
+              )
+              .map((connection) => connection.id),
+          )
+          graph.blocks = graph.blocks.filter((block) => !removing.has(block.id))
+          graph.connections = graph.connections.filter(
+            (connection) => !removedConnectionIds.has(connection.id),
+          )
+          const matchesGroup = (scopedId: string): boolean => {
+            const parsed = splitScopedId(scopedId)
+            return scopeKeyOf(parsed.scope) === key && removing.has(parsed.localId)
+          }
+          state.selectedBlockIds = state.selectedBlockIds.filter((id) => !matchesGroup(id))
+          if (state.selectedConnectionId) {
+            const parsed = splitScopedId(state.selectedConnectionId)
+            if (scopeKeyOf(parsed.scope) === key && removedConnectionIds.has(parsed.localId)) {
+              state.selectedConnectionId = null
+            }
+          }
+          if (state.pendingConnection) {
+            const parsed = splitScopedId(state.pendingConnection.blockId)
+            if (scopeKeyOf(parsed.scope) === key && removing.has(parsed.localId)) {
+              state.pendingConnection = null
+            }
+          }
         }
       })
     },
@@ -420,6 +486,7 @@ export const useProjectStore = create<ProjectState>()(
           graph.connections,
           state.project.components,
           state.project.functionModules ?? [],
+          { flatMode: isFlatModeEnabled(state.project) },
         )
         for (const block of graph.blocks) {
           const position = positions.get(block.id)
@@ -474,9 +541,27 @@ export const useProjectStore = create<ProjectState>()(
 
     addConnection: (connection) => {
       set((state) => {
+        const source = splitScopedId(connection.from.blockId)
+        const target = splitScopedId(connection.to.blockId)
+        const sourceScope = scopeKeyOf(source.scope)
+        const targetScope = scopeKeyOf(target.scope)
+        if (sourceScope !== targetScope) {
+          return
+        }
+        const graph = resolveScopedGraphDraft(state, source.scope)
+        if (!graph) {
+          return
+        }
         pushHistory(state)
-        currentGraph(state).connections.push(connection)
-        state.selectedConnectionId = connection.id
+        const localConnection: Connection = {
+          ...connection,
+          from: { blockId: source.localId, port: connection.from.port },
+          to: { blockId: target.localId, port: connection.to.port },
+        }
+        graph.connections.push(localConnection)
+        state.selectedConnectionId = sourceScope
+          ? `${sourceScope}::${connection.id}`
+          : connection.id
         state.selectedBlockIds = []
       })
     },
@@ -485,54 +570,71 @@ export const useProjectStore = create<ProjectState>()(
       if (ids.length === 0) {
         return
       }
-      const removing = new Set(ids)
       set((state) => {
         pushHistory(state)
-        const graph = currentGraph(state)
-        const removedTriggerTargets: string[] = []
-        let remaining = graph.connections.filter((connection) => {
-          if (!removing.has(connection.id)) {
-            return true
-          }
-          if (connection.to.port === COMPONENT_TRIGGER_PORT_ID) {
-            removedTriggerTargets.push(connection.to.blockId)
-          }
-          return false
-        })
-        // 断开 __trigger 后节点回到根作用域，其 __done 已不存在：自动清理下游连线；
-        // 若清理使下游也失去触发来源，继续连锁清理其 __done 下游。
-        const queue = [...removedTriggerTargets]
-        const processed = new Set<string>()
-        while (queue.length > 0) {
-          const owner = queue.shift() as string
-          if (processed.has(owner)) {
+        const groups = new Map<string, { scope: string[]; localIds: Set<string> }>()
+        for (const id of ids) {
+          const { scope, localId } = splitScopedId(id)
+          const key = scopeKeyOf(scope)
+          const group = groups.get(key) ?? { scope, localIds: new Set<string>() }
+          group.localIds.add(localId)
+          groups.set(key, group)
+        }
+        for (const [key, group] of groups) {
+          const graph = resolveScopedGraphDraft(state, group.scope)
+          if (!graph) {
             continue
           }
-          processed.add(owner)
-          if (
-            remaining.some(
-              (connection) =>
-                connection.to.blockId === owner && connection.to.port === COMPONENT_TRIGGER_PORT_ID,
-            )
-          ) {
-            continue
-          }
-          const next: typeof remaining = []
-          for (const connection of remaining) {
-            if (connection.from.blockId === owner && connection.from.port === '__done') {
-              removing.add(connection.id)
-              if (connection.to.port === COMPONENT_TRIGGER_PORT_ID) {
-                queue.push(connection.to.blockId)
+          const removing = new Set(group.localIds)
+          const removedTriggerTargets: string[] = []
+          let remaining = graph.connections.filter((connection) => {
+            if (!removing.has(connection.id)) {
+              return true
+            }
+            if (connection.to.port === COMPONENT_TRIGGER_PORT_ID) {
+              removedTriggerTargets.push(connection.to.blockId)
+            }
+            return false
+          })
+          // 断开 __trigger 后节点回到根作用域，其 __done 已不存在：自动清理下游连线；
+          // 若清理使下游也失去触发来源，继续连锁清理其 __done 下游。
+          const queue = [...removedTriggerTargets]
+          const processed = new Set<string>()
+          while (queue.length > 0) {
+            const owner = queue.shift() as string
+            if (processed.has(owner)) {
+              continue
+            }
+            processed.add(owner)
+            if (
+              remaining.some(
+                (connection) =>
+                  connection.to.blockId === owner &&
+                  connection.to.port === COMPONENT_TRIGGER_PORT_ID,
+              )
+            ) {
+              continue
+            }
+            const next: typeof remaining = []
+            for (const connection of remaining) {
+              if (connection.from.blockId === owner && connection.from.port === '__done') {
+                removing.add(connection.id)
+                if (connection.to.port === COMPONENT_TRIGGER_PORT_ID) {
+                  queue.push(connection.to.blockId)
+                }
+              } else {
+                next.push(connection)
               }
-            } else {
-              next.push(connection)
+            }
+            remaining = next
+          }
+          graph.connections = remaining
+          if (state.selectedConnectionId) {
+            const parsed = splitScopedId(state.selectedConnectionId)
+            if (scopeKeyOf(parsed.scope) === key && removing.has(parsed.localId)) {
+              state.selectedConnectionId = null
             }
           }
-          remaining = next
-        }
-        graph.connections = remaining
-        if (state.selectedConnectionId && removing.has(state.selectedConnectionId)) {
-          state.selectedConnectionId = null
         }
       })
     },
@@ -930,9 +1032,10 @@ export const useProjectStore = create<ProjectState>()(
 
     updateGetterOutputs: (id, outputs) => {
       set((state) => {
-        const graph = currentGraph(state)
-        const block = graph.blocks.find((entry) => entry.id === id)
-        if (!block || block.type !== FUNCTION_CALL_BLOCK_TYPE) {
+        const parsed = splitScopedId(id)
+        const graph = resolveScopedGraphDraft(state, parsed.scope)
+        const block = graph?.blocks.find((entry) => entry.id === parsed.localId)
+        if (!graph || !block || block.type !== FUNCTION_CALL_BLOCK_TYPE) {
           return
         }
         const resolved = resolveFunctionCall(block, state.project.functionModules ?? [])
@@ -950,7 +1053,8 @@ export const useProjectStore = create<ProjectState>()(
             graph.connections
               .filter(
                 (connection) =>
-                  connection.from.blockId === id && removedPorts.has(connection.from.port),
+                  connection.from.blockId === parsed.localId &&
+                  removedPorts.has(connection.from.port),
               )
               .map((connection) => connection.id),
           )
@@ -958,11 +1062,14 @@ export const useProjectStore = create<ProjectState>()(
             graph.connections = graph.connections.filter(
               (connection) => !removedConnectionIds.has(connection.id),
             )
-            if (
-              state.selectedConnectionId &&
-              removedConnectionIds.has(state.selectedConnectionId)
-            ) {
-              state.selectedConnectionId = null
+            if (state.selectedConnectionId) {
+              const selected = splitScopedId(state.selectedConnectionId)
+              if (
+                scopeKeyOf(selected.scope) === scopeKeyOf(parsed.scope) &&
+                removedConnectionIds.has(selected.localId)
+              ) {
+                state.selectedConnectionId = null
+              }
             }
           }
         }
@@ -1305,13 +1412,6 @@ export const useProjectStore = create<ProjectState>()(
         const previousName = component.name
         component.name = patch.name ?? component.name
         component.description = patch.description ?? component.description
-        if (patch.presentation !== undefined) {
-          if (patch.presentation === 'node') {
-            delete component.presentation
-          } else {
-            component.presentation = patch.presentation
-          }
-        }
         if (component.name !== previousName) {
           for (const graph of allGraphs(state.project)) {
             for (const block of graph.blocks) {
@@ -1556,6 +1656,17 @@ export const useProjectStore = create<ProjectState>()(
       set((state) => {
         pushHistory(state)
         state.project.global = { ...state.project.global, ...patch }
+      })
+    },
+
+    setFlatMode: (enabled) => {
+      set((state) => {
+        pushHistory(state)
+        if (enabled) {
+          state.project.flatMode = true
+        } else {
+          delete state.project.flatMode
+        }
       })
     },
 

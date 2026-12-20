@@ -122,18 +122,12 @@ export const functionInstanceConfigSchema = z.object({
   initArgs: z.record(z.string(), z.unknown()).default({}),
 })
 
-export const componentPresentationSchema = z.enum(['node', 'flat'])
-
-export type ComponentPresentation = z.infer<typeof componentPresentationSchema>
-
 export const componentDefinitionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(120),
   description: z.string().max(1000).default(''),
   libraryId: z.string().min(1).max(100).optional(),
   libraryName: z.string().min(1).max(120).optional(),
-  /** 画布展现形式：node（折叠节点，默认）或 group（展开为分组区域显示内部图）。 */
-  presentation: componentPresentationSchema.optional(),
   inputs: z.array(componentPortSchema),
   outputs: z.array(componentPortSchema),
   params: z.array(componentParamSchema),
@@ -151,6 +145,8 @@ export const projectSchema = z
     components: z.array(componentDefinitionSchema).default([]),
     functionModules: z.array(functionModuleSchema).optional(),
     functionInstances: z.array(functionInstanceConfigSchema).optional(),
+    /** 扁平模式：开启后画布上的组件以扁平框展开显示可交互的内部结构。 */
+    flatMode: z.boolean().optional(),
     /** 信号别名：别名 -> 运行时信号 blockId.port / inst::inner.port。 */
     signals: z.record(z.string(), z.string().min(1)).optional(),
     /** 可选的设计目标 / 测试台：供命令行评估与 AI 调参使用，不影响正常仿真。 */
@@ -189,6 +185,11 @@ export type { TestbenchConfig, TestbenchMetric, TestbenchScenario } from './test
 export type ProjectMeta = z.infer<typeof projectMetaSchema>
 export type GlobalConfig = z.infer<typeof globalSchema>
 export type Project = z.infer<typeof projectSchema>
+
+/** 工程是否开启组件扁平模式。 */
+export function isFlatModeEnabled(project: Pick<Project, 'flatMode'> | undefined): boolean {
+  return project?.flatMode === true
+}
 
 export function createEmptyProject(name = '未命名工程'): Project {
   const now = new Date().toISOString()

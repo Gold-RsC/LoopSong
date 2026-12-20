@@ -3,7 +3,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { hydrateBuiltinProject } from '../../components/hydrate'
 import { computeAutoLayout } from '../../layout/autoLayout'
-import { decodeProject, encodeProject, ProjectFormatError } from '../../schema/project'
+import {
+  decodeProject,
+  encodeProject,
+  isFlatModeEnabled,
+  ProjectFormatError,
+} from '../../schema/project'
 import type { CliOptions } from '../options/types'
 
 function writeProjectFile(path: string, content: string): boolean {
@@ -33,6 +38,7 @@ export function runAutoLayoutMode(options: CliOptions): number {
   }
 
   const hydrated = hydrateBuiltinProject(original)
+  const flatMode = isFlatModeEnabled(original)
   const functionModules = hydrated.functionModules ?? []
   const workingComponents = structuredClone(hydrated.components)
   const workingById = new Map(workingComponents.map((component) => [component.id, component]))
@@ -62,6 +68,7 @@ export function runAutoLayoutMode(options: CliOptions): number {
       working.connections,
       workingComponents,
       functionModules,
+      { flatMode },
     )
     for (const block of working.blocks) {
       const position = positions.get(block.id)
@@ -87,6 +94,7 @@ export function runAutoLayoutMode(options: CliOptions): number {
     hydrated.connections,
     workingComponents,
     functionModules,
+    { flatMode },
   )
   for (const block of original.blocks) {
     const position = topPositions.get(block.id)

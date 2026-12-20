@@ -22,12 +22,12 @@ function projectWith(overrides: Record<string, unknown> = {}): Record<string, un
       updatedAt: '2026-12-20T00:00:00.000Z',
     },
     global: { tickRate: 1000, mode: 'realtime' },
+    flatMode: true,
     components: [
       {
         id: 'inner_group',
         name: '扁平组件',
         description: '',
-        presentation: 'flat',
         inputs: [{ id: 'x', label: 'x' }],
         outputs: [{ id: 'y', label: 'y' }],
         params: [],

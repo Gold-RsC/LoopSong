@@ -18,7 +18,6 @@ function gainComponent(overrides: Partial<ComponentDefinition> = {}): ComponentD
     id: 'gain_group',
     name: '增益分组',
     description: '',
-    presentation: 'flat',
     inputs: [{ id: 'x', label: '输入 x' }],
     outputs: [{ id: 'y', label: '输出 y' }],
     params: [{ id: 'k', label: '增益', kind: 'number', defaultValue: 2 }],
@@ -68,6 +67,7 @@ function makeProject(
       updatedAt: '2026-12-20T00:00:00.000Z',
     },
     global: { tickRate: 1000, mode: 'realtime' },
+    flatMode: true,
     blocks,
     connections,
     components,
@@ -100,7 +100,7 @@ describe('组件以分组形式展现', () => {
     const component = gainComponent()
     const layout = computeComponentFrameLayout(component)
     expect(layout.width).toBe(84 + 14 + (600 + NODE_WIDTH) + 14 + 84)
-    expect(layout.height).toBe(32 + NODE_HEIGHT + 14 * 2)
+    expect(layout.height).toBe(32 + (80 + 132) + 14 * 2)
     expect(layout.blocks.map((entry) => entry.block.id)).toEqual(['in_x', 'gain', 'out_y'])
 
     const nestedOuter: ComponentDefinition = {
@@ -160,15 +160,21 @@ describe('组件以分组形式展现', () => {
       { id: 'c2', from: { blockId: 'cg_1', port: 'y' }, to: { blockId: 'after', port: 'u' } },
     ]
     // 初始位置下展开分组会与 after 重叠，布局审计应报告
-    const before = auditGraphLayout(blocks, connections, '分组测试', { components: [component] })
+    const before = auditGraphLayout(blocks, connections, '分组测试', {
+      components: [component],
+      flatMode: true,
+    })
     expect(before.some((issue) => issue.kind === 'overlap')).toBe(true)
 
-    const positions = computeAutoLayout(blocks, connections, [component])
+    const positions = computeAutoLayout(blocks, connections, [component], [], { flatMode: true })
     const placed = blocks.map((block) => ({ ...block, position: positions.get(block.id)! }))
-    expect(auditGraphLayout(placed, connections, '分组测试', { components: [component] })).toEqual(
-      [],
-    )
-    const cgSize = componentBlockSize(blocks[1], [component])
+    expect(
+      auditGraphLayout(placed, connections, '分组测试', {
+        components: [component],
+        flatMode: true,
+      }),
+    ).toEqual([])
+    const cgSize = componentBlockSize(blocks[1], [component], { flatMode: true })
     expect(cgSize.layout).toBeDefined()
     const placedCg = placed.find((block) => block.id === 'cg_1')!
     for (const other of placed.filter((block) => block.id !== 'cg_1')) {
@@ -200,12 +206,17 @@ describe('组件以分组形式展现', () => {
         params: { componentId: 'gain_group', k: 2 },
       },
     ]
-    const twoPositions = computeAutoLayout(twoGroups, [], [component])
+    const twoPositions = computeAutoLayout(twoGroups, [], [component], [], { flatMode: true })
     const twoPlaced = twoGroups.map((block) => ({
       ...block,
       position: twoPositions.get(block.id)!,
     }))
-    expect(auditGraphLayout(twoPlaced, [], '双分组', { components: [component] })).toEqual([])
+    expect(
+      auditGraphLayout(twoPlaced, [], '双分组', {
+        components: [component],
+        flatMode: true,
+      }),
+    ).toEqual([])
   })
 
   it('组件参数、输入输出在扁平模式下保持可覆盖与正确映射', () => {
@@ -293,7 +304,6 @@ describe('组件以分组形式展现', () => {
       id: 'outer_group',
       name: '外层分组',
       description: '',
-      presentation: 'flat',
       inputs: [{ id: 'x', label: '输入 x' }],
       outputs: [{ id: 'y', label: '输出 y' }],
       params: [{ id: 'k', label: '外层增益', kind: 'number', defaultValue: 2 }],

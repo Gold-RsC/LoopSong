@@ -12,7 +12,7 @@
 - 内置函数库的 id、接口、参数、默认值、方法签名，或新增 / 删除函数对象模块；
 - 触发、反馈、单位延迟、constexpr、导入解析等仿真语义；
 - 便捷导入字段（如 `componentId`、`moduleId`、旧 `userFunction` 的 `functionId`）或迁移规则；
-- 组件 `presentation: "node" | "flat"` 扁平模式（含扁平组件框不重叠布局规则）或 `signals` 信号别名规则；
+- 工程 `flatMode` 组件扁平模式开关（含扁平组件框不重叠布局规则）或 `signals` 信号别名规则；
 - `testbench` 字段、事件（`at / when / after`）、全部指标类型（含 `expression` / 跨工况 / 保护与恢复）、窗口与评估规则，或命令行 `--evaluate` / `--sweep` / `--events` / `--at-tick` / `--at-seconds` / `--summary` / `--trace` / `--validate` / `--list-*` / `--describe-block` 的参数与输出结构（同步 `references/tuning.md` 与 `references/cli.md`）；
 - 自定义函数对象源码静态校验规则（`acorn` 导出 / 参数数量 / getter 字段检查）；
 - `examples/` 中示例工程与预期输出。

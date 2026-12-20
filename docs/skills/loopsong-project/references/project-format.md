@@ -123,6 +123,7 @@
 | `components`               | 自定义组件定义数组；可省略，默认 `[]`。内置组件定义可省略，导入时自动补齐。                                                                                                                                                                                                                    |
 | `functionModules`          | 可选，函数对象模块定义数组；引用 `builtin.module.*` 的内置模块可省略并在导入时自动补齐。自定义函数对象必须写在这里。                                                                                                                                                                           |
 | `functionInstances`        | 可选，对象实例初始化参数配置数组 `{id, moduleId, initArgs}`；`id` 对应 `functionCall.params.instanceId`，`moduleId` 对应 `params.moduleId`；缺省时使用模块 `params` 的默认值。                                                                                                                 |
+| `flatMode`                 | 可选布尔值，缺省 `false`；开启组件扁平模式：画布上组件实例以轻量虚线框展开显示真实可交互的内部节点、端口与连线（支持嵌套），可在工程设置中开关；不影响仿真语义。                                                                                                                               |
 | `testbench`                | 可选，设计目标 / 测试台配置：`{ name?, description?, seconds?, ticks?, scenarios?, metrics }`，供命令行 `eval evaluate` / `eval sweep` 与 AI 调参使用；不影响正常仿真。字段与指标类型详见 [`testbench/overview.md`](testbench/overview.md) 与 [`testbench/metrics.md`](testbench/metrics.md)。 |
 | `signals`                  | 可选，信号别名映射 `{ "别名": "blockId.port" }`（如 `{ "Uo": "plant.v_out" }`）；别名只允许字母 / 数字 / 下划线且不以数字开头，目标为运行时信号 id；CLI、testbench 指标与表达式可引用别名。                                                                                                    |
 
@@ -136,7 +137,7 @@ ID 规则（唯一标识用英文，中文只做显示名）：
 - 组件参数 ID 不能叫 `componentId`；组件接口 ID 不能使用保留系统端口名 `__trigger` / `__done`。
 - 函数对象模块 ID 在 `functionModules` 中唯一，自定义模块不要以 `builtin.` 开头（内置模块保留 `builtin.module.*` 命名空间）；同一模块内方法名唯一；同一方法内端口 ID 唯一且不能使用保留系统端口名 `__trigger` / `__done`；getter 字段 ID 唯一且不能使用这两个保留名，也不能使用 `data_ready`（就绪标志只能由函数体内的 `dataReady()` 特殊方法读取并清除，通用 getter 禁止声明或读取）；模块 `params` 的 ID 唯一且不能叫 `componentId` / `functionDefinition`。
 - 界面新建元件 / 组件 / 函数对象会自动生成 `gain_1`、`component_1`、`function_1`、`pi_update_1` 这类英文唯一标识；旧工程已有的 ASCII 标识保持兼容，校验会对包含中文或空格的元素 `id` 给出警告。
-- 旧工程中遗留的 `groups`、`group`、`role`、`comment` 与顶层 `presentation` 展示模式字段会在加载时忽略并丢弃，不需要手动删除；需要在画布上以分组样式展示组件内部图时使用 `presentation: "flat"` 的组件（见 `components.md`）。
+- 旧工程中遗留的 `groups`、`group`、`role`、`comment`、顶层 `presentation` 展示模式与组件级 `presentation` 字段会在加载时忽略并丢弃，不需要手动删除；需要在画布上以分组样式展示组件内部图时，把工程 `flatMode` 设为 `true`（或在工程设置中开启扁平模式，见 `components.md`）。
 
 ---
 

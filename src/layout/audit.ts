@@ -1,11 +1,12 @@
 import { COMPONENT_INPUT_TYPE, COMPONENT_OUTPUT_TYPE } from '../components/definitions'
 import { COMPONENT_TRIGGER_PORT_ID } from '../components/definitions'
-import type {
-  BlockInstance,
-  ComponentDefinition,
-  Connection,
-  FunctionModuleDefinition,
-  Project,
+import {
+  isFlatModeEnabled,
+  type BlockInstance,
+  type ComponentDefinition,
+  type Connection,
+  type FunctionModuleDefinition,
+  type Project,
 } from '../schema/project'
 import { estimateBlockSize } from './blockSize'
 
@@ -29,6 +30,8 @@ export interface LayoutAuditOptions {
   components?: ComponentDefinition[]
   /** 用于解析函数调用节点尺寸。 */
   functionModules?: FunctionModuleDefinition[]
+  /** 组件是否以扁平模式展开并按展开框估算尺寸。 */
+  flatMode?: boolean
 }
 
 const DEFAULT_OPTIONS = {
@@ -59,6 +62,7 @@ function boxesOf(
     const estimate = estimateBlockSize(block, components, {
       includeDone: triggeredIds.has(block.id),
       functionModules,
+      flatMode: options.flatMode,
     })
     return {
       id: block.id,
@@ -151,6 +155,7 @@ export function auditProjectLayout(
     ...options,
     components: project.components,
     functionModules: project.functionModules ?? [],
+    flatMode: options.flatMode ?? isFlatModeEnabled(project),
   }
   const issues = auditGraphLayout(
     project.blocks,
@@ -178,6 +183,7 @@ export function auditComponentLayout(
   return auditGraphLayout(component.blocks, component.connections, `组件「${component.name}」`, {
     ...options,
     components: options.components ?? [component],
+    flatMode: options.flatMode ?? false,
   })
 }
 

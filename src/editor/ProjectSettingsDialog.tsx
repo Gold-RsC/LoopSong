@@ -16,12 +16,14 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
   const dialogRef = useDialogFocus<HTMLDivElement>()
   const project = useProjectStore((state) => state.project)
   const setGlobal = useProjectStore((state) => state.setGlobal)
+  const setFlatMode = useProjectStore((state) => state.setFlatMode)
   const setMetaName = useProjectStore((state) => state.setMetaName)
   const running = useEngineStore((state) => state.status.running)
 
   const [name, setName] = useState(project.meta.name)
   const [tickRate, setTickRate] = useState(String(project.global.tickRate))
   const [mode, setMode] = useState(project.global.mode)
+  const [flatMode, setFlatModeState] = useState(project.flatMode === true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -49,6 +51,9 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
       setMetaName(trimmed)
     }
     setGlobal({ tickRate: rate, mode })
+    if ((project.flatMode === true) !== flatMode) {
+      setFlatMode(flatMode)
+    }
     onClose()
   }
 
@@ -121,6 +126,22 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
                 <option value="realtime">实时（1 s 仿真 ≤ 1 s 墙钟）</option>
                 <option value="max">尽快（可超过实时）</option>
               </select>
+            </span>
+          </label>
+
+          <label className="field-row">
+            <span className="field-label">扁平模式</span>
+            <span className="field-control">
+              <input
+                type="checkbox"
+                aria-label="扁平模式"
+                checked={flatMode}
+                disabled={running}
+                onChange={(event) => setFlatModeState(event.target.checked)}
+              />
+            </span>
+            <span className="field-help">
+              开启后画布上的组件以扁平框展开显示内部结构，可直接选中、拖动、连线和编辑内部元件属性。
             </span>
           </label>
 

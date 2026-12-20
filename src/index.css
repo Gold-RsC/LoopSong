@@ -6409,7 +6409,13 @@ button.function-hook:disabled {
   width: min(480px, calc(100vw - 40px));
 }
 
-/* 组件扁平模式：轻量虚线框、端口栏与内部图预览 */
+/* 组件扁平模式：轻量虚线框与组件端口栏，内部结构由真实可交互子节点叠加渲染 */
+/* 外框背景不拦截指针事件，让内部连线和子节点可以直接交互；仅标题与组件端口可操作。 */
+.react-flow__node.flow-node-flat-node,
+.flow-node-flat {
+  pointer-events: none;
+}
+
 .flow-node-flat {
   height: 100%;
   border: 1.5px dashed var(--border-strong);
@@ -6425,6 +6431,8 @@ button.function-hook:disabled {
   border-radius: 12px 12px 0 0;
   border-bottom: 1px dashed var(--border);
   background: transparent;
+  pointer-events: all;
+  cursor: grab;
 }
 
 .flow-node-flat .flow-node-title {
@@ -6481,131 +6489,12 @@ button.function-hook:disabled {
   right: 0;
 }
 
-.flat-preview-canvas {
-  position: absolute;
-  pointer-events: none;
-}
-
-.flat-preview-svg {
-  position: absolute;
-  inset: 0;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.flat-preview-block {
-  position: absolute;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 6px 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--bg-panel);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
-  overflow: hidden;
-  color: var(--text-dim);
-  font-size: 10px;
-  line-height: 1.3;
-}
-
-.flat-preview-interface {
-  border-color: rgba(78, 168, 255, 0.55);
-  background: rgba(78, 168, 255, 0.08);
-}
-
-.flat-preview-component {
-  border-style: dashed;
-  border-color: rgba(255, 159, 107, 0.6);
-}
-
-.flat-preview-block-header {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.flat-preview-block-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.flat-preview-block-type {
-  color: var(--text-faint);
-  font-size: 9px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.flat-preview-block-params {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 2px;
-  color: var(--text-dim);
-  font-family: var(--mono);
-  font-size: 9px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.flat-preview-nested {
-  position: absolute;
-  box-sizing: border-box;
-  border: 1.2px dashed rgba(78, 168, 255, 0.45);
-  border-radius: 10px;
-  background: rgba(78, 168, 255, 0.035);
-  overflow: visible;
-  pointer-events: none;
-}
-
-.flat-preview-nested-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  box-sizing: border-box;
-  padding: 0 10px;
-  border-bottom: 1px dashed var(--border);
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.flat-preview-badge {
-  flex: none;
-  padding: 1px 5px;
-  border: 1px solid rgba(78, 168, 255, 0.5);
-  border-radius: 999px;
-  color: var(--accent, #4ea8ff);
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
 .flat-preview-empty {
   position: absolute;
-  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--text-faint);
   font-size: 11px;
-}
-
-.component-presentation-select {
-  width: 76px;
-  flex: none;
+  pointer-events: none;
 }

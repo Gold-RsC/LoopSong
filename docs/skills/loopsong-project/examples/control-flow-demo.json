@@ -9,6 +9,7 @@
     "tickRate": 1000,
     "mode": "realtime"
   },
+  "flatMode": true,
   "signals": {
     "Uo": "plant.y",
     "error": "loop_1::err.y"
@@ -18,7 +19,6 @@
       "id": "control_loop",
       "name": "控制区段",
       "description": "以扁平模式展现的组件：双击外层节点可进入组件编辑内部图",
-      "presentation": "flat",
       "inputs": [
         {
           "id": "in1",

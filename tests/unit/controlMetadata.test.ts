@@ -144,8 +144,9 @@ describe('信号别名与组件展现 schema', () => {
     expect(roundTripped.blocks[1]).not.toHaveProperty('group')
   })
 
-  it('组件 presentation 支持 node / flat 往返保留并拒绝非法值', () => {
+  it('工程 flatMode（扁平模式开关）往返保留并忽略旧的组件 presentation 字段', () => {
     const raw = rawProject({
+      flatMode: true,
       components: [
         {
           id: 'ctrl',
@@ -169,25 +170,16 @@ describe('信号别名与组件展现 schema', () => {
       ],
     })
     const decoded = decodeProject(JSON.stringify(raw))
-    expect(decoded.components[0].presentation).toBe('flat')
+    expect(decoded.flatMode).toBe(true)
+    expect('presentation' in decoded.components[0]).toBe(false)
     const roundTripped = decodeProject(encodeProject(hydrateBuiltinProject(decoded)))
-    expect(roundTripped.components[0].presentation).toBe('flat')
+    expect(roundTripped.flatMode).toBe(true)
+    expect('presentation' in roundTripped.components[0]).toBe(false)
 
-    const bad = rawProject({
-      components: [
-        {
-          id: 'ctrl',
-          name: '控制组件',
-          description: '',
-          presentation: 'group',
-          inputs: [],
-          outputs: [],
-          params: [],
-          blocks: [],
-          connections: [],
-        },
-      ],
-    })
+    const off = decodeProject(JSON.stringify(rawProject()))
+    expect(off.flatMode).toBeUndefined()
+
+    const bad = rawProject({ flatMode: 'yes' })
     expect(() => decodeProject(JSON.stringify(bad))).toThrow(ProjectFormatError)
   })
 

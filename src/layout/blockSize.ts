@@ -27,12 +27,14 @@ export function estimateBlockSize(
   options: {
     includeDone?: boolean
     functionModules?: FunctionModuleDefinition[]
+    flatMode?: boolean
   } = {},
 ): BlockSize {
   const functionModules = options.functionModules ?? []
   const flatSize = componentBlockSize(block, components, {
     includeDone: options.includeDone,
     functionModules,
+    flatMode: options.flatMode,
   })
   if (flatSize.layout) {
     return { width: flatSize.width, height: flatSize.height, layout: flatSize.layout }

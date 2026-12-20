@@ -12,7 +12,6 @@ import type {
   FunctionModuleDefinition,
 } from '../schema/project'
 import { estimateBlockSize } from './blockSize'
-import { resolveComponentPresentation } from './componentFrame'
 
 /** 自动布局的列通道与行通道。 */
 const COLUMN_GAP = 160
@@ -179,8 +178,8 @@ function layoutUnits(units: LayoutUnit[], edges: Array<[string, string]>): void 
  * 1. DFS 标记反馈回边，忽略它们得到有向无环图；
  * 2. 按最长路径分层，反馈回边不会把节点无限向右推；
  * 3. 同层节点保持原有纵向顺序，按真实节点足迹居中排布；
- * 4. 以“扁平模式”展现的组件实例按展开框尺寸作为独立布局单元排布，保证组件扁平框
- *    不与其它元件 / 其他组件扁平框重叠；嵌套组件在框内递归预览，尺寸同样适配。
+ * 4. 开启扁平模式时，组件实例按展开框尺寸作为独立布局单元排布，保证组件扁平框
+ *    不与其它元件 / 其他组件扁平框重叠；嵌套组件在框内递归展开，尺寸同样适配。
  *
  * 返回的坐标只用于写入 `block.position`，不改变仿真语义。
  */
@@ -189,6 +188,7 @@ export function computeAutoLayout(
   connections: Connection[],
   components: ComponentDefinition[] = [],
   functionModules: FunctionModuleDefinition[] = [],
+  options: { flatMode?: boolean } = {},
 ): Map<string, Position> {
   if (blocks.length === 0) {
     return new Map()
@@ -210,6 +210,7 @@ export function computeAutoLayout(
     const size = estimateBlockSize(block, components, {
       includeDone: triggeredIds.has(block.id),
       functionModules,
+      flatMode: options.flatMode,
     })
     const component =
       block.type === COMPONENT_BLOCK_TYPE
@@ -219,7 +220,7 @@ export function computeAutoLayout(
           )
         : undefined
     const forcedLayer =
-      component && resolveComponentPresentation(component) === 'flat'
+      component && options.flatMode
         ? undefined
         : block.type === COMPONENT_INPUT_TYPE
           ? 'first'

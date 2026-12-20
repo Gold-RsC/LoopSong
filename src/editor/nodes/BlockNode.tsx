@@ -13,17 +13,17 @@ import {
   findComponentDefinition,
   getDefinitionForBlock,
   isComponentInterfaceType,
+  resolveBindings,
 } from '../../components/definitions'
 import { inferSignalTypes } from '../../components/signalTypes'
 import { resetProbeReading } from '../../engine/client'
 import { FUNCTION_CALL_BLOCK_TYPE } from '../../functions/functionCall'
 import { useEngineStore } from '../../store/engineStore'
-import { currentGraphOf, useProjectStore } from '../../store/projectStore'
-import {
-  computeComponentFrameLayout,
-  resolveComponentPresentation,
-} from '../../layout/componentFrame'
+import { useProjectStore } from '../../store/projectStore'
+import { computeComponentFrameLayout } from '../../layout/componentFrame'
+import { isFlatModeEnabled } from '../../schema/project'
 import type { FeedbackInput } from '../feedbackEdges'
+import { resolveScopedBlock } from '../scopedGraph'
 import ComponentFlatView from './ComponentFlatView'
 
 export type BlockFlowNode = Node<
@@ -33,6 +33,7 @@ export type BlockFlowNode = Node<
     feedbackInputs?: FeedbackInput[]
     frozen?: boolean
     scopeColor?: string
+    drag?: { offsetX: number; offsetY: number; minX: number; minY: number }
   },
   'block'
 >
@@ -120,7 +121,16 @@ function formatParamValue(field: ParamField, value: unknown): string {
 export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const project = useProjectStore((state) => state.project)
   const editStack = useProjectStore((state) => state.editStack)
-  const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
+  const scoped = useMemo(() => resolveScopedBlock(project, editStack, id), [editStack, id, project])
+  const graph = useMemo(
+    () =>
+      scoped?.graph ?? {
+        blocks: [],
+        connections: [],
+        component: null,
+      },
+    [scoped],
+  )
   const declaredInputKinds = useMemo(
     () =>
       graph.component
@@ -145,25 +155,26 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
       project.functionModules,
     ],
   )
-  const block = graph.blocks.find((candidate) => candidate.id === id)
+  const block = scoped?.block
+  const localId = block?.id ?? id
   const connectedPortKey = useMemo(
     () =>
       graph.connections
-        .filter((connection) => connection.to.blockId === id)
+        .filter((connection) => connection.to.blockId === localId)
         .map((connection) => connection.to.port)
         .sort()
         .join('|'),
-    [graph.connections, id],
+    [graph.connections, localId],
   )
   const incomingSources = useMemo(() => {
     const sources = new Map<string, { blockId: string; port: string }>()
     for (const connection of graph.connections) {
-      if (connection.to.blockId === id) {
+      if (connection.to.blockId === localId) {
         sources.set(connection.to.port, connection.from)
       }
     }
     return sources
-  }, [graph.connections, id])
+  }, [graph.connections, localId])
   const validationIssueLevel = useEngineStore((state) => {
     let level: 'error' | 'warning' | null = null
     for (const issue of state.issues) {
@@ -216,7 +227,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
 
   const hasTriggerConnection = graph.connections.some(
     (connection) =>
-      connection.to.blockId === id && connection.to.port === COMPONENT_TRIGGER_PORT_ID,
+      connection.to.blockId === localId && connection.to.port === COMPONENT_TRIGGER_PORT_ID,
   )
   const definition = getDefinitionForBlock(
     block,
@@ -235,14 +246,15 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
           typeof block.params.componentId === 'string' ? block.params.componentId : undefined,
         )
       : undefined
-  const flatView = component && resolveComponentPresentation(component) === 'flat'
-  const flatLayout = flatView
-    ? computeComponentFrameLayout(component, {
-        components: project.components,
-        functionModules: project.functionModules ?? [],
-        includeDone: hasTriggerConnection,
-      })
-    : null
+  const flatView = Boolean(component && isFlatModeEnabled(project))
+  const flatLayout =
+    flatView && component
+      ? computeComponentFrameLayout(component, {
+          components: project.components,
+          functionModules: project.functionModules ?? [],
+          includeDone: hasTriggerConnection,
+        })
+      : null
   const category = getBlockCategory(definition.category)
   const nodeColor = isComponentInterfaceType(definition.type)
     ? getBlockCategory('source').color
@@ -260,6 +272,9 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   const nodeFields = (definition.nodeFields ?? [])
     .map((key) => ({ key, field: definition.fields.find((candidate) => candidate.key === key) }))
     .filter((entry): entry is { key: string; field: ParamField } => Boolean(entry.field))
+  const displayParams = scoped?.parentParams
+    ? resolveBindings(block?.params ?? {}, scoped.parentParams)
+    : (block?.params ?? {})
 
   const isProbe = block.type === PROBE_BLOCK_TYPE
   const probeSource = isProbe ? incomingSources.get('u') : undefined
@@ -295,7 +310,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
       }${data.frozen ? ' flow-node-frozen' : ''}${issueLevel ? ` flow-node-${issueLevel}` : ''}`}
       style={style}
       data-testid="block-node"
-      data-block-id={block.id}
+      data-block-id={id}
       data-block-type={block.type}
       data-getter={isGetter ? 'true' : undefined}
       data-constexpr={constexpr ? 'true' : undefined}
@@ -382,8 +397,6 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
           component={component}
           instanceBlock={block}
           layout={flatLayout}
-          components={project.components}
-          functionModules={project.functionModules ?? []}
           definition={definition}
           connectedPorts={connectedPorts}
           incomingSources={incomingSources}
@@ -602,7 +615,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                 const connectedInput = connectedPorts.has(key)
                 const liveValue =
                   connectedInput && liveParams && key in liveParams ? liveParams[key] : undefined
-                const value = liveValue ?? block.params[key] ?? definition.defaultParams[key]
+                const value = liveValue ?? displayParams[key] ?? definition.defaultParams[key]
                 return (
                   <span
                     className={`flow-node-param${connectedInput ? ' flow-node-param-connected' : ''}${

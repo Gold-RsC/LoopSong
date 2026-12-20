@@ -24,9 +24,13 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react'
-import { PROBE_BLOCK_TYPE } from '../blocks/catalog'
+import { PROBE_BLOCK_TYPE, type BlockDefinition } from '../blocks/catalog'
 import { COMPONENT_TRIGGER_PORT_ID, getDefinitionForBlock } from '../components/definitions'
-import { inferConnectionSignalKinds, inferSignalTypes } from '../components/signalTypes'
+import {
+  inferConnectionSignalKinds,
+  inferSignalTypes,
+  type SignalType,
+} from '../components/signalTypes'
 import { loadLocalComponents } from '../components/library'
 import { builtinComponents } from '../components/presets'
 import { loadLocalFunctions } from '../functions/library'
@@ -35,7 +39,11 @@ import { loadLocalFunctionModules } from '../functions/moduleLibrary'
 import { builtinFunctions } from '../functions/presets'
 import { clearDebugEngine, debugStepEngine } from '../engine/client'
 import { createId } from '../lib/id'
-import type { BlockInstance, Connection as ProjectConnection } from '../schema/project'
+import {
+  isFlatModeEnabled,
+  type BlockInstance,
+  type Connection as ProjectConnection,
+} from '../schema/project'
 import { hasTriggerConnection } from '../schema/ports'
 import { wouldCreateTriggerCycle } from '../schema/triggerCycles'
 import { useEngineStore } from '../store/engineStore'
@@ -48,10 +56,15 @@ import { useTutorialStore } from '../store/tutorialStore'
 import { useViewStore } from '../store/viewStore'
 import RoutedEdge from './edges/RoutedEdge'
 import { buildRoutedEdges, type RoutingNode } from './edges/routing'
-import { detectFeedbackEdges, type FeedbackInput } from './feedbackEdges'
-import { componentBlockSize } from '../layout/componentFrame'
-import type { ComponentDefinition, FunctionModuleDefinition } from '../schema/project'
+import { detectFeedbackEdges, type FeedbackEdgeKind, type FeedbackInput } from './feedbackEdges'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
+import {
+  buildFlatEmbedding,
+  makeScopedId,
+  resolveScopedBlock,
+  type FlatEmbedding,
+  type FlatEmbeddedNode,
+} from './scopedGraph'
 import { usePlacementContext } from './placement'
 
 const nodeTypes = { block: BlockNode }
@@ -215,42 +228,87 @@ function findElementByData(
   return root.querySelector(`${selectorPrefix}="${escaped}"]`)
 }
 
-function buildNodes(
-  blocks: BlockInstance[],
-  selectedBlockIds: string[],
-  connectingSourceId: string | null,
-  feedbackInputsByBlock: ReadonlyMap<string, FeedbackInput[]> | undefined,
-  frozenBlockIds: ReadonlySet<string>,
-  scopeByNode: ReadonlyMap<string, ScopeInfo>,
-  triggerConnectedIds: ReadonlySet<string>,
-  scopeStartNodeIds: ReadonlySet<string>,
-  showTriggerLayer: boolean,
-  components: ComponentDefinition[],
-  functionModules: FunctionModuleDefinition[],
-): BlockFlowNode[] {
-  const selected = new Set(selectedBlockIds)
-  return blocks.map((block) => {
-    const scope = showTriggerLayer ? scopeByNode.get(block.id) : undefined
-    const showScopeBar = Boolean(
-      scope && triggerConnectedIds.has(block.id) && scopeStartNodeIds.has(block.id),
+interface ScopeMeta {
+  definitions: Map<string, BlockDefinition | undefined>
+  triggerConnectedIds: Set<string>
+  signalTypes: Map<string, SignalType>
+  signalKinds: Map<string, SignalType>
+  feedbackKinds: Map<string, FeedbackEdgeKind>
+}
+
+interface EmbeddedNodeContext {
+  embedding: FlatEmbedding
+  selectedBlockIds: string[]
+  connectingSourceId: string | null
+  feedbackInputsByBlock: ReadonlyMap<string, FeedbackInput[]>
+  frozenRootIds: ReadonlySet<string>
+  frozenRuntimeSet: ReadonlySet<string>
+  frozenRuntimeList: readonly string[]
+  insideComponentEditor: boolean
+  scopeByNode: ReadonlyMap<string, ScopeInfo>
+  rootTriggerConnectedIds: ReadonlySet<string>
+  scopeStartNodeIds: ReadonlySet<string>
+  showTriggerLayer: boolean
+}
+
+function isEmbeddedNodeFrozen(node: FlatEmbeddedNode, context: EmbeddedNodeContext): boolean {
+  if (node.scopePrefix === '') {
+    return context.frozenRootIds.has(node.id)
+  }
+  if (context.insideComponentEditor) {
+    return context.frozenRuntimeList.some(
+      (runtimeId) => runtimeId === node.id || runtimeId.endsWith(`::${node.id}`),
     )
-    const size = componentBlockSize(block, components, {
-      includeDone: triggerConnectedIds.has(block.id),
-      functionModules,
-    })
+  }
+  return context.frozenRuntimeSet.has(node.id)
+}
+
+function buildEmbeddedNodes(context: EmbeddedNodeContext): BlockFlowNode[] {
+  const {
+    embedding,
+    selectedBlockIds,
+    connectingSourceId,
+    feedbackInputsByBlock,
+    scopeByNode,
+    rootTriggerConnectedIds,
+    scopeStartNodeIds,
+    showTriggerLayer,
+  } = context
+  const selected = new Set(selectedBlockIds)
+  return embedding.nodes.map((node) => {
+    const isRoot = node.scopePrefix === ''
+    const scope = isRoot && showTriggerLayer ? scopeByNode.get(node.id) : undefined
+    const showScopeBar = Boolean(
+      scope && isRoot && rootTriggerConnectedIds.has(node.id) && scopeStartNodeIds.has(node.id),
+    )
+    const position = isRoot ? node.block.position : (node.framePosition ?? node.block.position)
+    const flatStyle = node.flatLayout
+      ? { width: node.flatLayout.width, height: node.flatLayout.height }
+      : undefined
     return {
-      id: block.id,
+      id: node.id,
       type: 'block',
-      position: block.position,
-      ...(size.layout ? { style: { width: size.width, height: size.height } } : {}),
+      position,
+      ...(node.parentId ? { parentId: node.parentId } : {}),
+      ...(flatStyle ? { className: 'flow-node-flat-node', style: flatStyle } : {}),
       data: {
-        blockId: block.id,
-        connecting: block.id === connectingSourceId,
-        feedbackInputs: feedbackInputsByBlock?.get(block.id),
-        frozen: frozenBlockIds.has(block.id),
+        blockId: node.id,
+        connecting: node.id === connectingSourceId,
+        feedbackInputs: feedbackInputsByBlock.get(node.id),
+        frozen: isEmbeddedNodeFrozen(node, context),
         scopeColor: showScopeBar ? scope?.color : undefined,
+        ...(!isRoot && node.dragOffset && node.dragMin
+          ? {
+              drag: {
+                offsetX: node.dragOffset.x,
+                offsetY: node.dragOffset.y,
+                minX: node.dragMin.x,
+                minY: node.dragMin.y,
+              },
+            }
+          : {}),
       },
-      selected: selected.has(block.id),
+      selected: selected.has(node.id),
     }
   })
 }
@@ -385,28 +443,139 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
     return () => timers.forEach((timer) => window.clearTimeout(timer))
   }, [fitView, fitViewRequest])
 
-  const feedbackEdgeKinds = useMemo(
-    () => detectFeedbackEdges(graph.blocks, graph.connections),
-    [graph.blocks, graph.connections],
+  const flatMode = isFlatModeEnabled(project)
+  const embedding = useMemo(
+    () =>
+      buildFlatEmbedding({
+        flatMode,
+        components: project.components,
+        functionModules: project.functionModules ?? [],
+        rootGraph: {
+          blocks: graph.blocks,
+          connections: graph.connections,
+          component: graph.component,
+        },
+      }),
+    [
+      flatMode,
+      graph.blocks,
+      graph.component,
+      graph.connections,
+      project.components,
+      project.functionModules,
+    ],
   )
-  const feedbackConnectionIds = useMemo(
-    () => new Set(feedbackEdgeKinds.keys()),
-    [feedbackEdgeKinds],
-  )
-  const feedbackInputsByBlock = useMemo(() => {
-    const result = new Map<string, FeedbackInput[]>()
-    for (const connection of graph.connections) {
-      const kind = feedbackEdgeKinds.get(connection.id)
-      if (!kind) {
-        continue
+
+  const scopeMetaByPrefix = useMemo(() => {
+    const result = new Map<string, ScopeMeta>()
+    for (const scope of embedding.scopes) {
+      const definitions = new Map<string, BlockDefinition | undefined>()
+      for (const block of scope.graph.blocks) {
+        definitions.set(
+          block.id,
+          getDefinitionForBlock(block, project.components, project.functionModules ?? [], {
+            includeDone: scope.triggerConnectedIds.has(block.id),
+          }),
+        )
       }
-      const inputs = result.get(connection.to.blockId) ?? []
-      inputs.push({ portId: connection.to.port, kind })
-      result.set(connection.to.blockId, inputs)
+      const declaredKinds = scope.graph.component
+        ? new Map(
+            scope.graph.component.inputs.map((port) => [port.id, port.kind ?? ('number' as const)]),
+          )
+        : undefined
+      const signalTypes = inferSignalTypes(
+        scope.graph.blocks,
+        scope.graph.connections,
+        project.components,
+        declaredKinds,
+        project.functionModules ?? [],
+      )
+      const signalKinds = new Map<string, SignalType>()
+      for (const connection of scope.graph.connections) {
+        const sourceType = signalTypes.get(`${connection.from.blockId}:${connection.from.port}`)
+        const targetDefinition = definitions.get(connection.to.blockId)
+        const targetPort =
+          connection.to.port === COMPONENT_TRIGGER_PORT_ID
+            ? { kind: 'trigger' as const }
+            : targetDefinition?.inputs.find((port) => port.id === connection.to.port)
+        let kind: SignalType = 'number'
+        if (sourceType === 'trigger' || targetPort?.kind === 'trigger') {
+          kind = 'trigger'
+        } else if (sourceType === 'bool' || targetPort?.kind === 'bool') {
+          kind = 'bool'
+        }
+        signalKinds.set(connection.id, kind)
+      }
+      const feedbackKinds = detectFeedbackEdges(scope.graph.blocks, scope.graph.connections)
+      result.set(scope.scopePrefix, {
+        definitions,
+        triggerConnectedIds: scope.triggerConnectedIds,
+        signalTypes,
+        signalKinds,
+        feedbackKinds,
+      })
     }
     return result
-  }, [feedbackEdgeKinds, graph.connections])
+  }, [embedding, project.components, project.functionModules])
 
+  const rootTriggerConnectedIds = useMemo(
+    () => scopeMetaByPrefix.get('')?.triggerConnectedIds ?? new Set<string>(),
+    [scopeMetaByPrefix],
+  )
+
+  const feedbackInputsByBlock = useMemo(() => {
+    const result = new Map<string, FeedbackInput[]>()
+    for (const scope of embedding.scopes) {
+      const meta = scopeMetaByPrefix.get(scope.scopePrefix)
+      if (!meta) {
+        continue
+      }
+      for (const connection of scope.graph.connections) {
+        const kind = meta.feedbackKinds.get(connection.id)
+        if (!kind) {
+          continue
+        }
+        const targetId = makeScopedId(scope.scopePrefix, connection.to.blockId)
+        const inputs = result.get(targetId) ?? []
+        inputs.push({ portId: connection.to.port, kind })
+        result.set(targetId, inputs)
+      }
+    }
+    return result
+  }, [embedding.scopes, scopeMetaByPrefix])
+
+  const scopedSignalKinds = useMemo(() => {
+    const result = new Map<string, SignalType>()
+    for (const scope of embedding.scopes) {
+      const meta = scopeMetaByPrefix.get(scope.scopePrefix)
+      if (!meta) {
+        continue
+      }
+      for (const connection of scope.graph.connections) {
+        result.set(
+          makeScopedId(scope.scopePrefix, connection.id),
+          meta.signalKinds.get(connection.id) ?? 'number',
+        )
+      }
+    }
+    return result
+  }, [embedding.scopes, scopeMetaByPrefix])
+
+  const scopedFeedbackConnectionIds = useMemo(() => {
+    const result = new Set<string>()
+    for (const scope of embedding.scopes) {
+      const meta = scopeMetaByPrefix.get(scope.scopePrefix)
+      if (!meta) {
+        continue
+      }
+      for (const connectionId of meta.feedbackKinds.keys()) {
+        result.add(makeScopedId(scope.scopePrefix, connectionId))
+      }
+    }
+    return result
+  }, [embedding.scopes, scopeMetaByPrefix])
+
+  const frozenRuntimeSet = useMemo(() => new Set(frozenBlocksRaw ?? []), [frozenBlocksRaw])
   const frozenBlockIds = useMemo(
     () =>
       resolveFrozenBlockIds(
@@ -416,71 +585,25 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       ),
     [editStack.length, frozenBlocksRaw, graph.blocks],
   )
-
-  const triggerConnectedIds = useMemo(
-    () =>
-      new Set(
-        graph.connections
-          .filter((connection) => connection.to.port === COMPONENT_TRIGGER_PORT_ID)
-          .map((connection) => connection.to.blockId),
-      ),
-    [graph.connections],
-  )
-  const blockDefinitions = useMemo(
-    () =>
-      new Map(
-        graph.blocks.map((block) => [
-          block.id,
-          getDefinitionForBlock(block, project.components, project.functionModules ?? [], {
-            includeDone: triggerConnectedIds.has(block.id),
-          }),
-        ]),
-      ),
-    [graph.blocks, project.components, project.functionModules, triggerConnectedIds],
-  )
-  const declaredInputKinds = useMemo(
-    () =>
-      graph.component
-        ? new Map(graph.component.inputs.map((port) => [port.id, port.kind ?? ('number' as const)]))
-        : undefined,
-    [graph.component],
-  )
-  const signalTypes = useMemo(
-    () =>
-      inferSignalTypes(
-        graph.blocks,
-        graph.connections,
-        project.components,
-        declaredInputKinds,
-        project.functionModules ?? [],
-      ),
-    [
-      declaredInputKinds,
-      graph.blocks,
-      graph.connections,
-      project.components,
-      project.functionModules,
-    ],
-  )
-  const signalKinds = useMemo(() => {
-    const result = new Map<string, 'number' | 'bool' | 'trigger'>()
-    for (const connection of graph.connections) {
-      const sourceType = signalTypes.get(`${connection.from.blockId}:${connection.from.port}`)
-      const targetDefinition = blockDefinitions.get(connection.to.blockId)
-      const targetPort =
-        connection.to.port === COMPONENT_TRIGGER_PORT_ID
-          ? { kind: 'trigger' as const }
-          : targetDefinition?.inputs.find((port) => port.id === connection.to.port)
-      let kind: 'number' | 'bool' | 'trigger' = 'number'
-      if (sourceType === 'trigger' || targetPort?.kind === 'trigger') {
-        kind = 'trigger'
-      } else if (sourceType === 'bool' || targetPort?.kind === 'bool') {
-        kind = 'bool'
+  const frozenEdgeTargetIds = useMemo(() => {
+    const result = new Set(frozenBlockIds)
+    for (const node of embedding.nodes) {
+      if (node.scopePrefix === '') {
+        continue
       }
-      result.set(connection.id, kind)
+      const frozen =
+        editStack.length > 0
+          ? (frozenBlocksRaw ?? []).some(
+              (runtimeId) => runtimeId === node.id || runtimeId.endsWith(`::${node.id}`),
+            )
+          : frozenRuntimeSet.has(node.id)
+      if (frozen) {
+        result.add(node.id)
+      }
     }
     return result
-  }, [blockDefinitions, graph.connections, signalTypes])
+  }, [editStack.length, embedding.nodes, frozenBlockIds, frozenBlocksRaw, frozenRuntimeSet])
+
   const scopeAnalysis = useMemo(
     () => analyzeTriggerScopes(graph.blocks, graph.connections),
     [graph.blocks, graph.connections],
@@ -502,50 +625,71 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
 
   const nodes = useMemo(
     () =>
-      buildNodes(
-        graph.blocks,
+      buildEmbeddedNodes({
+        embedding,
         selectedBlockIds,
         connectingSourceId,
         feedbackInputsByBlock,
-        frozenBlockIds,
-        scopeAnalysis.scopeByNode,
-        triggerConnectedIds,
-        scopeAnalysis.scopeStartNodeIds,
+        frozenRootIds: frozenBlockIds,
+        frozenRuntimeSet,
+        frozenRuntimeList: frozenBlocksRaw ?? [],
+        insideComponentEditor: editStack.length > 0,
+        scopeByNode: scopeAnalysis.scopeByNode,
+        rootTriggerConnectedIds,
+        scopeStartNodeIds: scopeAnalysis.scopeStartNodeIds,
         showTriggerLayer,
-        project.components,
-        project.functionModules ?? [],
-      ),
+      }),
     [
       connectingSourceId,
+      editStack.length,
+      embedding,
       feedbackInputsByBlock,
       frozenBlockIds,
-      graph.blocks,
-      project.components,
-      project.functionModules,
+      frozenBlocksRaw,
+      frozenRuntimeSet,
+      rootTriggerConnectedIds,
       scopeAnalysis,
       selectedBlockIds,
       showTriggerLayer,
-      triggerConnectedIds,
     ],
   )
-  const nodeIds = useMemo(() => graph.blocks.map((block) => block.id), [graph.blocks])
+  const nodesById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes])
+  const nodeIds = useMemo(() => embedding.nodes.map((node) => node.id), [embedding.nodes])
   const internalNodes = useInternalNodes(nodeIds)
   const nodeLookup = useMemo(
     () => new Map(internalNodes.map((node) => [node.id, node])),
     [internalNodes],
   )
-  const visibleConnections = useMemo(
-    () =>
-      graph.connections.filter((connection) => {
-        const kind = signalKinds.get(connection.id) ?? 'number'
-        return kind === 'trigger'
-          ? showTriggerLayer
-          : kind === 'bool'
-            ? showBoolLayer
-            : showDataLayer
-      }),
-    [graph.connections, showBoolLayer, showDataLayer, showTriggerLayer, signalKinds],
-  )
+  const visibleConnections = useMemo(() => {
+    const result: ProjectConnection[] = []
+    for (const scope of embedding.scopes) {
+      const meta = scopeMetaByPrefix.get(scope.scopePrefix)
+      if (!meta) {
+        continue
+      }
+      for (const connection of scope.graph.connections) {
+        const kind = meta.signalKinds.get(connection.id) ?? 'number'
+        const visible =
+          kind === 'trigger' ? showTriggerLayer : kind === 'bool' ? showBoolLayer : showDataLayer
+        if (!visible) {
+          continue
+        }
+        result.push({
+          ...connection,
+          id: makeScopedId(scope.scopePrefix, connection.id),
+          from: {
+            blockId: makeScopedId(scope.scopePrefix, connection.from.blockId),
+            port: connection.from.port,
+          },
+          to: {
+            blockId: makeScopedId(scope.scopePrefix, connection.to.blockId),
+            port: connection.to.port,
+          },
+        })
+      }
+    }
+    return result
+  }, [embedding.scopes, scopeMetaByPrefix, showBoolLayer, showDataLayer, showTriggerLayer])
 
   const edges = useMemo(() => {
     const built =
@@ -553,25 +697,25 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         ? buildDefaultEdges(
             visibleConnections,
             selectedConnectionId,
-            signalKinds,
-            feedbackConnectionIds,
+            scopedSignalKinds,
+            scopedFeedbackConnectionIds,
           )
         : buildRoutedEdges(
             visibleConnections,
             selectedConnectionId,
             nodeLookup as unknown as ReadonlyMap<string, RoutingNode>,
-            signalKinds,
-            feedbackConnectionIds,
+            scopedSignalKinds,
+            scopedFeedbackConnectionIds,
           )
     return built.map((edge) => {
-      const signalKind = signalKinds.get(edge.id) ?? 'number'
+      const signalKind = scopedSignalKinds.get(edge.id) ?? 'number'
       const markerEnd =
         signalKind === 'trigger'
           ? 'url(#flow-trigger-arrow)'
           : signalKind === 'bool'
             ? 'url(#flow-bool-arrow)'
             : 'url(#flow-number-arrow)'
-      const blocked = frozenBlockIds.has(String(edge.target))
+      const blocked = frozenEdgeTargetIds.has(String(edge.target))
       return {
         ...edge,
         markerEnd,
@@ -584,12 +728,12 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
     })
   }, [
     edgeStyle,
-    feedbackConnectionIds,
-    frozenBlockIds,
-    signalKinds,
-    visibleConnections,
+    frozenEdgeTargetIds,
     nodeLookup,
+    scopedFeedbackConnectionIds,
+    scopedSignalKinds,
     selectedConnectionId,
+    visibleConnections,
   ])
 
   // 作用域悬停高亮直接切换 DOM class，不重建 nodes / edges 数组，
@@ -634,30 +778,51 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         'flow-edge-debug-active',
       )
     }
-    if (!debugTopBlockId || !debugStep) {
+    if (!debugStep) {
       return
     }
-    const target = findElementByData(root, '.flow-node[data-block-id', debugTopBlockId)
+    const debugNodeId =
+      [...nodesById.keys()]
+        .filter(
+          (candidate) =>
+            debugStep.blockId === candidate || debugStep.blockId.endsWith(`::${candidate}`),
+        )
+        .sort((left, right) => right.length - left.length)[0] ?? debugTopBlockId
+    if (!debugNodeId) {
+      return
+    }
+    const target = findElementByData(root, '.flow-node[data-block-id', debugNodeId)
     target?.classList.add('flow-node-debug-current')
     if (debugStep.frozen) {
       target?.classList.add('flow-node-debug-skipped')
       return
     }
-    for (const connection of graph.connections) {
-      if (connection.from.blockId !== debugTopBlockId) {
+    for (const edge of edges) {
+      if (edge.source !== debugNodeId) {
         continue
       }
-      const edge = findElementByData(root, '.react-flow__edge[data-id', connection.id)
-      edge?.classList.add('flow-edge-debug-active')
+      const edgeElement = findElementByData(root, '.react-flow__edge[data-id', edge.id)
+      edgeElement?.classList.add('flow-edge-debug-active')
     }
-  }, [debugStep, debugTopBlockId, edges, graph.connections, nodes])
+  }, [debugStep, debugTopBlockId, edges, nodes, nodesById])
 
   const onNodesChange: OnNodesChange<BlockFlowNode> = useCallback(
     (changeset) => {
       const removed: string[] = []
       for (const change of changeset.toArray()) {
         if (change.type === 'position' && change.position) {
-          updateBlockPosition(change.id, change.position)
+          const drag = nodesById.get(change.id)?.data.drag
+          if (drag) {
+            // 扁平框内子节点使用相对父框的坐标；不越过预览区左上角，右下可撑开组件框。
+            const frameX = Math.max(change.position.x, drag.minX)
+            const frameY = Math.max(change.position.y, drag.minY)
+            updateBlockPosition(change.id, {
+              x: frameX + drag.offsetX,
+              y: frameY + drag.offsetY,
+            })
+          } else {
+            updateBlockPosition(change.id, change.position)
+          }
         } else if (change.type === 'remove') {
           removed.push(change.id)
         } else if (change.type === 'select') {
@@ -668,7 +833,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         removeBlocks(removed)
       }
     },
-    [removeBlocks, setBlockSelected, updateBlockPosition],
+    [nodesById, removeBlocks, setBlockSelected, updateBlockPosition],
   )
 
   const onEdgesChange: OnEdgesChange<Edge> = useCallback(
@@ -702,10 +867,18 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       return false
     }
     const state = useProjectStore.getState()
-    const current = currentGraphOf(state.project, state.editStack)
-    const source = current.blocks.find((block) => block.id === connection.source)
-    const target = current.blocks.find((block) => block.id === connection.target)
-    if (!source || !target) {
+    const sourceResolved = resolveScopedBlock(state.project, state.editStack, connection.source)
+    const targetResolved = resolveScopedBlock(state.project, state.editStack, connection.target)
+    if (!sourceResolved || !targetResolved) {
+      return false
+    }
+    if (sourceResolved.scopePrefix !== targetResolved.scopePrefix) {
+      return false
+    }
+    const current = sourceResolved.graph
+    const source = sourceResolved.block
+    const target = targetResolved.block
+    if (source.id === target.id) {
       return false
     }
     const sourceDefinition = getDefinitionForBlock(
@@ -740,7 +913,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
     }
     if (
       current.connections.some(
-        (edge) => edge.to.blockId === connection.target && edge.to.port === connection.targetHandle,
+        (edge) => edge.to.blockId === target.id && edge.to.port === connection.targetHandle,
       )
     ) {
       return false
@@ -751,11 +924,16 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       sourceTrigger ||
       targetTrigger
     if (candidateIsTrigger) {
+      const declaredKinds = current.component
+        ? new Map(
+            current.component.inputs.map((port) => [port.id, port.kind ?? ('number' as const)]),
+          )
+        : undefined
       const kinds = inferConnectionSignalKinds(
         current.blocks,
         current.connections,
         state.project.components,
-        undefined,
+        declaredKinds,
         state.project.functionModules ?? [],
       )
       const triggerIds = new Set(
@@ -764,11 +942,11 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       const candidate: ProjectConnection = {
         id: '__candidate__',
         from: {
-          blockId: connection.source,
+          blockId: source.id,
           port: connection.sourceHandle,
         },
         to: {
-          blockId: connection.target,
+          blockId: target.id,
           port: connection.targetHandle,
         },
       }
@@ -801,10 +979,18 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         return false
       }
       const state = useProjectStore.getState()
-      const current = currentGraphOf(state.project, state.editStack)
-      const source = current.blocks.find((block) => block.id === sourceBlockId)
-      const target = current.blocks.find((block) => block.id === targetId)
-      if (!source || !target || source.id === target.id) {
+      const sourceResolved = resolveScopedBlock(state.project, state.editStack, sourceBlockId)
+      const targetResolved = resolveScopedBlock(state.project, state.editStack, targetId)
+      if (!sourceResolved || !targetResolved) {
+        return false
+      }
+      if (sourceResolved.scopePrefix !== targetResolved.scopePrefix) {
+        return false
+      }
+      const current = sourceResolved.graph
+      const source = sourceResolved.block
+      const target = targetResolved.block
+      if (source.id === target.id) {
         return false
       }
       const sourceDefinition = getDefinitionForBlock(
@@ -856,8 +1042,8 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       }
 
       const candidate: Connection = {
-        source: source.id,
-        target: target.id,
+        source: sourceBlockId,
+        target: targetId,
         sourceHandle: sourcePort,
         targetHandle: freeInput.id,
       }
@@ -866,8 +1052,8 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       }
       addConnection({
         id: createId('c'),
-        from: { blockId: source.id, port: sourcePort },
-        to: { blockId: target.id, port: freeInput.id },
+        from: { blockId: sourceBlockId, port: sourcePort },
+        to: { blockId: targetId, port: freeInput.id },
       })
       return true
     },
@@ -1074,8 +1260,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
             return
           }
           const state = useProjectStore.getState()
-          const current = currentGraphOf(state.project, state.editStack)
-          const clicked = current.blocks.find((block) => block.id === node.id)
+          const clicked = resolveScopedBlock(state.project, state.editStack, node.id)?.block
           if (clicked?.type !== 'component') {
             lastComponentClick.current = null
             return

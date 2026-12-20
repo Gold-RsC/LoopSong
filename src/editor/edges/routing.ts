@@ -627,14 +627,24 @@ export function buildRoutedEdges(
   const fallbackIds = new Set<string>()
 
   for (const entry of prepared) {
+    // 扁平模式组件内的连线不应把自身所在的组件外框（及其祖先框）当作障碍物。
+    const ancestors = new Set<string>()
+    for (const nodeId of [entry.connection.from.blockId, entry.connection.to.blockId]) {
+      const parts = nodeId.split('::')
+      for (let index = 1; index < parts.length; index += 1) {
+        ancestors.add(parts.slice(0, index).join('::'))
+      }
+    }
+    const obstacleRects =
+      ancestors.size > 0 ? rects.filter((rect) => !ancestors.has(rect.id)) : rects
     let points: Point[] | null = null
     for (const margin of FALLBACK_MARGINS) {
-      const blocked = buildBlocked(grid, rects, margin)
+      const blocked = buildBlocked(grid, obstacleRects, margin)
       const route = routeCells(grid, blocked, entry.start, entry.end)
       if (!route) {
         continue
       }
-      const candidate = assemblePath(entry, route, rects)
+      const candidate = assemblePath(entry, route, obstacleRects)
       if (!candidate) {
         continue
       }

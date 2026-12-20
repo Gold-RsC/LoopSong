@@ -26,6 +26,7 @@ import type { ComponentParam } from '../schema/project'
 import { updateEngineInputValues, updateEngineParams } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../store/projectStore'
+import { makeScopedId, resolveScopedBlock, resolveScopedConnection } from './scopedGraph'
 import { useUiStore } from '../store/uiStore'
 
 interface NumberInputProps {
@@ -398,12 +399,23 @@ export default function Inspector({ onCollapse }: InspectorProps) {
   const project = useProjectStore((state) => state.project)
   const editStack = useProjectStore((state) => state.editStack)
   const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
-  const blocks = graph.blocks
-  const connections = graph.connections
-  const block =
-    selectedBlockIds.length === 1
-      ? blocks.find((candidate) => candidate.id === selectedBlockIds[0])
-      : undefined
+  const selectedBlockId = selectedBlockIds.length === 1 ? selectedBlockIds[0] : null
+  const scopedBlock = useMemo(
+    () => (selectedBlockId ? resolveScopedBlock(project, editStack, selectedBlockId) : undefined),
+    [editStack, project, selectedBlockId],
+  )
+  const scopedConnection = useMemo(
+    () =>
+      selectedConnectionId
+        ? resolveScopedConnection(project, editStack, selectedConnectionId)
+        : undefined,
+    [editStack, project, selectedConnectionId],
+  )
+  const blocks = scopedBlock?.graph.blocks ?? graph.blocks
+  const connections = scopedBlock?.graph.connections ?? graph.connections
+  const block = scopedBlock?.block
+  const ownerBlockId = block ? (selectedBlockId ?? block.id) : ''
+  const selectionGraph = scopedBlock?.graph ?? graph
   const updateBlockName = useProjectStore((state) => state.updateBlockName)
   const selectBlock = useProjectStore((state) => state.selectBlock)
   const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
@@ -424,14 +436,13 @@ export default function Inspector({ onCollapse }: InspectorProps) {
   const pushNotice = useUiStore((state) => state.pushNotice)
   const running = useEngineStore((state) => state.status.running)
 
-  const connection = selectedConnectionId
-    ? connections.find((candidate) => candidate.id === selectedConnectionId)
-    : undefined
+  const connection = scopedConnection?.connection
+  const edgeBlocks = scopedConnection?.graph.blocks ?? blocks
   const edgeSource = connection
-    ? blocks.find((candidate) => candidate.id === connection.from.blockId)
+    ? edgeBlocks.find((candidate) => candidate.id === connection.from.blockId)
     : undefined
   const edgeTarget = connection
-    ? blocks.find((candidate) => candidate.id === connection.to.blockId)
+    ? edgeBlocks.find((candidate) => candidate.id === connection.to.blockId)
     : undefined
 
   if (selectedBlockIds.length === 0 && connection) {
@@ -442,8 +453,8 @@ export default function Inspector({ onCollapse }: InspectorProps) {
           <div className="inspector-meta">
             <span className="cat-dot" style={{ background: 'var(--accent)' }} aria-hidden="true" />
             <span className="inspector-type">已选中连线</span>
-            <span className="inspector-id" title={connection.id}>
-              {connection.id}
+            <span className="inspector-id" title={selectedConnectionId ?? connection.id}>
+              {selectedConnectionId ?? connection.id}
             </span>
           </div>
 
@@ -463,7 +474,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
             className="btn btn-danger inspector-delete"
             type="button"
             disabled={running}
-            onClick={() => removeConnections([connection.id])}
+            onClick={() => removeConnections([selectedConnectionId ?? connection.id])}
           >
             删除连线
           </button>
@@ -639,7 +650,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
     : undefined
   const sameInstanceBlocks =
     block.type === FUNCTION_CALL_BLOCK_TYPE && functionCallInfo
-      ? graph.blocks.filter(
+      ? blocks.filter(
           (candidate) =>
             candidate.type === FUNCTION_CALL_BLOCK_TYPE &&
             candidate.params.moduleId === functionCallInfo.module.id &&
@@ -661,9 +672,9 @@ export default function Inspector({ onCollapse }: InspectorProps) {
   }
 
   const commitParam = (key: string, value: unknown) => {
-    updateBlockParams(block.id, { [key]: value })
+    updateBlockParams(ownerBlockId, { [key]: value })
     if (running) {
-      void updateEngineParams(block.id, { [key]: value })
+      void updateEngineParams(ownerBlockId, { [key]: value })
     }
   }
 
@@ -674,9 +685,9 @@ export default function Inspector({ onCollapse }: InspectorProps) {
     } else {
       next[portId] = value
     }
-    updateBlockInputValue(block.id, portId, value)
+    updateBlockInputValue(ownerBlockId, portId, value)
     if (running) {
-      void updateEngineInputValues(block.id, next)
+      void updateEngineInputValues(ownerBlockId, next)
     }
   }
 
@@ -715,7 +726,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
               value={block.name}
               onFocus={beginEdit}
               onBlur={endEdit}
-              onChange={(event) => updateBlockName(block.id, event.target.value)}
+              onChange={(event) => updateBlockName(ownerBlockId, event.target.value)}
             />
           </span>
         </label>
@@ -780,7 +791,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
                             const next = event.target.checked
                               ? [...current, field.id]
                               : current.filter((id) => id !== field.id)
-                            updateGetterOutputs(block.id, next)
+                            updateGetterOutputs(ownerBlockId, next)
                           }}
                         />
                         <span>{field.label ?? field.id}</span>
@@ -824,7 +835,13 @@ export default function Inspector({ onCollapse }: InspectorProps) {
                           candidate.id === block.id ? ' is-current' : ''
                         }`}
                         title={`选择节点 ${candidate.name}`}
-                        onClick={() => selectBlock(candidate.id)}
+                        onClick={() =>
+                          selectBlock(
+                            scopedBlock && scopedBlock.internal
+                              ? makeScopedId(scopedBlock.scopePrefix, candidate.id)
+                              : (selectedBlockId ?? candidate.id),
+                          )
+                        }
                       >
                         {memberLabel}
                         <span>{candidate.name}</span>
@@ -912,7 +929,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
                 type="checkbox"
                 checked={constexprMarked}
                 disabled={constexprForced || running || (!constexprMarked && !constexprCheck.ok)}
-                onChange={(event) => updateBlockConstexpr(block.id, event.target.checked)}
+                onChange={(event) => updateBlockConstexpr(ownerBlockId, event.target.checked)}
               />
               <span>只在启动时求值一次</span>
             </label>
@@ -962,7 +979,9 @@ export default function Inspector({ onCollapse }: InspectorProps) {
                 : resolvedParams[field.key]
               const binding = isParamBinding(rawValue) ? rawValue : null
               const componentParams =
-                graph.component && !definition.isComponent ? graph.component.params : undefined
+                selectionGraph.component && !definition.isComponent
+                  ? selectionGraph.component.params
+                  : undefined
               return (
                 <ParamFieldEditor
                   key={field.key}
@@ -1100,7 +1119,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
           className="btn btn-danger inspector-delete"
           type="button"
           disabled={running}
-          onClick={() => removeBlocks([block.id])}
+          onClick={() => removeBlocks([ownerBlockId])}
         >
           删除元件
         </button>
