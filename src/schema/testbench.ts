@@ -237,7 +237,7 @@ export const testbenchMetricSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['reference'],
-        message: `指标 ${metric.type} 的 reference 必须是参考信号 blockId.port 或别名`,
+        message: `指标 ${metric.type} 的 reference 必须是参考信号 blockId.port`,
       })
     }
     if (

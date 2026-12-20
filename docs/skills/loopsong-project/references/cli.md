@@ -42,7 +42,7 @@ npm run sim -- -p project.json --audit-layout
 | `--seconds, -s <秒>`             | 运行指定秒数，按工程 `tickRate` 换算（与 `--ticks` 二选一）                                                 |
 | `--csv <文件>`                   | 导出 `tick,time,信号...` CSV                                                                                |
 | `--json <文件>`                  | 导出结果 JSON（最终值；`--summary` 附带测量摘要，`--evaluate` / `--sweep` 附带评估结果，查询命令输出 JSON） |
-| `--signal <blockId.port\|别名>`  | 指定信号，可重复；组件内部块用运行时 id（如 `inst::gain.y`）；不能与 `--scope` 同时使用                     |
+| `--signal <blockId.port>`        | 指定信号，可重复；使用运行时 id `blockId.port`，组件内部块如 `inst::gain.y`；不能与 `--scope` 同时使用      |
 | `--scope <scopeId>`              | 用指定示波器的通道作为默认信号；不能与 `--signal` 同时使用                                                  |
 | `--sample-every <整数>`          | CSV 采样间隔 tick，默认 1                                                                                   |
 | `--summary, --measure`           | 计算所选信号测量摘要（min/max/mean/rms/acRms/峰值因数/频率/THD/谐波/RMS 包络/首末值）并写入 `--json`        |
@@ -53,7 +53,7 @@ npm run sim -- -p project.json --audit-layout
 | `--trace-tick <tick>`            | 与 `--trace` 配合，记录指定 tick 的逐块输入 / 输出，可重复                                                  |
 | `--trace-from/--trace-to <tick>` | 快照区间（含端点，默认 0 .. 最后一个 tick）                                                                 |
 | `--trace-every <n>`              | 区间内每 n 个 tick 记录一个快照，默认 1                                                                     |
-| `--trace-signal <ref>`           | 只保留指定信号（运行时 id / 别名）的端口值，可重复                                                          |
+| `--trace-signal <blockId.port>`  | 只保留指定信号的端口值，可重复                                                                              |
 | `--trace-max-snapshots <n>`      | 快照数量上限，默认 200；超过时报用法错误                                                                    |
 | `--evaluate`                     | 按工程 `testbench` 或 `--testbench` 文件评估指标；返回 0 全部通过 / 1 指标失败 / 2 配置错误 / 3 运行错误    |
 | `--testbench <文件>`             | 外部 testbench JSON（结构同工程 `testbench` 字段）                                                          |
@@ -85,7 +85,7 @@ npm run sim -- -p project.json --audit-layout
 
 - 命令行固定以 `max` 模式运行，不受实时节拍限制；`--evaluate` 恒为 `max` 模式。
 - 未指定 `--signal` 时优先使用示波器通道源；工程没有示波器时默认导出顶层基础块输出。
-- 信号名是运行时块 id；组件内部块带实例前缀（`inst::inner.port`），可用 `--list-signals` 查看；工程 `signals` 别名可替代运行时 id 使用（CLI / testbench / 表达式 / trace 均支持）。
+- 信号标识就是运行时 id `blockId.port`：顶层块 `blockId` 为英文语义元素 id（如 `plant.y`），组件内部块带实例前缀（`inst::inner.port`），可用 `--list-signals` 查看；没有独立的信号别名层。
 - `--ticks N` 在不设置 `--sample-every` 时 CSV 有 N 行数据（表头另计）；设置 `--sample-every k` 时每 k 个 tick 采样一次，行数约为 `ceil(N/k)`，每个采样点对应执行后的 tick。
 - 事件只允许参数类路径，不允许改变拓扑 / 连线 / 类型 / `constexpr`；动作不重置 tick。
 - 运行时出现 NaN / Inf 或块异常会立即停止，并打印元件、端口、tick、输入与参数。

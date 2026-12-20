@@ -28,7 +28,6 @@ function simpleProject(extra: Record<string, unknown> = {}): Record<string, unkn
       updatedAt: '2026-12-20T00:00:00.000Z',
     },
     global: { tickRate: 1000, mode: 'realtime' },
-    signals: { Y: 'gain.y' },
     blocks: [
       {
         id: 'src',
@@ -134,7 +133,6 @@ describe('CLI 查询命令', () => {
       layout: { ok: boolean; issues: unknown[] }
       presentation: string
       groups: number
-      signals: number
       testbench: boolean
     }
     expect(payload).toMatchObject({
@@ -145,7 +143,6 @@ describe('CLI 查询命令', () => {
       layout: { ok: true },
       presentation: 'compact',
       groups: 0,
-      signals: 1,
       testbench: false,
     })
 
@@ -171,7 +168,6 @@ describe('CLI 查询命令', () => {
           },
         ],
         connections: [],
-        signals: {},
       }),
     )
     const layoutJson = workPath('overlap-result.json')
@@ -216,7 +212,7 @@ describe('CLI 查询命令', () => {
     expect(payload.compile.ok).toBe(false)
   })
 
-  it('--list-signals --json 返回结构化信号列表与别名', async () => {
+  it('--list-signals --json 返回结构化信号列表', async () => {
     const projectPath = writeFile('signals.json', simpleProject())
     const jsonPath = workPath('signals.out.json')
     const code = await runSimulationCli([
@@ -230,8 +226,6 @@ describe('CLI 查询命令', () => {
     expect(code).toBe(0)
     const payload = JSON.parse(readFileSync(jsonPath, 'utf8')) as Array<{
       signal: string
-      alias: string | null
-      aliases: string[]
       blockId: string
       blockName: string
       blockType: string
@@ -244,8 +238,6 @@ describe('CLI 查询命令', () => {
     const gainSignal = payload.find((entry) => entry.signal === 'gain.y')
     expect(gainSignal).toMatchObject({
       signal: 'gain.y',
-      alias: 'Y',
-      aliases: ['Y'],
       blockId: 'gain',
       blockName: '增益',
       blockType: 'gain',
@@ -356,7 +348,7 @@ describe('trace 与 summary 增强', () => {
       '--trace-tick',
       '4',
       '--trace-signal',
-      'Y',
+      'gain.y',
       '--trace-max-snapshots',
       '10',
       '--json',
@@ -464,7 +456,6 @@ describe('trace 与 summary 增强', () => {
         },
       ],
       connections: [],
-      signals: {},
     })
     const sineJson = workPath('sine-summary.json')
     const sineCode = await runSimulationCli([

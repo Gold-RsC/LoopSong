@@ -1,13 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runSimulationCli } from '../../src/cli/simulate'
+import { describe, expect, it } from 'vitest'
 import { hydrateBuiltinProject } from '../../src/components/hydrate'
 import { computeGroupBounds } from '../../src/editor/groupBounds'
 import { decodeProject, encodeProject, ProjectFormatError } from '../../src/schema/project'
-
-let workDir = ''
 
 function rawProject(extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -32,10 +26,6 @@ function rawProject(extra: Record<string, unknown> = {}): Record<string, unknown
         description: '误差与 PI',
       },
     ],
-    signals: {
-      Uo: 'gain.y',
-      duty: 'gain.y',
-    },
     blocks: [
       {
         id: 'src',
@@ -80,29 +70,14 @@ function rawProject(extra: Record<string, unknown> = {}): Record<string, unknown
     components: [],
     testbench: {
       seconds: 0.005,
-      metrics: [{ id: 'final', type: 'final', signal: 'Uo', min: 6, max: 6 }],
+      metrics: [{ id: 'final', type: 'final', signal: 'gain.y', min: 6, max: 6 }],
     },
     ...extra,
   }
 }
 
-function writeProject(project: Record<string, unknown>): string {
-  workDir = mkdtempSync(join(tmpdir(), 'loopsong-control-meta-'))
-  const path = join(workDir, 'project.json')
-  writeFileSync(path, JSON.stringify(project), 'utf8')
-  return path
-}
-
-afterEach(() => {
-  if (workDir) {
-    rmSync(workDir, { recursive: true, force: true })
-    workDir = ''
-  }
-  vi.restoreAllMocks()
-})
-
 describe('控制展示元数据 schema', () => {
-  it('decode / encode 往返保留 presentation / groups / role / comment / group / signals / testbench', () => {
+  it('decode / encode 往返保留 presentation / groups / role / comment / group / testbench', () => {
     const decoded = decodeProject(JSON.stringify(rawProject()))
     expect(decoded.presentation).toEqual({
       mode: 'control-flow',
@@ -110,7 +85,6 @@ describe('控制展示元数据 schema', () => {
       description: '参考 → 误差 → PI → 限幅',
     })
     expect(decoded.groups).toHaveLength(2)
-    expect(decoded.signals).toEqual({ Uo: 'gain.y', duty: 'gain.y' })
     expect(decoded.blocks[0]).toMatchObject({
       role: 'reference',
       comment: '给定 2 V',
@@ -121,7 +95,6 @@ describe('控制展示元数据 schema', () => {
     const hydrated = hydrateBuiltinProject(decoded)
     expect(hydrated.presentation).toEqual(decoded.presentation)
     expect(hydrated.groups).toEqual(decoded.groups)
-    expect(hydrated.signals).toEqual(decoded.signals)
     expect(hydrated.blocks[1]).toMatchObject({
       role: 'controller',
       comment: 'Kp = 3',
@@ -132,7 +105,6 @@ describe('控制展示元数据 schema', () => {
     const roundTripped = decodeProject(encodeProject(hydrated))
     expect(roundTripped.presentation).toEqual(decoded.presentation)
     expect(roundTripped.groups).toEqual(decoded.groups)
-    expect(roundTripped.signals).toEqual(decoded.signals)
     expect(roundTripped.blocks[1]).toMatchObject({
       role: 'controller',
       comment: 'Kp = 3',
@@ -141,7 +113,7 @@ describe('控制展示元数据 schema', () => {
     expect(roundTripped.testbench).toEqual(decoded.testbench)
   })
 
-  it('拒绝非法 role、分组引用、重复分组与非法信号别名', () => {
+  it('拒绝非法 role、分组引用与重复分组', () => {
     const badRole = rawProject()
     ;(badRole.blocks as Array<Record<string, unknown>>)[0].role = 'unknown-role'
     expect(() => decodeProject(JSON.stringify(badRole))).toThrow(ProjectFormatError)
@@ -157,12 +129,6 @@ describe('控制展示元数据 schema', () => {
       ],
     })
     expect(() => decodeProject(JSON.stringify(duplicateGroup))).toThrow(/分组 id 重复/)
-
-    const badAliasKey = rawProject({ signals: { 'bad-alias': 'gain.y' } })
-    expect(() => decodeProject(JSON.stringify(badAliasKey))).toThrow(/信号别名/)
-
-    const badAliasTarget = rawProject({ signals: { Uo: 'no-dot' } })
-    expect(() => decodeProject(JSON.stringify(badAliasTarget))).toThrow(/目标/)
 
     const badColor = rawProject({
       groups: [{ id: 'ref', label: 'A', color: 'red' }],
@@ -200,59 +166,6 @@ describe('控制展示元数据 schema', () => {
     const decoded = decodeProject(JSON.stringify(project))
     expect(decoded.components[0].groups?.[0].id).toBe('inner-group')
     expect(decoded.components[0].blocks[0].group).toBe('inner-group')
-  })
-})
-
-describe('信号别名解析', () => {
-  it('CLI --signal 支持别名并输出规范化信号键', async () => {
-    const projectPath = writeProject(rawProject())
-    const jsonPath = join(workDir, 'alias-summary.json')
-    const code = await runSimulationCli([
-      '-p',
-      projectPath,
-      '-n',
-      '3',
-      '--signal',
-      'Uo',
-      '--summary',
-      '--json',
-      jsonPath,
-      '--quiet',
-    ])
-    expect(code).toBe(0)
-    const payload = JSON.parse(readFileSync(jsonPath, 'utf8')) as {
-      signals: Record<string, number>
-      measurements: Record<string, { max: number }>
-    }
-    expect(payload.signals['gain.y']).toBe(6)
-    expect(payload.measurements['gain.y'].max).toBe(6)
-  })
-
-  it('testbench 指标可引用别名并记录 resolvedSignal', async () => {
-    const projectPath = writeProject(rawProject())
-    const jsonPath = join(workDir, 'alias-eval.json')
-    const code = await runSimulationCli([
-      '-p',
-      projectPath,
-      '--evaluate',
-      '--json',
-      jsonPath,
-      '--quiet',
-    ])
-    expect(code).toBe(0)
-    const payload = JSON.parse(readFileSync(jsonPath, 'utf8')) as {
-      passed: boolean
-      scenarios: Array<{
-        metrics: Array<{ signal: string; resolvedSignal?: string; value: number; passed: boolean }>
-      }>
-    }
-    expect(payload.passed).toBe(true)
-    expect(payload.scenarios[0].metrics[0]).toMatchObject({
-      signal: 'Uo',
-      resolvedSignal: 'gain.y',
-      value: 6,
-      passed: true,
-    })
   })
 })
 

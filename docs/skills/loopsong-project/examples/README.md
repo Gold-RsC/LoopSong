@@ -6,7 +6,7 @@
 
 | 文件                                                   | 展示重点                                                                                                              | 预期评估结果                                                                                                         |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| [`control-flow-demo.json`](control-flow-demo.json)     | `presentation.mode: "control-flow"`、`groups`、`role`、`comment`、`signals` 别名；显式控制链路与反馈回边              | `passed: true`，`score: 100`；`Uo` 终值约 `0.2857`，调节时间约 `0.004 s`                                             |
+| [`control-flow-demo.json`](control-flow-demo.json)     | `presentation.mode: "control-flow"`、`groups`、`role`、`comment`；显式控制链路与反馈回边                              | `passed: true`，`score: 100`；`plant.y` 终值约 `0.2857`，调节时间约 `0.004 s`                                        |
 | [`metrics-demo.json`](metrics-demo.json)               | `power` / `powerFactor` / `efficiency` / `expression` / `phaseDifferenceDeg` / `thd` / `harmonicContent` / `rmsRatio` | `passed: true`，`score: 100`；输入有功约 `10 W`、PF ≈ `1`、效率 ≈ `0.9`、相位差 ≈ `0°`、THD ≈ `0%`、RMS 比 ≈ `1.111` |
 | [`cross-scenario-demo.json`](cross-scenario-demo.json) | 多工况 `no_load` / `full_load` 与 `scenarioDifference` / `scenarioRatio` / `scenarioErrorPercent`                     | `passed: true`，`score: 100`；差值 ≈ `-0.8`、比值 ≈ `0.9`、调整率 ≈ `10%`                                            |
 | [`events-demo.json`](events-demo.json)                 | `testbench.events` 定时事件、`tripTime` / `tripPeak`、`window.lastSeconds`                                            | `passed: true`，`score: 100`；触发时间约 `0.002125 s`、触发峰值 `10`、末段 RMS ≈ `4`                                 |
@@ -45,7 +45,7 @@ npm run sim -- -p docs/skills/loopsong-project/examples/control-flow-demo.json \
 # 运行 trace：区间采样 + 信号过滤 + 参数变化事件
 npm run sim -- -p docs/skills/loopsong-project/examples/events-demo.json -n 10 \
   --at-tick 2:src.value=5 --trace trace.json --trace-from 0 --trace-to 6 --trace-every 2 \
-  --trace-signal Iout --json result.json --quiet
+  --trace-signal gain.y --json result.json --quiet
 ```
 
 说明：`--evaluate` 的返回码为 `0` 全部通过 / `1` 指标未达标（`failureKind: "metric"`）/ `2` 配置或校验错误（`config`）/ `3` 运行错误（`runtime`）；`--evaluate` 与 `--sweep` 的完整 JSON 字段见 [`../references/tuning.md`](../references/tuning.md)。

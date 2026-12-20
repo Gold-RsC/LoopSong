@@ -4,7 +4,6 @@ import { testbenchSchema } from './testbench'
 
 const finiteNumber = z.number().refine(Number.isFinite, { message: '必须是有限数值' })
 const hexColorPattern = /^#[0-9a-fA-F]{6}$/
-const aliasKeyPattern = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 export const blockRoles = [
   'reference',
@@ -222,8 +221,6 @@ export const projectSchema = z
     presentation: presentationSchema.optional(),
     /** 顶层画布分组；成员由 block.group 引用。 */
     groups: z.array(projectGroupSchema).optional(),
-    /** 信号别名：别名 -> 运行时信号 blockId.port / inst::inner.port。 */
-    signals: z.record(z.string(), z.string().min(1)).optional(),
     /** 可选的设计目标 / 测试台：供命令行评估与 AI 调参使用，不影响正常仿真。 */
     testbench: testbenchSchema.optional(),
   })
@@ -232,22 +229,6 @@ export const projectSchema = z
     project.components.forEach((component, componentIndex) => {
       validateGroups(component.groups, component.blocks, ['components', componentIndex], ctx)
     })
-    for (const [alias, target] of Object.entries(project.signals ?? {})) {
-      if (!aliasKeyPattern.test(alias)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['signals', alias],
-          message: `信号别名 ${alias} 只能包含字母、数字和下划线，且不能以数字开头`,
-        })
-      }
-      if (!target.includes('.') || /\s/.test(target)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['signals', alias],
-          message: `信号别名 ${alias} 的目标应为运行时信号 blockId.port：${target}`,
-        })
-      }
-    }
   })
 
 export type BlockInstance = z.infer<typeof blockInstanceSchema>

@@ -53,7 +53,7 @@
 > 本节分两种展示模式，不再是单一硬性规则。生成前先确定 `presentation.mode`（缺省 `compact`），输出前按对应模式逐条自检。
 
 - **`compact`（紧凑复用模式，默认）**：适用于复用、可维护、批量生成与性能优先的工程。满足触发条件时控制逻辑必须封装进组件或函数对象，顶层保持简洁。
-- **`control-flow`（控制展示模式）**：适用于软件 / 控制视角、教学展示、“只看控制怎么控制”的工程。参考、误差、PI/QPR、软启动、限幅、模式切换、保护 / 均流等控制环节应显式呈现在顶层，不强制封装；被控对象 / 功率级允许用单个黑盒 `plant` 表示。用 `role` / `group` / `groups` / `comment` / `signals` 别名表达控制结构。
+- **`control-flow`（控制展示模式）**：适用于软件 / 控制视角、教学展示、“只看控制怎么控制”的工程。参考、误差、PI/QPR、软启动、限幅、模式切换、保护 / 均流等控制环节应显式呈现在顶层，不强制封装；被控对象 / 功率级允许用单个黑盒 `plant` 表示。用 `role` / `group` / `groups` / `comment` 表达控制结构，并用英文语义 id 命名关键块便于验收引用。
 
 选择规则：用户明确要求“显式看控制链路 / 不要封装控制器 / 软件视角 / 展示控制逻辑”时选择 `control-flow`；否则默认 `compact`。生成结果写入 `presentation.mode`。
 
@@ -128,7 +128,7 @@ ref ─▶ [ 电流环子系统 ref → y ] ─▶ out
    - 关键块写 `role`（`reference / error / controller / limiter / modulator / mode / protection / plant / measurement` 等）；
    - 用 `groups` 定义控制区域（如“参考生成”“电压外环”“电流内环”“模式切换”“保护”），块通过 `group` 归属；分组会渲染为画布区域；
    - 控制关键块写 `comment` 说明控制律 / 参数 / 保护阈值。
-4. **信号别名**：在顶层 `signals` 中为关键观测 / 调参信号起可读别名（如 `Uo`、`duty`、`iL`、`I1`、`I2`），testbench / CLI / 表达式使用别名验收。
+4. **信号标识**：直接用英文语义块 id + 端口作为观测 / 调参信号标识（如 `plant.y`、`ctrl.y`、`limiter.y`），testbench / CLI / trace 直接引用；表达式指标通过 `vars` 将变量绑定到这些信号 id。
 5. **不适用块数硬阈值**：取消“顶层块数 ≤ 12、闭环 ≤ 2、控制器内部块不得出现在顶层”的硬性限制；不再要求控制算法必须封装。
 6. **仍然必须满足**：
    - 布局不重叠、间距合理、信号从左到右流动（§8.7.6 仍适用）；
@@ -152,7 +152,7 @@ roles: reference, error, controller, limiter, modulator, protection, plant, meas
 - [ ] `presentation.mode` 为 `"control-flow"`。
 - [ ] 参考、误差、控制器、限幅 / 输出级等关键控制链路块在顶层可见，没有被强行封装隐藏。
 - [ ] 关键块有 `role`，控制区域有 `groups` 且块通过 `group` 归属，关键控制律有 `comment`。
-- [ ] 关键观测 / 验收信号有 `signals` 别名（如使用 testbench）。
+- [ ] 关键观测 / 验收信号使用英文语义块 id + 端口（如 `plant.y`），表达式变量已在 `vars` 中声明。
 - [ ] 布局仍通过 `--audit-layout`，端口与块命名语义化。
 - [ ] 没有把 `compact` 模式的“块数 ≤ 12 / 必须封装”当作 `control-flow` 的失败条件。
 

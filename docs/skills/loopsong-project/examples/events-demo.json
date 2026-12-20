@@ -9,9 +9,6 @@
     "tickRate": 1000,
     "mode": "realtime"
   },
-  "signals": {
-    "Iout": "gain.y"
-  },
   "blocks": [
     {
       "id": "src",
@@ -56,7 +53,7 @@
       {
         "id": "trip_time",
         "type": "tripTime",
-        "signal": "Iout",
+        "signal": "gain.y",
         "edge": "rising",
         "level": 3,
         "min": 0.002,
@@ -65,8 +62,8 @@
       {
         "id": "trip_peak",
         "type": "tripPeak",
-        "signal": "Iout",
-        "tripSignal": "Iout",
+        "signal": "gain.y",
+        "tripSignal": "gain.y",
         "edge": "rising",
         "level": 3,
         "min": 10,
@@ -75,7 +72,7 @@
       {
         "id": "tail_rms",
         "type": "rms",
-        "signal": "Iout",
+        "signal": "gain.y",
         "window": { "lastSeconds": 0.003 },
         "min": 3.9,
         "max": 4.1
