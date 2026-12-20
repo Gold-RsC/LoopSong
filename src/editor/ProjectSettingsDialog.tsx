@@ -84,6 +84,22 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
         <div className="modal-body">
           {running && <p className="field-error">运行中不可修改工程设置，请先暂停或复位。</p>}
 
+          <label className="settings-toggle project-flat-toggle">
+            <span className="settings-toggle-copy">
+              <strong>扁平模式</strong>
+              <small>
+                开启后画布上的组件以扁平框展开显示内部结构，可直接选中、拖动、连线和编辑内部元件属性。
+              </small>
+            </span>
+            <input
+              type="checkbox"
+              aria-label="扁平模式"
+              checked={flatMode}
+              disabled={running}
+              onChange={(event) => setFlatModeState(event.target.checked)}
+            />
+          </label>
+
           <label className="field-row">
             <span className="field-label">工程名称</span>
             <span className="field-control">
@@ -126,22 +142,6 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
                 <option value="realtime">实时（1 s 仿真 ≤ 1 s 墙钟）</option>
                 <option value="max">尽快（可超过实时）</option>
               </select>
-            </span>
-          </label>
-
-          <label className="field-row">
-            <span className="field-label">扁平模式</span>
-            <span className="field-control">
-              <input
-                type="checkbox"
-                aria-label="扁平模式"
-                checked={flatMode}
-                disabled={running}
-                onChange={(event) => setFlatModeState(event.target.checked)}
-              />
-            </span>
-            <span className="field-help">
-              开启后画布上的组件以扁平框展开显示内部结构，可直接选中、拖动、连线和编辑内部元件属性。
             </span>
           </label>
 

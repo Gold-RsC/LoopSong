@@ -4654,6 +4654,15 @@ button.status-chip.status-error:hover {
   border-color: var(--border-strong);
 }
 
+.settings-toggle:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.settings-toggle input:disabled {
+  cursor: not-allowed;
+}
+
 .settings-toggle-copy {
   display: flex;
   flex-direction: column;
