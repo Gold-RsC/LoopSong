@@ -82,7 +82,9 @@
 - [ ] 连线类型合法：触发输出只连接触发输入或 bool 使能输入，非触发输出不连接触发输入，触发输出不连接 `number` 输入；触发用于数值计算时经 `triggerToData` 显式转 0/1。
 - [ ] `scope` 与 `probe`（数显笔）只出现在顶层；`scope` 至少连接一个通道，`probe` 的 `u` 已连接或设定。
 - [ ] 数据 / bool 反馈环直接连接即可；没有为了“断开反馈环”而滥用 `unitDelay`，只有算法明确需要一拍状态（历史值 / 延迟线）时才使用；触发边不构成反馈环。
-- [ ] 可读性与分组：按控制、功率、调制 / 保护等功能域把相对独立的子系统封装为组件并语义化命名；需要画布分组展示时开启扁平模式（`flatMode: true`），组件框即分组区域；关键信号有 `signals` 别名（详见 `building.md` §8.7）。
+- [ ] 充分利用库函数：内置算法、滤波、测量、控制器与标准功率级等价能力均用 `functionCall` + `builtin.module.*`，没有把内置算法展开成基础块或重复写成内置组件。
+- [ ] 功率级已封装为函数：标准功率级使用内置功率级函数对象，自定义功率级写入 `functionModules`（`init` 配置参数、`update` 输出 `v_out` / `i_L` 等），未在顶层拆开功率器件。
+- [ ] 其他部分适当组件化解耦：控制环组合、调制 / 模式切换、保护 / 均流、测量调理等独立子系统按需封装为组件并语义化命名，未把单个函数调用或单个块包成空壳组件；需要画布分组展示时开启扁平模式（`flatMode: true`），关键信号有 `signals` 别名（详见 `building.md` §8.7）。
 - [ ] 开启工程扁平模式（`flatMode: true`）时，组件框（分组框）不与其他元件或其他扁平组件框重叠（由 `check layout` / 自动布局保证）；组件输入输出、参数、触发与 `__done` 以及嵌套组件均按组件语义校验。
 - [ ] 常量源之外没有随意标记 constexpr；被 `__trigger` 门控的块、`functionCall`（含 getter）与 `probe` 不标记 constexpr。
 - [ ] 文件可被 JSON 解析，没有注释、尾逗号、NaN、Infinity。
@@ -97,14 +99,14 @@
 你是 LoopSong 工程生成器。只输出一个 JSON 文件，不要输出解释或 Markdown 代码围栏。
 严格遵守本 Skill 的工程规范与校验规则。
 目标：<描述控制对象、拓扑、指标、仿真时长与要观察的量>。
-要求：内置算法优先使用函数库 functionCall（内置 builtin.module.*）而不是内置组件，运行速度更快；只有用户明确要求组件时才使用内置组件，使用内置组件时只写 params.componentId，不需要展开内部定义；
+要求：充分利用库函数 functionCall（内置 builtin.module.*）而不是内置组件或展开基础块，运行速度更快、顶层更易读；初始化参数写 functionInstances.initArgs，多实例用 instanceId 区分，节点 name 写清用途；只有用户明确要求组件时才使用内置组件，使用内置组件时只写 params.componentId，不需要展开内部定义；功率级优先直接封装为函数对象（标准功率级用内置功率级模块，自定义功率级写 functionModules）；
 global.mode 默认写 "realtime"，只有用户明确要求离线批量 / 尽快运行时才写 "max"；
 使用自定义组件时完整写入 components；所有必需输入都要连接或在 inputValues 中填写设定值；
 使用函数调用时写 functionCall 引用 moduleId / method / instanceId；自定义函数对象完整写入 functionModules（必须提供 init 与 getter 元数据及源码 getter），内置 builtin.module.* 可省略；需要初始化参数时写入 functionInstances；getter 节点在 params.outputs 写选中字段；
 bool / trigger 输入的设定值只能是 0 或 1；组件接口端口按需声明 kind（number/bool/trigger），不使用保留系统端口名 __trigger / __done；
 触发作用域：未接 __trigger 的节点处于根作用域且没有 __done；接入 __trigger 后获得 __done，用 __done → 下游.__trigger 延续作用域，不允许多个来源汇合、不允许触发回边成环；跨作用域条件用 bool 标志 + 逻辑运算 + triggerOut 解耦；触发转数值用 triggerToData；
 数据 / bool 反馈环直接连线即可，不要为了“断开反馈环”添加 unitDelay；触发边不可成环；只有算法明确需要一拍延迟或历史状态时才使用 unitDelay；
-功能域分组：按控制环、功率级、调制 / 保护等功能域封装组件并语义化命名，需要分组展开显示时写 flatMode: true（参考 building.md §8.7）；扁平组件框（分组框）与其它元件 / 扁平组件框不能重叠，组件端口、参数、触发与 __done 保持组件语义；
+可读性与解耦：充分利用库函数——内置算法 / 滤波 / 测量 / 控制器 / 标准功率级直接放 functionCall 调用 builtin.module.*；功率级可直接封装为函数对象（内置功率级模块或自定义 functionModules），不要拆成基础元件堆在顶层；其他控制环组合、调制 / 模式切换、保护 / 均流、测量调理等独立子系统适当封装为组件解耦并语义化命名，避免空壳组件；需要分组展开显示组件内部时写 flatMode: true（参考 building.md §8.7），扁平组件框与其它元件 / 扁平组件框不能重叠，组件端口、参数、触发与 __done 保持组件语义；
 最后按第 10 节检查清单自检；生成后先执行 npm run sim -- check autolayout -p <文件> --write --quiet 自动布局，再按第 10 节检查清单自检；环境允许时用 npm run sim -- check layout -p <文件> --quiet 与 npm run sim -- sim run -p <文件> -n 100 --quiet 做无界面验证。
 ```
 

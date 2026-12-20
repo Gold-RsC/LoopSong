@@ -22,6 +22,7 @@
 - 组件级自动布局：画布选中单个组件实例（含扁平框内的嵌套组件实例）时，「自动布局」/ `Ctrl+Shift+L` 只排布该组件定义的内部节点，不移动当前画布的其他元件；未选中组件时保持对当前画布 / 当前组件编辑图全部节点自动布局。
 - 命令行文档按主题拆分：原 `references/cli.md` 与 `references/tuning.md` 拆分为 `references/cli/`（`overview` / `sim` / `eval` / `check` / `query` / `overrides`）、`references/testbench/`（`overview` / `metrics` / `expressions` / `cross-scenario`）、`references/events.md` 与精简后的 `references/tuning.md`，同步更新 Skill 导航、示例命令与文档路径校验。
 - 同步更新 Skill 规范与示例文档：补充场景级指标、默认窗口、事件触发窗口、窗口越界 warning、`weight: 0` 硬约束、基线回归对比、Markdown 报告、`query function`、`check layout --json`、函数对象方法输出静态警告及初始条件 `overrides` 用法。
+- Skill 可读性生成规范：要求 AI 充分利用库函数（内置算法 / 控制器 / 滤波 / 测量 / 标准功率级优先 `functionCall` + `builtin.module.*`），功率级可直接封装为函数对象（内置功率级模块或自定义 `functionModules`），其他相对独立的子系统适当封装为组件以解耦；同步更新 SKILL、building（含完整示例改为 PI 函数调用）、functions、components、project-format 与 validation 文档。
 - 扁平模式内部结构真实可交互：开启扁平模式后组件内部块作为 React Flow 子节点渲染，详细显示端口、参数（含绑定解析后的值）、信号配色与内部连线，嵌套组件递归展开；可选中内部块并在属性面板编辑名称 / 参数 / 输入设定值，可拖动调整内部布局并自动撑开或收缩组件框，可在内部端口间拖拽或点击连线，并支持删除内部元件 / 连线与撤销重做；内部连线正交走线自动忽略所在组件框障碍。
 - 扁平组件适配与不重叠布局：扁平模式组件框按真实展开尺寸参与自动布局与 `check layout` 审计，保证不与其它元件或其他扁平组件框重叠（支持嵌套组件尺寸递归计算）；组件端口（含 `__trigger` / 条件性 `__done`）、参数、`inputValues`、`$param` 绑定在扁平模式下保持组件语义；支持组件套组件时的参数绑定（修复 `getResolvedComponentParams` 未向嵌套组件传递父参数）与输入输出 / 触发完成递归展开；移除独立的 `groups` / `group` 元数据、旧顶层 `presentation` 展示模式与 `role` / `comment` 字段（旧工程字段加载时忽略并丢弃）。
 - 高节点防遮挡布局：自动布局与 `check layout` / `--audit-layout` 改为按节点真实占用高度（端口行、参数行、探针读数区、扁平模式组件展开框及嵌套组件尺寸）估算尺寸，替代固定 180px 高度；端口标签不再换行撑高行高，高元件 / 高组件不再与相邻元素重叠。

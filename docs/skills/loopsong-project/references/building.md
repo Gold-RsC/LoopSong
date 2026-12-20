@@ -38,7 +38,7 @@
 
 ### 8.5 功率级
 
-- 需要把功率级作为功率分组展示时，把功率级封装为组件（如 `power_stage`：输入 `d` / `vin`，输出 `v_out` / `iL`）并开启工程扁平模式（`flatMode: true`）。
+- 功率级直接封装为函数对象：标准功率级使用内置函数模块（`builtin.module.half-bridge-buck` / `builtin.module.half-bridge-boost` / `builtin.module.four-switch-buck-boost` / `builtin.module.full-bridge-inverter`），`update(d, vin)` 输出 `v_out` / `i_L` / `i_in` 等，一个 `functionCall` 节点即完整功率级；自定义拓扑写成 `functionModules` 自定义函数对象，L / C / R / fsw / dead_time / 初值等放 `functionInstances.initArgs`，不要在顶层拆成基础元件堆。只有用户明确要求展示器件级内部图时才把功率级封装为组件。
 - Buck / Boost / Buck-Boost：`d` 为占空比，`vin` 为输入电压；`v_out` 为电容电压。
 - 全桥单相逆变：`d=0.5` 为零输出；`d` 偏离 0.5 产生桥臂电压。
 - 先给 `iL0` / `vout0` 合理初值，避免启动冲击。
@@ -51,18 +51,19 @@
 - 其他块只有在输入全是常数时才建议标记 constexpr；普通仿真不需要标记。
 - 时钟、积分器、延迟、滤波器、控制器不要标记 constexpr。
 
-### 8.7 可读性、功能域分组与控制可见性
+### 8.7 可读性、解耦与组件化
 
-- **按功能域组件化分组**：把功率级、控制环（控制器 / 电压外环 / 电流内环等）、调制 / 模式切换、保护 / 均流等相对独立的子系统分别封装为组件；组件端口使用语义化名称（控制器 `r` / `y` / `u`，功率级 `vin` / `vout` / `iL` / `d` 等），不要用 `in1` / `out1` 掩盖含义。
-- **用组件扁平模式展示分组**：需要在一张画布里看到各功能域的边界与内部结构时，开启工程扁平模式（工程设置「扁平模式」/ 工程 JSON 顶层 `"flatMode": true`）：所有组件实例以类似分组的轻量虚线框展开，框内是真实可交互的内部节点、端口、参数与连线；组件框本身就是分组区域，不再使用独立的 `groups` / `group` / `role` / 注释元数据，也不需要为了“控制可见”把控制环节摊在顶层。需要显式观察控制 / 功率内部链路时同样使用组件扁平模式，关键信号可写 `signals` 别名。
-- **封装复用与性能**：控制算法较复杂或会被复用时优先封装进组件或函数对象（建议、非强制阈值：顶层块数尽量不超过 12、闭环子系统不超过 2）；内置算法优先使用 `functionCall` + `builtin.module.*`；被控对象 / 功率级可用组件或单个黑盒 `plant` 表示。
-- 无论是否封装，都必须保证触发作用域、反馈延迟、信号类型等仿真语义正确。
+- **充分利用库函数（可读性与性能）**：内置算法、滤波器、测量、控制器与标准功率级在能力等价时一律使用 `functionCall` + `builtin.module.*`，一个语义化调用节点代替几十上百个内部块；节点 `name` 写清用途（如“电压外环 PI · 更新”），多实例用 `instanceId` 区分，初始化参数写 `functionInstances.initArgs`。不要把内置算法展开成基础块，也不要为了“看内部”复制一份组件内部图。
+- **功率级直接封装为函数对象**：功率级优先直接使用内置功率级函数模块（`builtin.module.half-bridge-buck` / `half-bridge-boost` / `four-switch-buck-boost` / `full-bridge-inverter`）；非标准功率级（自定义拓扑 / 器件模型）优先写成自定义函数对象放入 `functionModules`：`init` 接收 L / C / R / fsw / dead_time / 初值等参数，普通方法 `update(d, vin)` 返回 `v_out` / `i_L` / `i_in` 等，getter 暴露 `v_out` / `i_L` / `i_load` / `loss` 等内部状态；画布上保持单个 `functionCall` 节点，不在顶层展开功率器件。
+- **其他部分适当组件化包装解耦**：把相对独立的子系统封装为组件，例如控制环组合（外环 / 内环、误差 + 限幅等）、调制 / 模式切换、保护 / 均流、测量调理、多步骤逻辑；组件端口语义化（控制器 `r` / `y` / `u`，功率接口 `d` / `vin` / `v_out` / `i_L` 等），明确参数与职责边界，可嵌套；简单的单个函数调用或单个块不需要再包一层空壳组件。建议（非强制阈值）：顶层块数尽量不超过 12、闭环子系统不超过 2。
+- **组件扁平模式展示分组**：需要在一张画布里看到各组件的边界与内部结构时，开启工程扁平模式（工程设置「扁平模式」/ 工程 JSON 顶层 `"flatMode": true`）：所有组件实例以类似分组的轻量虚线框展开，框内是真实可交互的内部节点、端口、参数与连线；组件框本身就是分组区域，不再使用独立的 `groups` / `group` / `role` / 注释元数据。关键信号可写 `signals` 别名。
+- 无论是否封装 / 函数化，都必须保证触发作用域、反馈延迟、信号类型等仿真语义正确。
 
 #### 8.7.1 组件扁平模式（工程设置 / 顶层 `flatMode: true`）
 
 - 扁平模式是工程级开关（工程设置 → 扁平模式，对应工程 JSON 顶层 `flatMode: true`，缺省关闭）；开启后画布上所有组件实例以类似分组的轻量虚线框展开，直接显示真实可交互的内部节点、端口、参数与连线：可选中内部块并在属性面板编辑，可拖动调整内部布局，可在内部端口间连线。
 - 扁平模式仍是真实组件实例：外部连线连接组件端口；参数、`inputValues`、`$param` 绑定、`__trigger` / `__done` 语义不变；支持组件嵌套（嵌套组件递归展开，内部块与嵌套组件参数绑定逐层解析）。
-- 功率 / 控制等功能域分组通过“封装为组件 + 开启扁平模式”实现：组件边界即分组边界，框内直接显示该功能域的完整内部结构；不存在独立的 `groups` 元数据，也不再使用组件级 `presentation` 字段。
+- 组件分组（如控制环组合、模式切换、保护 / 均流、测量调理）通过“封装为组件 + 开启扁平模式”实现：组件边界即分组边界，框内直接显示该组件的完整内部结构；功率级优先保持为函数调用节点，不需要为展示而拆成组件。不存在独立的 `groups` 元数据，也不再使用组件级 `presentation` 字段。
 - 开启扁平模式时组件框不得与其它元件或其它扁平模式组件框重叠；框内节点按真实高度估算排布，不遮挡其他元素。
 
 #### 8.7.2 节点布局硬性规则
@@ -84,7 +85,7 @@
 
 ### 8.8 完整闭环示例
 
-下面工程使用内置 PI 与一个增益对象，导入时会自动补齐 PI 组件定义：
+下面工程使用内置 PI 函数对象（`functionCall`）与一个增益对象，无需组件定义：
 
 ```json
 {
@@ -115,16 +116,13 @@
     },
     {
       "id": "pi",
-      "type": "component",
-      "name": "PI 控制器",
+      "type": "functionCall",
+      "name": "PI 控制器 · 更新",
       "position": { "x": 320, "y": 160 },
       "params": {
-        "componentId": "builtin.diansai-pi",
-        "kp": 2,
-        "ki": 40,
-        "out_min": -12,
-        "out_max": 12,
-        "initial_output": 0
+        "moduleId": "builtin.module.pi",
+        "method": "update",
+        "instanceId": "loop"
       }
     },
     {
@@ -155,12 +153,12 @@
     {
       "id": "c1",
       "from": { "blockId": "ref", "port": "y" },
-      "to": { "blockId": "pi", "port": "r" }
+      "to": { "blockId": "pi", "port": "target" }
     },
     {
       "id": "c2",
       "from": { "blockId": "plant", "port": "y" },
-      "to": { "blockId": "pi", "port": "y" }
+      "to": { "blockId": "pi", "port": "now" }
     },
     {
       "id": "c3",
@@ -178,6 +176,13 @@
       "to": { "blockId": "scope", "port": "ch2" }
     }
   ],
-  "components": []
+  "components": [],
+  "functionInstances": [
+    {
+      "id": "loop",
+      "moduleId": "builtin.module.pi",
+      "initArgs": { "kp": 2, "ki": 40, "out_min": -12, "out_max": 12, "initial_output": 0 }
+    }
+  ]
 }
 ```
