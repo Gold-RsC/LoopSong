@@ -1625,9 +1625,12 @@ button:disabled {
 }
 
 .flow-port-label {
+  overflow: hidden;
   color: var(--text);
   font-family: var(--mono);
   font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .flow-port-unit {

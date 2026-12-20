@@ -2,8 +2,15 @@ import {
   COMPONENT_BLOCK_TYPE,
   COMPONENT_TRIGGER_PORT_ID,
   findComponentDefinition,
+  getDefinitionForBlock,
 } from '../components/definitions'
-import type { BlockInstance, ComponentDefinition, ComponentPresentation } from '../schema/project'
+import type {
+  BlockInstance,
+  ComponentDefinition,
+  ComponentPresentation,
+  FunctionModuleDefinition,
+} from '../schema/project'
+import { estimateRenderedBlockHeight } from './blockHeight'
 import { NODE_HEIGHT, NODE_WIDTH } from './positions'
 
 /** 展开分组的固定头部高度，与 CSS `.flow-node-group .flow-node-header` 保持一致。 */
@@ -75,6 +82,7 @@ function blockIsTriggeredInGraph(
 interface ComputeOptions {
   includeDone?: boolean
   components?: ComponentDefinition[]
+  functionModules?: FunctionModuleDefinition[]
   stack?: string[]
 }
 
@@ -83,6 +91,7 @@ function computeFrameLayoutInternal(
   options: ComputeOptions = {},
 ): ComponentFrameLayout {
   const components = options.components ?? []
+  const functionModules = options.functionModules ?? []
   const stack = options.stack ?? []
   const includeDone = options.includeDone ?? false
   const inputsCount = component.inputs.length + 1 // 触发输入 __trigger
@@ -104,6 +113,8 @@ function computeFrameLayoutInternal(
     let width = NODE_WIDTH
     let height = NODE_HEIGHT
     let nested: ComponentFrameLayout | undefined
+    const blockTriggered = blockIsTriggeredInGraph(block.id, component.connections)
+    let resolvedSize = false
     if (block.type === COMPONENT_BLOCK_TYPE) {
       const nestedId = typeof block.params.componentId === 'string' ? block.params.componentId : ''
       const nestedComponent = findComponentDefinition(components, nestedId)
@@ -114,11 +125,21 @@ function computeFrameLayoutInternal(
       ) {
         nested = computeFrameLayoutInternal(nestedComponent, {
           components,
-          includeDone: blockIsTriggeredInGraph(block.id, component.connections),
+          functionModules,
+          includeDone: blockTriggered,
           stack: [...stack, component.id],
         })
         width = nested.width
         height = nested.height
+        resolvedSize = true
+      }
+    }
+    if (!resolvedSize) {
+      const definition = getDefinitionForBlock(block, components, functionModules, {
+        includeDone: blockTriggered,
+      })
+      if (definition) {
+        height = estimateRenderedBlockHeight(block, definition)
       }
     }
     placed.push({
@@ -164,11 +185,16 @@ function computeFrameLayoutInternal(
 /** 计算组件以分组形式展现时的画布框尺寸与内部预览布局（支持组件嵌套）。 */
 export function computeComponentFrameLayout(
   component: ComponentDefinition,
-  options: { includeDone?: boolean; components?: ComponentDefinition[] } = {},
+  options: {
+    includeDone?: boolean
+    components?: ComponentDefinition[]
+    functionModules?: FunctionModuleDefinition[]
+  } = {},
 ): ComponentFrameLayout {
   return computeFrameLayoutInternal(component, {
     includeDone: options.includeDone,
     components: options.components,
+    functionModules: options.functionModules,
     stack: [component.id],
   })
 }
@@ -177,7 +203,7 @@ export function computeComponentFrameLayout(
 export function componentBlockSize(
   block: BlockInstance,
   components: ComponentDefinition[],
-  options: { includeDone?: boolean } = {},
+  options: { includeDone?: boolean; functionModules?: FunctionModuleDefinition[] } = {},
 ): { width: number; height: number; layout?: ComponentFrameLayout } {
   if (block.type === COMPONENT_BLOCK_TYPE) {
     const componentId = typeof block.params.componentId === 'string' ? block.params.componentId : ''
@@ -185,6 +211,7 @@ export function componentBlockSize(
     if (component && resolveComponentPresentation(component) === 'group') {
       const layout = computeComponentFrameLayout(component, {
         components,
+        functionModules: options.functionModules,
         includeDone: options.includeDone,
       })
       return { width: layout.width, height: layout.height, layout }

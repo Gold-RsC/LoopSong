@@ -50,7 +50,7 @@ import RoutedEdge from './edges/RoutedEdge'
 import { buildRoutedEdges, type RoutingNode } from './edges/routing'
 import { detectFeedbackEdges, type FeedbackInput } from './feedbackEdges'
 import { componentBlockSize } from '../layout/componentFrame'
-import type { ComponentDefinition } from '../schema/project'
+import type { ComponentDefinition, FunctionModuleDefinition } from '../schema/project'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
 import { usePlacementContext } from './placement'
 
@@ -226,6 +226,7 @@ function buildNodes(
   scopeStartNodeIds: ReadonlySet<string>,
   showTriggerLayer: boolean,
   components: ComponentDefinition[],
+  functionModules: FunctionModuleDefinition[],
 ): BlockFlowNode[] {
   const selected = new Set(selectedBlockIds)
   return blocks.map((block) => {
@@ -235,6 +236,7 @@ function buildNodes(
     )
     const size = componentBlockSize(block, components, {
       includeDone: triggerConnectedIds.has(block.id),
+      functionModules,
     })
     return {
       id: block.id,
@@ -511,6 +513,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         scopeAnalysis.scopeStartNodeIds,
         showTriggerLayer,
         project.components,
+        project.functionModules ?? [],
       ),
     [
       connectingSourceId,
@@ -518,6 +521,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       frozenBlockIds,
       graph.blocks,
       project.components,
+      project.functionModules,
       scopeAnalysis,
       selectedBlockIds,
       showTriggerLayer,

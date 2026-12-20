@@ -417,7 +417,12 @@ export const useProjectStore = create<ProjectState>()(
           return
         }
         pushHistory(state)
-        const positions = computeAutoLayout(graph.blocks, graph.connections, state.project.components)
+        const positions = computeAutoLayout(
+          graph.blocks,
+          graph.connections,
+          state.project.components,
+          state.project.functionModules ?? [],
+        )
         for (const block of graph.blocks) {
           const position = positions.get(block.id)
           if (position) {

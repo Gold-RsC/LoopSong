@@ -5,9 +5,14 @@ import {
   COMPONENT_TRIGGER_PORT_ID,
   findComponentDefinition,
 } from '../components/definitions'
-import type { BlockInstance, ComponentDefinition, Connection } from '../schema/project'
-import { componentBlockSize, resolveComponentPresentation } from './componentFrame'
-import { NODE_HEIGHT, NODE_WIDTH } from './positions'
+import type {
+  BlockInstance,
+  ComponentDefinition,
+  Connection,
+  FunctionModuleDefinition,
+} from '../schema/project'
+import { estimateBlockSize } from './blockSize'
+import { resolveComponentPresentation } from './componentFrame'
 
 /** 自动布局的列通道与行通道。 */
 const COLUMN_GAP = 160
@@ -183,6 +188,7 @@ export function computeAutoLayout(
   blocks: BlockInstance[],
   connections: Connection[],
   components: ComponentDefinition[] = [],
+  functionModules: FunctionModuleDefinition[] = [],
 ): Map<string, Position> {
   if (blocks.length === 0) {
     return new Map()
@@ -201,10 +207,10 @@ export function computeAutoLayout(
   for (const block of blocks) {
     const unitId = `block:${block.id}`
     unitByBlock.set(block.id, unitId)
-    const size = componentBlockSize(block, components, {
+    const size = estimateBlockSize(block, components, {
       includeDone: triggeredIds.has(block.id),
+      functionModules,
     })
-    const isGroupComponent = size.layout !== undefined
     const component =
       block.type === COMPONENT_BLOCK_TYPE
         ? findComponentDefinition(
@@ -222,8 +228,8 @@ export function computeAutoLayout(
             : undefined
     units.push({
       id: unitId,
-      width: isGroupComponent ? size.width : NODE_WIDTH,
-      height: isGroupComponent ? size.height : NODE_HEIGHT,
+      width: size.width,
+      height: size.height,
       order: orderIndex.get(block.id) ?? 0,
       ...(forcedLayer ? { forcedLayer } : {}),
       place: (x, y) => {

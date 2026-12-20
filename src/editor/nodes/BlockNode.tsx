@@ -239,6 +239,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
   const groupLayout = groupView
     ? computeComponentFrameLayout(component, {
         components: project.components,
+        functionModules: project.functionModules ?? [],
         includeDone: hasTriggerConnection,
       })
     : null

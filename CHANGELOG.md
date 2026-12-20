@@ -22,6 +22,7 @@
 - 同步更新 Skill 规范与示例文档：补充场景级指标、默认窗口、事件触发窗口、窗口越界 warning、`weight: 0` 硬约束、基线回归对比、Markdown 报告、`query function`、`check layout --json`、函数对象方法输出静态警告及初始条件 `overrides` 用法。
 - 分组统一为组件的另一种展现形式：组件定义新增 `presentation: "node" | "group"`（默认 `node`；`group` 在画布上展开为分组框显示内部图预览、端口栏与参数值），移除独立的 `groups` / `group` 元数据与 `role` / `comment` 字段（旧工程字段加载时忽略并丢弃）；`group` 组件框不遮挡画布，属性面板仍按组件实例编辑参数与输入设定值，外部连线走组件端口。
 - 分组组件适配与不重叠布局：`presentation: "group"` 组件框按真实展开尺寸参与自动布局与 `check layout` 审计，保证不与其它元件或其他分组组件框重叠（支持嵌套分组尺寸递归计算）；组件端口（含 `__trigger` / 条件性 `__done`）、参数、`inputValues`、`$param` 绑定在展开展现下保持组件语义；支持组件套组件时的参数绑定（修复 `getResolvedComponentParams` 未向嵌套组件传递父参数）与输入输出 / 触发完成递归展开；组件编辑器可切换画布展现形式。
+- 高节点防遮挡布局：自动布局与 `check layout` / `--audit-layout` 改为按节点真实占用高度（端口行、参数行、探针读数区、组件分组展开框及嵌套组件尺寸）估算尺寸，替代固定 180px 高度；端口标签不再换行撑高行高，高元件 / 高组件不再与相邻元素重叠。
 - 元素英文语义标识：界面新建元件 / 组件 / 函数对象自动使用不重复的英文 snake_case 标识（如 `gain_1`、`gain_2`、`component_1`、`component_block_1`、`pi_update_1`、`function_1`），中文 `name` / `label` 仅作为显示名称；复制 / 导入冲突时自动追加数字后缀；校验对包含中文或空格的元素 id 给出建议警告；Skill 规范同步明确该命名约定。
 - 自定义函数对象静态校验：新增 `acorn` 直接依赖，在导入 / 校验阶段检查源码语法、`module.exports` / `return` 对象导出、方法 / `init` 参数数量与 getter 字段；工具函数导出降级为警告；`testbench / presentation / signals` 等字段完成往返保留测试。
 - 工程 Skill 新增 `references/tuning.md` 与 `examples/` 4 个可运行示例工程（控制展示 / 功率指标 / 跨工况 / 事件）及预期输出；`docs.test.ts` 校验 Skill README 目录、示例工程编译 / 布局 / testbench 与文档示例。

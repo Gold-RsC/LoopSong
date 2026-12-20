@@ -1,8 +1,13 @@
 import { COMPONENT_INPUT_TYPE, COMPONENT_OUTPUT_TYPE } from '../components/definitions'
 import { COMPONENT_TRIGGER_PORT_ID } from '../components/definitions'
-import type { BlockInstance, ComponentDefinition, Connection, Project } from '../schema/project'
-import { componentBlockSize } from './componentFrame'
-import { NODE_HEIGHT, NODE_WIDTH } from './positions'
+import type {
+  BlockInstance,
+  ComponentDefinition,
+  Connection,
+  FunctionModuleDefinition,
+  Project,
+} from '../schema/project'
+import { estimateBlockSize } from './blockSize'
 
 export type LayoutIssueKind = 'overlap' | 'too-close' | 'input-direction' | 'output-direction'
 
@@ -22,11 +27,11 @@ export interface LayoutAuditOptions {
   minGap?: number
   /** 用于解析以分组形式展现的组件框尺寸（含嵌套组件）。 */
   components?: ComponentDefinition[]
+  /** 用于解析函数调用节点尺寸。 */
+  functionModules?: FunctionModuleDefinition[]
 }
 
-const DEFAULT_OPTIONS: Required<Omit<LayoutAuditOptions, 'components'>> = {
-  width: NODE_WIDTH,
-  height: NODE_HEIGHT,
+const DEFAULT_OPTIONS = {
   minGap: 16,
 }
 
@@ -41,8 +46,9 @@ interface Box {
 function boxesOf(
   blocks: BlockInstance[],
   connections: Connection[],
-  options: Required<Omit<LayoutAuditOptions, 'components'>>,
+  options: LayoutAuditOptions,
   components: ComponentDefinition[],
+  functionModules: FunctionModuleDefinition[],
 ): Box[] {
   const triggeredIds = new Set(
     connections
@@ -50,15 +56,16 @@ function boxesOf(
       .map((connection) => connection.to.blockId),
   )
   return blocks.map((block) => {
-    const size = componentBlockSize(block, components, {
+    const estimate = estimateBlockSize(block, components, {
       includeDone: triggeredIds.has(block.id),
+      functionModules,
     })
     return {
       id: block.id,
       x: block.position.x,
       y: block.position.y,
-      width: size.layout ? size.width : options.width,
-      height: size.layout ? size.height : options.height,
+      width: options.width ?? estimate.width,
+      height: options.height ?? estimate.height,
     }
   })
 }
@@ -76,10 +83,11 @@ export function auditGraphLayout(
   graph: string,
   options: LayoutAuditOptions = {},
 ): LayoutIssue[] {
-  const { components = [], ...sizeOptions } = options
-  const merged = { ...DEFAULT_OPTIONS, ...sizeOptions }
+  const components = options.components ?? []
+  const functionModules = options.functionModules ?? []
+  const merged = { minGap: options.minGap ?? DEFAULT_OPTIONS.minGap }
   const issues: LayoutIssue[] = []
-  const boxes = boxesOf(blocks, connections, merged, components)
+  const boxes = boxesOf(blocks, connections, options, components, functionModules)
 
   for (let left = 0; left < boxes.length; left += 1) {
     for (let right = left + 1; right < boxes.length; right += 1) {
@@ -139,7 +147,11 @@ export function auditProjectLayout(
   project: Project,
   options: LayoutAuditOptions = {},
 ): LayoutIssue[] {
-  const auditOptions = { ...options, components: project.components }
+  const auditOptions = {
+    ...options,
+    components: project.components,
+    functionModules: project.functionModules ?? [],
+  }
   const issues = auditGraphLayout(
     project.blocks,
     project.connections,
