@@ -3,6 +3,47 @@ import { isForcedConstexprType } from '../blocks/catalog'
 import { testbenchSchema } from './testbench'
 
 const finiteNumber = z.number().refine(Number.isFinite, { message: '必须是有限数值' })
+const hexColorPattern = /^#[0-9a-fA-F]{6}$/
+const aliasKeyPattern = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+export const blockRoles = [
+  'reference',
+  'error',
+  'controller',
+  'limiter',
+  'modulator',
+  'mode',
+  'protection',
+  'plant',
+  'measurement',
+  'source',
+  'scope',
+  'other',
+] as const
+
+export const blockRoleSchema = z.enum(blockRoles)
+export type BlockRole = (typeof blockRoles)[number]
+
+export const projectGroupSchema = z.object({
+  id: z.string().min(1).max(120),
+  label: z.string().min(1).max(120),
+  color: z
+    .string()
+    .refine((value) => hexColorPattern.test(value), { message: '颜色格式应为 #RRGGBB' })
+    .optional(),
+  description: z.string().max(1000).optional(),
+})
+
+export type ProjectGroup = z.infer<typeof projectGroupSchema>
+
+export const presentationSchema = z.object({
+  mode: z.enum(['compact', 'control-flow']),
+  title: z.string().min(1).max(120).optional(),
+  description: z.string().max(2000).optional(),
+})
+
+export type PresentationConfig = z.infer<typeof presentationSchema>
+export type PresentationMode = PresentationConfig['mode']
 
 export const positionSchema = z.object({
   x: finiteNumber,
@@ -22,6 +63,10 @@ export const blockInstanceSchema = z.object({
    * 端口实际连线时该值自动停用，不参与仿真。
    */
   inputValues: z.record(z.string(), finiteNumber).optional(),
+  /** 控制可见性展示元数据：块角色、说明备注、所属分组。 */
+  role: blockRoleSchema.optional(),
+  comment: z.string().max(2000).optional(),
+  group: z.string().min(1).max(120).optional(),
 })
 
 export const connectionSchema = z.object({
@@ -132,20 +177,78 @@ export const componentDefinitionSchema = z.object({
   params: z.array(componentParamSchema),
   blocks: z.array(blockInstanceSchema),
   connections: z.array(connectionSchema),
+  groups: z.array(projectGroupSchema).optional(),
 })
 
-export const projectSchema = z.object({
-  version: z.literal(1),
-  meta: projectMetaSchema,
-  global: globalSchema,
-  blocks: z.array(blockInstanceSchema),
-  connections: z.array(connectionSchema),
-  components: z.array(componentDefinitionSchema).default([]),
-  functionModules: z.array(functionModuleSchema).optional(),
-  functionInstances: z.array(functionInstanceConfigSchema).optional(),
-  /** 可选的设计目标 / 测试台：供命令行评估与 AI 调参使用，不影响正常仿真。 */
-  testbench: testbenchSchema.optional(),
-})
+function validateGroups(
+  groups: ProjectGroup[] | undefined,
+  blocks: Array<{ id: string; group?: string }>,
+  pathPrefix: Array<string | number>,
+  ctx: z.RefinementCtx,
+): void {
+  const ids = new Set<string>()
+  groups?.forEach((group, index) => {
+    if (ids.has(group.id)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [...pathPrefix, 'groups', index, 'id'],
+        message: `分组 id 重复：${group.id}`,
+      })
+    }
+    ids.add(group.id)
+  })
+  blocks.forEach((block, index) => {
+    if (block.group && !ids.has(block.group)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [...pathPrefix, 'blocks', index, 'group'],
+        message: `块 ${block.id} 引用了不存在的分组 ${block.group}`,
+      })
+    }
+  })
+}
+
+export const projectSchema = z
+  .object({
+    version: z.literal(1),
+    meta: projectMetaSchema,
+    global: globalSchema,
+    blocks: z.array(blockInstanceSchema),
+    connections: z.array(connectionSchema),
+    components: z.array(componentDefinitionSchema).default([]),
+    functionModules: z.array(functionModuleSchema).optional(),
+    functionInstances: z.array(functionInstanceConfigSchema).optional(),
+    /** 可选展示模式：compact（封装复用优先）或 control-flow（控制逻辑显式展示）。 */
+    presentation: presentationSchema.optional(),
+    /** 顶层画布分组；成员由 block.group 引用。 */
+    groups: z.array(projectGroupSchema).optional(),
+    /** 信号别名：别名 -> 运行时信号 blockId.port / inst::inner.port。 */
+    signals: z.record(z.string(), z.string().min(1)).optional(),
+    /** 可选的设计目标 / 测试台：供命令行评估与 AI 调参使用，不影响正常仿真。 */
+    testbench: testbenchSchema.optional(),
+  })
+  .superRefine((project, ctx) => {
+    validateGroups(project.groups, project.blocks, [], ctx)
+    project.components.forEach((component, componentIndex) => {
+      validateGroups(component.groups, component.blocks, ['components', componentIndex], ctx)
+    })
+    for (const [alias, target] of Object.entries(project.signals ?? {})) {
+      if (!aliasKeyPattern.test(alias)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['signals', alias],
+          message: `信号别名 ${alias} 只能包含字母、数字和下划线，且不能以数字开头`,
+        })
+      }
+      if (!target.includes('.') || /\s/.test(target)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['signals', alias],
+          message: `信号别名 ${alias} 的目标应为运行时信号 blockId.port：${target}`,
+        })
+      }
+    }
+  })
 
 export type BlockInstance = z.infer<typeof blockInstanceSchema>
 export type Connection = z.infer<typeof connectionSchema>

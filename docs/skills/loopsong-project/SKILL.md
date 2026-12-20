@@ -28,18 +28,21 @@ description: 为 LoopSong 创建、修改、调参或排查控制系统工程 JS
 
 ## 工作流
 
-1. **明确任务**
+1. **明确任务与展示模式**
    - 新建工程：确认控制对象、目标指标、关键参数、观测信号与仿真节拍；信息不足时选用合理默认并说明关键假设。
-   - 修改已有工程：保留与需求无关的 block id、实例 id、布局与组件定义。
+   - 修改已有工程：保留与需求无关的 block id、实例 id、布局、组件定义与展示元数据。
    - 排查问题：先读取用户提供的工程 JSON 与诊断 / 运行错误。
+   - **展示模式**：如果用户要求“显式看控制怎么控制 / 不要封装控制器 / 软件视角 / 控制链路展示”或工程 `presentation.mode === "control-flow"`，采用**控制展示模式**，写 `presentation.mode: "control-flow"` 并读取 `building.md` §8.7 的控制展示规则；否则采用默认 `compact` 紧凑复用模式。
 2. **按导航读取规范**
    - 生成 / 修改前先读 `references/project-format.md`，再按使用内容读取 `blocks` / `components` / `functions` 与 `building`。
    - 需要命令行校验时读 `references/cli.md`；校验或运行报错时读 `references/validation.md` 与 `references/debugging.md`。
 3. **产出完整工程 JSON**
    - 根节点固定 `version: 1`，包含完整 `blocks` / `connections` 及必要的 `components` / `functionModules` / `functionInstances`。
-   - 优先使用 `functionCall` + `builtin.module.*` 内置函数对象，按规范组件化，遵守触发作用域与反馈延迟规则。
+   - `compact` 模式：优先使用 `functionCall` + `builtin.module.*` 内置函数对象，按规范组件化。
+   - `control-flow` 模式：参考、误差、PI/QPR、软启动、限幅、模式切换、保护 / 均流等控制环节显式呈现在顶层，用 `role` / `group` / `groups` / `comment` / `signals` 别名说明控制结构；被控对象 / 功率级可用单个黑盒 `plant`。
+   - 所有模式都遵守触发作用域与反馈延迟规则。
 4. **校验、试跑与调参（环境支持时）**
-   - 在 LoopSong 仓库中可用 `npm run sim -- -p <工程.json> --audit-layout --quiet` 与 `--seconds 2 --json ...` 校验试跑；需要按指标调参时按 `references/tuning.md` 使用 `--evaluate / --sweep / --summary / --trace`；没有命令行工具时按 `references/validation.md` 的检查清单逐项自检。
+   - 在 LoopSong 仓库中可用 `npm run sim -- -p <工程.json> --audit-layout --quiet` 与 `--seconds 2 --json ...` 校验试跑；需要按指标调参时按 `references/tuning.md` 使用 `--evaluate / --sweep / --summary / --trace / --events`；没有命令行工具时按 `references/validation.md` 的检查清单逐项自检。
 5. **协作调试**
    - 按 `references/debugging.md` 根据诊断定位并返回修正后的完整 JSON。
 
@@ -48,4 +51,5 @@ description: 为 LoopSong 创建、修改、调参或排查控制系统工程 JS
 - 默认只交付完整工程 JSON；不凭空发明元件 / 组件 / 函数模块 id 或端口 id。
 - 不修改内置组件 / 函数对象定义，也不要求把内置内容写入本地组件库 / 函数库。
 - 触发关系单父来源、不允许触发环；数据 / bool 反馈环直接连接，不要额外插入 `unitDelay`。
+- 可读性规则按 `presentation.mode` 判定：`compact` 遵守封装阈值；`control-flow` 不强制封装控制块，按控制展示清单自检。
 - 不输出界面操作步骤、菜单路径或快捷键说明；只提供工程 JSON 与必要的参数 / 假设说明。

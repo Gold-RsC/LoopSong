@@ -9,6 +9,7 @@ import { referenceMetricTypes } from '../schema/testbench'
 import { analyzeHarmonics } from '../scope/scopeAnalysis'
 import { compileProject } from './compile'
 import type { RuntimeBlock } from './runtime'
+import { resolveSignalSpec } from './signalAliases'
 import { Simulation, SimulationError, type SimulationErrorDetails } from './simulation'
 
 export class TestbenchError extends Error {
@@ -22,6 +23,8 @@ export interface MetricResult {
   id: string
   type: TestbenchMetricType
   signal: string
+  /** 若 signal 使用别名，这里给出解析后的运行时 id。 */
+  resolvedSignal?: string
   reference?: string | number
   value: number | null
   unit?: string
@@ -365,6 +368,7 @@ function computeMetricValue(
   metric: TestbenchMetric,
   series: ScenarioSeries,
   totalTime: number,
+  resolveSignal: (spec: string) => string,
 ): ComputedMetric {
   const fromSeconds = metric.window?.fromSeconds ?? 0
   const toSeconds = metric.window?.toSeconds ?? totalTime
@@ -375,10 +379,14 @@ function computeMetricValue(
   if (!window) {
     return { value: null, note: '测量窗口内没有采样点' }
   }
-  const signal = pickValues(series, metric.signal, window.indices)
+  const signal = pickValues(series, resolveSignal(metric.signal), window.indices)
   const reference =
     metric.reference !== undefined
-      ? referenceValues(series, metric.reference, window.indices)
+      ? referenceValues(
+          series,
+          typeof metric.reference === 'string' ? resolveSignal(metric.reference) : metric.reference,
+          window.indices,
+        )
       : null
 
   switch (metric.type) {
@@ -552,10 +560,11 @@ function evaluateMetric(
   index: number,
   series: ScenarioSeries,
   totalTime: number,
+  resolveSignal: (spec: string) => string,
 ): { result: MetricResult; violations: MetricViolation[] } {
   const id = metric.id ?? `${metric.type}:${metric.signal}#${index + 1}`
   const weight = metric.weight ?? 1
-  const computed = computeMetricValue(metric, series, totalTime)
+  const computed = computeMetricValue(metric, series, totalTime, resolveSignal)
   const value = computed.value
   const violations: MetricViolation[] = []
   const finite = value !== null && Number.isFinite(value)
@@ -609,6 +618,9 @@ function evaluateMetric(
       id,
       type: metric.type,
       signal: metric.signal,
+      ...(resolveSignal(metric.signal) !== metric.signal
+        ? { resolvedSignal: resolveSignal(metric.signal) }
+        : {}),
       ...(metric.reference !== undefined ? { reference: metric.reference } : {}),
       value,
       unit: metric.unit ?? defaultUnit(metric.type),
@@ -642,11 +654,12 @@ function runScenario(
     throw new TestbenchError(`工况「${scenario.id}」无法编译${messages ? `：${messages}` : ''}`)
   }
 
+  const resolveSignal = (spec: string): string => resolveSignalSpec(project, spec)
   const signalSpecs = new Set<string>()
   for (const metric of testbench.metrics) {
-    signalSpecs.add(metric.signal)
+    signalSpecs.add(resolveSignal(metric.signal))
     if (typeof metric.reference === 'string' && referenceMetricTypes.has(metric.type)) {
-      signalSpecs.add(metric.reference)
+      signalSpecs.add(resolveSignal(metric.reference))
     }
   }
   let resolved: RuntimeSignal[]
@@ -687,7 +700,7 @@ function runScenario(
   let totalWeight = 0
   let passedWeight = 0
   testbench.metrics.forEach((metric, index) => {
-    const evaluated = evaluateMetric(metric, index, collected, totalTime)
+    const evaluated = evaluateMetric(metric, index, collected, totalTime, resolveSignal)
     metrics.push(evaluated.result)
     totalWeight += evaluated.result.weight
     if (evaluated.result.passed) {

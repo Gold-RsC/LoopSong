@@ -49,6 +49,7 @@ import { useViewStore } from '../store/viewStore'
 import RoutedEdge from './edges/RoutedEdge'
 import { buildRoutedEdges, type RoutingNode } from './edges/routing'
 import { detectFeedbackEdges, type FeedbackInput } from './feedbackEdges'
+import FlowGroups from './FlowGroups'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
 import { usePlacementContext } from './placement'
 
@@ -521,6 +522,15 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
     () => new Map(internalNodes.map((node) => [node.id, node])),
     [internalNodes],
   )
+  const nodeSizes = useMemo(() => {
+    const sizes = new Map<string, { width?: number; height?: number }>()
+    for (const node of internalNodes) {
+      if (node.measured?.width && node.measured?.height) {
+        sizes.set(node.id, { width: node.measured.width, height: node.measured.height })
+      }
+    }
+    return sizes
+  }, [internalNodes])
   const visibleConnections = useMemo(
     () =>
       graph.connections.filter((connection) => {
@@ -1102,6 +1112,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         edgesReconnectable={!running}
         proOptions={{ hideAttribution: false }}
       >
+        <FlowGroups groups={graph.groups} blocks={graph.blocks} sizes={nodeSizes} />
         {showGrid && (
           <Background
             variant={BackgroundVariant.Dots}

@@ -14,9 +14,9 @@
 6. 使用内置组件时，工程 `components` 数组可以省略其定义；导入器会自动补齐（见第 6 节）。
 7. 使用自定义组件时，必须把完整组件定义放进 `components`。
 8. 使用函数调用时，`functionCall` 的 `params.moduleId` / `params.method` 必须能解析；自定义函数对象完整定义写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐（见第 7 节）。
-9. **内置能力优先使用函数库而非组件库（性能要求）**：内置组件与内置函数对象一一对应（21 个算法均有对应 `builtin.module.*`）。能用 `functionCall` 调用内置函数对象完成的功能，优先写成 `functionCall`，不要写成组件实例 `builtin.diansai-*`；内置组件展开后每 tick 都要调度内部几十到上百个基础块，而函数对象只占一个 `functionCall` 节点并直接调用 JS 方法，运行速度明显更快、节点与连线也更少（理由见第 7 节）。
-10. **可读性是硬性验收项**：控制回路达到第 8.7 节的触发条件时，必须封装为组件（使用内置函数对象或内置组件时以单个节点出现，也视为已封装）；顶层暴露控制内部算法块的工程视为不合格，即使能运行。
-11. 生成完成后执行第 10 节检查清单；不要输出“能运行但扁平”的工程。
+9. **内置能力优先使用函数库而非组件库（`compact` 模式性能要求）**：`compact` 模式下，内置组件与内置函数对象一一对应（21 个算法均有对应 `builtin.module.*`）。能用 `functionCall` 调用内置函数对象完成的功能，优先写成 `functionCall`，不要写成组件实例 `builtin.diansai-*`；内置组件展开后每 tick 都要调度内部几十到上百个基础块，而函数对象只占一个 `functionCall` 节点并直接调用 JS 方法，运行速度明显更快、节点与连线也更少（理由见第 7 节）。`control-flow` 控制展示模式下，为了显式展示控制链路，允许直接使用基础控制块，不受本条优先约束。
+10. **可读性按展示模式验收**：默认 `presentation.mode = "compact"`，按第 8.7 节紧凑复用规则在触发条件成立时封装为组件；`presentation.mode = "control-flow"` 时按控制展示规则，让参考、误差、PI/QPR、限幅、模式切换、保护等控制环节显式可见，不强制封装控制块（详见 `building.md` §8.7）。
+11. 生成完成后按当前展示模式执行第 10 节检查清单；`compact` 模式不要输出“能运行但扁平”的工程。
 
 交付方式：只输出单个 JSON 工程文件，由用户导入 LoopSong；不需要依赖界面操作或快捷键。
 
@@ -106,7 +106,10 @@
   "connections": [],
   "components": [],
   "functionModules": [],
-  "functionInstances": []
+  "functionInstances": [],
+  "presentation": { "mode": "compact" },
+  "groups": [],
+  "signals": {}
 }
 ```
 
@@ -123,6 +126,9 @@
 | `functionModules`          | 可选，函数对象模块定义数组；引用 `builtin.module.*` 的内置模块可省略并在导入时自动补齐。自定义函数对象必须写在这里。                                                                                                                                        |
 | `functionInstances`        | 可选，对象实例初始化参数配置数组 `{id, moduleId, initArgs}`；`id` 对应 `functionCall.params.instanceId`，`moduleId` 对应 `params.moduleId`；缺省时使用模块 `params` 的默认值。                                                                              |
 | `testbench`                | 可选，设计目标 / 测试台配置：`{ name?, description?, seconds?, ticks?, scenarios?, metrics }`，供命令行 `--evaluate` / `--sweep` 与 AI 调参使用；不影响正常仿真。字段与指标类型详见 [`tuning.md`](tuning.md)。                                              |
+| `presentation`             | 可选，展示模式：`{ mode: "compact" \| "control-flow", title?, description? }`；缺省 `"compact"`，`"control-flow"` 用于显式展示控制逻辑。                                                                                                                    |
+| `groups`                   | 可选，画布分组数组 `[{ id, label, color?, description? }]`；块通过 `group` 引用分组 id，画布按成员节点包围盒渲染背景区域。                                                                                                                                  |
+| `signals`                  | 可选，信号别名映射 `{ "别名": "blockId.port" }`（如 `{ "Uo": "plant.v_out" }`）；别名只允许字母 / 数字 / 下划线且不以数字开头，目标为运行时信号 id；CLI、testbench 指标与表达式可引用别名。                                                                 |
 
 ID 规则：
 
@@ -157,6 +163,9 @@ ID 规则：
 | `params`      | 是   | 类型相关参数；缺失键按元件默认值补齐。推荐显式写全。                                                                                                                                                           |
 | `constexpr`   | 否   | 常量表达式标记；常量源强制为 `true`。一般生成工程时只给常量源写 `true`。                                                                                                                                       |
 | `inputValues` | 否   | 未连接输入端口的直接设定常数，格式 `{"端口id": 数值}`（bool / trigger 端口只能为 `0` 或 `1`）。端口一旦接线，对应设定值自动停用；用于替代只为一个常数输入而添加的常量块（例如 `a+1` 给 `sum` 的 `b` 写 `1`）。 |
+| `role`        | 否   | 控制展示角色：`reference / error / controller / limiter / modulator / mode / protection / plant / measurement / source / scope / other`。仅用于展示与自检，不影响仿真。                                        |
+| `comment`     | 否   | 控制说明 / 调参备注 / 保护逻辑说明，最长 2000 字；画布节点显示注释标记，属性面板可编辑。                                                                                                                       |
+| `group`       | 否   | 所属分组 id，引用顶层 `groups`（组件内块引用组件定义的 `groups`）。画布按分组渲染背景区域；分组不参与节点重叠审计。                                                                                            |
 
 ### 3.1 触发作用域、`__done` 与冻结语义
 

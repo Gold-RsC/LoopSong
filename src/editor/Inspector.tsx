@@ -22,7 +22,8 @@ import {
   getterReadableFields,
   resolveFunctionCall,
 } from '../functions/functionCall'
-import type { ComponentParam } from '../schema/project'
+import type { BlockRole, ComponentParam } from '../schema/project'
+import { BLOCK_ROLE_OPTIONS } from './blockRoles'
 import { updateEngineInputValues, updateEngineParams } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../store/projectStore'
@@ -405,6 +406,7 @@ export default function Inspector({ onCollapse }: InspectorProps) {
       ? blocks.find((candidate) => candidate.id === selectedBlockIds[0])
       : undefined
   const updateBlockName = useProjectStore((state) => state.updateBlockName)
+  const updateBlockMeta = useProjectStore((state) => state.updateBlockMeta)
   const selectBlock = useProjectStore((state) => state.selectBlock)
   const updateBlockParams = useProjectStore((state) => state.updateBlockParams)
   const updateBlockInputValue = useProjectStore((state) => state.updateBlockInputValue)
@@ -716,6 +718,68 @@ export default function Inspector({ onCollapse }: InspectorProps) {
               onFocus={beginEdit}
               onBlur={endEdit}
               onChange={(event) => updateBlockName(block.id, event.target.value)}
+            />
+          </span>
+        </label>
+
+        <label className="field-row">
+          <span className="field-label">角色</span>
+          <span className="field-control">
+            <select
+              className="field-input"
+              value={block.role ?? ''}
+              aria-label="块角色"
+              onChange={(event) =>
+                updateBlockMeta(block.id, {
+                  role: event.target.value ? (event.target.value as BlockRole) : null,
+                })
+              }
+            >
+              <option value="">未指定</option>
+              {BLOCK_ROLE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </span>
+        </label>
+
+        <label className="field-row">
+          <span className="field-label">分组</span>
+          <span className="field-control">
+            <select
+              className="field-input"
+              value={block.group ?? ''}
+              aria-label="所属分组"
+              onChange={(event) =>
+                updateBlockMeta(block.id, {
+                  group: event.target.value || null,
+                })
+              }
+            >
+              <option value="">未分组</option>
+              {graph.groups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.label}
+                </option>
+              ))}
+            </select>
+          </span>
+        </label>
+
+        <label className="field-row">
+          <span className="field-label">说明</span>
+          <span className="field-control">
+            <textarea
+              className="field-input field-textarea"
+              rows={3}
+              value={block.comment ?? ''}
+              placeholder="控制说明、调参备注或保护逻辑说明"
+              aria-label="块说明"
+              onFocus={beginEdit}
+              onBlur={endEdit}
+              onChange={(event) => updateBlockMeta(block.id, { comment: event.target.value })}
             />
           </span>
         </label>

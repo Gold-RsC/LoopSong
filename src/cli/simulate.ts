@@ -4,6 +4,7 @@ import { hydrateBuiltinProject } from '../components/hydrate'
 import { compileProject } from '../engine/compile'
 import type { RuntimeBlock } from '../engine/runtime'
 import { summarizeSignals, type SignalSummary } from '../engine/signalSummary'
+import { resolveSignalSpec } from '../engine/signalAliases'
 import { Simulation, SimulationError } from '../engine/simulation'
 import { evaluateProject, TestbenchError, type EvaluationResult } from '../engine/testbench'
 import { TraceCollector } from '../engine/trace'
@@ -326,19 +327,24 @@ function makeSignal(
   return signal
 }
 
-function resolveExplicitSignals(simulationBlocks: RuntimeBlock[], specs: string[]): SignalRef[] {
+function resolveExplicitSignals(
+  simulationBlocks: RuntimeBlock[],
+  specs: string[],
+  project?: Project,
+): SignalRef[] {
   const dedupe = new Map<string, SignalRef>()
   const result: SignalRef[] = []
-  for (const spec of specs) {
+  for (const rawSpec of specs) {
+    const spec = project ? resolveSignalSpec(project, rawSpec) : rawSpec
     const dot = spec.lastIndexOf('.')
     if (dot <= 0 || dot === spec.length - 1) {
-      throw new CliUsageError(`--signal 格式应为 blockId.port：${spec}`)
+      throw new CliUsageError(`--signal 格式应为 blockId.port 或信号别名：${rawSpec}`)
     }
     const blockId = spec.slice(0, dot)
     const port = spec.slice(dot + 1)
     const block = simulationBlocks.find((candidate) => candidate.id === blockId)
     if (!block) {
-      throw new CliUsageError(`--signal 找不到运行时块 ${blockId}`)
+      throw new CliUsageError(`--signal 找不到运行时块 ${blockId}（${rawSpec}）`)
     }
     const portIndex = block.outputPortIds.indexOf(port)
     if (portIndex < 0) {
@@ -417,11 +423,12 @@ function resolveDefaultSignals(simulationBlocks: RuntimeBlock[]): SignalRef[] {
 
 function resolveSignalsForSimulation(
   simulationBlocks: RuntimeBlock[],
+  project: Project,
   options: CliOptions,
   quiet: boolean,
 ): SignalRef[] {
   if (options.signals.length > 0) {
-    return resolveExplicitSignals(simulationBlocks, options.signals)
+    return resolveExplicitSignals(simulationBlocks, options.signals, project)
   }
   let signals = resolveScopeSignals(simulationBlocks, options.scopeId)
   if (signals.length === 0 && !options.scopeId) {
@@ -805,7 +812,12 @@ function runSweepMode(
         if (!simulation || errors.length > 0) {
           throw new Error(errors.map((issue) => issue.message).join('；') || '编译失败')
         }
-        const signals = resolveSignalsForSimulation(simulation.blocks, options, true)
+        const signals = resolveSignalsForSimulation(
+          simulation.blocks,
+          candidateProject,
+          options,
+          true,
+        )
         if (signals.length === 0) {
           throw new Error('没有可导出的信号；请用 --signal 指定，或在工程中放置示波器。')
         }
@@ -1076,7 +1088,7 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
 
   let signals: SignalRef[]
   try {
-    signals = resolveSignalsForSimulation(simulation.blocks, options, options.quiet)
+    signals = resolveSignalsForSimulation(simulation.blocks, project, options, options.quiet)
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     return 1
