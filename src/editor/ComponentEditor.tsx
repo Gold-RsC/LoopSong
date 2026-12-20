@@ -245,7 +245,7 @@ export default function ComponentEditor() {
               className="btn btn-small"
               type="button"
               onClick={autoLayout}
-              title="自动布局（Ctrl+Shift+L）"
+              title="自动布局（Ctrl+Shift+L）：选中组件时仅排布该组件内部"
             >
               自动布局
             </button>

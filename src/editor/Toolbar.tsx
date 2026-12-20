@@ -346,7 +346,7 @@ export default function Toolbar({
           type="button"
           onClick={autoLayout}
           disabled={running || project.blocks.length === 0}
-          title="自动布局（Ctrl+Shift+L）"
+          title="自动布局（Ctrl+Shift+L）：选中组件时仅排布该组件内部"
           aria-label="自动布局"
           data-testid="auto-layout"
         >

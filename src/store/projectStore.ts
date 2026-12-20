@@ -476,24 +476,49 @@ export const useProjectStore = create<ProjectState>()(
 
     autoLayout: () => {
       set((state) => {
+        const layoutBlocks = (blocks: Draft<BlockInstance>[], connections: Draft<Connection>[]) => {
+          const positions = computeAutoLayout(
+            blocks,
+            connections,
+            state.project.components,
+            state.project.functionModules ?? [],
+            { flatMode: isFlatModeEnabled(state.project) },
+          )
+          for (const block of blocks) {
+            const position = positions.get(block.id)
+            if (position) {
+              block.position = position
+            }
+          }
+        }
+        // 选中单个组件实例时只排布该组件定义内部，不移动当前画布的其他节点。
+        if (state.selectedBlockIds.length === 1) {
+          const selected = splitScopedId(state.selectedBlockIds[0])
+          const graph = resolveScopedGraphDraft(state, selected.scope)
+          const selectedBlock = graph?.blocks.find((block) => block.id === selected.localId)
+          if (selectedBlock?.type === COMPONENT_BLOCK_TYPE) {
+            const componentId =
+              typeof selectedBlock.params.componentId === 'string'
+                ? selectedBlock.params.componentId
+                : ''
+            const component = state.project.components.find((entry) => entry.id === componentId)
+            if (component) {
+              if (component.blocks.length === 0) {
+                return
+              }
+              pushHistory(state)
+              layoutBlocks(component.blocks, component.connections)
+              state.fitViewRequest += 1
+              return
+            }
+          }
+        }
         const graph = currentGraph(state)
         if (graph.blocks.length === 0) {
           return
         }
         pushHistory(state)
-        const positions = computeAutoLayout(
-          graph.blocks,
-          graph.connections,
-          state.project.components,
-          state.project.functionModules ?? [],
-          { flatMode: isFlatModeEnabled(state.project) },
-        )
-        for (const block of graph.blocks) {
-          const position = positions.get(block.id)
-          if (position) {
-            block.position = position
-          }
-        }
+        layoutBlocks(graph.blocks, graph.connections)
         state.fitViewRequest += 1
       })
     },

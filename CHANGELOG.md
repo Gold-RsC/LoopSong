@@ -19,6 +19,7 @@
 - 评估交付与回归对比：`eval evaluate` 新增 `--baseline <文件>`（按 `scenarioId:metricId` / `cross:metricId` 对比上次评估结果，记录 `regressions / missing / added / changed`）、`--baseline-tolerance`、`--fail-on-regression`，以及 `--report <文件.md>` 生成 Markdown 评估报告。
 - 查询与静态校验补充：新增 `query function <moduleId>` 查看单个函数对象模块详情（含源码 `code`），`check layout` 支持 `--json <文件>` 输出 `{ project, ok, issues }`；函数对象源码静态校验新增普通方法返回对象字面量字段与 `methods[].outputs` 声明不一致时的警告（缺失输出字段 / 未声明输出字段）。
 - 命令行自动布局 `check autolayout`：新增 `npm run sim -- check autolayout -p <工程.json> [--out <文件> | --write] [--quiet]`，按节点真实高度自动排布顶层与各组件定义节点（自底向上处理嵌套，扁平模式组件按展开框尺寸留白），支持写回或输出到新文件；Skill 工作流与检查清单要求 AI 生成 / 修改工程后先自动布局再执行 `check layout`，并同步更新 CLI 文档、帮助与教程。
+- 组件级自动布局：画布选中单个组件实例（含扁平框内的嵌套组件实例）时，「自动布局」/ `Ctrl+Shift+L` 只排布该组件定义的内部节点，不移动当前画布的其他元件；未选中组件时保持对当前画布 / 当前组件编辑图全部节点自动布局。
 - 命令行文档按主题拆分：原 `references/cli.md` 与 `references/tuning.md` 拆分为 `references/cli/`（`overview` / `sim` / `eval` / `check` / `query` / `overrides`）、`references/testbench/`（`overview` / `metrics` / `expressions` / `cross-scenario`）、`references/events.md` 与精简后的 `references/tuning.md`，同步更新 Skill 导航、示例命令与文档路径校验。
 - 同步更新 Skill 规范与示例文档：补充场景级指标、默认窗口、事件触发窗口、窗口越界 warning、`weight: 0` 硬约束、基线回归对比、Markdown 报告、`query function`、`check layout --json`、函数对象方法输出静态警告及初始条件 `overrides` 用法。
 - 扁平模式内部结构真实可交互：开启扁平模式后组件内部块作为 React Flow 子节点渲染，详细显示端口、参数（含绑定解析后的值）、信号配色与内部连线，嵌套组件递归展开；可选中内部块并在属性面板编辑名称 / 参数 / 输入设定值，可拖动调整内部布局并自动撑开或收缩组件框，可在内部端口间拖拽或点击连线，并支持删除内部元件 / 连线与撤销重做；内部连线正交走线自动忽略所在组件框障碍。
