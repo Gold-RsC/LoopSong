@@ -77,6 +77,14 @@ module.exports.update = update`,
       getter: undefined,
     })
     expect(errors(member)).toEqual([])
+
+    const returned = baseModule({
+      source: `function init(k) { this.k = k }
+function update(u) { return u * this.k }
+return { init, update }`,
+      getter: undefined,
+    })
+    expect(errors(returned)).toEqual([])
   })
 
   it('语法错误给出带位置的清晰报错', () => {

@@ -97,7 +97,28 @@ function collectExports(
       entries.set(name, { arity: null })
     }
   }
+  const recordObject = (objectExpression: ObjectExpression): void => {
+    exportsKnown = true
+    for (const property of objectExpression.properties) {
+      if (property.type !== 'Property') {
+        continue
+      }
+      const name = propertyKeyName(property)
+      if (name === null) {
+        continue
+      }
+      recordValue(name, property.value)
+    }
+  }
   for (const statement of program.body) {
+    if (statement.type === 'ReturnStatement') {
+      if (statement.argument?.type === 'ObjectExpression') {
+        recordObject(statement.argument)
+      } else if (statement.argument) {
+        factory = true
+      }
+      continue
+    }
     if (statement.type !== 'ExpressionStatement') {
       continue
     }
@@ -118,17 +139,7 @@ function collectExports(
       object.type === 'Identifier' && object.name === 'module' && propertyName === 'exports'
     if (isModuleExportsObject) {
       if (right.type === 'ObjectExpression') {
-        exportsKnown = true
-        for (const property of right.properties) {
-          if (property.type !== 'Property') {
-            continue
-          }
-          const name = propertyKeyName(property)
-          if (name === null) {
-            continue
-          }
-          recordValue(name, property.value)
-        }
+        recordObject(right)
       } else {
         factory = true
       }
@@ -229,6 +240,7 @@ export function validateFunctionSource(module: FunctionModuleDefinition): Functi
     program = parse(module.source, {
       ecmaVersion: 'latest',
       sourceType: 'script',
+      allowReturnOutsideFunction: true,
       locations: true,
     })
   } catch (error) {
