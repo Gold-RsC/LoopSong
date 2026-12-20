@@ -1,7 +1,9 @@
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { getBlockDefinition } from '../blocks/catalog'
 import { hydrateBuiltinProject } from '../components/hydrate'
 import { compileProject } from '../engine/compile'
+import { expandProject } from '../engine/expand'
 import {
   createInlineEvent,
   EventConfigError,
@@ -15,9 +17,15 @@ import { resolveSignalSpec } from '../engine/signalAliases'
 import { Simulation, SimulationError } from '../engine/simulation'
 import { evaluateProject, TestbenchError, type EvaluationResult } from '../engine/testbench'
 import { TraceCollector } from '../engine/trace'
+import { builtinFunctionModules } from '../functions/builtinModules'
 import { auditProjectLayout, formatLayoutIssue } from '../layout/audit'
 import { eventScheduleSchema, type SimulationEvent } from '../schema/events'
-import { decodeProject, ProjectFormatError, type Project } from '../schema/project'
+import {
+  decodeProject,
+  ProjectFormatError,
+  type FunctionModuleDefinition,
+  type Project,
+} from '../schema/project'
 import { testbenchSchema, type TestbenchConfig } from '../schema/testbench'
 import type { ValidationIssue } from '../schema/validate'
 import { applyOverrides, applyOverrideValue, parseOverrideValue } from './overrides'
@@ -103,7 +111,17 @@ interface CliOptions {
   sweepAssignments: Array<Record<string, unknown>>
   inlineEvents: SimulationEvent[]
   eventsPath?: string
+  validate: boolean
+  listFunctions: boolean
+  describeBlock?: string
+  traceFrom?: number
+  traceTo?: number
+  traceEvery?: number
+  traceSignals: string[]
+  traceMaxSnapshots?: number
 }
+
+const DEFAULT_TRACE_MAX_SNAPSHOTS = 200
 
 interface SignalRef {
   key: string
@@ -209,6 +227,9 @@ function parseArgs(argv: string[]): CliOptions | 'help' {
     sweepAxes: [],
     sweepAssignments: [],
     inlineEvents: [],
+    validate: false,
+    listFunctions: false,
+    traceSignals: [],
   }
   const sweepSpecs: string[] = []
   for (let index = 0; index < argv.length; index += 1) {
@@ -265,6 +286,30 @@ function parseArgs(argv: string[]): CliOptions | 'help' {
       case '--trace-tick':
         options.traceTicks.push(parseNonNegativeIntArg(next(), '--trace-tick'))
         break
+      case '--trace-from':
+        options.traceFrom = parseNonNegativeIntArg(next(), '--trace-from')
+        break
+      case '--trace-to':
+        options.traceTo = parseNonNegativeIntArg(next(), '--trace-to')
+        break
+      case '--trace-every':
+        options.traceEvery = parseIntArg(next(), '--trace-every')
+        break
+      case '--trace-signal':
+        options.traceSignals.push(next())
+        break
+      case '--trace-max-snapshots':
+        options.traceMaxSnapshots = parseIntArg(next(), '--trace-max-snapshots')
+        break
+      case '--validate':
+        options.validate = true
+        break
+      case '--list-functions':
+        options.listFunctions = true
+        break
+      case '--describe-block':
+        options.describeBlock = next()
+        break
       case '--evaluate':
         options.evaluate = true
         break
@@ -304,7 +349,8 @@ function parseArgs(argv: string[]): CliOptions | 'help' {
         throw new CliUsageError(`未知参数：${arg}`)
     }
   }
-  if (!options.projectPath) {
+  const catalogQuery = Boolean(options.describeBlock || options.listFunctions)
+  if (!options.projectPath && !catalogQuery) {
     throw new CliUsageError('必须提供 --project <工程.json>')
   }
   if (options.ticks !== undefined && options.seconds !== undefined) {
@@ -315,6 +361,25 @@ function parseArgs(argv: string[]): CliOptions | 'help' {
   }
   if (options.traceTicks.length > 0 && !options.tracePath) {
     throw new CliUsageError('--trace-tick 只能与 --trace 一起使用')
+  }
+  if (
+    !options.tracePath &&
+    (options.traceFrom !== undefined ||
+      options.traceTo !== undefined ||
+      options.traceEvery !== undefined ||
+      options.traceSignals.length > 0 ||
+      options.traceMaxSnapshots !== undefined)
+  ) {
+    throw new CliUsageError(
+      '--trace-from / --trace-to / --trace-every / --trace-signal / --trace-max-snapshots 只能与 --trace 一起使用',
+    )
+  }
+  if (
+    options.traceFrom !== undefined &&
+    options.traceTo !== undefined &&
+    options.traceFrom > options.traceTo
+  ) {
+    throw new CliUsageError('--trace-from 不能大于 --trace-to')
   }
   if (sweepSpecs.length > 0) {
     options.sweepAxes = sweepSpecs.map(parseSweepSpec)
@@ -342,10 +407,10 @@ function parseArgs(argv: string[]): CliOptions | 'help' {
   }
   if (
     (options.eventsPath || options.inlineEvents.length > 0) &&
-    (options.listSignals || options.auditLayout)
+    (options.listSignals || options.auditLayout || options.validate)
   ) {
     throw new CliUsageError(
-      '--events / --at-tick / --at-seconds 不能与 --list-signals / --audit-layout 同时使用',
+      '--events / --at-tick / --at-seconds 不能与 --list-signals / --audit-layout / --validate 同时使用',
     )
   }
   return options
@@ -548,11 +613,16 @@ function formatOptionalNumber(value: number | null): string {
 
 function formatSummaryLine(label: string, summary: SignalSummary): string {
   const frequency = summary.frequencyHz === null ? '—' : `${csvNumber(summary.frequencyHz)}Hz`
+  const thd = summary.thdPercent === null ? '—' : `${csvNumber(summary.thdPercent)}%`
   return `${label}：min=${formatOptionalNumber(summary.min)} max=${formatOptionalNumber(
     summary.max,
   )} mean=${formatOptionalNumber(summary.mean)} rms=${formatOptionalNumber(
     summary.rms,
-  )} 峰峰值=${formatOptionalNumber(summary.peakToPeak)} 频率=${frequency} 首值=${formatOptionalNumber(
+  )} AC有效值=${formatOptionalNumber(summary.acRms)} 峰峰值=${formatOptionalNumber(
+    summary.peakToPeak,
+  )} 峰值=${formatOptionalNumber(summary.absoluteMax)} 波峰因数=${formatOptionalNumber(
+    summary.crestFactor,
+  )} 频率=${frequency} THD=${thd} 首值=${formatOptionalNumber(
     summary.first,
   )} 末值=${formatOptionalNumber(summary.last)}`
 }
@@ -697,6 +767,154 @@ function buildEventBatches(
     batches.push({ source: 'cli-file', events: fileEvents })
   }
   return batches
+}
+
+function resolveTraceSnapshotTicks(options: CliOptions, totalTicks: number): number[] {
+  const ticks = new Set<number>(options.traceTicks)
+  if (
+    options.traceFrom !== undefined ||
+    options.traceTo !== undefined ||
+    options.traceEvery !== undefined
+  ) {
+    const start = options.traceFrom ?? 0
+    const end = options.traceTo ?? Math.max(0, totalTicks - 1)
+    const step = options.traceEvery ?? 1
+    if (start > end) {
+      throw new CliUsageError('--trace-from 不能大于 --trace-to')
+    }
+    for (let tick = start; tick <= end; tick += step) {
+      ticks.add(tick)
+    }
+  }
+  const sorted = [...ticks].sort((a, b) => a - b)
+  const maxSnapshots = options.traceMaxSnapshots ?? DEFAULT_TRACE_MAX_SNAPSHOTS
+  if (sorted.length > maxSnapshots) {
+    throw new CliUsageError(
+      `trace 快照数量 ${sorted.length} 超过上限 ${maxSnapshots}；请增大 --trace-every、缩小 --trace-from/--trace-to 范围，或提高 --trace-max-snapshots`,
+    )
+  }
+  return sorted
+}
+
+function emitQueryResult(
+  payload: unknown,
+  options: CliOptions,
+  human?: (payload: unknown) => void,
+): boolean {
+  if (options.jsonPath) {
+    if (!writeJsonFile(options.jsonPath, payload)) {
+      return false
+    }
+    if (!options.quiet) {
+      console.log(`JSON：${resolve(options.jsonPath)}`)
+    }
+    return true
+  }
+  if (options.quiet || !human) {
+    console.log(JSON.stringify(payload, null, 2))
+    return true
+  }
+  human(payload)
+  return true
+}
+
+interface FunctionCatalogEntry {
+  id: string
+  name: string
+  source: 'builtin' | 'project'
+  description: string
+  params: FunctionModuleDefinition['params']
+  methods: FunctionModuleDefinition['methods']
+  getter: FunctionModuleDefinition['getter'] | null
+}
+
+function summarizeFunctionModule(
+  module: FunctionModuleDefinition,
+  source: 'builtin' | 'project',
+): FunctionCatalogEntry {
+  return {
+    id: module.id,
+    name: module.name,
+    source,
+    description: module.description,
+    params: module.params,
+    methods: module.methods,
+    getter: module.getter ?? null,
+  }
+}
+
+function buildFunctionCatalog(project?: Project): FunctionCatalogEntry[] {
+  const entries = new Map<string, FunctionCatalogEntry>()
+  for (const module of builtinFunctionModules) {
+    entries.set(module.id, summarizeFunctionModule(module, 'builtin'))
+  }
+  for (const module of project?.functionModules ?? []) {
+    if (module.id.startsWith('builtin.') && entries.has(module.id)) {
+      continue
+    }
+    entries.set(module.id, summarizeFunctionModule(module, 'project'))
+  }
+  return [...entries.values()]
+}
+
+function printFunctionListHuman(payload: unknown): void {
+  const data = payload as { functions: FunctionCatalogEntry[] }
+  for (const entry of data.functions) {
+    const methods = entry.methods.map((method) => method.name).join(',') || '—'
+    console.log(`${entry.id}\t${entry.source}\t${entry.name}\t方法: ${methods}`)
+  }
+}
+
+function buildSignalListPayload(project: Project, blocks: RuntimeBlock[]) {
+  let outputDefs = new Map<
+    string,
+    Array<{ id: string; label?: string; kind?: string; unit?: string }>
+  >()
+  try {
+    const expanded = expandProject(project)
+    outputDefs = new Map(
+      expanded.blocks.map((block) => [
+        block.id,
+        block.definition.outputs.map((port) => ({
+          id: port.id,
+          label: port.label,
+          kind: port.kind,
+          unit: port.unit,
+        })),
+      ]),
+    )
+  } catch {
+    // 编译已通过时正常不会失败；降级为无端口元数据。
+  }
+  const aliasesByTarget = new Map<string, string[]>()
+  for (const [alias, target] of Object.entries(project.signals ?? {})) {
+    const list = aliasesByTarget.get(target) ?? []
+    list.push(alias)
+    aliasesByTarget.set(target, list)
+  }
+  const result: Array<Record<string, unknown>> = []
+  for (const block of blocks) {
+    const defs = outputDefs.get(block.id)
+    for (let index = 0; index < block.outputPortIds.length; index += 1) {
+      const port = block.outputPortIds[index] ?? `#${index}`
+      const signal = `${block.id}.${port}`
+      const def = defs?.[index]
+      const aliases = aliasesByTarget.get(signal) ?? []
+      result.push({
+        signal,
+        alias: aliases[0] ?? null,
+        aliases,
+        blockId: block.id,
+        blockName: block.name,
+        blockType: block.type,
+        port,
+        portLabel: def?.label ?? null,
+        kind: def?.kind ?? 'number',
+        unit: def?.unit ?? null,
+      })
+    }
+  }
+  return result
 }
 
 function printEvaluation(result: EvaluationResult): void {
@@ -1114,6 +1332,70 @@ function runEvaluateMode(
   return result.passed ? 0 : 1
 }
 
+function runValidateMode(options: CliOptions): number {
+  let project: Project | null = null
+  let formatErrors: string[] = []
+  try {
+    const text = readFileSync(resolve(options.projectPath), 'utf8')
+    project = hydrateBuiltinProject(decodeProject(text))
+    applyOverrides(project, options.overrides)
+  } catch (error) {
+    if (error instanceof ProjectFormatError) {
+      formatErrors = error.issues
+    } else {
+      formatErrors = [error instanceof Error ? error.message : String(error)]
+    }
+  }
+  if (!project) {
+    const payload = {
+      project: resolve(options.projectPath),
+      name: null,
+      ok: false,
+      formatErrors,
+      issues: [],
+      compile: { ok: false, simulation: false, issues: [] },
+      ...(options.auditLayout ? { layout: { ok: false, issues: [] } } : {}),
+    }
+    if (!emitQueryResult(payload, options)) {
+      return 1
+    }
+    return 1
+  }
+
+  const { simulation, issues } = compileProject(project)
+  const errorIssues = issues.filter((issue) => issue.severity === 'error')
+  const compileOk = simulation !== null && errorIssues.length === 0
+  let layout: { ok: boolean; issues: unknown[] } | undefined
+  let layoutOk = true
+  if (options.auditLayout) {
+    const layoutIssues = auditProjectLayout(project)
+    layoutOk = layoutIssues.length === 0
+    layout = { ok: layoutOk, issues: layoutIssues }
+  }
+  const ok = formatErrors.length === 0 && compileOk && layoutOk
+  const payload = {
+    project: resolve(options.projectPath),
+    name: project.meta.name,
+    ok,
+    formatErrors,
+    issues,
+    compile: {
+      ok: compileOk,
+      simulation: simulation !== null,
+      issues,
+    },
+    ...(layout ? { layout } : {}),
+    presentation: project.presentation?.mode ?? 'compact',
+    groups: project.groups?.length ?? 0,
+    signals: Object.keys(project.signals ?? {}).length,
+    testbench: project.testbench ? true : false,
+  }
+  if (!emitQueryResult(payload, options)) {
+    return 1
+  }
+  return ok ? 0 : 1
+}
+
 export async function runSimulationCli(argv: string[]): Promise<number> {
   let options: CliOptions
   try {
@@ -1127,6 +1409,28 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
     console.error(error instanceof Error ? error.message : String(error))
     console.error('使用 --help 查看用法。')
     return 2
+  }
+
+  if (options.describeBlock !== undefined) {
+    const definition = getBlockDefinition(options.describeBlock)
+    if (!definition) {
+      console.error(`未知元件类型：${options.describeBlock}`)
+      return 1
+    }
+    if (!emitQueryResult({ block: definition }, options)) {
+      return 1
+    }
+    return 0
+  }
+  if (options.listFunctions && !options.projectPath) {
+    const payload = { functions: buildFunctionCatalog() }
+    if (!emitQueryResult(payload, options, printFunctionListHuman)) {
+      return 1
+    }
+    return 0
+  }
+  if (options.validate) {
+    return runValidateMode(options)
   }
 
   let project: Project
@@ -1164,6 +1468,14 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
       return 2
     }
     return 1
+  }
+
+  if (options.listFunctions) {
+    const payload = { functions: buildFunctionCatalog(project) }
+    if (!emitQueryResult(payload, options, printFunctionListHuman)) {
+      return 1
+    }
+    return 0
   }
 
   let externalTestbench: TestbenchConfig | undefined
@@ -1242,8 +1554,25 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
     return runSweepMode(project, options, testbench, payloadBase, eventBatches)
   }
 
+  const totalTicks =
+    options.ticks ?? Math.max(1, Math.round((options.seconds ?? 1) * project.global.tickRate))
+  let traceSnapshotTicks: number[] = []
+  let traceFilterSignals: string[] = []
+  if (options.tracePath) {
+    try {
+      traceSnapshotTicks = resolveTraceSnapshotTicks(options, totalTicks)
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error))
+      return 2
+    }
+    traceFilterSignals = options.traceSignals.map((spec) => resolveSignalSpec(project, spec))
+  }
   const collector = options.tracePath
-    ? new TraceCollector([], { tickSnapshots: options.traceTicks })
+    ? new TraceCollector([], {
+        tickSnapshots: traceSnapshotTicks,
+        signalFilter: traceFilterSignals,
+        maxSnapshots: options.traceMaxSnapshots ?? DEFAULT_TRACE_MAX_SNAPSHOTS,
+      })
     : null
   const { simulation, issues, origins } = compileProject(
     project,
@@ -1254,6 +1583,22 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
   if (!simulation || errors.length > 0) {
     console.error(`编译失败：${errors.length} 个错误`)
     return 1
+  }
+  if (traceFilterSignals.length > 0) {
+    for (let index = 0; index < traceFilterSignals.length; index += 1) {
+      const canonical = traceFilterSignals[index]
+      const dot = canonical.lastIndexOf('.')
+      const blockId = dot > 0 ? canonical.slice(0, dot) : canonical
+      const port = dot > 0 ? canonical.slice(dot + 1) : ''
+      const block = simulation.blocks.find((candidate) => candidate.id === blockId)
+      const valid = Boolean(block?.outputPortIds.includes(port))
+      if (!valid) {
+        console.error(
+          `--trace-signal 找不到运行时信号 ${options.traceSignals[index]}（解析为 ${canonical}）`,
+        )
+        return 2
+      }
+    }
   }
   collector?.attachBlocks(simulation.blocks)
 
@@ -1277,6 +1622,13 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
   }
 
   if (options.listSignals) {
+    if (options.jsonPath || options.quiet) {
+      const payload = buildSignalListPayload(project, simulation.blocks)
+      if (!emitQueryResult(payload, options)) {
+        return 1
+      }
+      return 0
+    }
     listSignals(simulation.blocks)
     return 0
   }
@@ -1293,8 +1645,7 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
     return 1
   }
 
-  const targetTicks =
-    options.ticks ?? Math.max(1, Math.round((options.seconds ?? 1) * project.global.tickRate))
+  const targetTicks = totalTicks
   const started = performance.now()
   let csvWriter: CsvWriter | null = null
   if (options.csvPath) {

@@ -95,28 +95,24 @@ export interface TraceReport {
   blocks: Record<string, TraceBlockStats>
   events: Array<Record<string, unknown>>
   tickSnapshots: Record<string, TraceSnapshotEntry[]>
+  signalFilter: string[] | null
+  snapshotPolicy: {
+    requested: number
+    requestedTicks: number[]
+    maxSnapshots: number
+    captured: number
+    truncated: boolean
+  }
   runtimeError?: TraceRuntimeError
 }
 
 export interface TraceCollectorOptions {
   /** 需要记录逐块完整快照的 tick（可多个；未运行到的 tick 输出空数组）。 */
   tickSnapshots?: Iterable<number>
-}
-
-function readInputs(block: RuntimeBlock): Record<string, number> {
-  const values: Record<string, number> = {}
-  for (let index = 0; index < block.inputPortIds.length; index += 1) {
-    values[block.inputPortIds[index]] = block.inputValues[index] ?? 0
-  }
-  return values
-}
-
-function readOutputs(block: RuntimeBlock): Record<string, number> {
-  const values: Record<string, number> = {}
-  for (let index = 0; index < block.outputPortIds.length; index += 1) {
-    values[block.outputPortIds[index]] = block.outputValues[index] ?? 0
-  }
-  return values
+  /** 只保留这些运行时信号的端口值（blockId.port）；空表示全部。 */
+  signalFilter?: Iterable<string>
+  /** 允许的最大快照数量（仅用于报告元数据）。 */
+  maxSnapshots?: number
 }
 
 /**
@@ -130,12 +126,45 @@ export class TraceCollector implements SimulationTraceSink {
   private readonly tickSnapshots = new Map<number, TraceSnapshotEntry[]>()
   private runtimeError: TraceRuntimeError | null = null
   private readonly parameterChanges: AppliedEventRecord[] = []
+  private readonly signalFilter: Set<string> | null
+  private readonly maxSnapshots: number
 
   constructor(blocks: RuntimeBlock[] = [], options: TraceCollectorOptions = {}) {
     this.attachBlocks(blocks)
+    const filter = options.signalFilter ? [...options.signalFilter] : []
+    this.signalFilter = filter.length > 0 ? new Set(filter) : null
+    this.maxSnapshots = options.maxSnapshots ?? 200
     for (const tick of options.tickSnapshots ?? []) {
       this.tickSnapshots.set(tick, [])
     }
+  }
+
+  private readInputs(block: RuntimeBlock): Record<string, number> {
+    const values: Record<string, number> = {}
+    for (let index = 0; index < block.inputPortIds.length; index += 1) {
+      const portId = block.inputPortIds[index]
+      if (this.signalFilter) {
+        const source = block.inputSources[index] ?? -1
+        const ownerSignal = source >= 0 ? this.ownerByOffset.get(source)?.signal : undefined
+        if (!ownerSignal || !this.signalFilter.has(ownerSignal)) {
+          continue
+        }
+      }
+      values[portId] = block.inputValues[index] ?? 0
+    }
+    return values
+  }
+
+  private readOutputs(block: RuntimeBlock): Record<string, number> {
+    const values: Record<string, number> = {}
+    for (let index = 0; index < block.outputPortIds.length; index += 1) {
+      const portId = block.outputPortIds[index]
+      if (this.signalFilter && !this.signalFilter.has(`${block.id}.${portId}`)) {
+        continue
+      }
+      values[portId] = block.outputValues[index] ?? 0
+    }
+    return values
   }
 
   /** 编译完成后绑定运行时块，用于把触发门控信号偏移映射回“blockId.port”。 */
@@ -197,7 +226,7 @@ export class TraceCollector implements SimulationTraceSink {
           tick,
           time,
           gateValues: gates,
-          outputs: readOutputs(block),
+          outputs: this.readOutputs(block),
         }
       }
       if (snapshot) {
@@ -210,15 +239,15 @@ export class TraceCollector implements SimulationTraceSink {
           reason: 'trigger-low',
           gateValues: gates,
           inputs: null,
-          outputs: readOutputs(block),
+          outputs: this.readOutputs(block),
         })
       }
       return
     }
 
     stats.executions += 1
-    const inputs = readInputs(block)
-    const outputs = readOutputs(block)
+    const inputs = this.readInputs(block)
+    const outputs = this.readOutputs(block)
     const sample: TraceEventSample = { tick, time, inputs, outputs }
     stats.lastExecution = sample
     if (snapshot) {
@@ -370,9 +399,13 @@ export class TraceCollector implements SimulationTraceSink {
     }
 
     const tickSnapshots: Record<string, TraceSnapshotEntry[]> = {}
-    for (const tick of [...this.tickSnapshots.keys()].sort((a, b) => a - b)) {
+    const sortedSnapshotTicks = [...this.tickSnapshots.keys()].sort((a, b) => a - b)
+    for (const tick of sortedSnapshotTicks) {
       tickSnapshots[String(tick)] = this.tickSnapshots.get(tick) ?? []
     }
+    const captured = sortedSnapshotTicks.filter(
+      (tick) => (this.tickSnapshots.get(tick)?.length ?? 0) > 0,
+    ).length
 
     return {
       ...(options.project ? { project: options.project } : {}),
@@ -381,6 +414,14 @@ export class TraceCollector implements SimulationTraceSink {
       ticksCompleted: simulation.tick,
       time: simulation.tick / simulation.tickRate,
       ...(options.targetTicks !== undefined ? { targetTicks: options.targetTicks } : {}),
+      signalFilter: this.signalFilter ? [...this.signalFilter].sort() : null,
+      snapshotPolicy: {
+        requested: sortedSnapshotTicks.length,
+        requestedTicks: sortedSnapshotTicks,
+        maxSnapshots: this.maxSnapshots,
+        captured,
+        truncated: false,
+      },
       executionOrder: scheduled.map((block, index) => ({
         order: index + 1,
         id: block.id,
