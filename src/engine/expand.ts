@@ -26,6 +26,10 @@ export interface ExpandedBlock {
   name: string
   params: Record<string, unknown>
   definition: BlockDefinition
+  /** 所属组件定义 id（顶层块为空）；用于组件内部路径的运行时事件映射。 */
+  originComponentId?: string
+  /** 组件定义内的本地块 id（顶层块同样记录自身 id）。 */
+  originLocalBlockId: string
   /** 已通过自身标记与所属组件链的 constexpr 折叠候选。 */
   constexpr: boolean
   /** 未连接输入端口的直接设定常数；组件实例的设定值会转交给内部接口别名块。 */
@@ -248,6 +252,8 @@ function expandGraph(
       name: block.name,
       params,
       definition,
+      ...(context.componentDef ? { originComponentId: context.componentDef.id } : {}),
+      originLocalBlockId: block.id,
       inputValues: block.inputValues ? { ...block.inputValues } : undefined,
       // 常量源固定折叠；组件接口随已标记的组件链折叠；
       // 普通块需要自身标记，且所在组件链均已标记；被触发的块不能折叠。
@@ -377,6 +383,7 @@ function expandGraph(
       name: `${instance.name} · 完成`,
       params: { componentId: instance.localBlockId },
       definition: COMPONENT_DONE_DEFINITION,
+      originLocalBlockId: '__done',
       constexpr: false,
       triggerGates: triggerSource ? [triggerSource] : [],
       scopeOwners: [...context.scopeOwners],

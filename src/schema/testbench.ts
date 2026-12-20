@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { simulationEventSchema } from './events'
 
 const finiteNumber = z.number().refine(Number.isFinite, { message: '必须是有限数值' })
 const positiveNumber = finiteNumber.refine((value) => value > 0, { message: '必须大于 0' })
@@ -101,6 +102,10 @@ export const testbenchScenarioSchema = z
     inputValues: z.record(z.string(), z.record(z.string(), finiteNumber)).optional(),
     /** 工况函数实例 initArgs 覆盖：instanceId -> { paramId: value }。 */
     functionInstances: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+    /** 工况内的统一参数覆盖：path -> value（路径语法与 --set 相同）。 */
+    overrides: z.record(z.string(), z.unknown()).optional(),
+    /** 工况事件时间轴（与 CLI --events 使用同一 schema）。 */
+    events: z.array(simulationEventSchema).max(200).optional(),
   })
   .superRefine((scenario, ctx) => {
     if (scenario.seconds !== undefined && scenario.ticks !== undefined) {
@@ -119,6 +124,8 @@ export const testbenchSchema = z
     seconds: positiveNumber.optional(),
     ticks: z.number().int().positive().optional(),
     scenarios: z.array(testbenchScenarioSchema).max(50).optional(),
+    /** 所有工况共享的事件（与场景内 events 合并，按时间排序执行）。 */
+    events: z.array(simulationEventSchema).max(200).optional(),
     metrics: z.array(testbenchMetricSchema).min(1).max(200),
   })
   .superRefine((testbench, ctx) => {
@@ -153,6 +160,29 @@ export const testbenchSchema = z
         })
       }
       seenMetricIds.add(metric.id)
+    })
+    const seenEventIds = new Set<string>()
+    const checkEventIds = (
+      events: Array<{ id?: string }> | undefined,
+      path: Array<string | number>,
+    ): void => {
+      events?.forEach((event, index) => {
+        if (!event.id) {
+          return
+        }
+        if (seenEventIds.has(event.id)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [...path, index, 'id'],
+            message: `事件 id 重复：${event.id}`,
+          })
+        }
+        seenEventIds.add(event.id)
+      })
+    }
+    checkEventIds(testbench.events, ['events'])
+    testbench.scenarios?.forEach((scenario, index) => {
+      checkEventIds(scenario.events, ['scenarios', index, 'events'])
     })
   })
 

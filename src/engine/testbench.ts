@@ -8,6 +8,13 @@ import type {
 import { referenceMetricTypes } from '../schema/testbench'
 import { analyzeHarmonics } from '../scope/scopeAnalysis'
 import { compileProject } from './compile'
+import {
+  EventConfigError,
+  EventScheduler,
+  type EventBatch,
+  type EventExecutionSummary,
+} from './events'
+import { applyOverrideValue, OverrideError } from './projectOverrides'
 import type { RuntimeBlock } from './runtime'
 import { resolveSignalSpec } from './signalAliases'
 import { Simulation, SimulationError, type SimulationErrorDetails } from './simulation'
@@ -69,6 +76,8 @@ export interface ScenarioEvaluationResult {
   score: number
   metrics: MetricResult[]
   violations: MetricViolation[]
+  /** 本工况事件调度回执（无事件时 total/applied 为 0）。 */
+  events: EventExecutionSummary
   error?: string
   errorKind?: EvaluationErrorKind
   runtimeError?: SimulationErrorDetails
@@ -91,6 +100,15 @@ export interface EvaluateProjectOptions {
   ticks?: number
   /** 覆盖 testbench / 工况的运行秒数。 */
   seconds?: number
+  /** CLI 传入的额外事件批次（内联 --at-* / --events 文件），每个工况都会应用。 */
+  events?: EventBatch[]
+}
+
+const EMPTY_EVENT_SUMMARY: EventExecutionSummary = {
+  total: 0,
+  applied: 0,
+  occurrences: 0,
+  items: [],
 }
 
 interface RuntimeSignal {
@@ -153,6 +171,16 @@ function applyScenario(project: Project, scenario: TestbenchScenario): void {
     }
     instance.initArgs = { ...instance.initArgs, ...patch }
   }
+  for (const [path, value] of Object.entries(scenario.overrides ?? {})) {
+    try {
+      applyOverrideValue(project, path, value)
+    } catch (error) {
+      if (error instanceof OverrideError) {
+        throw new TestbenchError(`工况「${scenario.id}」overrides 错误：${error.message}`)
+      }
+      throw error
+    }
+  }
 }
 
 function resolveScenarioTicks(
@@ -187,6 +215,7 @@ function collectSeries(
   simulation: Simulation,
   targetTicks: number,
   signals: RuntimeSignal[],
+  scheduler: EventScheduler | null = null,
 ): ScenarioSeries {
   const times = new Float64Array(targetTicks)
   const arrays = new Map<string, Float64Array>()
@@ -194,6 +223,8 @@ function collectSeries(
     arrays.set(signal.key, new Float64Array(targetTicks))
   }
   for (let tick = 1; tick <= targetTicks; tick += 1) {
+    const executingTick = simulation.tick
+    scheduler?.beforeTick(executingTick)
     simulation.advance(1)
     const index = tick - 1
     times[index] = simulation.tick / simulation.tickRate
@@ -203,6 +234,7 @@ function collectSeries(
         target[index] = signal.block.outputValues[signal.portIndex] ?? 0
       }
     }
+    scheduler?.afterTick(executingTick)
   }
   return { times, signals: arrays }
 }
@@ -647,11 +679,35 @@ function runScenario(
   applyScenario(project, scenario)
   const tickRate = project.global.tickRate
   const targetTicks = resolveScenarioTicks(project, testbench, scenario, options)
-  const { simulation, issues } = compileProject(project)
+  const { simulation, issues, origins } = compileProject(project)
   const errors = issues.filter((issue) => issue.severity === 'error')
   if (!simulation || errors.length > 0) {
     const messages = errors.map((issue) => issue.message).join('；')
     throw new TestbenchError(`工况「${scenario.id}」无法编译${messages ? `：${messages}` : ''}`)
+  }
+
+  const eventBatches: EventBatch[] = []
+  for (const batch of options.events ?? []) {
+    if (batch.events.length > 0) {
+      eventBatches.push(batch)
+    }
+  }
+  if (testbench.events && testbench.events.length > 0) {
+    eventBatches.push({ source: 'testbench', events: testbench.events })
+  }
+  if (scenario.events && scenario.events.length > 0) {
+    eventBatches.push({ source: 'scenario', events: scenario.events })
+  }
+  let scheduler: EventScheduler | null = null
+  if (eventBatches.length > 0) {
+    try {
+      scheduler = new EventScheduler({ project, simulation, origins, batches: eventBatches })
+    } catch (error) {
+      if (error instanceof EventConfigError) {
+        throw new TestbenchError(`工况「${scenario.id}」事件配置错误：${error.message}`)
+      }
+      throw error
+    }
   }
 
   const resolveSignal = (spec: string): string => resolveSignalSpec(project, spec)
@@ -673,7 +729,7 @@ function runScenario(
 
   let collected: ScenarioSeries
   try {
-    collected = collectSeries(simulation, targetTicks, resolved)
+    collected = collectSeries(simulation, targetTicks, resolved, scheduler)
   } catch (error) {
     if (error instanceof SimulationError) {
       return {
@@ -686,6 +742,7 @@ function runScenario(
         score: 0,
         metrics: [],
         violations: [],
+        events: scheduler?.getSummary() ?? { ...EMPTY_EVENT_SUMMARY },
         error: error.message,
         errorKind: 'runtime',
         runtimeError: error.details,
@@ -722,6 +779,7 @@ function runScenario(
     score,
     metrics,
     violations,
+    events: scheduler?.getSummary() ?? { ...EMPTY_EVENT_SUMMARY },
   }
 }
 
@@ -761,6 +819,7 @@ export function evaluateProject(
         score: 0,
         metrics: [],
         violations: [],
+        events: { ...EMPTY_EVENT_SUMMARY },
         error: error.message,
         errorKind: 'config',
       }

@@ -2,6 +2,13 @@ import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync 
 import { dirname, resolve } from 'node:path'
 import { hydrateBuiltinProject } from '../components/hydrate'
 import { compileProject } from '../engine/compile'
+import {
+  createInlineEvent,
+  EventConfigError,
+  EventScheduler,
+  type EventBatch,
+  type EventExecutionSummary,
+} from '../engine/events'
 import type { RuntimeBlock } from '../engine/runtime'
 import { summarizeSignals, type SignalSummary } from '../engine/signalSummary'
 import { resolveSignalSpec } from '../engine/signalAliases'
@@ -9,10 +16,11 @@ import { Simulation, SimulationError } from '../engine/simulation'
 import { evaluateProject, TestbenchError, type EvaluationResult } from '../engine/testbench'
 import { TraceCollector } from '../engine/trace'
 import { auditProjectLayout, formatLayoutIssue } from '../layout/audit'
+import { eventScheduleSchema, type SimulationEvent } from '../schema/events'
 import { decodeProject, ProjectFormatError, type Project } from '../schema/project'
 import { testbenchSchema, type TestbenchConfig } from '../schema/testbench'
 import type { ValidationIssue } from '../schema/validate'
-import { applyOverrides, applyOverrideValue } from './overrides'
+import { applyOverrides, applyOverrideValue, parseOverrideValue } from './overrides'
 import { expandSweepAssignments, parseSweepSpec, type SweepAxis } from './sweep'
 import { CliUsageError } from './usage'
 
@@ -93,6 +101,8 @@ interface CliOptions {
   testbenchPath?: string
   sweepAxes: SweepAxis[]
   sweepAssignments: Array<Record<string, unknown>>
+  inlineEvents: SimulationEvent[]
+  eventsPath?: string
 }
 
 interface SignalRef {
@@ -113,6 +123,7 @@ interface SweepCandidate {
   evaluation?: EvaluationResult
   signals?: Record<string, number>
   summary?: Record<string, SignalSummary>
+  events?: EventExecutionSummary
   error?: string
   errorKind?: 'config' | 'runtime'
 }
@@ -150,6 +161,39 @@ function parseSeconds(value: string | undefined): number {
   return parsed
 }
 
+function parseInlineTimedEvent(
+  raw: string,
+  mode: 'tick' | 'seconds',
+): { at: { tick: number } | { seconds: number }; path: string; value: unknown } {
+  const colon = raw.indexOf(':')
+  if (colon <= 0) {
+    throw new CliUsageError(`--at-${mode} 格式应为 <${mode}>:<path>=<value>：${raw}`)
+  }
+  const whenRaw = raw.slice(0, colon).trim()
+  const rest = raw.slice(colon + 1)
+  const equals = rest.indexOf('=')
+  if (equals <= 0) {
+    throw new CliUsageError(`--at-${mode} 格式应为 <${mode}>:<path>=<value>：${raw}`)
+  }
+  const path = rest.slice(0, equals).trim()
+  const value = parseOverrideValue(rest.slice(equals + 1))
+  if (mode === 'tick') {
+    if (!/^\d+$/.test(whenRaw)) {
+      throw new CliUsageError(`--at-tick 的 tick 必须是非负整数：${raw}`)
+    }
+    const tick = Number(whenRaw)
+    if (!Number.isSafeInteger(tick) || tick < 0) {
+      throw new CliUsageError(`--at-tick 的 tick 必须是非负整数：${raw}`)
+    }
+    return { at: { tick }, path, value }
+  }
+  const seconds = Number(whenRaw)
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    throw new CliUsageError(`--at-seconds 的秒数必须是非负有限数值：${raw}`)
+  }
+  return { at: { seconds }, path, value }
+}
+
 function parseArgs(argv: string[]): CliOptions | 'help' {
   const options: CliOptions = {
     projectPath: '',
@@ -164,6 +208,7 @@ function parseArgs(argv: string[]): CliOptions | 'help' {
     evaluate: false,
     sweepAxes: [],
     sweepAssignments: [],
+    inlineEvents: [],
   }
   const sweepSpecs: string[] = []
   for (let index = 0; index < argv.length; index += 1) {
@@ -229,6 +274,23 @@ function parseArgs(argv: string[]): CliOptions | 'help' {
       case '--sweep':
         sweepSpecs.push(next())
         break
+      case '--events':
+        options.eventsPath = next()
+        break
+      case '--at-tick': {
+        const parsed = parseInlineTimedEvent(next(), 'tick')
+        options.inlineEvents.push(
+          createInlineEvent(options.inlineEvents.length + 1, parsed.at, parsed.path, parsed.value),
+        )
+        break
+      }
+      case '--at-seconds': {
+        const parsed = parseInlineTimedEvent(next(), 'seconds')
+        options.inlineEvents.push(
+          createInlineEvent(options.inlineEvents.length + 1, parsed.at, parsed.path, parsed.value),
+        )
+        break
+      }
       case '--list-signals':
         options.listSignals = true
         break
@@ -277,6 +339,14 @@ function parseArgs(argv: string[]): CliOptions | 'help' {
   }
   if (options.testbenchPath && !options.evaluate && !hasSweep) {
     throw new CliUsageError('--testbench 需要配合 --evaluate 或 --sweep 使用')
+  }
+  if (
+    (options.eventsPath || options.inlineEvents.length > 0) &&
+    (options.listSignals || options.auditLayout)
+  ) {
+    throw new CliUsageError(
+      '--events / --at-tick / --at-seconds 不能与 --list-signals / --audit-layout 同时使用',
+    )
   }
   return options
 }
@@ -585,6 +655,50 @@ function loadTestbenchFile(path: string): TestbenchConfig {
   return parsed.data
 }
 
+function loadEventScheduleFile(path: string): SimulationEvent[] {
+  let text: string
+  try {
+    text = readFileSync(resolve(path), 'utf8')
+  } catch (error) {
+    throw new Error(`读取事件文件失败：${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    })
+  }
+  const stripped = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+  let raw: unknown
+  try {
+    raw = JSON.parse(stripped) as unknown
+  } catch (error) {
+    throw new Error(
+      `事件文件不是合法的 JSON：${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    )
+  }
+  const parsed = eventScheduleSchema.safeParse(raw)
+  if (!parsed.success) {
+    const messages = parsed.error.issues.map((issue) => {
+      const prefix = issue.path.length > 0 ? `${issue.path.join('.')}: ` : ''
+      return `${prefix}${issue.message}`
+    })
+    throw new Error(`事件文件格式错误：${messages.join('；')}`)
+  }
+  return parsed.data.events
+}
+
+function buildEventBatches(
+  inlineEvents: SimulationEvent[],
+  fileEvents: SimulationEvent[],
+): EventBatch[] {
+  const batches: EventBatch[] = []
+  if (inlineEvents.length > 0) {
+    batches.push({ source: 'cli-inline', events: inlineEvents })
+  }
+  if (fileEvents.length > 0) {
+    batches.push({ source: 'cli-file', events: fileEvents })
+  }
+  return batches
+}
+
 function printEvaluation(result: EvaluationResult): void {
   console.log(
     `评估${result.passed ? '通过' : '未通过'}：得分 ${result.score} / 100${
@@ -764,6 +878,7 @@ function runSweepMode(
   options: CliOptions,
   testbench: TestbenchConfig | undefined,
   payloadBase: { project: string; projectName: string },
+  eventBatches: EventBatch[],
 ): number {
   const started = performance.now()
   const clone = structuredClone(baseProject)
@@ -792,6 +907,7 @@ function runSweepMode(
         const evaluation = evaluateProject(candidateProject, testbench, {
           ...(options.ticks !== undefined ? { ticks: options.ticks } : {}),
           ...(options.seconds !== undefined ? { seconds: options.seconds } : {}),
+          events: eventBatches,
         })
         candidates.push({
           index,
@@ -807,10 +923,26 @@ function runSweepMode(
             : {}),
         })
       } else {
-        const { simulation, issues } = compileProject(candidateProject)
+        const { simulation, issues, origins } = compileProject(candidateProject)
         const errors = issues.filter((issue) => issue.severity === 'error')
         if (!simulation || errors.length > 0) {
           throw new Error(errors.map((issue) => issue.message).join('；') || '编译失败')
+        }
+        let scheduler: EventScheduler | null = null
+        if (eventBatches.length > 0) {
+          try {
+            scheduler = new EventScheduler({
+              project: candidateProject,
+              simulation,
+              origins,
+              batches: eventBatches,
+            })
+          } catch (error) {
+            if (error instanceof EventConfigError) {
+              throw new Error(`事件配置错误：${error.message}`, { cause: error })
+            }
+            throw error
+          }
         }
         const signals = resolveSignalsForSimulation(
           simulation.blocks,
@@ -827,6 +959,8 @@ function runSweepMode(
           arrays.set(signal, new Float64Array(targetTicks))
         }
         for (let tick = 1; tick <= targetTicks; tick += 1) {
+          const executingTick = simulation.tick
+          scheduler?.beforeTick(executingTick)
           simulation.advance(1)
           const position = tick - 1
           times[position] = simulation.tick / simulation.tickRate
@@ -836,6 +970,7 @@ function runSweepMode(
               target[position] = signal.block.outputValues[signal.portIndex] ?? 0
             }
           }
+          scheduler?.afterTick(executingTick)
         }
         const measurements = summarizeSignals(
           times,
@@ -848,6 +983,7 @@ function runSweepMode(
           ok: true,
           signals: formatFinalValues(signals),
           summary: measurements,
+          ...(scheduler ? { events: scheduler.getSummary() } : {}),
         })
       }
     } catch (error) {
@@ -906,12 +1042,14 @@ function runEvaluateMode(
   options: CliOptions,
   testbench: TestbenchConfig,
   payloadBase: { project: string; projectName: string },
+  eventBatches: EventBatch[],
 ): number {
   let result: EvaluationResult
   try {
     result = evaluateProject(project, testbench, {
       ...(options.ticks !== undefined ? { ticks: options.ticks } : {}),
       ...(options.seconds !== undefined ? { seconds: options.seconds } : {}),
+      events: eventBatches,
     })
   } catch (error) {
     const message =
@@ -1030,6 +1168,26 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
   }
   const testbench = externalTestbench ?? project.testbench
 
+  let fileEvents: SimulationEvent[] = []
+  if (options.eventsPath) {
+    try {
+      fileEvents = loadEventScheduleFile(options.eventsPath)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (options.evaluate) {
+        return emitEvaluationConfigError(
+          { project: resolve(options.projectPath), projectName: project.meta.name },
+          { name: project.meta.name, tickRate: project.global.tickRate },
+          message,
+          options,
+        )
+      }
+      console.error(message)
+      return 2
+    }
+  }
+  const eventBatches = buildEventBatches(options.inlineEvents, fileEvents)
+
   if (options.auditLayout) {
     const layoutIssues = auditProjectLayout(project)
     if (layoutIssues.length === 0) {
@@ -1059,17 +1217,17 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
         options,
       )
     }
-    return runEvaluateMode(project, options, testbench, payloadBase)
+    return runEvaluateMode(project, options, testbench, payloadBase, eventBatches)
   }
 
   if (options.sweepAxes.length > 0) {
-    return runSweepMode(project, options, testbench, payloadBase)
+    return runSweepMode(project, options, testbench, payloadBase, eventBatches)
   }
 
   const collector = options.tracePath
     ? new TraceCollector([], { tickSnapshots: options.traceTicks })
     : null
-  const { simulation, issues } = compileProject(
+  const { simulation, issues, origins } = compileProject(
     project,
     collector ? { traceSink: collector } : undefined,
   )
@@ -1080,6 +1238,25 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
     return 1
   }
   collector?.attachBlocks(simulation.blocks)
+
+  let scheduler: EventScheduler | null = null
+  if (eventBatches.length > 0) {
+    try {
+      scheduler = new EventScheduler({
+        project,
+        simulation,
+        origins,
+        batches: eventBatches,
+        ...(collector ? { onApplied: (record) => collector.recordParameterChange(record) } : {}),
+      })
+    } catch (error) {
+      if (error instanceof EventConfigError) {
+        console.error(`事件配置错误：${error.message}`)
+        return 2
+      }
+      throw error
+    }
+  }
 
   if (options.listSignals) {
     listSignals(simulation.blocks)
@@ -1121,17 +1298,21 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
   let completed = 0
   let runtimeError: SimulationError | null = null
   try {
-    if (summaryTimes && summaryValues) {
+    if ((summaryTimes && summaryValues) || scheduler) {
       let nextCsvTick = options.sampleEvery
       while (completed < targetTicks) {
+        const executingTick = simulation.tick
+        scheduler?.beforeTick(executingTick)
         simulation.advance(1)
         completed += 1
-        const position = completed - 1
-        summaryTimes[position] = simulation.tick / simulation.tickRate
-        for (const signal of signals) {
-          const target = summaryValues.get(signal)
-          if (target) {
-            target[position] = signal.block.outputValues[signal.portIndex] ?? 0
+        if (summaryTimes && summaryValues) {
+          const position = completed - 1
+          summaryTimes[position] = simulation.tick / simulation.tickRate
+          for (const signal of signals) {
+            const target = summaryValues.get(signal)
+            if (target) {
+              target[position] = signal.block.outputValues[signal.portIndex] ?? 0
+            }
           }
         }
         if (csvWriter && (completed >= nextCsvTick || completed === targetTicks)) {
@@ -1140,6 +1321,7 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
             nextCsvTick += options.sampleEvery
           }
         }
+        scheduler?.afterTick(executingTick)
       }
     } else {
       while (completed < targetTicks) {
@@ -1191,6 +1373,7 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
       : null
 
   const finalValues = formatFinalValues(signals)
+  const eventSummary = scheduler?.getSummary() ?? null
   const payload = {
     ...payloadBase,
     name: project.meta.name,
@@ -1199,6 +1382,7 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
     tickRate: simulation.tickRate,
     signals: finalValues,
     ...(measurements ? { measurements } : {}),
+    ...(eventSummary ? { events: eventSummary } : {}),
   }
   if (options.jsonPath && !writeJsonFile(options.jsonPath, payload)) {
     return 1
@@ -1235,6 +1419,11 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
     for (const [label, summary] of Object.entries(measurements)) {
       console.log(formatSummaryLine(label, summary))
     }
+  }
+  if (eventSummary) {
+    console.log(
+      `已应用事件：${eventSummary.applied} / ${eventSummary.total} 条（触发 ${eventSummary.occurrences} 次）`,
+    )
   }
   if (options.csvPath) {
     console.log(`CSV：${resolve(options.csvPath)}（${csvRows} 行）`)

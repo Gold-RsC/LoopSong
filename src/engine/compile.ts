@@ -9,9 +9,17 @@ import { Simulation } from './simulation'
 import type { SimulationTraceSink } from './trace'
 import { FunctionModuleHost } from './functionRuntime'
 
+export interface RuntimeBlockOrigin {
+  runtimeId: string
+  componentId?: string
+  localBlockId: string
+}
+
 export interface Compilation {
   simulation: Simulation | null
   issues: ValidationIssue[]
+  /** 运行时块与组件定义本地块的映射（用于运行时组件内部参数事件）。 */
+  origins: RuntimeBlockOrigin[]
 }
 
 export interface CompileOptions {
@@ -21,7 +29,7 @@ export interface CompileOptions {
 export function compileProject(project: Project, options: CompileOptions = {}): Compilation {
   const issues = validateProject(project)
   if (hasErrors(issues)) {
-    return { simulation: null, issues }
+    return { simulation: null, issues, origins: [] }
   }
 
   let expanded
@@ -32,7 +40,7 @@ export function compileProject(project: Project, options: CompileOptions = {}): 
       severity: 'error',
       message: error instanceof Error ? error.message : '组件展开失败',
     })
-    return { simulation: null, issues }
+    return { simulation: null, issues, origins: [] }
   }
 
   const functionHost = new FunctionModuleHost(
@@ -142,7 +150,7 @@ export function compileProject(project: Project, options: CompileOptions = {}): 
   }
 
   if (hasErrors(issues)) {
-    return { simulation: null, issues }
+    return { simulation: null, issues, origins: [] }
   }
 
   // constexpr 折叠：只有输入全部来自常数源的候选块才会真正退出调度。
@@ -227,7 +235,7 @@ export function compileProject(project: Project, options: CompileOptions = {}): 
       severity: 'error',
       message: error instanceof Error ? error.message : '拓扑排序失败',
     })
-    return { simulation: null, issues }
+    return { simulation: null, issues, origins: [] }
   }
 
   const paramHandlers = new Map<string, (patch: Record<string, unknown>) => void>()
@@ -294,6 +302,11 @@ export function compileProject(project: Project, options: CompileOptions = {}): 
       options.traceSink,
     ),
     issues,
+    origins: expanded.blocks.map((block) => ({
+      runtimeId: block.id,
+      ...(block.originComponentId ? { componentId: block.originComponentId } : {}),
+      localBlockId: block.originLocalBlockId,
+    })),
   }
 }
 

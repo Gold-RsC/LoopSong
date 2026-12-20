@@ -1,3 +1,4 @@
+import type { AppliedEventRecord } from './events'
 import type { RuntimeBlock } from './runtime'
 import type { Simulation, SimulationErrorDetails } from './simulation'
 
@@ -128,6 +129,7 @@ export class TraceCollector implements SimulationTraceSink {
   private readonly stats = new Map<string, TraceBlockStats>()
   private readonly tickSnapshots = new Map<number, TraceSnapshotEntry[]>()
   private runtimeError: TraceRuntimeError | null = null
+  private readonly parameterChanges: AppliedEventRecord[] = []
 
   constructor(blocks: RuntimeBlock[] = [], options: TraceCollectorOptions = {}) {
     this.attachBlocks(blocks)
@@ -266,6 +268,13 @@ export class TraceCollector implements SimulationTraceSink {
     this.runtimeError = details ? { message, details } : { message }
   }
 
+  /** 记录事件调度器应用的参数修改（trace 中以 parameterChange 事件输出）。 */
+  recordParameterChange(record: AppliedEventRecord): void {
+    if (this.parameterChanges.length < 1000) {
+      this.parameterChanges.push(record)
+    }
+  }
+
   report(options: {
     project?: string
     name?: string
@@ -321,6 +330,24 @@ export class TraceCollector implements SimulationTraceSink {
           blockName: block.name,
           blockType: block.type,
           ...stats.nearZeroDivisor.first,
+        })
+      }
+    }
+    for (const record of this.parameterChanges) {
+      for (const action of record.actions) {
+        events.push({
+          kind: 'parameterChange',
+          tick: record.effectiveTick,
+          time: record.effectiveTick / simulation.tickRate,
+          eventId: record.id,
+          source: record.source,
+          triggerKind: record.triggerKind,
+          triggerTick: record.triggerTick,
+          effectiveTick: record.effectiveTick,
+          path: action.path,
+          value: action.value,
+          ...(record.triggeredBy ? { triggeredBy: record.triggeredBy } : {}),
+          ...(record.condition ? { condition: record.condition } : {}),
         })
       }
     }
