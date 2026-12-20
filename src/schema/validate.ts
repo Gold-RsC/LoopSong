@@ -19,6 +19,7 @@ import {
 } from '../functions/functionCall'
 import { functionDefinitionSchema, type FunctionDefinition } from '../functions/types'
 import { checkConstexprMark } from '../engine/constexpr'
+import { validateFunctionSource } from './functionSource'
 import { isSystemPortId } from './ports'
 import { findTriggerDependencyCycles } from './triggerCycles'
 import type {
@@ -884,15 +885,10 @@ function validateFunctionModules(
         }
         fieldIds.add(field.id)
       }
-      const escaped = getter.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const hasGetterFunction = new RegExp(
-        `(?:function\\s+${escaped}\\s*\\(|(?:const|let|var)\\s+${escaped}\\s*=)`,
-      ).test(module.source)
-      if (!hasGetterFunction) {
-        issues.push({
-          severity: 'warning',
-          message: `函数对象模块「${module.name}」源码中未找到 getter 函数「${getter.name}」`,
-        })
+    }
+    if (!module.id.startsWith('builtin.')) {
+      for (const sourceIssue of validateFunctionSource(module)) {
+        issues.push(sourceIssue)
       }
     }
   }

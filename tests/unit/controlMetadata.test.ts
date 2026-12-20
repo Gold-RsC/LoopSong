@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runSimulationCli } from '../../src/cli/simulate'
+import { hydrateBuiltinProject } from '../../src/components/hydrate'
 import { computeGroupBounds } from '../../src/editor/groupBounds'
 import { decodeProject, encodeProject, ProjectFormatError } from '../../src/schema/project'
 
@@ -117,7 +118,18 @@ describe('控制展示元数据 schema', () => {
     })
     expect(decoded.testbench?.metrics[0].id).toBe('final')
 
-    const roundTripped = decodeProject(encodeProject(decoded))
+    const hydrated = hydrateBuiltinProject(decoded)
+    expect(hydrated.presentation).toEqual(decoded.presentation)
+    expect(hydrated.groups).toEqual(decoded.groups)
+    expect(hydrated.signals).toEqual(decoded.signals)
+    expect(hydrated.blocks[1]).toMatchObject({
+      role: 'controller',
+      comment: 'Kp = 3',
+      group: 'voltage-loop',
+    })
+    expect(hydrated.testbench).toEqual(decoded.testbench)
+
+    const roundTripped = decodeProject(encodeProject(hydrated))
     expect(roundTripped.presentation).toEqual(decoded.presentation)
     expect(roundTripped.groups).toEqual(decoded.groups)
     expect(roundTripped.signals).toEqual(decoded.signals)
