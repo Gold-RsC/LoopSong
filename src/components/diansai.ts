@@ -186,6 +186,20 @@ function select(g: Graph, cond: Sig, a: Sig, b: Sig, name: string): Sig {
   return { id, port: 'y' }
 }
 
+function minOf(g: Graph, a: Sig, b: Sig, name: string): Sig {
+  const id = g.add('min', name)
+  g.link(a, id, 'a')
+  g.link(b, id, 'b')
+  return { id, port: 'y' }
+}
+
+function orLogic(g: Graph, a: Sig, b: Sig, name: string): Sig {
+  const id = g.add('or', name)
+  g.link(a, id, 'a')
+  g.link(b, id, 'b')
+  return { id, port: 'y' }
+}
+
 function accumulator(
   g: Graph,
   x: Sig,
@@ -463,7 +477,7 @@ function slidingAverage(): ComponentDefinition {
   return component(
     'builtin.diansai-sliding',
     '滑动平均滤波（5点）',
-    '与模板 filter/sliding 一致：y[n] = y[n−1] + (x[n] − x[n−5]) / 5，并对输出限幅。',
+    '与模板 filter/sliding 一致：窗口 5 点，sum += x[n]−x[n−5]，y = clamp(sum/5, out_min, out_max)；累加和保持未截断，输出限幅不会卡死累加器。',
     [
       numberParam('initial', '初始值', 0, undefined, 0.1),
       numberParam('out_min', '输出下限', -1e6, undefined, 1),
@@ -480,17 +494,23 @@ function slidingAverage(): ComponentDefinition {
       const d4 = delay(g, d3, { $param: 'initial' }, 'x[n−4]')
       const d5 = delay(g, d4, { $param: 'initial' }, 'x[n−5]')
 
-      const satId = g.add('saturation', '输出限幅', {
-        min: { $param: 'out_min' },
-        max: { $param: 'out_max' },
-      })
-      const y: Sig = { id: satId, port: 'y' }
-      const yPrev = delay(g, y, { $param: 'initial' }, 'y[n−1]')
-      const increment = div(g, sum(g, [[x], [d5, -1]], 'x−x[n−5]'), five, '÷5')
-      g.link(sum(g, [[yPrev], [increment]], 'y 累加'), satId, 'u')
+      // 累加和独立于输出限幅：模板修复后 sum 保持未截断，避免限幅时累加器卡死。
+      const deltaPrev = delayOut(g, 0, '增量累加[n−1]')
+      const deltaNext = sum(g, [[deltaPrev], [x], [d5, -1]], 'sum += x−x[n−5]')
+      g.link(deltaNext, deltaPrev.id, 'u')
+      const initialSum = mul(g, g.param('initial', '初始值'), five, '5·initial')
+      const windowSum = sum(g, [[deltaNext], [initialSum]], '窗口和')
+      const average = div(g, windowSum, five, '÷5')
 
+      const outputLimit = saturation(
+        g,
+        average,
+        { $param: 'out_min' },
+        { $param: 'out_max' },
+        '输出限幅',
+      )
       const output = g.output('out1', 'y')
-      g.link(y, output.id, 'u')
+      g.link(outputLimit, output.id, 'u')
     },
     FILTER_LIBRARY,
   )
@@ -1629,6 +1649,588 @@ function resonantController(kind: 'pr' | 'qpr'): ComponentDefinition {
   )
 }
 
+function lpfFilter(): ComponentDefinition {
+  return component(
+    'builtin.diansai-lpf',
+    '一阶低通滤波',
+    '与模板 dsp/lpf 一致：y[n] = y[n−1] + α·(x[n]−y[n−1])，α = 1 − exp(−2π·cutoff_freq / sample_freq)，采样频率取工程 tickRate；状态 y1 不截断，仅输出限幅。',
+    [
+      numberParam('cutoff_freq', '截止频率', 100, 'Hz', 1, 0.01),
+      numberParam('out_min', '输出下限', -1e6, undefined, 1),
+      numberParam('out_max', '输出上限', 1e6, undefined, 1),
+      numberParam('initial_value', '初始值', 0, undefined, 0.1),
+    ],
+    [{ id: 'x', label: 'x' }],
+    [{ id: 'y', label: 'y' }],
+    (g) => {
+      const x = g.input('x', 'x')
+      const cutoff = g.param('cutoff_freq', '截止频率')
+      const dt = g.clock().dt
+      const omegaDt = mul(g, gain(g, cutoff, TWO_PI, '2π·cutoff'), dt, '2π·cutoff·dt')
+      const exponent = gain(g, omegaDt, -1, '−2π·cutoff·dt')
+      const expId = g.add('exp', 'e^(−2π·fc·dt)')
+      g.link(exponent, expId, 'u')
+      const decay: Sig = { id: expId, port: 'y' }
+      const one = g.constant(1, '常数 1')
+      const alpha = sum(g, [[one], [decay, -1]], 'α=1−e^…')
+
+      const yPrev = delayOut(g, { $param: 'initial_value' }, 'y[n−1]')
+      const diff = sum(g, [[x], [yPrev, -1]], 'x−y[n−1]')
+      const yRaw = sum(g, [[yPrev], [mul(g, alpha, diff, 'α·差')]], 'y[n]')
+      g.link(yRaw, yPrev.id, 'u')
+
+      const outputLimit = saturation(
+        g,
+        yRaw,
+        { $param: 'out_min' },
+        { $param: 'out_max' },
+        '输出限幅',
+      )
+      const out = g.output('y', 'y')
+      g.link(outputLimit, out.id, 'u')
+    },
+    FILTER_LIBRARY,
+  )
+}
+
+function notchFilter(): ComponentDefinition {
+  return component(
+    'builtin.diansai-notch',
+    '二阶陷波滤波',
+    '与模板 dsp/notch 一致：H(z) = (b0+b1·z⁻¹+b2·z⁻²)/(1+a1·z⁻¹+a2·z⁻²)，中心频率处增益严格为 0；采样频率取工程 tickRate。',
+    [
+      numberParam('freq', '陷波中心频率', 50, 'Hz', 1, 0.01),
+      numberParam('q', '品质因数 Q', 30, undefined, 1, 0.1),
+      numberParam('initial_value', '初始值', 0, undefined, 0.1),
+    ],
+    [{ id: 'x', label: 'x' }],
+    [{ id: 'y', label: 'y' }],
+    (g) => {
+      const x = g.input('x', 'x')
+      const freq = g.param('freq', '陷波中心频率')
+      const q = g.param('q', 'Q')
+      const dt = g.clock().dt
+      const one = g.constant(1, '常数 1')
+      const two = g.constant(2, '常数 2')
+      const w0 = mul(g, gain(g, freq, TWO_PI, '2π·freq'), dt, 'ω0')
+      const trig = sinCos(g, w0, 'sin/cos ω0')
+      const alpha = div(g, trig.sin, mul(g, q, two, '2Q'), 'α')
+      const invA0 = div(g, one, sum(g, [[one], [alpha]], '1+α'), '1/a0')
+      const b1 = mul(g, gain(g, trig.cos, -2, '−2cos'), invA0, 'b1')
+      const a2 = mul(g, sum(g, [[one], [alpha, -1]], '1−α'), invA0, 'a2')
+
+      const x1 = delay(g, x, { $param: 'initial_value' }, 'x[n−1]')
+      const x2 = delay(g, x1, { $param: 'initial_value' }, 'x[n−2]')
+      const y1 = delayOut(g, { $param: 'initial_value' }, 'y[n−1]')
+      const y2 = delay(g, y1, { $param: 'initial_value' }, 'y[n−2]')
+
+      const t0 = mul(g, invA0, x, 'b0·x')
+      const t1 = mul(g, b1, x1, 'b1·x[n−1]')
+      const t2 = mul(g, invA0, x2, 'b2·x[n−2]')
+      const t3 = mul(g, b1, y1, 'a1·y[n−1]')
+      const t4 = mul(g, a2, y2, 'a2·y[n−2]')
+      const y = sum(g, [[t0], [t1], [t2], [t3, -1], [t4, -1]], 'y[n]')
+      g.link(y, y1.id, 'u')
+
+      const out = g.output('y', 'y')
+      g.link(y, out.id, 'u')
+    },
+    FILTER_LIBRARY,
+  )
+}
+
+/** 单个 Goertzel 频点核心；各频点共享窗口 ready 时复用同一组复位条件。 */
+function addGoertzelCore(
+  g: Graph,
+  sample: Sig,
+  targetFreq: Sig,
+  magScale: Sig,
+  ready: Sig,
+  dt: Sig,
+  label: string,
+  includePhase: boolean,
+): { magnitude: Sig; phase?: Sig } {
+  const w = mul(g, gain(g, targetFreq, TWO_PI, `${label} 2π·f`), dt, `${label} ω`)
+  const trig = sinCos(g, w, `${label} sin/cos`)
+  const coeff = gain(g, trig.cos, 2, `${label} 2cos`)
+  const s1 = delayOut(g, 0, `${label} s[n−1]`)
+  const s2 = delayOut(g, 0, `${label} s[n−2]`)
+  const s0 = sum(
+    g,
+    [[sample], [mul(g, coeff, s1, `${label} coeff·s[n−1]`)], [s2, -1]],
+    `${label} s[n]`,
+  )
+  const real = sum(g, [[mul(g, s0, trig.cos, `${label} s·cos`)], [s1, -1]], `${label} real`)
+  const imag = mul(g, s0, trig.sin, `${label} imag`)
+  const magSq = sum(
+    g,
+    [[mul(g, real, real, `${label} real²`)], [mul(g, imag, imag, `${label} imag²`)]],
+    `${label} |X|²`,
+  )
+  const magnitudeRaw = mul(g, sqrt(g, magSq, `${label} |X|`), magScale, `${label} magnitude`)
+  const magnitude = sampleHold(g, magnitudeRaw, ready, 0, `${label} magnitude 保持`)
+
+  const zero = g.constant(0, `${label} 0`)
+  const s1Next = select(g, ready, zero, s0, `${label} s1 复位`)
+  const s2Next = select(g, ready, zero, s1, `${label} s2 复位`)
+  g.link(s1Next, s1.id, 'u')
+  g.link(s2Next, s2.id, 'u')
+
+  if (!includePhase) {
+    return { magnitude }
+  }
+  const phaseRaw = atan2(g, imag, real, `${label} phase`)
+  const phase = sampleHold(g, phaseRaw, ready, 0, `${label} phase 保持`)
+  return { magnitude, phase }
+}
+
+function goertzelAnalyser(): ComponentDefinition {
+  return component(
+    'builtin.diansai-goertzel',
+    'Goertzel 单频 DFT',
+    '与模板 dsp/goertzel 一致：s[n] = x[n] + 2cos(ω)s[n−1] − s[n−2]，每 window_size 点输出一次幅值、相位与单拍 ready 脉冲；采样频率取工程 tickRate。',
+    [
+      numberParam('target_freq', '目标频率', 50, 'Hz', 1, 0.01),
+      numberParam('window_size', '窗口点数', 1000, undefined, 1, 0),
+    ],
+    [{ id: 'sample', label: '采样值' }],
+    [
+      { id: 'magnitude', label: '幅值' },
+      { id: 'phase', label: '相位', unit: 'rad' },
+      { id: 'ready', label: '本拍产出', kind: 'bool' },
+    ],
+    (g) => {
+      const sample = g.input('sample', '采样值')
+      const targetFreq = g.param('target_freq', '目标频率')
+      const windowSize = g.param('window_size', '窗口点数')
+      const dt = g.clock().dt
+      const zero = g.constant(0, '常数 0')
+      const one = g.constant(1, '常数 1')
+      const two = g.constant(2, '常数 2')
+
+      const countPrev = delayOut(g, 0, 'count[n−1]')
+      const countRaw = sum(g, [[countPrev], [one]], 'count+1')
+      const ready = compare(g, countRaw, windowSize, 'ge', 'count>=N')
+      const countNext = select(g, ready, zero, countRaw, 'count 复位')
+      g.link(countNext, countPrev.id, 'u')
+
+      const scaleRaw = div(g, two, windowSize, '2/N')
+      const magScale = select(
+        g,
+        compare(g, windowSize, zero, 'gt', 'N>0'),
+        scaleRaw,
+        zero,
+        'magScale',
+      )
+      const core = addGoertzelCore(g, sample, targetFreq, magScale, ready, dt, 'Goertzel', true)
+      const outMagnitude = g.output('magnitude', 'magnitude')
+      const outPhase = g.output('phase', 'phase')
+      const outReady = g.output('ready', 'ready')
+      g.link(core.magnitude, outMagnitude.id, 'u')
+      g.link(core.phase as Sig, outPhase.id, 'u')
+      g.link(ready, outReady.id, 'u')
+    },
+    MEASURE_LIBRARY,
+  )
+}
+
+function thdAnalyser(): ComponentDefinition {
+  return component(
+    'builtin.diansai-thd',
+    'THD 总谐波畸变率',
+    '与模板 measure/ac/thd 一致：窗口取一个基波周期 N=fs/f0，1~max_order 次 Goertzel 计算基波幅值与 THD=√ΣVh²/V1；data_ready 每基波周期输出一个 tick 脉冲。',
+    [
+      numberParam('fundamental_freq', '基波频率', 50, 'Hz', 1, 0.01),
+      numberParam('max_order', '最高分析次数（≤15）', 15, undefined, 1, 1, 15),
+    ],
+    [{ id: 'sample', label: '采样值' }],
+    [
+      { id: 'fundamental', label: '基波幅值' },
+      { id: 'thd', label: 'THD' },
+      { id: 'data_ready', label: 'data_ready', kind: 'trigger' },
+    ],
+    (g) => {
+      const sample = g.input('sample', '采样值')
+      const f0 = g.param('fundamental_freq', '基波频率')
+      const maxOrder = g.param('max_order', '最高分析次数')
+      const dt = g.clock().dt
+      const zero = g.constant(0, '常数 0')
+      const one = g.constant(1, '常数 1')
+      const two = g.constant(2, '常数 2')
+      const epsilon = g.constant(1e-6, '取整容差')
+      const floorId = g.add('round', '窗口点数 floor(fs/f0)', { mode: 'trunc' })
+      const ratio = sum(g, [[div(g, one, mul(g, f0, dt, 'f0·dt'), 'fs/f0')], [epsilon]], 'fs/f0+ε')
+      g.link(ratio, floorId, 'u')
+      const windowSize: Sig = { id: floorId, port: 'y' }
+
+      const countPrev = delayOut(g, 0, 'count[n−1]')
+      const countRaw = sum(g, [[countPrev], [one]], 'count+1')
+      const ready = compare(g, countRaw, windowSize, 'ge', 'window 完成')
+      const countNext = select(g, ready, zero, countRaw, 'count 复位')
+      g.link(countNext, countPrev.id, 'u')
+
+      const scaleRaw = div(g, two, windowSize, '2/N')
+      const magScale = select(
+        g,
+        compare(g, windowSize, zero, 'gt', 'N>0'),
+        scaleRaw,
+        zero,
+        'magScale',
+      )
+
+      const magnitudes: Sig[] = []
+      for (let h = 1; h <= 15; h += 1) {
+        const target = gain(g, f0, h, `${h} 次频率`)
+        const core = addGoertzelCore(g, sample, target, magScale, ready, dt, `${h} 次`, false)
+        magnitudes.push(core.magnitude)
+      }
+      const fundamental = magnitudes[0]
+      const harmonicTerms: Array<[Sig]> = []
+      for (let h = 2; h <= 15; h += 1) {
+        const magnitude = magnitudes[h - 1]
+        const square = mul(g, magnitude, magnitude, `${h} 次平方`)
+        const gate = compare(g, maxOrder, g.constant(h, `${h} 次门限`), 'ge', `max_order>=${h}`)
+        harmonicTerms.push([select(g, gate, square, zero, `${h} 次门控`)])
+      }
+      const sumSquare = sum(g, harmonicTerms, '谐波平方和')
+      const harmonicRms = sqrt(g, sumSquare, '谐波有效值')
+      const validFundamental = compare(
+        g,
+        fundamental,
+        g.constant(1e-9, '基波门限'),
+        'gt',
+        '基波有效',
+      )
+      const thd = select(
+        g,
+        validFundamental,
+        div(g, harmonicRms, fundamental, 'THD 比值'),
+        zero,
+        'THD',
+      )
+      const maxOrderValid = compare(g, maxOrder, zero, 'gt', 'max_order>0')
+      const readyGate = and(g, ready, maxOrderValid, '有效窗口')
+      const dataReady = pulse(g, readyGate, 'rising', 'data_ready 脉冲器')
+
+      const outFundamental = g.output('fundamental', '基波幅值')
+      const outThd = g.output('thd', 'THD')
+      const outReady = g.output('data_ready', 'data_ready')
+      g.link(fundamental, outFundamental.id, 'u')
+      g.link(thd, outThd.id, 'u')
+      g.link(dataReady, outReady.id, 'u')
+    },
+    MEASURE_LIBRARY,
+  )
+}
+
+function protectController(): ComponentDefinition {
+  return component(
+    'builtin.diansai-protect',
+    '阈值保护',
+    '与模板 control/common/protect 一致：过压/过流与欠压带回差比较、连续越限 trip_count 拍去抖与锁存跳闸；trip_count=0 按 1 处理。',
+    [
+      numberParam('over_threshold', '上阈值（过压/过流）', 1, undefined, 0.1),
+      numberParam('under_threshold', '下阈值（欠压）', 0, undefined, 0.1),
+      numberParam('hysteresis', '回差', 0.1, undefined, 0.01, 0),
+      numberParam('trip_count', '连续越限拍数（0 按 1 处理）', 1, undefined, 1, 0),
+    ],
+    [{ id: 'value', label: '监测值' }],
+    [
+      { id: 'over', label: '越上阈值', kind: 'bool' },
+      { id: 'under', label: '越下阈值', kind: 'bool' },
+      { id: 'tripped', label: '已跳闸（锁存）', kind: 'bool' },
+    ],
+    (g) => {
+      const value = g.input('value', '监测值')
+      const overThreshold = g.param('over_threshold', '上阈值')
+      const underThreshold = g.param('under_threshold', '下阈值')
+      const hysteresis = g.param('hysteresis', '回差')
+      const tripCount = g.param('trip_count', '连续越限拍数')
+      const zero = g.constant(0, '常数 0')
+      const one = g.constant(1, '常数 1')
+      const tripCountSafe = select(
+        g,
+        compare(g, tripCount, zero, 'gt', 'trip_count>0'),
+        tripCount,
+        one,
+        'trip_count 有效值',
+      )
+
+      const overPrev = delayOut(g, 0, 'over[n−1]')
+      const underPrev = delayOut(g, 0, 'under[n−1]')
+      const overSet = compare(g, value, overThreshold, 'gt', 'value>over')
+      const overClear = compare(
+        g,
+        value,
+        sum(g, [[overThreshold], [hysteresis, -1]], 'over−回差'),
+        'lt',
+        'value<over−回差',
+      )
+      const overNext = select(
+        g,
+        overSet,
+        one,
+        select(g, overClear, zero, overPrev, 'over 保持'),
+        'over',
+      )
+      const underSet = compare(g, value, underThreshold, 'lt', 'value<under')
+      const underClear = compare(
+        g,
+        value,
+        sum(g, [[underThreshold], [hysteresis]], 'under+回差'),
+        'gt',
+        'value>under+回差',
+      )
+      const underNext = select(
+        g,
+        underSet,
+        one,
+        select(g, underClear, zero, underPrev, 'under 保持'),
+        'under',
+      )
+      g.link(overNext, overPrev.id, 'u')
+      g.link(underNext, underPrev.id, 'u')
+
+      const overCountPrev = delayOut(g, 0, 'over_count[n−1]')
+      const underCountPrev = delayOut(g, 0, 'under_count[n−1]')
+      const overCountNext = select(
+        g,
+        overNext,
+        minOf(
+          g,
+          sum(g, [[overCountPrev], [one]], 'over_count+1'),
+          tripCountSafe,
+          'over_count 上限',
+        ),
+        zero,
+        'over_count',
+      )
+      const underCountNext = select(
+        g,
+        underNext,
+        minOf(
+          g,
+          sum(g, [[underCountPrev], [one]], 'under_count+1'),
+          tripCountSafe,
+          'under_count 上限',
+        ),
+        zero,
+        'under_count',
+      )
+      g.link(overCountNext, overCountPrev.id, 'u')
+      g.link(underCountNext, underCountPrev.id, 'u')
+
+      const trippedPrev = delayOut(g, 0, 'tripped[n−1]')
+      const overTrip = compare(g, overCountNext, tripCountSafe, 'ge', 'over_count>=trip_count')
+      const underTrip = compare(g, underCountNext, tripCountSafe, 'ge', 'under_count>=trip_count')
+      const trippedNext = select(
+        g,
+        orLogic(g, overTrip, underTrip, '越限跳闸'),
+        one,
+        trippedPrev,
+        'tripped 锁存',
+      )
+      g.link(trippedNext, trippedPrev.id, 'u')
+
+      const outOver = g.output('over', '越上阈值')
+      const outUnder = g.output('under', '越下阈值')
+      const outTripped = g.output('tripped', '已跳闸')
+      g.link(overNext, outOver.id, 'u')
+      g.link(underNext, outUnder.id, 'u')
+      g.link(trippedNext, outTripped.id, 'u')
+    },
+    CONTROL_LIBRARY,
+  )
+}
+
+function cvCcController(): ComponentDefinition {
+  return component(
+    'builtin.diansai-cv-cc',
+    'CV/CC 双环控制器',
+    '与模板 control/dc/cv_cc 一致：电压环与电流环两个增量式 PI 同时运行，电流超过 i_target 切恒流、低于 i_target−switch_margin 切回恒压；闲置环跟踪当前占空比实现无扰切换。',
+    [
+      numberParam('kp_v', '电压环 Kp', 1, undefined, 0.01),
+      numberParam('ki_v', '电压环 Ki', 50, undefined, 0.1),
+      numberParam('kp_i', '电流环 Kp', 1, undefined, 0.01),
+      numberParam('ki_i', '电流环 Ki', 50, undefined, 0.1),
+      numberParam('switch_margin', '模式切换回差', 0.1, 'A', 0.01, 0),
+      numberParam('out_min', '占空比下限', 0, undefined, 0.01),
+      numberParam('out_max', '占空比上限', 1, undefined, 0.01),
+      numberParam('initial_output', '初始占空比', 0, undefined, 0.01),
+    ],
+    [
+      { id: 'v_out', label: '实测输出电压', unit: 'V' },
+      { id: 'i_out', label: '实测输出电流', unit: 'A' },
+      { id: 'v_target', label: '恒压目标', unit: 'V' },
+      { id: 'i_target', label: '恒流目标', unit: 'A' },
+    ],
+    [{ id: 'duty', label: '占空比' }],
+    (g) => {
+      const vOut = g.input('v_out', '实测输出电压')
+      const iOut = g.input('i_out', '实测输出电流')
+      const vTarget = g.input('v_target', '恒压目标')
+      const iTarget = g.input('i_target', '恒流目标')
+      const kpV = g.param('kp_v', '电压环 Kp')
+      const kiV = g.param('ki_v', '电压环 Ki')
+      const kpI = g.param('kp_i', '电流环 Kp')
+      const kiI = g.param('ki_i', '电流环 Ki')
+      const switchMargin = g.param('switch_margin', '回差')
+      const zero = g.constant(0, '常数 0')
+      const one = g.constant(1, '常数 1')
+
+      const errorV = sum(g, [[vTarget], [vOut, -1]], '电压误差 e_v')
+      const prevErrorV = delay(g, errorV, 0, 'e_v[n−1]')
+      const deltaV = sum(
+        g,
+        [
+          [mul(g, kpV, sum(g, [[errorV], [prevErrorV, -1]], 'Δe_v'), 'Kp_v·Δe_v')],
+          [mul(g, kiV, errorV, 'Ki_v·e_v')],
+        ],
+        'Δu_v',
+      )
+      const errorI = sum(g, [[iTarget], [iOut, -1]], '电流误差 e_i')
+      const prevErrorI = delay(g, errorI, 0, 'e_i[n−1]')
+      const deltaI = sum(
+        g,
+        [
+          [mul(g, kpI, sum(g, [[errorI], [prevErrorI, -1]], 'Δe_i'), 'Kp_i·Δe_i')],
+          [mul(g, kiI, errorI, 'Ki_i·e_i')],
+        ],
+        'Δu_i',
+      )
+
+      // 两个 PI 环在每拍结束时都等于当前生效占空比（闲置环通过 Set_Output 跟踪），
+      // 因此可共用一个输出状态回代，保持与模板无扰切换一致。
+      const dutyPrev = delayOut(g, { $param: 'initial_output' }, 'duty[n−1]')
+      const dutyV = saturation(
+        g,
+        sum(g, [[dutyPrev], [deltaV]], '电压环输出'),
+        { $param: 'out_min' },
+        { $param: 'out_max' },
+        '电压环限幅',
+      )
+      const dutyI = saturation(
+        g,
+        sum(g, [[dutyPrev], [deltaI]], '电流环输出'),
+        { $param: 'out_min' },
+        { $param: 'out_max' },
+        '电流环限幅',
+      )
+
+      const modePrev = delayOut(g, 0, 'mode[n−1]')
+      const modeIsCC = compare(g, modePrev, zero, 'ne', '当前 CC 模式')
+      const toCC = compare(g, iOut, iTarget, 'gt', 'i_out>i_target')
+      const backCV = compare(
+        g,
+        iOut,
+        sum(g, [[iTarget], [switchMargin, -1]], 'i_target−回差'),
+        'lt',
+        'i_out<i_target−回差',
+      )
+      const modeNext = select(
+        g,
+        modeIsCC,
+        select(g, backCV, zero, one, 'CC 保持'),
+        select(g, toCC, one, zero, 'CV 保持'),
+        'mode',
+      )
+      g.link(modeNext, modePrev.id, 'u')
+
+      const nextIsCC = compare(g, modeNext, zero, 'ne', '切换后 CC')
+      const duty = select(g, nextIsCC, dutyI, dutyV, '生效占空比')
+      g.link(duty, dutyPrev.id, 'u')
+
+      const out = g.output('duty', '占空比')
+      g.link(duty, out.id, 'u')
+    },
+    CONTROL_LIBRARY,
+  )
+}
+
+function droopController(): ComponentDefinition {
+  return component(
+    'builtin.diansai-droop',
+    '下垂控制',
+    '与模板 control/ac/droop 一致：f = f0 − m·P_filt，V = V0 − n·Q_filt；P/Q 先经一阶低通（不可省略）再按下垂线量程限幅；采样频率取工程 tickRate。',
+    [
+      numberParam('freq_noload', '空载频率 f0', 50, 'Hz', 0.1),
+      numberParam('amp_noload', '空载电压幅值 V0', 1, 'V', 0.01),
+      numberParam('m', '有功-频率下垂系数 m', 0, 'Hz/W', 0.001, 0),
+      numberParam('n', '无功-电压下垂系数 n', 0, 'V/var', 0.001, 0),
+      numberParam('filter_cutoff', 'P/Q 低通截止频率', 10, 'Hz', 1, 0.01),
+    ],
+    [
+      { id: 'p', label: '有功功率', unit: 'W' },
+      { id: 'q', label: '无功功率', unit: 'var' },
+    ],
+    [
+      { id: 'freq', label: '输出频率', unit: 'Hz' },
+      { id: 'amplitude', label: '输出幅值', unit: 'V' },
+    ],
+    (g) => {
+      const p = g.input('p', '有功功率')
+      const q = g.input('q', '无功功率')
+      const freqNoload = g.param('freq_noload', '空载频率')
+      const ampNoload = g.param('amp_noload', '空载幅值')
+      const m = g.param('m', 'm')
+      const n = g.param('n', 'n')
+      const cutoff = g.param('filter_cutoff', '低通截止频率')
+      const zero = g.constant(0, '常数 0')
+      const dt = g.clock().dt
+      const omegaDt = mul(g, gain(g, cutoff, TWO_PI, '2π·cutoff'), dt, '2π·cutoff·dt')
+      const exponent = gain(g, omegaDt, -1, '−2π·cutoff·dt')
+      const expId = g.add('exp', 'e^(−2π·fc·dt)')
+      g.link(exponent, expId, 'u')
+      const decay: Sig = { id: expId, port: 'y' }
+      const alpha = sum(g, [[g.constant(1, '常数 1')], [decay, -1]], 'α=1−e^…')
+
+      const pPrev = delayOut(g, 0, 'p_filt[n−1]')
+      const pNext = sum(
+        g,
+        [[pPrev], [mul(g, alpha, sum(g, [[p], [pPrev, -1]], 'p−p_filt[n−1]'), 'α·差')]],
+        'p_filt[n]',
+      )
+      g.link(pNext, pPrev.id, 'u')
+      const qPrev = delayOut(g, 0, 'q_filt[n−1]')
+      const qNext = sum(
+        g,
+        [[qPrev], [mul(g, alpha, sum(g, [[q], [qPrev, -1]], 'q−q_filt[n−1]'), 'α·差')]],
+        'q_filt[n]',
+      )
+      g.link(qNext, qPrev.id, 'u')
+
+      const pMax = select(
+        g,
+        compare(g, m, zero, 'gt', 'm>0'),
+        div(g, freqNoload, m, 'f0/m'),
+        zero,
+        'p_max',
+      )
+      const qMax = select(
+        g,
+        compare(g, n, zero, 'gt', 'n>0'),
+        div(g, ampNoload, n, 'V0/n'),
+        zero,
+        'q_max',
+      )
+      const pFilt = clampSignal(g, pNext, gain(g, pMax, -1, '−p_max'), pMax, 'p 限幅')
+      const qFilt = clampSignal(g, qNext, gain(g, qMax, -1, '−q_max'), qMax, 'q 限幅')
+
+      const freq = sum(g, [[freqNoload], [mul(g, m, pFilt, 'm·p_filt'), -1]], 'freq = f0 − m·p')
+      const amplitude = sum(
+        g,
+        [[ampNoload], [mul(g, n, qFilt, 'n·q_filt'), -1]],
+        'amplitude = V0 − n·q',
+      )
+      const outFreq = g.output('freq', '输出频率')
+      const outAmplitude = g.output('amplitude', '输出幅值')
+      g.link(freq, outFreq.id, 'u')
+      g.link(amplitude, outAmplitude.id, 'u')
+    },
+    CONTROL_LIBRARY,
+  )
+}
+
 function powerParams(L: number, C: number, R: number): ComponentParam[] {
   return [
     numberParam('L', '电感 L', L, 'H', 0.000001),
@@ -1902,9 +2504,13 @@ function fullBridgeInverterStage(): ComponentDefinition {
 export const diansaiComponents: ComponentDefinition[] = [
   sogiComponent(),
   softStartComponent(),
+  lpfFilter(),
+  notchFilter(),
   slidingAverage(),
   kalmanFilter(),
   harmonicFilter(),
+  goertzelAnalyser(),
+  thdAnalyser(),
   spll(),
   sinAnalyzer(),
   powerMeter(),
@@ -1917,6 +2523,9 @@ export const diansaiComponents: ComponentDefinition[] = [
   pidController(),
   resonantController('pr'),
   resonantController('qpr'),
+  protectController(),
+  cvCcController(),
+  droopController(),
   halfBridgeBuckStage(),
   halfBridgeBoostStage(),
   fourSwitchBuckBoostStage(),

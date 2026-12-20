@@ -62,13 +62,15 @@ function outputOf(simulation: ReturnType<typeof compile>, id: string, index = 0)
 }
 
 describe('内置函数对象目录', () => {
-  it('21 个内置算法与组件库一一对应并通过 schema 与 init 校验', () => {
-    expect(builtinFunctionModules).toHaveLength(21)
+  it('28 个内置算法与组件库一一对应并通过 schema 与 init 校验', () => {
+    expect(builtinFunctionModules).toHaveLength(28)
     const ids = builtinFunctionModules.map((module) => module.id)
     expect(new Set(ids).size).toBe(ids.length)
     for (const moduleId of [
       'builtin.module.sogi',
       'builtin.module.soft-start',
+      'builtin.module.lpf',
+      'builtin.module.notch',
       'builtin.module.sliding',
       'builtin.module.kalman',
       'builtin.module.harmonic',
@@ -76,6 +78,8 @@ describe('内置函数对象目录', () => {
       'builtin.module.sin-analyzer',
       'builtin.module.power-meter',
       'builtin.module.dc-meter',
+      'builtin.module.goertzel',
+      'builtin.module.thd',
       'builtin.module.mppt',
       'builtin.module.spwm',
       'builtin.module.p',
@@ -84,6 +88,9 @@ describe('内置函数对象目录', () => {
       'builtin.module.pid',
       'builtin.module.pr',
       'builtin.module.qpr',
+      'builtin.module.protect',
+      'builtin.module.cv-cc',
+      'builtin.module.droop',
       'builtin.module.half-bridge-buck',
       'builtin.module.half-bridge-boost',
       'builtin.module.four-switch-buck-boost',

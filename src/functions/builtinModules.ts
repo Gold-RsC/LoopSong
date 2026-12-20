@@ -1,5 +1,6 @@
 import type { ComponentParam, FunctionModuleDefinition } from '../schema/project'
 import { builtinFunctionModulesExtra } from './builtinModulesExtra'
+import { builtinFunctionModulesTemplates } from './builtinModulesTemplates'
 
 function numberParam(
   id: string,
@@ -10,24 +11,32 @@ function numberParam(
   return { id, label, kind: 'number', defaultValue, ...extra }
 }
 
-const SLIDING_SOURCE = `function init(initial, outMin, outMax) {
+const SLIDING_SOURCE = `function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), max)
+}
+
+function init(initial, outMin, outMax) {
   this.outMin = outMin
   this.outMax = outMax
+  this.initial = initial
   this.window = [initial, initial, initial, initial, initial]
+  this.sum = initial * 5
   this.index = 0
   this.out = initial
 }
 
 function step(x) {
-  this.out += (x - this.window[this.index]) / 5
+  this.sum += x - this.window[this.index]
   this.window[this.index] = x
   this.index = (this.index + 1) % 5
-  this.out = Math.min(this.outMax, Math.max(this.outMin, this.out))
+  this.out = clamp(this.sum / 5, this.outMin, this.outMax)
   return this.out
 }
 
 function reset(initial) {
+  this.initial = initial
   this.window = [initial, initial, initial, initial, initial]
+  this.sum = initial * 5
   this.index = 0
   this.out = initial
   return this.out
@@ -561,6 +570,7 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
 export const builtinFunctionModules: FunctionModuleDefinition[] = [
   ...baseFunctionModules,
   ...builtinFunctionModulesExtra,
+  ...builtinFunctionModulesTemplates,
 ]
 
 export function findBuiltinFunctionModule(moduleId: string): FunctionModuleDefinition | undefined {

@@ -79,7 +79,7 @@ function run(
 describe('内置算法组件库', () => {
   it('按基础、滤波、测量、功率级与控制器分门别类', () => {
     const library = builtinComponents.filter((entry) => entry.libraryId?.startsWith('diansai-'))
-    expect(library).toHaveLength(21)
+    expect(library).toHaveLength(28)
 
     const groups: Record<string, { name: string; ids: string[] }> = {
       'diansai-base': {
@@ -88,7 +88,13 @@ describe('内置算法组件库', () => {
       },
       'diansai-filter': {
         name: '滤波',
-        ids: ['builtin.diansai-sliding', 'builtin.diansai-kalman', 'builtin.diansai-harmonic'],
+        ids: [
+          'builtin.diansai-lpf',
+          'builtin.diansai-notch',
+          'builtin.diansai-sliding',
+          'builtin.diansai-kalman',
+          'builtin.diansai-harmonic',
+        ],
       },
       'diansai-measure': {
         name: '测量',
@@ -97,6 +103,8 @@ describe('内置算法组件库', () => {
           'builtin.diansai-sin-analyzer',
           'builtin.diansai-power-meter',
           'builtin.diansai-dc-meter',
+          'builtin.diansai-goertzel',
+          'builtin.diansai-thd',
         ],
       },
       'diansai-power': {
@@ -119,6 +127,9 @@ describe('内置算法组件库', () => {
           'builtin.diansai-pid',
           'builtin.diansai-pr',
           'builtin.diansai-qpr',
+          'builtin.diansai-protect',
+          'builtin.diansai-cv-cc',
+          'builtin.diansai-droop',
         ],
       },
     }

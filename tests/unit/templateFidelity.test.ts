@@ -167,6 +167,7 @@ class RefSpll {
 
 class RefSliding {
   window: number[]
+  sum: number
   idx = 0
   out: number
 
@@ -176,14 +177,15 @@ class RefSliding {
     initial: number,
   ) {
     this.window = Array.from({ length: 5 }, () => initial)
+    this.sum = initial * 5
     this.out = initial
   }
 
   update(measurement: number): number {
-    this.out += (measurement - this.window[this.idx]) / 5
+    this.sum += measurement - this.window[this.idx]
     this.window[this.idx] = measurement
     this.idx = (this.idx + 1) % 5
-    this.out = clamp(this.out, this.outMin, this.outMax)
+    this.out = clamp(this.sum / 5, this.outMin, this.outMax)
     return this.out
   }
 }

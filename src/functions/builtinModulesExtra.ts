@@ -602,11 +602,11 @@ const P_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
 }
 
-function init(kp, outMin, outMax) {
+function init(kp, outMin, outMax, initialOutput) {
   this.kp = kp
   this.outMin = outMin
   this.outMax = outMax
-  this.output = 0
+  this.output = initialOutput
 }
 
 function update(now, target) {
@@ -614,11 +614,16 @@ function update(now, target) {
   return this.output
 }
 
+function reset(initialOutput) {
+  this.output = initialOutput
+  return this.output
+}
+
 function get() {
   return { output: this.output }
 }
 
-module.exports = { init, update, get }`
+module.exports = { init, update, reset, get }`
 
 const PI_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -1246,7 +1251,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
     id: 'builtin.module.p',
     name: 'P 控制器',
     description:
-      '面向对象模块：init(kp, out_min, out_max) 自动调用；update(now, target) 输出比例控制量。',
+      '面向对象模块：init(kp, out_min, out_max, initial_output) 自动调用；update(now, target) 输出比例控制量，reset(initial_output) 复位。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: P_SOURCE,
@@ -1254,6 +1259,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       num('kp', 'Kp', 1, { step: 0.01 }),
       num('out_min', '输出下限', -10, { step: 0.1 }),
       num('out_max', '输出上限', 10, { step: 0.1 }),
+      num('initial_output', '初始输出', 0, { step: 0.1 }),
     ],
     methods: [
       {
@@ -1263,6 +1269,12 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
           { id: 'now', label: '反馈 now' },
           { id: 'target', label: '目标 target' },
         ],
+        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+      },
+      {
+        name: 'reset',
+        label: '复位',
+        inputs: [{ id: 'initial_output', label: '初始输出' }],
         outputs: [{ id: 'u', label: 'u', kind: 'number' }],
       },
     ],
