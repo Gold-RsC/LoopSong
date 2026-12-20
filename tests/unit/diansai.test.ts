@@ -179,6 +179,13 @@ describe('内置算法组件库', () => {
     expect(saturation?.params).not.toHaveProperty('min')
   })
 
+  it('SOGI 组件输出等幅正交的 α / β 分量', () => {
+    const simulation = run('builtin.diansai-sogi', [{}, { waveform: 'dc', amplitude: 50 }], 8000)
+    const alpha = output(simulation, '输出 α')
+    const beta = output(simulation, '输出 β')
+    expect(Math.hypot(alpha, beta)).toBeCloseTo(1, 2)
+  })
+
   it('滑动平均与模板 filter/sliding 的 5 点窗口一致', () => {
     const simulation = run('builtin.diansai-sliding', [{ waveform: 'dc', amplitude: 1 }], 1)
     expect(output(simulation, '输出 y')).toBeCloseTo(0.2, 10)

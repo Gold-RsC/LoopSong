@@ -571,13 +571,18 @@ describe('内置函数库与 learning/template 对齐', () => {
     }
     const runner = createModule('builtin.module.cv-cc', params)
     const reference = new RefCvCc(0.5, 4, 0.4, 3, 0.2, 0, 1, 0.1)
+    const modes = new Set<number>()
     for (let tick = 0; tick < 400; tick += 1) {
       const time = tick / TICK_RATE
       const vOut = 4.5 + 0.5 * Math.sin(2 * Math.PI * 20 * time)
       const iOut = 1.2 * Math.sin(2 * Math.PI * 50 * time)
       const actual = runner.call('update', vOut, iOut, 5, 1) as { duty: number }
       expect(actual.duty).toBeCloseTo(reference.update(vOut, iOut, 5, 1), 12)
+      const state = runner.call('get') as { duty: number; mode: number }
+      expect(state.duty).toBeCloseTo(actual.duty, 12)
+      modes.add(state.mode)
     }
+    expect([...modes].sort()).toEqual([0, 1])
   })
 
   it('下垂控制函数对象与 control/ac/droop 逐拍一致', () => {
@@ -688,6 +693,9 @@ describe('内置组件库与 learning/template 对齐', () => {
       }
     }
     expect(readyPulses).toBe(3)
+    // 纯 50 Hz 正弦：基波幅值约为 1，THD 约为 0。
+    expect(componentOutput(thdSimulation, 'fundamental')).toBeCloseTo(1, 2)
+    expect(componentOutput(thdSimulation, 'thd')).toBeLessThan(0.02)
   })
 
   it('阈值保护组件与模板参考逐拍一致', () => {
@@ -704,6 +712,82 @@ describe('内置组件库与 learning/template 对齐', () => {
       expect(componentOutput(simulation, 'under')).toBe(reference.under)
       expect(componentOutput(simulation, 'tripped')).toBe(reference.tripped)
     }
+    expect(componentOutput(simulation, 'tripped')).toBe(1)
+    simulation.advance(400)
+    expect(componentOutput(simulation, 'tripped')).toBe(1)
+  })
+
+  it('一阶低通组件阶跃响应符合 α=1−exp(−2πfc/fs)', () => {
+    const simulation = createComponentSimulation(
+      'builtin.diansai-lpf',
+      [{ waveform: 'dc', amplitude: 1 }],
+      { cutoff_freq: 100, out_min: -10, out_max: 10, initial_value: 0 },
+    )
+    const alpha = 1 - Math.exp((-TEMPLATE_TWO_PI * 100) / TICK_RATE)
+    simulation.advance(1)
+    expect(componentOutput(simulation, 'y')).toBeCloseTo(alpha, 10)
+    simulation.advance(1999)
+    expect(componentOutput(simulation, 'y')).toBeCloseTo(1, 3)
+  })
+
+  it('二阶陷波组件抑制 50 Hz 并直通直流', () => {
+    const notch = createComponentSimulation(
+      'builtin.diansai-notch',
+      [{ waveform: 'sine', amplitude: 1, frequency: 50 }],
+      { freq: 50, q: 5, initial_value: 0 },
+    )
+    notch.advance(6000)
+    let maxLate = 0
+    for (let tick = 0; tick < 400; tick += 1) {
+      notch.advance(1)
+      maxLate = Math.max(maxLate, Math.abs(componentOutput(notch, 'y')))
+    }
+    expect(maxLate).toBeLessThan(0.01)
+
+    const dc = createComponentSimulation(
+      'builtin.diansai-notch',
+      [{ waveform: 'dc', amplitude: 2 }],
+      { freq: 50, q: 5, initial_value: 0 },
+    )
+    dc.advance(6000)
+    expect(componentOutput(dc, 'y')).toBeCloseTo(2, 2)
+  })
+
+  it('Goertzel 组件整周期 50 Hz 幅值约为 1 且每窗口输出一次 ready', () => {
+    const simulation = createComponentSimulation(
+      'builtin.diansai-goertzel',
+      [{ waveform: 'sine', amplitude: 1, frequency: 50 }],
+      { target_freq: 50, window_size: 400 },
+    )
+    let pulses = 0
+    for (let tick = 0; tick < 800; tick += 1) {
+      simulation.advance(1)
+      if (componentOutput(simulation, 'ready') >= 0.5) {
+        pulses += 1
+      }
+    }
+    expect(pulses).toBe(2)
+    expect(componentOutput(simulation, 'magnitude')).toBeCloseTo(1, 2)
+  })
+
+  it('下垂组件直流稳态满足 f=f0−mP、V=V0−nQ', () => {
+    const simulation = createComponentSimulation(
+      'builtin.diansai-droop',
+      [
+        { waveform: 'dc', amplitude: 100 },
+        { waveform: 'dc', amplitude: 50 },
+      ],
+      {
+        freq_noload: 50,
+        amp_noload: 10,
+        m: 0.01,
+        n: 0.02,
+        filter_cutoff: 20,
+      },
+    )
+    simulation.advance(2000)
+    expect(componentOutput(simulation, 'freq')).toBeCloseTo(49, 3)
+    expect(componentOutput(simulation, 'amplitude')).toBeCloseTo(9, 3)
   })
 
   it('CV/CC 与下垂组件与模板参考逐拍一致', () => {

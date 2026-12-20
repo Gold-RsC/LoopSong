@@ -114,7 +114,7 @@ function init(kp, kr, f0, wc, outMin, outMax, initialOutput) {
 
 function syncCoefficients() {
   const tickRate = this.tickRate || 20000
-  const twoPi = 2 * Math.PI
+  const twoPi = 2 * 3.1415926
   const k = 2 * tickRate
   const w0 = twoPi * this.f0
   const wc = twoPi * this.wc
@@ -164,7 +164,7 @@ const SOGI_SOURCE = `function init() {
 
 function update(u, freq) {
   const dt = 1 / (this.tickRate || 20000)
-  const twoPi = 2 * Math.PI
+  const twoPi = 2 * 3.1415926
   const x = freq * twoPi * dt
   const y = x * x
   const temp = 1 / (x + y + 4)
@@ -198,8 +198,8 @@ const SIN_ANALYZER_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
 }
 
-const TWO_PI = 2 * Math.PI
-const INV_SQRT2 = Math.SQRT1_2
+const TWO_PI = 2 * 3.1415926
+const INV_SQRT2 = 0.70710678
 const SETTLE_CYCLES = 2
 const FREQ_CYCLES = 4
 const MIN_MAG_SQ = 1e-9

@@ -14,7 +14,7 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-458%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/unit%20tests-472%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![E2E](https://img.shields.io/badge/e2e-73%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
