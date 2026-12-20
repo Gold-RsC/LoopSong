@@ -22,6 +22,7 @@
 - 新增用户教程 [docs/tutorial.md](docs/tutorial.md)，面向普通用户介绍界面、建模、仿真、示波器、组件、函数、触发作用域与文件管理。
 - 将 AI 工程规范拆分并整理进自包含工程 Skill 目录 `docs/skills/loopsong-project/`：入口 `SKILL.md` + 分门别类的 `references/`（工程格式 / 基础元件 / 组件 / 函数对象 / 仿真搭建 / 命令行 / 校验 / 调试 / 维护 / 调参）+ `examples/`，整个目录可直接复制到其他项目使用；同步修正 Skill 目录漏列与表格渲染问题。
 - 为用户教程 [docs/tutorial.md](docs/tutorial.md) 配图：新增界面、第一个回路、调试单步、触发跳过、组件编辑器、函数对象与 getter、示例库等截图，以及信号类型、反馈回边、触发作用域三张示意图；所有文档配图统一迁移到根目录 `assets/`（`assets/screenshots/` 与 `assets/diagrams/`）。
+- 重构命令行源码结构：`src/cli/simulate.ts` 收敛为薄入口，按 `options/`（参数类型、解析、帮助、覆盖与扫描语法）、`commands/`（总调度、普通仿真、评估、扫描、校验、查询）、`io/`（文件读写、CSV/JSON 输出）与 `shared/`（信号解析、事件、trace、函数目录）拆分，CLI 行为与返回码保持不变。
 
 ## [1.9.0] - 2026-12-17
 

@@ -1,11 +1,11 @@
-import type { Project } from '../schema/project'
+import type { Project } from '../../schema/project'
 import {
   applyOverrideTarget,
   applyOverrides as applySharedOverrides,
   OverrideError,
   parseOverridePath,
   parseOverrideValue as parseSharedOverrideValue,
-} from '../engine/projectOverrides'
+} from '../../engine/projectOverrides'
 import { CliUsageError } from './usage'
 
 export function parseOverrideValue(raw: string): unknown {

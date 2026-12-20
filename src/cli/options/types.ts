@@ -1,0 +1,63 @@
+import type { EventExecutionSummary } from '../../engine/events'
+import type { RuntimeBlock } from '../../engine/runtime'
+import type { SignalSummary } from '../../engine/signalSummary'
+import type { EvaluationResult } from '../../engine/testbench'
+import type { SimulationEvent } from '../../schema/events'
+import type { SweepAxis } from './sweep'
+
+export interface CliOptions {
+  projectPath: string
+  ticks?: number
+  seconds?: number
+  csvPath?: string
+  jsonPath?: string
+  signals: string[]
+  scopeId?: string
+  sampleEvery: number
+  listSignals: boolean
+  auditLayout: boolean
+  quiet: boolean
+  overrides: string[]
+  summary: boolean
+  tracePath?: string
+  traceTicks: number[]
+  evaluate: boolean
+  testbenchPath?: string
+  sweepAxes: SweepAxis[]
+  sweepAssignments: Array<Record<string, unknown>>
+  inlineEvents: SimulationEvent[]
+  eventsPath?: string
+  validate: boolean
+  listFunctions: boolean
+  describeBlock?: string
+  traceFrom?: number
+  traceTo?: number
+  traceEvery?: number
+  traceSignals: string[]
+  traceMaxSnapshots?: number
+}
+
+export const DEFAULT_TRACE_MAX_SNAPSHOTS = 200
+
+export interface SignalRef {
+  key: string
+  label: string
+  block: RuntimeBlock
+  portIndex: number
+}
+
+export interface SweepCandidate {
+  index: number
+  rank: number
+  assignments: Record<string, unknown>
+  ok: boolean
+  passed?: boolean
+  score?: number
+  violationExcess?: number
+  evaluation?: EvaluationResult
+  signals?: Record<string, number>
+  summary?: Record<string, SignalSummary>
+  events?: EventExecutionSummary
+  error?: string
+  errorKind?: 'config' | 'runtime'
+}
