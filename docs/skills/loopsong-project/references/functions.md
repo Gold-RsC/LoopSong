@@ -219,6 +219,7 @@ module.exports = { init, bump, get }
 - 校验 `module.exports = { ... }` / `module.exports.foo = ...` / 顶层 `return { ... }` 对象导出是否包含 `init`、全部 `methods[].name` 与 getter 方法；缺失导出报错；
 - `init` 声明参数数量必须等于 `module.params` 数量；每个方法声明参数数量必须等于 `methods[].inputs` 数量（存在剩余参数 `...args` 时跳过数量检查）；getter 声明参数数量 > 0 给警告；
 - getter 若在源码中直接 `return { ... }` 或箭头函数返回对象，字段未在返回对象键中出现时给**警告**（不阻塞运行，缺失字段运行时输出 0）；
+- 普通方法若在源码中直接返回对象字面量：`methods[].outputs` 声明的输出字段未出现在返回对象键中、或返回对象包含未声明的输出字段时给**警告**（多分支返回对象键不一致或非字面量返回时跳过检查）；
 - 工厂函数导出等非对象形式给出警告并跳过导出 / 参数数量静态检查；内置 `builtin.*` 模块视为可信规范定义，不做重复静态检查。
 
 ### 7.3 旧 `userFunction` 兼容

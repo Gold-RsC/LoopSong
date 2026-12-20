@@ -39,7 +39,12 @@ function compareSweepCandidates(
 
 function printSweepSummary(payload: {
   candidates: SweepCandidate[]
-  sweep: { mode: string; total: number; axes: Array<{ path: string; values: unknown[] }> }
+  sweep: {
+    mode: string
+    total: number
+    returned?: number
+    axes: Array<{ path: string; values: unknown[] }>
+  }
 }): void {
   console.log(
     `参数扫描完成：${payload.sweep.total} 个候选，模式 ${payload.sweep.mode}；按排名显示前 ${Math.min(
@@ -67,6 +72,10 @@ function printSweepSummary(payload: {
   }
   if (payload.candidates.length > 20) {
     console.log(`… 其余 ${payload.candidates.length - 20} 个候选见 JSON`)
+  } else if (payload.sweep.returned !== undefined && payload.sweep.returned < payload.sweep.total) {
+    console.log(
+      `… 其余 ${payload.sweep.total - payload.sweep.returned} 个候选已按 --sweep-top 裁剪`,
+    )
   }
 }
 
@@ -201,6 +210,8 @@ export function runSweepMode(
     candidate.rank = rank + 1
   })
 
+  const returnedCandidates =
+    options.sweepTop !== undefined ? candidates.slice(0, options.sweepTop) : candidates
   const payload = {
     ...payloadBase,
     name: testbench?.name ?? baseProject.meta.name,
@@ -213,10 +224,11 @@ export function runSweepMode(
         count: axis.values.length,
       })),
       total: candidates.length,
+      ...(options.sweepTop !== undefined ? { returned: returnedCandidates.length } : {}),
       ...(testbench ? {} : { ticks: targetTicks }),
       elapsedMs: Math.round(performance.now() - started),
     },
-    candidates,
+    candidates: returnedCandidates,
   }
   if (options.jsonPath && !writeJsonFile(options.jsonPath, payload)) {
     return 1

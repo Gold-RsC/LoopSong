@@ -38,10 +38,12 @@ export const CHECK_LAYOUT_HELP = `check layout — 布局审计
 选项：
   --project, -p <文件>    工程 JSON 路径
   --set <path=值>         覆盖参数，可重复
+  --json <文件>           输出结构化布局结果 { project, ok, issues }
   --quiet                 通过时不输出说明，只保留结果
 
 检查节点重叠、间距与接口方向；返回码：0 布局通过，1 存在布局问题。
 
 示例：
   npm run sim -- check layout -p proj.json --quiet
+  npm run sim -- check layout -p proj.json --json layout.json --quiet
 `

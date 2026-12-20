@@ -37,3 +37,39 @@ npm run sim -- eval evaluate -p project.json -s 1.5 --events events.json --json 
 - `--at-tick <tick>:<path>=<value>`、`--at-seconds <秒>:<path>=<value>` 为单 action 内联语法，可重复；`<path>=<value>` 解析规则与 `--set` 相同（路径可以包含 `component:` / `function:` 等冒号）；
 - 作用范围：普通单次运行（`sim run / sim summary / sim trace`）执行 CLI 内联与 `--events` 事件；`eval evaluate / eval sweep` 执行 CLI 事件并与 testbench / scenario 事件合并；`--events` / `--at-*` 不能与 `check validate / check layout`、`query signals` 等只读查询同用；
 - 普通运行与评估结果均带 `events: { total, applied, occurrences, items, truncated? }`；`items` 记录 `id / source / triggerKind / triggerTick / effectiveTick / actions / triggeredBy? / condition?`；trace 的 `events` 增加 `kind: "parameterChange"` 记录。
+
+## 3. 事件触发窗口（`window.triggerOn.event`）
+
+指标窗口可以直接以某个事件的生效时刻作为起点，适合“负载阶跃后恢复段”“短路清除后统计”等动态验收：
+
+```json
+{
+  "events": [
+    {
+      "id": "load-step",
+      "at": { "seconds": 0.2 },
+      "actions": [{ "path": "load.current", "value": 5 }]
+    }
+  ],
+  "metrics": [
+    {
+      "id": "recovery",
+      "type": "settlingTime",
+      "signal": "plant.y",
+      "reference": 5,
+      "window": {
+        "triggerOn": { "event": "load-step" },
+        "offsetSeconds": 0.01,
+        "durationSeconds": 0.2
+      },
+      "max": 0.15
+    }
+  ]
+}
+```
+
+- `window.triggerOn` 为 `{ signal, edge?, level? }` 与 `{ event: "<事件 id>" }` 二选一；`triggerOn.event` 不能与 `edge` / `level` 同时使用；
+- 触发时刻 = 合并事件表（CLI + `testbench.events` + `scenario.events`）中该事件首次实际生效的 `effectiveTick / tickRate`；`when` / `after` 事件按实际生效 tick 计算，`once: false` 多次触发取首次；
+- `offsetSeconds` / `durationSeconds` 语义与信号触发窗口一致；`triggerOn.event` 引用了合并事件表中不存在的事件属于 **config 错误**；事件存在但运行时未触发时指标 `value: null` 并在 `note` 说明 `触发事件 xxx 未触发`；
+- 事件触发窗口超出运行时长时按运行结束截断，并写入指标 `note` 与评估结果 `warnings`（见 [`testbench/overview.md`](testbench/overview.md)）。
+- 初始条件建议在 `scenarios[].overrides` 中直接改状态块 `initial`（例如 `integrator.initial`）；运行中事件修改 `initial` 不会清除当前状态，只影响下一次复位。

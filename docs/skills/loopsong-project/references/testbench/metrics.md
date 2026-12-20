@@ -22,7 +22,9 @@
 | `trigger`                         | `recoveryTime` 可选 `{ signal, edge?, level? }`，缺省从窗口起点开始恢复计时                                                                          |
 | `aggregate` / `relativeTo`        | 跨工况指标：`aggregate` 取 `final`（默认）、`mean`、`rms`、`min`、`max`、`peakToPeak`、`absoluteMax`、`first`；`relativeTo` 为 `A` / `B`（默认 `B`） |
 | `window`                          | 可选时间窗口（见 [`overview.md`](overview.md)）；缺省取整段运行                                                                                      |
-| `min` / `max` / `weight` / `unit` | 合格下限 / 上限（含边界，都缺省时仅要求结果有限）、权重（默认 1）、展示单位                                                                          |
+| `min` / `max` / `weight` / `unit` | 合格下限 / 上限（含边界，都缺省时仅要求结果有限）、权重（默认 1；`0` 表示硬约束，不计入得分分母但仍决定 `passed`）、展示单位                         |
+
+> `weight: 0` 适用于安全约束 / 保护阈值类指标：它不参与 `score` 的分母计算，但任何一条未通过都会让 `passed: false` 并生成违例。
 
 ## 2. 基础与波形指标
 

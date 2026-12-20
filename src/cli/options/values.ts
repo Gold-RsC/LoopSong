@@ -24,6 +24,17 @@ export function parseNonNegativeIntArg(value: string | undefined, name: string):
   return parsed
 }
 
+export function parseNonNegativeNumberArg(value: string | undefined, name: string): number {
+  if (value === undefined) {
+    throw new CliUsageError(`${name} 需要非负数值`)
+  }
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new CliUsageError(`${name} 需要非负有限数值`)
+  }
+  return parsed
+}
+
 export function parseSeconds(value: string | undefined): number {
   if (value === undefined) {
     throw new CliUsageError('--seconds 需要数值')

@@ -4,11 +4,13 @@ export const QUERY_HELP = `query — 结构化查询
 用法：
   npm run sim -- query signals [选项]          列出运行时信号
   npm run sim -- query functions [选项]        列出内置 + 工程自定义函数对象
+  npm run sim -- query function <id> [选项]    查看单个函数对象模块详情（含源码）
   npm run sim -- query block <type> [选项]     查看基础元件定义
 
 查看子命令选项：
   npm run sim -- query signals --help
   npm run sim -- query functions --help
+  npm run sim -- query function --help
   npm run sim -- query block --help
 
 统一支持 --json <文件> 或 --quiet 直接输出 JSON。
@@ -48,6 +50,27 @@ export const QUERY_FUNCTIONS_HELP = `query functions — 列出函数对象
 示例：
   npm run sim -- query functions --quiet
   npm run sim -- query functions -p proj.json --json functions.json --quiet
+`
+
+export const QUERY_FUNCTION_HELP = `query function — 查看单个函数对象模块详情
+
+用法：
+  npm run sim -- query function <moduleId> [选项]
+
+参数：
+  <moduleId>              函数对象模块 id，例如 builtin.module.pid 或自定义模块 id
+
+选项：
+  --project, -p <文件>    可选；提供时合并工程自定义模块并优先查找
+  --json <文件>           写出模块详情 JSON
+  --quiet                 无 --json 时直接输出 JSON
+
+输出：{ function: { id, name, source: "builtin" | "project", description, params, methods, getter, code } }；
+code 为模块源码。模块不存在返回 1。
+
+示例：
+  npm run sim -- query function builtin.module.pid --quiet
+  npm run sim -- query function my.filter -p proj.json --json filter.json --quiet
 `
 
 export const QUERY_BLOCK_HELP = `query block — 查看基础元件定义

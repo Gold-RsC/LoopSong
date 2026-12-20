@@ -24,16 +24,21 @@ export const EVAL_EVALUATE_HELP = `eval evaluate — 按 testbench 评估指标
   --at-tick <tick>:<path>=<值>  内联 tick 事件，可重复
   --at-seconds <秒>:<path>=<值> 内联秒事件，可重复
   --set <path=值>               覆盖参数，可重复
-  --json <文件>                 写出评估结果 JSON
+  --json <文件>                 写出评估结果 JSON（含 warnings / baseline 字段）
+  --baseline <文件>             与之前 eval evaluate 输出 JSON 对比，记录回归 / 缺失 / 新增 / 容差变化
+  --baseline-tolerance <数值>   数值变化超过容差时记录为 changed（需配合 --baseline）
+  --fail-on-regression          当前评估通过但 baseline.ok=false 时返回 1（需配合 --baseline）
+  --report <文件.md>            写出 Markdown 评估报告（目前只支持 .md）
   --quiet                       只输出错误与最终文件信息；无 --json 时输出 JSON
 
 返回码：
-  0 全部指标通过；1 指标未达标（failureKind=metric）；2 配置 / 校验 / 编译错误（config）；3 运行错误（runtime）。
+  0 全部指标通过；1 指标未达标（failureKind=metric）或 --fail-on-regression 触发；2 配置 / 校验 / 编译错误（config）；3 运行错误（runtime）。
 
 示例：
   npm run sim -- eval evaluate -p proj.json --json eval.json --quiet
   npm run sim -- eval evaluate -p proj.json --testbench goals.json --quiet
   npm run sim -- eval evaluate -p proj.json --events events.json --at-tick 40:load.current=5 --quiet
+  npm run sim -- eval evaluate -p proj.json --baseline prev.json --report report.md --quiet
 `
 
 export const EVAL_SWEEP_HELP = `eval sweep — 参数扫描
@@ -53,6 +58,7 @@ export const EVAL_SWEEP_HELP = `eval sweep — 参数扫描
   --events <文件> / --at-tick / --at-seconds  候选运行事件（与 testbench / scenario 事件合并）
   --set <path=值>               候选公共覆盖参数，可重复
   --json <文件>                 写出扫描结果 JSON
+  --sweep-top <n>               只把排名前 n 个候选写入 candidates（sweep.total 仍为完整数量）
   --quiet                       只输出错误与最终文件信息；无 --json 时输出 JSON
 
 有 testbench 时按 passed → score → violationExcess → 生成顺序排序输出 evaluation；无 testbench 时输出

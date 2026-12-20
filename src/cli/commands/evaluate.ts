@@ -1,12 +1,20 @@
-/** 命令层：testbench 评估模式与配置错误输出。 */
-import { resolve } from 'node:path'
+/** 命令层：testbench 评估模式、基线回归对比、Markdown 报告与配置错误输出。 */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import type { EventBatch } from '../../engine/events'
 import { evaluateProject, TestbenchError, type EvaluationResult } from '../../engine/testbench'
 import type { Project } from '../../schema/project'
 import type { TestbenchConfig } from '../../schema/testbench'
 import { csvNumber } from '../io/csv'
 import { writeJsonFile } from '../io/files'
+import { renderEvaluationReport } from '../io/report'
 import type { CliOptions } from '../options/types'
+import {
+  compareWithBaseline,
+  loadBaselineFile,
+  type BaselineComparison,
+  type BaselineSnapshot,
+} from '../shared/baseline'
 
 function printEvaluation(result: EvaluationResult): void {
   console.log(
@@ -57,6 +65,68 @@ function printEvaluation(result: EvaluationResult): void {
       )
     }
   }
+  for (const warning of result.warnings) {
+    const owner = warning.metricId
+      ? `[${warning.scenarioId ? `${warning.scenarioId}/` : ''}${warning.metricId}] `
+      : ''
+    console.log(`警告：${owner}${warning.message}`)
+  }
+}
+
+function printBaseline(comparison: BaselineComparison): void {
+  if (comparison.ok) {
+    console.log(
+      `回归对比通过：比较 ${comparison.compared} 项${
+        comparison.changed.length > 0 ? `，${comparison.changed.length} 项变化超出容差` : ''
+      }`,
+    )
+  } else {
+    console.log(
+      `回归对比未通过：比较 ${comparison.compared} 项，回归 ${comparison.regressions.length} 项${
+        comparison.changed.length > 0 ? `，超出容差 ${comparison.changed.length} 项` : ''
+      }`,
+    )
+  }
+  for (const regression of comparison.regressions) {
+    const change =
+      regression.reason === 'pass-to-fail'
+        ? '通过 → 未通过'
+        : `数值丢失（${regression.baselineValue ?? '—'} → ${regression.currentValue ?? '—'}）`
+    console.log(`  ✗ ${regression.key}：${change}`)
+  }
+  if (comparison.changed.length > 0) {
+    console.log('  数值变化超出容差：')
+    for (const change of comparison.changed) {
+      console.log(
+        `    ${change.key}：${csvNumber(change.baselineValue)} → ${csvNumber(change.currentValue)}（Δ ${csvNumber(change.delta)}）`,
+      )
+    }
+  }
+  if (comparison.missing.length > 0) {
+    console.log(
+      `  基线中但当前缺失（${comparison.missing.length}）：${comparison.missing.join(', ')}`,
+    )
+  }
+  if (comparison.added.length > 0) {
+    console.log(`  当前新增（${comparison.added.length}）：${comparison.added.join(', ')}`)
+  }
+}
+
+function writeMarkdownReport(
+  options: CliOptions,
+  input: Parameters<typeof renderEvaluationReport>[0],
+): boolean {
+  if (!options.reportPath) {
+    return true
+  }
+  try {
+    mkdirSync(dirname(resolve(options.reportPath)), { recursive: true })
+    writeFileSync(options.reportPath, renderEvaluationReport(input), 'utf8')
+    return true
+  } catch (error) {
+    console.error(`写入报告失败：${error instanceof Error ? error.message : String(error)}`)
+    return false
+  }
 }
 
 export function emitEvaluationConfigError(
@@ -75,11 +145,33 @@ export function emitEvaluationConfigError(
     score: 0,
     violationExcess: 0,
     scenarios: [],
+    crossMetrics: [],
     violations: [],
     errors: [{ kind: 'config', message }],
+    warnings: [],
   }
   if (options.jsonPath) {
     writeJsonFile(options.jsonPath, payload)
+  }
+  if (options.reportPath) {
+    writeMarkdownReport(options, {
+      projectPath: resolve(options.projectPath),
+      projectName: payloadBase.projectName || '',
+      tickRate: info.tickRate ?? 0,
+      result: {
+        name: payload.name || undefined,
+        passed: false,
+        failureKind: 'config',
+        failureMessage: message,
+        score: 0,
+        violationExcess: 0,
+        scenarios: [],
+        crossMetrics: [],
+        violations: [],
+        errors: [{ kind: 'config', message }],
+        warnings: [],
+      },
+    })
   }
   if (options.quiet) {
     if (!options.jsonPath) {
@@ -99,6 +191,21 @@ export function runEvaluateMode(
   payloadBase: { project: string; projectName: string },
   eventBatches: EventBatch[],
 ): number {
+  let baseline: BaselineSnapshot | undefined
+  if (options.baselinePath) {
+    try {
+      baseline = loadBaselineFile(options.baselinePath)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      return emitEvaluationConfigError(
+        payloadBase,
+        { name: testbench.name ?? project.meta.name, tickRate: project.global.tickRate },
+        message,
+        options,
+      )
+    }
+  }
+
   let result: EvaluationResult
   try {
     result = evaluateProject(project, testbench, {
@@ -116,6 +223,9 @@ export function runEvaluateMode(
       options,
     )
   }
+  const comparison = baseline
+    ? compareWithBaseline(result, baseline, options.baselineTolerance)
+    : undefined
   const payload = {
     ...payloadBase,
     name: result.name ?? project.meta.name,
@@ -129,9 +239,22 @@ export function runEvaluateMode(
     crossMetrics: result.crossMetrics,
     violations: result.violations,
     errors: result.errors,
+    warnings: result.warnings,
+    ...(comparison ? { baseline: comparison } : {}),
   }
   if (options.jsonPath && !writeJsonFile(options.jsonPath, payload)) {
     return 1
+  }
+  if (options.reportPath) {
+    const written = writeMarkdownReport(options, {
+      projectPath: resolve(options.projectPath),
+      projectName: project.meta.name,
+      tickRate: project.global.tickRate,
+      result,
+    })
+    if (!written) {
+      return 1
+    }
   }
   if (options.quiet) {
     if (!options.jsonPath) {
@@ -139,15 +262,26 @@ export function runEvaluateMode(
     }
   } else {
     printEvaluation(result)
+    if (comparison) {
+      printBaseline(comparison)
+    }
     if (options.jsonPath) {
       console.log(`JSON：${resolve(options.jsonPath)}`)
     }
+    if (options.reportPath) {
+      console.log(`报告：${resolve(options.reportPath)}`)
+    }
   }
+  let code: number
   if (result.failureKind === 'config') {
-    return 2
+    code = 2
+  } else if (result.failureKind === 'runtime') {
+    code = 3
+  } else {
+    code = result.passed ? 0 : 1
   }
-  if (result.failureKind === 'runtime') {
-    return 3
+  if (code === 0 && options.failOnRegression && comparison && !comparison.ok) {
+    code = 1
   }
-  return result.passed ? 0 : 1
+  return code
 }

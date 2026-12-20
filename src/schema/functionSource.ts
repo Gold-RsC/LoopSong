@@ -176,41 +176,7 @@ function collectExports(
   return { known: true, factory, entries }
 }
 
-function getterReturnKeys(node: FunctionNode | undefined): string[] | null {
-  if (!node) {
-    return null
-  }
-  let objectExpression: ObjectExpression | null = null
-  if (node.type === 'ArrowFunctionExpression') {
-    if (node.body.type === 'ObjectExpression') {
-      objectExpression = node.body
-    } else if (node.body.type !== 'BlockStatement') {
-      return null
-    }
-  }
-  if (!objectExpression) {
-    if (node.body.type !== 'BlockStatement') {
-      return null
-    }
-    const returns = node.body.body.filter(
-      (statement) => statement.type === 'ReturnStatement' && statement.argument,
-    )
-    if (returns.length === 0) {
-      return null
-    }
-    for (const statement of returns) {
-      if (statement.type !== 'ReturnStatement' || !statement.argument) {
-        continue
-      }
-      if (statement.argument.type !== 'ObjectExpression') {
-        return null
-      }
-      objectExpression = statement.argument
-    }
-  }
-  if (!objectExpression) {
-    return null
-  }
+function objectKeys(objectExpression: ObjectExpression): string[] | null {
   const keys: string[] = []
   for (const property of objectExpression.properties) {
     if (property.type !== 'Property') {
@@ -223,6 +189,55 @@ function getterReturnKeys(node: FunctionNode | undefined): string[] | null {
     keys.push(name)
   }
   return keys
+}
+
+function sameKeySet(left: string[], right: string[]): boolean {
+  if (left.length !== right.length) {
+    return false
+  }
+  const rightSet = new Set(right)
+  return left.every((key) => rightSet.has(key))
+}
+
+function objectReturnKeys(node: FunctionNode | undefined): string[] | null {
+  if (!node) {
+    return null
+  }
+  if (node.type === 'ArrowFunctionExpression') {
+    if (node.body.type === 'ObjectExpression') {
+      return objectKeys(node.body)
+    }
+    if (node.body.type !== 'BlockStatement') {
+      return null
+    }
+  }
+  if (node.body.type !== 'BlockStatement') {
+    return null
+  }
+  let commonKeys: string[] | null = null
+  let returnCount = 0
+  for (const statement of node.body.body) {
+    if (statement.type !== 'ReturnStatement') {
+      continue
+    }
+    if (!statement.argument) {
+      continue
+    }
+    returnCount += 1
+    if (statement.argument.type !== 'ObjectExpression') {
+      return null
+    }
+    const keys = objectKeys(statement.argument)
+    if (keys === null) {
+      return null
+    }
+    if (commonKeys === null) {
+      commonKeys = keys
+    } else if (!sameKeySet(commonKeys, keys)) {
+      return null
+    }
+  }
+  return returnCount > 0 ? commonKeys : null
 }
 
 /**
@@ -311,6 +326,26 @@ export function validateFunctionSource(module: FunctionModuleDefinition): Functi
         message: `${label}方法「${method.name}」源码参数数量（${entry.arity}）与 inputs 声明数量（${method.inputs.length}）不一致`,
       })
     }
+    const keys = objectReturnKeys(entry.node)
+    if (keys) {
+      const declaredIds = method.outputs.map((output) => output.id)
+      for (const key of keys) {
+        if (!declaredIds.includes(key)) {
+          issues.push({
+            severity: 'warning',
+            message: `${label}方法「${method.name}」源码返回对象包含未声明的输出字段「${key}」`,
+          })
+        }
+      }
+      for (const output of method.outputs) {
+        if (!keys.includes(output.id)) {
+          issues.push({
+            severity: 'warning',
+            message: `${label}方法「${method.name}」输出字段「${output.id}」未在源码返回对象中出现`,
+          })
+        }
+      }
+    }
   }
 
   const getter: FunctionGetterDefinition | undefined = module.getter
@@ -329,7 +364,7 @@ export function validateFunctionSource(module: FunctionModuleDefinition): Functi
           message: `${label}getter 方法「${getterName}」在源码中声明了 ${entry.arity} 个参数，getter 调用时不传参数`,
         })
       }
-      const keys = getterReturnKeys(entry.node)
+      const keys = objectReturnKeys(entry.node)
       if (keys) {
         for (const field of getter.fields) {
           if (!keys.includes(field.id)) {

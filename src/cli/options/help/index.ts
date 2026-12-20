@@ -3,7 +3,13 @@ import { CliUsageError } from '../usage'
 import { CHECK_HELP, CHECK_LAYOUT_HELP, CHECK_VALIDATE_HELP } from './check'
 import { EVAL_EVALUATE_HELP, EVAL_HELP, EVAL_SWEEP_HELP } from './eval'
 import { OVERVIEW_HELP } from './overview'
-import { QUERY_BLOCK_HELP, QUERY_FUNCTIONS_HELP, QUERY_HELP, QUERY_SIGNALS_HELP } from './query'
+import {
+  QUERY_BLOCK_HELP,
+  QUERY_FUNCTION_HELP,
+  QUERY_FUNCTIONS_HELP,
+  QUERY_HELP,
+  QUERY_SIGNALS_HELP,
+} from './query'
 import { SIM_HELP, SIM_RUN_HELP, SIM_SUMMARY_HELP, SIM_TRACE_HELP } from './sim'
 
 const HELP_BY_TOPIC: Record<string, string> = {
@@ -21,6 +27,7 @@ const HELP_BY_TOPIC: Record<string, string> = {
   query: QUERY_HELP,
   'query signals': QUERY_SIGNALS_HELP,
   'query functions': QUERY_FUNCTIONS_HELP,
+  'query function': QUERY_FUNCTION_HELP,
   'query block': QUERY_BLOCK_HELP,
 }
 

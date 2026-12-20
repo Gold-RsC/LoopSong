@@ -29,10 +29,15 @@ npm run sim -- check validate -p project.json --audit-layout --json validate.jso
 npm run sim -- check layout -p project.json --quiet
 ```
 
-| 选项                   | 说明                         |
-| ---------------------- | ---------------------------- |
-| `--project, -p <文件>` | 工程 JSON 路径（必填）       |
-| `--set <path=值>`      | 覆盖参数，可重复             |
-| `--quiet`              | 通过时不输出说明，只保留结果 |
+| 选项                   | 说明                                         |
+| ---------------------- | -------------------------------------------- |
+| `--project, -p <文件>` | 工程 JSON 路径（必填）                       |
+| `--set <path=值>`      | 覆盖参数，可重复                             |
+| `--json <文件>`        | 写出结构化布局结果 `{ project, ok, issues }` |
+| `--quiet`              | 通过时不输出说明，只保留结果                 |
 
 检查节点重叠、间距与接口方向；返回码：`0` 表示布局通过，`1` 表示存在重叠、间距过小或接口方向问题。
+
+```bash
+npm run sim -- check layout -p project.json --json layout.json --quiet
+```

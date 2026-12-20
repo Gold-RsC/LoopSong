@@ -22,6 +22,7 @@ npm run sim -- help [模块 [子命令]]        # 同上
 |         | `layout`    | 仅做布局审计                                        | [`check.md`](check.md) |
 | `query` | `signals`   | 列出运行时信号                                      | [`query.md`](query.md) |
 |         | `functions` | 列出内置 + 工程自定义函数对象                       | [`query.md`](query.md) |
+|         | `function`  | 查看单个函数对象模块详情（含源码）                  | [`query.md`](query.md) |
 |         | `block`     | 查看基础元件定义                                    | [`query.md`](query.md) |
 
 快速示例：
@@ -43,18 +44,19 @@ npm run sim -- check validate -p project.json --audit-layout --json validate.jso
 npm run sim -- check layout -p project.json --quiet
 npm run sim -- query signals -p project.json --json signals.json --quiet
 npm run sim -- query functions --json functions.json --quiet
+npm run sim -- query function builtin.module.pid --quiet
 npm run sim -- query block gain --json gain.json --quiet
 ```
 
 ## 2. 通用选项
 
-| 选项                   | 说明                                                                      |
-| ---------------------- | ------------------------------------------------------------------------- |
-| `--project, -p <文件>` | 工程 JSON 路径；`query functions` 可省略，`query block` 不需要            |
-| `--set <path=值>`      | 覆盖参数，可重复；值按 JSON 解析，路径见 [`overrides.md`](overrides.md)   |
-| `--json <文件>`        | 导出结果 JSON（运行时结果 / 评估 / 扫描 / 校验 / 查询）                   |
-| `--quiet`              | 只输出错误与最终文件信息；查询 / 摘要无 `--json` 时把 JSON 打印到标准输出 |
-| `--help, -h`           | 查看帮助；可放在模块或子命令后查看对应帮助                                |
+| 选项                   | 说明                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `--project, -p <文件>` | 工程 JSON 路径；`query functions` / `query function` 可省略，`query block` 不需要 |
+| `--set <path=值>`      | 覆盖参数，可重复；值按 JSON 解析，路径见 [`overrides.md`](overrides.md)           |
+| `--json <文件>`        | 导出结果 JSON（运行时结果 / 评估 / 扫描 / 校验 / 查询）                           |
+| `--quiet`              | 只输出错误与最终文件信息；查询 / 摘要无 `--json` 时把 JSON 打印到标准输出         |
+| `--help, -h`           | 查看帮助；可放在模块或子命令后查看对应帮助                                        |
 
 行为约定：
 
@@ -66,9 +68,9 @@ npm run sim -- query block gain --json gain.json --quiet
 
 ## 3. 返回码
 
-| 返回码 | 含义                                                                           |
-| ------ | ------------------------------------------------------------------------------ |
-| `0`    | 成功 / 评估通过 / 校验通过 / 布局通过 / 扫描至少一个候选成功                   |
-| `1`    | 指标未达标、编译或运行错误、校验失败、布局失败、扫描无候选成功、查询失败       |
-| `2`    | 用法或配置错误（参数解析、覆盖路径、工程格式、testbench / 事件文件、事件配置） |
-| `3`    | `eval evaluate` 运行错误（`failureKind: "runtime"`）                           |
+| 返回码 | 含义                                                                                                  |
+| ------ | ----------------------------------------------------------------------------------------------------- |
+| `0`    | 成功 / 评估通过 / 校验通过 / 布局通过 / 扫描至少一个候选成功                                          |
+| `1`    | 指标未达标、`--fail-on-regression` 触发、编译或运行错误、校验失败、布局失败、扫描无候选成功、查询失败 |
+| `2`    | 用法或配置错误（参数解析、覆盖路径、工程格式、testbench / 事件文件、事件配置）                        |
+| `3`    | `eval evaluate` 运行错误（`failureKind: "runtime"`）                                                  |

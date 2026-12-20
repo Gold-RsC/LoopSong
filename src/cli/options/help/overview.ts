@@ -21,6 +21,7 @@ export const OVERVIEW_HELP = `LoopSong 命令行仿真
   query    结构化查询
     signals    列出运行时信号
     functions  列出内置 + 工程自定义函数对象
+    function   查看单个函数对象模块详情（含源码）
     block      查看基础元件定义
 
 通用选项：
@@ -40,6 +41,7 @@ export const OVERVIEW_HELP = `LoopSong 命令行仿真
   npm run sim -- check layout -p proj.json --quiet
   npm run sim -- query signals -p proj.json --json signals.json
   npm run sim -- query functions --quiet
+  npm run sim -- query function builtin.module.pid --quiet
   npm run sim -- query block gain
 
 说明：

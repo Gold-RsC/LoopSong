@@ -536,6 +536,10 @@ export class EventScheduler {
     }
   }
 
+  hasEvent(id: string): boolean {
+    return this.nodeById.has(id)
+  }
+
   getSummary(): EventExecutionSummary {
     return {
       total: this.nodes.length,

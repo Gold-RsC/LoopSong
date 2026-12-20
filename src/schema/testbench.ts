@@ -80,11 +80,34 @@ export const signalReferenceMetricTypes = new Set<TestbenchMetricType>([
   'rmsRatio',
 ])
 
-export const testbenchTriggerOnSchema = z.object({
+export const testbenchSignalTriggerSchema = z.object({
   signal: z.string().min(1).max(200),
   edge: z.enum(['rising', 'falling']).optional(),
   level: finiteNumber.optional(),
 })
+
+export const testbenchTriggerOnSchema = z
+  .object({
+    signal: z.string().min(1).max(200).optional(),
+    edge: z.enum(['rising', 'falling']).optional(),
+    level: finiteNumber.optional(),
+    event: z.string().min(1).max(120).optional(),
+  })
+  .superRefine((trigger, ctx) => {
+    const triggerSources = Number(trigger.signal !== undefined) + Number(trigger.event !== undefined)
+    if (triggerSources !== 1) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'window.triggerOn 需要 signal 或 event 之一（二选一）',
+      })
+    }
+    if (trigger.event !== undefined && (trigger.edge !== undefined || trigger.level !== undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'window.triggerOn.event 不能与 edge / level 同时使用',
+      })
+    }
+  })
 
 export const testbenchWindowSchema = z
   .object({
@@ -149,7 +172,7 @@ export const testbenchMetricSchema = z
     tripSignal: z.string().min(1).max(200).optional(),
     edge: z.enum(['rising', 'falling']).optional(),
     level: finiteNumber.optional(),
-    trigger: testbenchTriggerOnSchema.optional(),
+    trigger: testbenchSignalTriggerSchema.optional(),
     absolute: z.boolean().optional(),
     voltage: z.string().min(1).max(200).optional(),
     current: z.string().min(1).max(200).optional(),
@@ -175,7 +198,7 @@ export const testbenchMetricSchema = z
     initial: finiteNumber.optional(),
     window: testbenchWindowSchema.optional(),
     unit: z.string().max(40).optional(),
-    weight: positiveNumber.optional(),
+    weight: nonNegativeNumber.optional(),
     min: finiteNumber.optional(),
     max: finiteNumber.optional(),
   })
@@ -313,6 +336,8 @@ export const testbenchScenarioSchema = z
     overrides: z.record(z.string(), z.unknown()).optional(),
     /** 工况事件时间轴（与 CLI --events 使用同一 schema）。 */
     events: z.array(simulationEventSchema).max(200).optional(),
+    /** 工况专属单工况指标；存在时整体替代 testbench.metrics 中的单工况指标。 */
+    metrics: z.array(testbenchMetricSchema).min(1).max(200).optional(),
   })
   .superRefine((scenario, ctx) => {
     if (scenario.seconds !== undefined && scenario.ticks !== undefined) {
@@ -322,6 +347,26 @@ export const testbenchScenarioSchema = z
         message: `工况 ${scenario.id} 的 seconds 与 ticks 只能二选一`,
       })
     }
+    const seenIds = new Set<string>()
+    scenario.metrics?.forEach((metric, index) => {
+      if (crossScenarioMetricTypes.has(metric.type)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['metrics', index, 'type'],
+          message: `工况 ${scenario.id} 的 metrics 不能包含跨工况指标 ${metric.type}（请定义在 testbench.metrics）`,
+        })
+      }
+      if (metric.id) {
+        if (seenIds.has(metric.id)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['metrics', index, 'id'],
+            message: `工况 ${scenario.id} 的指标 id 重复：${metric.id}`,
+          })
+        }
+        seenIds.add(metric.id)
+      }
+    })
   })
 
 export const testbenchSchema = z
@@ -333,7 +378,10 @@ export const testbenchSchema = z
     scenarios: z.array(testbenchScenarioSchema).max(50).optional(),
     /** 所有工况共享的事件（与场景内 events 合并，按时间排序执行）。 */
     events: z.array(simulationEventSchema).max(200).optional(),
-    metrics: z.array(testbenchMetricSchema).min(1).max(200),
+    /** 全局指标；可为空数组或省略，但必须至少存在一条有效指标（全局或各工况专属）。 */
+    metrics: z.array(testbenchMetricSchema).max(200).default([]),
+    /** 指标默认配置：未单独写 window 的指标继承 metricsDefaults.window。 */
+    metricsDefaults: z.object({ window: testbenchWindowSchema.optional() }).optional(),
   })
   .superRefine((testbench, ctx) => {
     if (testbench.seconds !== undefined && testbench.ticks !== undefined) {
@@ -354,6 +402,26 @@ export const testbenchSchema = z
       }
       seenScenarioIds.add(scenario.id)
     })
+    if (testbench.metrics.length === 0) {
+      const hasScenarios = Boolean(testbench.scenarios && testbench.scenarios.length > 0)
+      if (!hasScenarios) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['metrics'],
+          message: 'testbench 需要至少一条指标（metrics 或各工况 metrics）',
+        })
+      } else {
+        testbench.scenarios?.forEach((scenario, index) => {
+          if (scenario.metrics === undefined) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['scenarios', index, 'metrics'],
+              message: `工况 ${scenario.id} 未定义 metrics，且 testbench.metrics 为空`,
+            })
+          }
+        })
+      }
+    }
     const seenMetricIds = new Set<string>()
     testbench.metrics.forEach((metric, index) => {
       if (!metric.id) {

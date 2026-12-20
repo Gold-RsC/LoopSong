@@ -93,6 +93,12 @@ export interface ScenarioEvaluationResult {
   runtimeError?: SimulationErrorDetails
 }
 
+export interface EvaluationWarning {
+  scenarioId?: string
+  metricId?: string
+  message: string
+}
+
 export interface EvaluationResult {
   name?: string
   passed: boolean
@@ -105,6 +111,8 @@ export interface EvaluationResult {
   crossMetrics: MetricResult[]
   violations: MetricViolation[]
   errors: EvaluationError[]
+  /** 非致命配置提示（例如测量窗口超出运行时长被截断）。 */
+  warnings: EvaluationWarning[]
 }
 
 export interface EvaluateProjectOptions {
@@ -132,6 +140,8 @@ interface RuntimeSignal {
 interface ScenarioSeries {
   times: Float64Array
   signals: Map<string, Float64Array>
+  /** 事件 id -> 首次实际生效时刻（秒）；用于 window.triggerOn.event。 */
+  eventTimes: Map<string, number>
 }
 
 function roundScore(value: number): number {
@@ -248,7 +258,7 @@ function collectSeries(
     }
     scheduler?.afterTick(executingTick)
   }
-  return { times, signals: arrays }
+  return { times, signals: arrays, eventTimes: new Map() }
 }
 
 function selectWindow(
@@ -406,6 +416,7 @@ function resolveTargetPair(
 interface ComputedMetric {
   value: number | null
   note?: string
+  warning?: string
   details?: Record<string, unknown>
 }
 
@@ -419,6 +430,11 @@ const ALIGN_TO_CYCLES_TYPES = new Set<TestbenchMetricType>([
 interface WindowResolution {
   window: { times: Float64Array; indices: number[] } | null
   note?: string
+  warning?: string
+}
+
+function formatSeconds(value: number): string {
+  return `${Number(value.toFixed(6))}`
 }
 
 function findTriggerTime(
@@ -525,7 +541,11 @@ function resolveMetricWindow(
   resolveSignal: (spec: string) => string,
 ): WindowResolution {
   const config = metric.window
-  const missing = (note: string): WindowResolution => ({ window: null, note })
+  const missing = (note: string, warning?: string): WindowResolution => ({
+    window: null,
+    note,
+    ...(warning ? { warning } : {}),
+  })
   if (!config) {
     const selected = selectWindow(series, 0, totalTime)
     return selected ? { window: selected } : missing('测量窗口内没有采样点')
@@ -545,35 +565,74 @@ function resolveMetricWindow(
     return selected ? { window: selected } : missing('测量窗口内没有采样点')
   }
   if (config.triggerOn) {
-    const triggerSpec = resolveSignal(config.triggerOn.signal)
-    const triggerValues = series.signals.get(triggerSpec)
-    if (!triggerValues) {
-      return missing(`找不到触发信号 ${config.triggerOn.signal}`)
-    }
-    const triggerTime = findTriggerTime(
-      series.times,
-      triggerValues,
-      config.triggerOn.edge ?? 'rising',
-      config.triggerOn.level,
-    )
-    if (triggerTime === null) {
-      return missing('触发窗口未在信号上找到指定边沿穿越')
+    let triggerTime: number | null
+    if (config.triggerOn.event !== undefined) {
+      const eventId = config.triggerOn.event
+      const firedAt = series.eventTimes.get(eventId)
+      if (firedAt === undefined) {
+        return missing(`触发事件 ${eventId} 未触发`)
+      }
+      triggerTime = firedAt
+    } else {
+      const triggerSignal = config.triggerOn.signal
+      if (triggerSignal === undefined) {
+        return missing('触发窗口缺少触发信号')
+      }
+      const triggerSpec = resolveSignal(triggerSignal)
+      const triggerValues = series.signals.get(triggerSpec)
+      if (!triggerValues) {
+        return missing(`找不到触发信号 ${triggerSignal}`)
+      }
+      triggerTime = findTriggerTime(
+        series.times,
+        triggerValues,
+        config.triggerOn.edge ?? 'rising',
+        config.triggerOn.level,
+      )
+      if (triggerTime === null) {
+        return missing('触发窗口未在信号上找到指定边沿穿越')
+      }
     }
     const start = triggerTime + (config.offsetSeconds ?? 0)
-    const end = config.durationSeconds !== undefined ? start + config.durationSeconds : totalTime
-    if (end <= start) {
+    if (start >= totalTime) {
+      const message = `触发窗口起点 ${formatSeconds(start)}s 超出运行时长 ${formatSeconds(totalTime)}s`
+      return missing(message, message)
+    }
+    const requestedEnd =
+      config.durationSeconds !== undefined ? start + config.durationSeconds : totalTime
+    if (requestedEnd <= start) {
       return missing('触发窗口为空')
     }
+    let warning: string | undefined
+    let end = requestedEnd
+    if (config.durationSeconds !== undefined && requestedEnd > totalTime) {
+      warning = `触发窗口结束时间 ${formatSeconds(requestedEnd)}s 超出运行时长 ${formatSeconds(totalTime)}s，按运行结束截断`
+      end = totalTime
+    }
     const selected = selectWindow(series, start, end)
-    return selected ? { window: selected } : missing('测量窗口内没有采样点')
+    return selected
+      ? { window: selected, ...(warning ? { warning } : {}) }
+      : missing('测量窗口内没有采样点')
   }
   const from = config.fromSeconds ?? 0
   const to = config.toSeconds ?? totalTime
+  if (from >= totalTime) {
+    const message = `窗口起点 ${formatSeconds(from)}s 超出运行时长 ${formatSeconds(totalTime)}s`
+    return missing(message, message)
+  }
   if (to <= from) {
     return missing('测量窗口为空')
   }
-  const selected = selectWindow(series, from, to)
-  return selected ? { window: selected } : missing('测量窗口内没有采样点')
+  let warning: string | undefined
+  let effectiveTo = to
+  if (config.toSeconds !== undefined && config.toSeconds > totalTime) {
+    warning = `window.toSeconds=${formatSeconds(config.toSeconds)}s 超出运行时长 ${formatSeconds(totalTime)}s，按运行结束截断`
+    effectiveTo = totalTime
+  }
+  const selected = selectWindow(series, from, effectiveTo)
+  return selected
+    ? { window: selected, ...(warning ? { warning } : {}) }
+    : missing('测量窗口内没有采样点')
 }
 
 function alignWindowToCycles(
@@ -810,8 +869,13 @@ function computeMetricValue(
   }
   const resolution = resolveMetricWindow(metric, series, totalTime, resolveSignal)
   if (!resolution.window) {
-    return { value: null, note: resolution.note ?? '测量窗口为空' }
+    return {
+      value: null,
+      note: resolution.note ?? '测量窗口为空',
+      ...(resolution.warning ? { warning: resolution.warning } : {}),
+    }
   }
+  const windowWarning = resolution.warning
   let { times, indices } = resolution.window
   let alignmentNote: string | undefined
   const signalResolved = metric.signal ? resolveSignal(metric.signal) : ''
@@ -851,10 +915,13 @@ function computeMetricValue(
     details: Record<string, unknown> = {},
     caseNote?: string,
   ): ComputedMetric => {
-    const note = caseNote ?? alignmentNote
+    const notes = [caseNote ?? alignmentNote, windowWarning].filter((note): note is string =>
+      Boolean(note),
+    )
     return {
       value,
-      ...(note ? { note } : {}),
+      ...(notes.length > 0 ? { note: notes.join('；') } : {}),
+      ...(windowWarning ? { warning: windowWarning } : {}),
       details: { effectiveWindow, ...details },
     }
   }
@@ -1397,7 +1464,7 @@ function evaluateMetric(
   totalTime: number,
   resolveSignal: (spec: string) => string,
   projectAliases?: Record<string, string>,
-): { result: MetricResult; violations: MetricViolation[] } {
+): { result: MetricResult; violations: MetricViolation[]; warning?: string } {
   const id = metricIdOf(metric, index)
   const signalLabel = metricSignalLabel(metric)
   const weight = metric.weight ?? 1
@@ -1478,12 +1545,14 @@ function evaluateMetric(
       ...(computed.details ? { details: computed.details } : {}),
     },
     violations,
+    ...(computed.warning ? { warning: computed.warning } : {}),
   }
 }
 
 interface ScenarioRunOutput {
   result: ScenarioEvaluationResult
   crossValues: Map<string, CrossSideValue>
+  warnings: EvaluationWarning[]
 }
 
 interface CrossRequest {
@@ -1492,6 +1561,24 @@ interface CrossRequest {
   metricIndex: number
   spec: string
   side: 'A' | 'B'
+}
+
+function effectiveMetric(metric: TestbenchMetric, testbench: TestbenchConfig): TestbenchMetric {
+  const defaultWindow = testbench.metricsDefaults?.window
+  if (metric.window !== undefined || defaultWindow === undefined) {
+    return metric
+  }
+  return { ...metric, window: defaultWindow }
+}
+
+function scenarioEffectiveMetrics(
+  testbench: TestbenchConfig,
+  scenario: TestbenchScenario,
+): Array<{ metric: TestbenchMetric; index: number }> {
+  const source = scenario.metrics ?? testbench.metrics
+  return source
+    .map((metric, index) => ({ metric: effectiveMetric(metric, testbench), index }))
+    .filter(({ metric }) => !crossScenarioMetricTypes.has(metric.type))
 }
 
 function runScenario(
@@ -1548,9 +1635,7 @@ function runScenario(
       signalSpecs.add(resolveSignal(spec))
     }
   }
-  const singleMetrics = testbench.metrics
-    .map((metric, index) => ({ metric, index }))
-    .filter(({ metric }) => !crossScenarioMetricTypes.has(metric.type))
+  const singleMetrics = scenarioEffectiveMetrics(testbench, scenario)
   for (const { metric } of singleMetrics) {
     for (const spec of collectMetricSignalSpecs(metric, project.signals)) {
       addSignalSpec(spec)
@@ -1558,10 +1643,11 @@ function runScenario(
   }
 
   const crossRequests: CrossRequest[] = []
-  testbench.metrics.forEach((metric, index) => {
-    if (!crossScenarioMetricTypes.has(metric.type)) {
+  testbench.metrics.forEach((rawMetric, index) => {
+    if (!crossScenarioMetricTypes.has(rawMetric.type)) {
       return
     }
+    const metric = effectiveMetric(rawMetric, testbench)
     const id = metricIdOf(metric, index)
     if (metric.scenarioA === scenario.id) {
       const spec = metric.signalA ?? metric.signal
@@ -1582,6 +1668,25 @@ function runScenario(
     addSignalSpec(request.spec)
   }
 
+  const referencedEvents = new Set<string>()
+  for (const { metric } of singleMetrics) {
+    if (metric.window?.triggerOn?.event !== undefined) {
+      referencedEvents.add(metric.window.triggerOn.event)
+    }
+  }
+  for (const request of crossRequests) {
+    if (request.metric.window?.triggerOn?.event !== undefined) {
+      referencedEvents.add(request.metric.window.triggerOn.event)
+    }
+  }
+  for (const eventId of referencedEvents) {
+    if (!scheduler?.hasEvent(eventId)) {
+      throw new TestbenchError(
+        `工况「${scenario.id}」的指标 window.triggerOn 引用了不存在的事件 ${eventId}`,
+      )
+    }
+  }
+
   let resolved: RuntimeSignal[]
   try {
     resolved = [...signalSpecs].map((spec) => resolveRuntimeSignal(simulation.blocks, spec))
@@ -1594,10 +1699,20 @@ function runScenario(
   let collected: ScenarioSeries
   try {
     collected = collectSeries(simulation, targetTicks, resolved, scheduler)
+    if (scheduler) {
+      for (const item of scheduler.getSummary().items) {
+        const time = item.effectiveTick / simulation.tickRate
+        const existing = collected.eventTimes.get(item.id)
+        if (existing === undefined || time < existing) {
+          collected.eventTimes.set(item.id, time)
+        }
+      }
+    }
   } catch (error) {
     if (error instanceof SimulationError) {
       return {
         crossValues: new Map(),
+        warnings: [],
         result: {
           id: scenario.id,
           ...(scenario.name ? { name: scenario.name } : {}),
@@ -1621,6 +1736,7 @@ function runScenario(
   const totalTime = targetTicks / tickRate
   const metrics: MetricResult[] = []
   const violations: MetricViolation[] = []
+  const warnings: EvaluationWarning[] = []
   let totalWeight = 0
   let passedWeight = 0
   for (const { metric, index } of singleMetrics) {
@@ -1640,11 +1756,25 @@ function runScenario(
     for (const violation of evaluated.violations) {
       violations.push({ ...violation, scenarioId: scenario.id })
     }
+    if (evaluated.warning) {
+      warnings.push({
+        scenarioId: scenario.id,
+        metricId: evaluated.result.id,
+        message: evaluated.warning,
+      })
+    }
   }
 
   const crossValues = new Map<string, CrossSideValue>()
   for (const request of crossRequests) {
     const resolution = resolveMetricWindow(request.metric, collected, totalTime, resolveSignal)
+    if (resolution.warning) {
+      warnings.push({
+        scenarioId: scenario.id,
+        metricId: metricIdOf(request.metric, request.metricIndex),
+        message: resolution.warning,
+      })
+    }
     if (!resolution.window) {
       crossValues.set(request.key, {
         value: null,
@@ -1664,6 +1794,7 @@ function runScenario(
   const score = passed ? 100 : totalWeight > 0 ? roundScore((passedWeight / totalWeight) * 100) : 0
   return {
     crossValues,
+    warnings,
     result: {
       id: scenario.id,
       ...(scenario.name ? { name: scenario.name } : {}),
@@ -1828,12 +1959,14 @@ export function evaluateProject(
   let hasConfigError = false
   let hasRuntimeError = false
   let violationExcess = 0
+  const warnings: EvaluationWarning[] = []
   for (const scenario of scenarios) {
     let result: ScenarioEvaluationResult
     try {
       const run = runScenario(project, testbench, scenario, options)
       result = run.result
       scenarioData.set(scenario.id, run.crossValues)
+      warnings.push(...run.warnings)
     } catch (error) {
       if (!(error instanceof TestbenchError)) {
         throw error
@@ -1882,10 +2015,11 @@ export function evaluateProject(
   }
 
   const crossMetrics: MetricResult[] = []
-  testbench.metrics.forEach((metric, index) => {
-    if (!crossScenarioMetricTypes.has(metric.type)) {
+  testbench.metrics.forEach((rawMetric, index) => {
+    if (!crossScenarioMetricTypes.has(rawMetric.type)) {
       return
     }
+    const metric = effectiveMetric(rawMetric, testbench)
     const evaluated = evaluateCrossMetric(metric, index, scenarioData)
     crossMetrics.push(evaluated.result)
     allViolations.push(...evaluated.violations)
@@ -1926,5 +2060,6 @@ export function evaluateProject(
     crossMetrics,
     violations: allViolations,
     errors,
+    warnings,
   }
 }

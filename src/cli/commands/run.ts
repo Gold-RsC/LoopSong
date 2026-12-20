@@ -12,7 +12,7 @@ import { applyOverrides } from '../options/overrides'
 import { buildEventBatches } from '../shared/events'
 import { CliUsageError } from '../options/usage'
 import { emitEvaluationConfigError, runEvaluateMode } from './evaluate'
-import { runAuditLayout, runDescribeBlock, runListFunctions } from './query'
+import { runAuditLayout, runDescribeBlock, runDescribeFunction, runListFunctions } from './query'
 import { runSimulateMode } from './simulate'
 import { runSweepMode } from './sweep'
 import { runValidateMode } from './validate'
@@ -34,6 +34,9 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
 
   if (options.describeBlock !== undefined) {
     return runDescribeBlock(options.describeBlock, options)
+  }
+  if (options.describeFunction && !options.projectPath) {
+    return runDescribeFunction(undefined, options.describeFunction, options)
   }
   if (options.listFunctions && !options.projectPath) {
     return runListFunctions(undefined, options)
@@ -81,6 +84,9 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
 
   if (options.listFunctions) {
     return runListFunctions(project, options)
+  }
+  if (options.describeFunction) {
+    return runDescribeFunction(project, options.describeFunction, options)
   }
 
   let externalTestbench: TestbenchConfig | undefined

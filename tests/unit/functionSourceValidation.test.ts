@@ -196,6 +196,48 @@ module.exports = { init, update }`,
     expect(warnings(factory).some((message) => message.includes('工厂函数导出形式'))).toBe(true)
   })
 
+  it('方法返回对象字段与 outputs 声明不一致时给警告，非字面量返回不误报', () => {
+    const mismatched = baseModule({
+      source: `function init(k) { this.k = k }
+function update(u) { return { y: u, extra: 1 } }
+function get() { return { y: this.k } }
+module.exports = { init, update, get }`,
+      methods: [
+        {
+          name: 'update',
+          inputs: [{ id: 'u', label: 'u' }],
+          outputs: [
+            { id: 'y', label: 'y' },
+            { id: 'z', label: 'z' },
+          ],
+        },
+      ],
+    })
+    expect(errors(mismatched)).toEqual([])
+    const mismatchedWarnings = warnings(mismatched)
+    expect(
+      mismatchedWarnings.some((message) =>
+        message.includes('方法「update」输出字段「z」未在源码返回对象中出现'),
+      ),
+    ).toBe(true)
+    expect(
+      mismatchedWarnings.some((message) =>
+        message.includes('方法「update」源码返回对象包含未声明的输出字段「extra」'),
+      ),
+    ).toBe(true)
+
+    const mixedReturns = baseModule({
+      source: `function init(k) { this.k = k }
+function update(u) {
+  if (u > 0) return { y: u }
+  return u * 2
+}
+function get() { return { y: this.k } }
+module.exports = { init, update, get }`,
+    })
+    expect(warnings(mixedReturns)).toEqual([])
+  })
+
   it('getter 使用箭头函数直接返回对象时也能校验字段', () => {
     const module = baseModule({
       source: `function init(k) { this.k = k }

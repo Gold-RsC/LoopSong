@@ -31,6 +31,12 @@ export interface CliOptions {
   validate: boolean
   listFunctions: boolean
   describeBlock?: string
+  describeFunction?: string
+  sweepTop?: number
+  baselinePath?: string
+  baselineTolerance?: number
+  failOnRegression: boolean
+  reportPath?: string
   traceFrom?: number
   traceTo?: number
   traceEvery?: number

@@ -5,7 +5,13 @@ import { detectHelpRequest } from './help'
 import { expandSweepAssignments, parseSweepSpec } from './sweep'
 import { CliUsageError } from './usage'
 import type { CliOptions } from './types'
-import { parseInlineTimedEvent, parseIntArg, parseNonNegativeIntArg, parseSeconds } from './values'
+import {
+  parseInlineTimedEvent,
+  parseIntArg,
+  parseNonNegativeIntArg,
+  parseNonNegativeNumberArg,
+  parseSeconds,
+} from './values'
 
 export type ParseArgsResult = CliOptions | { help: string }
 
@@ -63,7 +69,11 @@ export function parseArgs(argv: string[]): ParseArgsResult {
     validate: false,
     listFunctions: false,
     traceSignals: [],
-    ...(command?.blockType ? { describeBlock: command.blockType } : {}),
+    failOnRegression: false,
+    ...(command?.argument && command.action === 'block' ? { describeBlock: command.argument } : {}),
+    ...(command?.argument && command.action === 'function'
+      ? { describeFunction: command.argument }
+      : {}),
   }
   const sweepSpecs: string[] = []
   for (let index = 0; index < args.length; index += 1) {
@@ -176,6 +186,21 @@ export function parseArgs(argv: string[]): ParseArgsResult {
       case '--quiet':
         options.quiet = true
         break
+      case '--sweep-top':
+        options.sweepTop = parseIntArg(next(), '--sweep-top')
+        break
+      case '--baseline':
+        options.baselinePath = next()
+        break
+      case '--baseline-tolerance':
+        options.baselineTolerance = parseNonNegativeNumberArg(next(), '--baseline-tolerance')
+        break
+      case '--fail-on-regression':
+        options.failOnRegression = true
+        break
+      case '--report':
+        options.reportPath = next()
+        break
       default:
         throw new CliUsageError(`未知参数：${arg}`)
     }
@@ -185,7 +210,31 @@ export function parseArgs(argv: string[]): ParseArgsResult {
   if (command?.topic === 'eval sweep' && sweepSpecs.length === 0) {
     throw new CliUsageError('eval sweep 需要至少一个 --sweep <path=值列表|起..止:步长|JSON数组>')
   }
-  const catalogQuery = Boolean(options.describeBlock || options.listFunctions)
+  if (
+    (options.baselinePath !== undefined ||
+      options.baselineTolerance !== undefined ||
+      options.failOnRegression) &&
+    !options.evaluate
+  ) {
+    throw new CliUsageError(
+      '--baseline / --baseline-tolerance / --fail-on-regression 只能与 eval evaluate 一起使用',
+    )
+  }
+  if (options.failOnRegression && !options.baselinePath) {
+    throw new CliUsageError('--fail-on-regression 需要配合 --baseline <文件> 使用')
+  }
+  if (options.baselineTolerance !== undefined && !options.baselinePath) {
+    throw new CliUsageError('--baseline-tolerance 需要配合 --baseline <文件> 使用')
+  }
+  if (options.reportPath !== undefined && !options.evaluate) {
+    throw new CliUsageError('--report 只能与 eval evaluate 一起使用')
+  }
+  if (options.reportPath !== undefined && !options.reportPath.toLowerCase().endsWith('.md')) {
+    throw new CliUsageError('--report 目前只支持 .md 文件')
+  }
+  const catalogQuery = Boolean(
+    options.describeBlock || options.describeFunction || options.listFunctions,
+  )
   if (!options.projectPath && !catalogQuery) {
     throw new CliUsageError('必须提供 --project <工程.json>')
   }
@@ -222,6 +271,9 @@ export function parseArgs(argv: string[]): ParseArgsResult {
     options.sweepAssignments = expandSweepAssignments(options.sweepAxes)
   }
   const hasSweep = options.sweepAxes.length > 0
+  if (options.sweepTop !== undefined && !hasSweep) {
+    throw new CliUsageError('--sweep-top 只能与 eval sweep 一起使用')
+  }
   if (hasSweep && options.evaluate) {
     throw new CliUsageError(
       '--sweep 与 --evaluate 不能同时使用；有 testbench 时 --sweep 会自动按评估排序',

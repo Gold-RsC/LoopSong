@@ -12,7 +12,7 @@ export const CLI_MODULES: Record<CliModuleName, CliModuleDefinition> = {
   sim: { summary: '仿真运行', actions: ['run', 'summary', 'trace'] },
   eval: { summary: '评估与调参', actions: ['evaluate', 'sweep'] },
   check: { summary: '校验与布局', actions: ['validate', 'layout'] },
-  query: { summary: '结构化查询', actions: ['signals', 'functions', 'block'] },
+  query: { summary: '结构化查询', actions: ['signals', 'functions', 'function', 'block'] },
 }
 
 export interface ResolvedCommand {
@@ -20,7 +20,7 @@ export interface ResolvedCommand {
   action: string
   topic: string
   rest: string[]
-  blockType?: string
+  argument?: string
 }
 
 export function isCliModule(token: string | undefined): token is CliModuleName {
@@ -42,13 +42,17 @@ export function resolveCommand(argv: string[]): ResolvedCommand | null {
     )
   }
   let rest = argv.slice(2)
-  let blockType: string | undefined
-  if (moduleToken === 'query' && action === 'block') {
+  let argument: string | undefined
+  if (moduleToken === 'query' && (action === 'block' || action === 'function')) {
     if (rest.length === 0 || rest[0].startsWith('-')) {
-      throw new CliUsageError('query block 需要元件类型，例如：query block gain')
+      const hint =
+        action === 'block'
+          ? 'query block 需要元件类型，例如：query block gain'
+          : 'query function 需要函数对象模块 id，例如：query function builtin.module.pi'
+      throw new CliUsageError(hint)
     }
-    blockType = rest[0]
+    argument = rest[0]
     rest = rest.slice(1)
   }
-  return { module: moduleToken, action, topic: `${moduleToken} ${action}`, rest, blockType }
+  return { module: moduleToken, action, topic: `${moduleToken} ${action}`, rest, argument }
 }
