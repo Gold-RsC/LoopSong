@@ -47,6 +47,15 @@ export interface MetricViolation {
   reason?: string
 }
 
+export type FailureKind = 'none' | 'metric' | 'runtime' | 'config'
+export type EvaluationErrorKind = 'config' | 'runtime'
+
+export interface EvaluationError {
+  scenarioId?: string
+  kind: EvaluationErrorKind
+  message: string
+}
+
 export interface ScenarioEvaluationResult {
   id: string
   name?: string
@@ -58,16 +67,20 @@ export interface ScenarioEvaluationResult {
   metrics: MetricResult[]
   violations: MetricViolation[]
   error?: string
+  errorKind?: EvaluationErrorKind
   runtimeError?: SimulationErrorDetails
 }
 
 export interface EvaluationResult {
   name?: string
   passed: boolean
+  failureKind: FailureKind
+  failureMessage?: string
   score: number
   violationExcess: number
   scenarios: ScenarioEvaluationResult[]
   violations: MetricViolation[]
+  errors: EvaluationError[]
 }
 
 export interface EvaluateProjectOptions {
@@ -661,6 +674,7 @@ function runScenario(
         metrics: [],
         violations: [],
         error: error.message,
+        errorKind: 'runtime',
         runtimeError: error.details,
       }
     }
@@ -709,16 +723,50 @@ export function evaluateProject(
       : [{ id: 'default', ...(testbench.name ? { name: testbench.name } : {}) }]
   const results: ScenarioEvaluationResult[] = []
   const allViolations: MetricViolation[] = []
+  const errors: EvaluationError[] = []
   let totalWeight = 0
   let passedWeight = 0
   let hasError = false
+  let hasConfigError = false
+  let hasRuntimeError = false
   let violationExcess = 0
   for (const scenario of scenarios) {
-    const result = runScenario(project, testbench, scenario, options)
+    let result: ScenarioEvaluationResult
+    try {
+      result = runScenario(project, testbench, scenario, options)
+    } catch (error) {
+      if (!(error instanceof TestbenchError)) {
+        throw error
+      }
+      result = {
+        id: scenario.id,
+        ...(scenario.name ? { name: scenario.name } : {}),
+        ticks: 0,
+        time: 0,
+        tickRate: project.global.tickRate,
+        passed: false,
+        score: 0,
+        metrics: [],
+        violations: [],
+        error: error.message,
+        errorKind: 'config',
+      }
+    }
     results.push(result)
     allViolations.push(...result.violations)
     if (result.error) {
       hasError = true
+      const kind = result.errorKind ?? 'runtime'
+      if (kind === 'config') {
+        hasConfigError = true
+      } else {
+        hasRuntimeError = true
+      }
+      errors.push({
+        scenarioId: result.id,
+        kind,
+        message: result.error,
+      })
       continue
     }
     for (const metric of result.metrics) {
@@ -739,12 +787,23 @@ export function evaluateProject(
       : totalWeight > 0
         ? roundScore((passedWeight / totalWeight) * 100)
         : 0
+  const failureKind: FailureKind = hasConfigError
+    ? 'config'
+    : hasRuntimeError
+      ? 'runtime'
+      : passed
+        ? 'none'
+        : 'metric'
+  const failureMessage = errors[0]?.message
   return {
     ...(testbench.name || project.meta.name ? { name: testbench.name ?? project.meta.name } : {}),
-    passed,
+    passed: failureKind === 'none',
+    failureKind,
+    ...(failureMessage ? { failureMessage } : {}),
     score,
     violationExcess: Number.isFinite(violationExcess) ? violationExcess : 0,
     scenarios: results,
     violations: allViolations,
+    errors,
   }
 }

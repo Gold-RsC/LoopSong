@@ -207,6 +207,7 @@ describe('testbench 指标评估', () => {
     const payload = JSON.parse(readFileSync(jsonPath, 'utf8')) as {
       name: string
       passed: boolean
+      failureKind: string
       score: number
       scenarios: Array<{
         id: string
@@ -218,6 +219,7 @@ describe('testbench 指标评估', () => {
     }
     expect(payload.name).toBe('增益验收')
     expect(payload.passed).toBe(false)
+    expect(payload.failureKind).toBe('metric')
     expect(payload.score).toBe(75)
     expect(payload.scenarios).toHaveLength(1)
     expect(payload.scenarios[0]).toMatchObject({ id: 'default', passed: false, score: 75 })
@@ -280,11 +282,13 @@ describe('testbench 指标评估', () => {
     const payload = JSON.parse(readFileSync(jsonPath, 'utf8')) as {
       name: string
       passed: boolean
+      failureKind: string
       score: number
       violations: unknown[]
     }
     expect(payload.name).toBe('外部目标')
     expect(payload.passed).toBe(true)
+    expect(payload.failureKind).toBe('none')
     expect(payload.score).toBe(100)
     expect(payload.violations).toEqual([])
   })
@@ -313,6 +317,7 @@ describe('testbench 指标评估', () => {
     expect(code).toBe(1)
     const payload = JSON.parse(readFileSync(jsonPath, 'utf8')) as {
       passed: boolean
+      failureKind: string
       score: number
       scenarios: Array<{
         id: string
@@ -323,6 +328,7 @@ describe('testbench 指标评估', () => {
       violations: Array<{ scenarioId?: string }>
     }
     expect(payload.passed).toBe(false)
+    expect(payload.failureKind).toBe('metric')
     expect(payload.score).toBe(50)
     expect(payload.scenarios.map((scenario) => scenario.id)).toEqual(['low', 'high'])
     expect(payload.scenarios[0]).toMatchObject({ passed: true, score: 100 })
@@ -453,23 +459,78 @@ describe('testbench 指标评估', () => {
       jsonPath,
       '--quiet',
     ])
-    expect(code).toBe(1)
+    expect(code).toBe(3)
     const payload = JSON.parse(readFileSync(jsonPath, 'utf8')) as {
       passed: boolean
+      failureKind: string
       score: number
-      scenarios: Array<{ error?: string; runtimeError?: { blockId?: string } }>
+      errors: Array<{ scenarioId?: string; kind: string; message: string }>
+      scenarios: Array<{
+        error?: string
+        errorKind?: string
+        runtimeError?: { blockId?: string }
+      }>
     }
     expect(payload.passed).toBe(false)
+    expect(payload.failureKind).toBe('runtime')
     expect(payload.score).toBe(0)
+    expect(payload.errors[0]).toMatchObject({ scenarioId: 'default', kind: 'runtime' })
     expect(payload.scenarios[0].error).toContain('溢出乘法')
+    expect(payload.scenarios[0].errorKind).toBe('runtime')
     expect(payload.scenarios[0].runtimeError?.blockId).toBe('mul')
   })
 
-  it('工程缺少 testbench 时 --evaluate 返回 1 并提示', async () => {
-    const projectPath = writeProject(staticProject())
+  it('配置错误（指标信号不存在）返回 2 并写出 failureKind=config', async () => {
+    const projectPath = writeProject(
+      staticProject({
+        seconds: 0.005,
+        metrics: [{ id: 'bad', type: 'final', signal: 'missing.y', max: 1 }],
+      }),
+    )
+    const jsonPath = join(workDir, 'config-error.json')
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const code = await runSimulationCli(['-p', projectPath, '--evaluate', '--quiet'])
-    expect(code).toBe(1)
+    const code = await runSimulationCli([
+      '-p',
+      projectPath,
+      '--evaluate',
+      '--json',
+      jsonPath,
+      '--quiet',
+    ])
+    errorSpy.mockRestore()
+    expect(code).toBe(2)
+    const payload = JSON.parse(readFileSync(jsonPath, 'utf8')) as {
+      passed: boolean
+      failureKind: string
+      errors: Array<{ scenarioId?: string; kind: string; message: string }>
+      scenarios: Array<{ errorKind?: string; error?: string }>
+    }
+    expect(payload.passed).toBe(false)
+    expect(payload.failureKind).toBe('config')
+    expect(payload.errors[0]).toMatchObject({ scenarioId: 'default', kind: 'config' })
+    expect(payload.scenarios[0].errorKind).toBe('config')
+    expect(payload.scenarios[0].error).toContain('missing')
+  })
+
+  it('工程缺少 testbench 时 --evaluate 返回 2 并提示', async () => {
+    const projectPath = writeProject(staticProject())
+    const jsonPath = join(workDir, 'missing-testbench.json')
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const code = await runSimulationCli([
+      '-p',
+      projectPath,
+      '--evaluate',
+      '--json',
+      jsonPath,
+      '--quiet',
+    ])
+    expect(code).toBe(2)
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('testbench'))
+    const payload = JSON.parse(readFileSync(jsonPath, 'utf8')) as {
+      failureKind: string
+      errors: Array<{ kind: string; message: string }>
+    }
+    expect(payload.failureKind).toBe('config')
+    expect(payload.errors[0].kind).toBe('config')
   })
 })

@@ -14,6 +14,7 @@
 <目标项目>/.claude/skills/loopsong-project/references/functions.md
 <目标项目>/.claude/skills/loopsong-project/references/building.md
 <目标项目>/.claude/skills/loopsong-project/references/cli.md
+<目标项目>/.claude/skills/loopsong-project/references/tuning.md
 <目标项目>/.claude/skills/loopsong-project/references/validation.md
 <目标项目>/.claude/skills/loopsong-project/references/debugging.md
 <目标项目>/.claude/skills/loopsong-project/references/maintenance.md

@@ -113,6 +113,7 @@ interface SweepCandidate {
   signals?: Record<string, number>
   summary?: Record<string, SignalSummary>
   error?: string
+  errorKind?: 'config' | 'runtime'
 }
 
 function parseIntArg(value: string | undefined, name: string): number {
@@ -581,8 +582,14 @@ function printEvaluation(result: EvaluationResult): void {
   console.log(
     `评估${result.passed ? '通过' : '未通过'}：得分 ${result.score} / 100${
       result.violationExcess > 0 ? `，超出量=${csvNumber(result.violationExcess)}` : ''
-    }`,
+    }${result.failureKind !== 'none' ? `（failureKind=${result.failureKind}）` : ''}`,
   )
+  if (
+    result.failureMessage &&
+    (result.failureKind === 'config' || result.failureKind === 'runtime')
+  ) {
+    console.log(`失败原因：${result.failureMessage}`)
+  }
   for (const scenario of result.scenarios) {
     const title = scenario.name ? `${scenario.id}（${scenario.name}）` : scenario.id
     if (scenario.error) {
@@ -603,6 +610,39 @@ function printEvaluation(result: EvaluationResult): void {
       console.log(`  ${metric.passed ? '✓' : '✗'} ${metric.id} = ${value}${expectation}${note}`)
     }
   }
+}
+
+function emitEvaluationConfigError(
+  payloadBase: { project: string; projectName: string },
+  info: { name?: string; tickRate?: number },
+  message: string,
+  options: CliOptions,
+): number {
+  const payload = {
+    ...payloadBase,
+    name: info.name ?? payloadBase.projectName ?? '',
+    tickRate: info.tickRate ?? 0,
+    passed: false,
+    failureKind: 'config',
+    failureMessage: message,
+    score: 0,
+    violationExcess: 0,
+    scenarios: [],
+    violations: [],
+    errors: [{ kind: 'config', message }],
+  }
+  if (options.jsonPath) {
+    writeJsonFile(options.jsonPath, payload)
+  }
+  if (options.quiet) {
+    if (!options.jsonPath) {
+      console.log(JSON.stringify(payload, null, 2))
+    }
+  } else if (options.jsonPath) {
+    console.error(`JSON：${resolve(options.jsonPath)}`)
+  }
+  console.error(message)
+  return 2
 }
 
 function writeTraceFile(
@@ -755,6 +795,9 @@ function runSweepMode(
           score: evaluation.score,
           violationExcess: evaluation.violationExcess,
           evaluation,
+          ...(evaluation.failureKind === 'config' || evaluation.failureKind === 'runtime'
+            ? { errorKind: evaluation.failureKind }
+            : {}),
         })
       } else {
         const { simulation, issues } = compileProject(candidateProject)
@@ -801,6 +844,7 @@ function runSweepMode(
         rank: 0,
         assignments,
         ok: false,
+        errorKind: error instanceof SimulationError ? 'runtime' : 'config',
         error: error instanceof Error ? error.message : String(error),
       })
     }
@@ -858,22 +902,27 @@ function runEvaluateMode(
       ...(options.seconds !== undefined ? { seconds: options.seconds } : {}),
     })
   } catch (error) {
-    if (error instanceof TestbenchError) {
-      console.error(`评估失败：${error.message}`)
-    } else {
-      console.error(`评估失败：${error instanceof Error ? error.message : String(error)}`)
-    }
-    return 1
+    const message =
+      error instanceof TestbenchError || error instanceof Error ? error.message : String(error)
+    return emitEvaluationConfigError(
+      payloadBase,
+      { name: testbench.name ?? project.meta.name, tickRate: project.global.tickRate },
+      `评估失败：${message}`,
+      options,
+    )
   }
   const payload = {
     ...payloadBase,
     name: result.name ?? project.meta.name,
     tickRate: project.global.tickRate,
     passed: result.passed,
+    failureKind: result.failureKind,
+    ...(result.failureMessage ? { failureMessage: result.failureMessage } : {}),
     score: result.score,
     violationExcess: result.violationExcess,
     scenarios: result.scenarios,
     violations: result.violations,
+    errors: result.errors,
   }
   if (options.jsonPath && !writeJsonFile(options.jsonPath, payload)) {
     return 1
@@ -887,6 +936,12 @@ function runEvaluateMode(
     if (options.jsonPath) {
       console.log(`JSON：${resolve(options.jsonPath)}`)
     }
+  }
+  if (result.failureKind === 'config') {
+    return 2
+  }
+  if (result.failureKind === 'runtime') {
+    return 3
   }
   return result.passed ? 0 : 1
 }
@@ -913,14 +968,32 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
     applyOverrides(project, options.overrides)
     project.global = { ...project.global, mode: 'max' }
   } catch (error) {
+    let message: string
+    let usage = false
     if (error instanceof ProjectFormatError) {
-      console.error(`工程格式错误：${error.issues.join('；')}`)
+      message = `工程格式错误：${error.issues.join('；')}`
     } else if (error instanceof CliUsageError) {
-      console.error(error.message)
+      message = error.message
+      usage = true
+    } else {
+      message = `读取工程失败：${error instanceof Error ? error.message : String(error)}`
+    }
+    if (options.evaluate) {
+      const code = emitEvaluationConfigError(
+        { project: resolve(options.projectPath), projectName: '' },
+        { name: '' },
+        message,
+        options,
+      )
+      if (usage && !options.quiet) {
+        console.error('使用 --help 查看用法。')
+      }
+      return code
+    }
+    console.error(message)
+    if (usage) {
       console.error('使用 --help 查看用法。')
       return 2
-    } else {
-      console.error(`读取工程失败：${error instanceof Error ? error.message : String(error)}`)
     }
     return 1
   }
@@ -930,8 +1003,17 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
     try {
       externalTestbench = loadTestbenchFile(options.testbenchPath)
     } catch (error) {
-      console.error(error instanceof Error ? error.message : String(error))
-      return 1
+      const message = error instanceof Error ? error.message : String(error)
+      if (options.evaluate) {
+        return emitEvaluationConfigError(
+          { project: resolve(options.projectPath), projectName: project.meta.name },
+          { name: project.meta.name, tickRate: project.global.tickRate },
+          message,
+          options,
+        )
+      }
+      console.error(message)
+      return 2
     }
   }
   const testbench = externalTestbench ?? project.testbench
@@ -958,10 +1040,12 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
 
   if (options.evaluate) {
     if (!testbench) {
-      console.error(
+      return emitEvaluationConfigError(
+        payloadBase,
+        { name: project.meta.name, tickRate: project.global.tickRate },
         '工程未定义 testbench；请使用 --testbench <文件> 或在工程 JSON 中添加 testbench 字段。',
+        options,
       )
-      return 1
     }
     return runEvaluateMode(project, options, testbench, payloadBase)
   }

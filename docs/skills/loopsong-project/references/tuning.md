@@ -59,21 +59,21 @@
 
 支持的 `type`：
 
-| type               | 计算方式                                                                               | 默认单位                 |
-| ------------------ | -------------------------------------------------------------------------------------- | ------------------------ |
-| `first` / `final`  | 窗口内首个 / 最后一个有限采样值                                                        | —                        |
-| `min` / `max`      | 窗口内最小 / 最大值                                                                    | —                        |
-| `peakToPeak`       | `max - min`                                                                            | —                        |
-| `absoluteMax`      | `max(                                                                                  | min                      | ,                                     | max | )`  | —   |
-| `mean` / `rms`     | 窗口内均值 / 有效值                                                                    | —                        |
-| `thd`              | 复用示波器 Hann 窗谐波分析计算总谐波失真（除基波外各次谐波幅值平方和开根 / 基波幅值）  | `%`                      |
-| `rmsError`         | `sqrt(mean((signal - reference)^2))`                                                   | —                        |
-| `maxAbsError`      | `max(                                                                                  | signal - reference       | )`                                    | —   |
-| `meanError`        | `mean(signal - reference)`，有符号                                                     | —                        |
-| `steadyStateError` | `                                                                                      | mean(signal - reference) | `；稳态误差请配合 `window` 取末段窗口 | —   |
-| `overshoot`        | 阶跃超调百分比：`max(0, 峰值超过 reference 的部分) /                                   | reference - initial      | * 100`；参考信号取窗口末值            | `%` |
-| `riseTime`         | 从阶跃 10% 到 90% 的上升时间，秒                                                       | `s`                      |
-| `settlingTime`     | 信号最后一次离开 `reference ± 误差带` 之后进入稳态带的首个采样时刻（相对仿真起点，秒） | `s`                      |
+| type               | 计算方式                                                                                                | 默认单位 |
+| ------------------ | ------------------------------------------------------------------------------------------------------- | -------- |
+| `first` / `final`  | 窗口内首个 / 最后一个有限采样值                                                                         | —        |
+| `min` / `max`      | 窗口内最小 / 最大值                                                                                     | —        |
+| `peakToPeak`       | `max - min`                                                                                             | —        |
+| `absoluteMax`      | `max(\|min\|, \|max\|)` 的绝对值最大者                                                                  | —        |
+| `mean` / `rms`     | 窗口内均值 / 有效值                                                                                     | —        |
+| `thd`              | 复用示波器 Hann 窗谐波分析计算总谐波失真（除基波外各次谐波幅值平方和开根 / 基波幅值）                   | `%`      |
+| `rmsError`         | `sqrt(mean((signal - reference)^2))`                                                                    | —        |
+| `maxAbsError`      | `max(\|signal - reference\|)`                                                                           | —        |
+| `meanError`        | `mean(signal - reference)`，有符号                                                                      | —        |
+| `steadyStateError` | `\|mean(signal - reference)\|`；稳态误差请配合 `window` 取末段窗口                                      | —        |
+| `overshoot`        | 阶跃超调百分比：`max(0, 峰值超过 reference 的部分) / \|reference - initial\| * 100`；参考信号取窗口末值 | `%`      |
+| `riseTime`         | 从阶跃 10% 到 90% 的上升时间，秒                                                                        | `s`      |
+| `settlingTime`     | 信号最后一次离开 `reference ± 误差带` 之后进入稳态带的首个采样时刻（相对仿真起点，秒）                  | `s`      |
 
 评估与得分规则：
 
@@ -106,8 +106,10 @@ npm run sim -- -p project.json --evaluate -s 0.5 --json eval.json
   "name": "测试台名称",
   "tickRate": 20000,
   "passed": false,
+  "failureKind": "metric",
   "score": 75,
   "violationExcess": 0.5,
+  "errors": [],
   "scenarios": [
     {
       "id": "default",
@@ -141,7 +143,18 @@ npm run sim -- -p project.json --evaluate -s 0.5 --json eval.json
 }
 ```
 
-返回码：`0` 表示全部指标通过；`1` 表示未通过、运行失败或配置 / 文件错误（结果文件仍会写出，便于读取原因）。
+失败分类与返回码：
+
+| `failureKind` | 返回码 | 含义                                             |
+| ------------- | ------ | ------------------------------------------------ |
+| `none`        | `0`    | 全部指标通过                                     |
+| `metric`      | `1`    | 运行正常完成，但存在指标未达标 / 无法计算        |
+| `config`      | `2`    | 用法、工程格式 / 校验 / 编译、testbench 配置错误 |
+| `runtime`     | `3`    | 仿真运行错误（NaN / Inf、块异常等）              |
+
+- 结果 JSON 顶层包含 `failureKind`、`failureMessage`（如有）与 `errors: [{ scenarioId?, kind, message }]`；工况级包含 `errorKind: "config" | "runtime"`；
+- 配置错误 / 运行错误 / 指标未达标都会尽量写出结果 JSON，便于读取原因；
+- `--sweep` 候选失败包含 `errorKind: "config" | "runtime"`；`--evaluate` 的配置错误码优先于运行错误码，运行错误优先于指标失败。
 
 ### 2.2 `--sweep`
 
