@@ -1,4 +1,4 @@
-import { createId } from '../lib/id'
+import { toSnakeCaseId, uniqueSemanticId } from '../lib/id'
 import type { FunctionBindings, FunctionDefinition } from './types'
 
 const JS_SOURCE_EXTENSIONS = /\.(?:js|mjs|cjs)$/i
@@ -116,7 +116,7 @@ export function createFunctionFromJsSources(sources: JsSourceFileInput[]): Funct
   const name =
     baseFile?.name.replace(/\.[^.]+$/, '') || `导入函数 ${new Date().toLocaleString('zh-CN')}`
   return {
-    id: createId('fn'),
+    id: uniqueSemanticId(toSnakeCaseId(name) || 'function', [], 'function'),
     name,
     description: sources.length > 0 ? `从 ${sources.map((file) => file.name).join('、')} 导入` : '',
     libraryId: 'local',
@@ -131,7 +131,7 @@ export function createFunctionFromJsSources(sources: JsSourceFileInput[]): Funct
 
 export function createEmptyFunctionDefinition(): FunctionDefinition {
   return {
-    id: createId('fn'),
+    id: uniqueSemanticId('function', [], 'function'),
     name: '新函数',
     description: '',
     libraryId: 'local',

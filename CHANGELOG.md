@@ -13,6 +13,7 @@
 - 评估失败分类与返回码：`--evaluate` 输出 `failureKind: "none" | "metric" | "runtime" | "config"`、`failureMessage`、`errors`，返回码拆分为 `0` 通过 / `1` 指标未达标 / `2` 配置或校验错误 / `3` 运行错误；`--sweep` 候选失败带 `errorKind`。
 - 命令行参数扫描 `--sweep` 与测量摘要 / 诊断：支持列表、范围、JSON 数组与组件 / 函数实例 / 输入设定值路径覆盖，有 testbench 时按 `passed → score → violationExcess` 排序；`--summary / --measure` 新增 `acRms / absoluteMax / crestFactor / frequencyMethod / frequencyReliable / thdPercent / harmonics / rmsEnvelope`；`--trace` 新增 `--trace-from / --trace-to / --trace-every / --trace-signal / --trace-max-snapshots` 与 `snapshotPolicy / signalFilter` 元数据。
 - 命令行结构化查询：新增 `--validate [--audit-layout]`、`--list-functions`、`--describe-block <type>`，`--list-signals` 支持 `--json` / `--quiet` 输出结构化 JSON（含别名、端口类型、单位）。
+- 元素英文语义标识：界面新建元件 / 组件 / 函数对象自动使用不重复的英文 snake_case 标识（如 `gain_1`、`gain_2`、`component_1`、`component_block_1`、`pi_update_1`、`function_1`），中文 `name` / `label` 仅作为显示名称；复制 / 导入冲突时自动追加数字后缀；校验对包含中文或空格的元素 id 给出建议警告；Skill 规范同步明确该命名约定。
 - 自定义函数对象静态校验：新增 `acorn` 直接依赖，在导入 / 校验阶段检查源码语法、`module.exports` / `return` 对象导出、方法 / `init` 参数数量与 getter 字段；工具函数导出降级为警告；`testbench / presentation / groups / role / comment / signals` 等字段完成往返保留测试。
 - 工程 Skill 新增 `references/tuning.md` 与 `examples/` 4 个可运行示例工程（控制展示 / 功率指标 / 跨工况 / 事件）及预期输出；`docs.test.ts` 校验 Skill README 目录、示例工程编译 / 布局 / testbench 与文档示例。
 

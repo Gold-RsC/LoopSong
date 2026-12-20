@@ -9,7 +9,7 @@ import {
   upsertLocalComponent,
 } from '../components/library'
 import { builtinComponents } from '../components/presets'
-import { createId } from '../lib/id'
+import { createId, toSnakeCaseId, uniqueSemanticId } from '../lib/id'
 import type { ComponentDefinition } from '../schema/project'
 import { readFileAsText } from '../store/persistence'
 import { useEngineStore } from '../store/engineStore'
@@ -299,7 +299,13 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
       const idMap = new Map<string, string>()
       for (const component of parsed.components) {
         if (existingIds.has(component.id)) {
-          idMap.set(component.id, createId('comp'))
+          const generated = uniqueSemanticId(
+            toSnakeCaseId(component.id.replace(/^builtin\./, '')) || 'component',
+            existingIds,
+            'component',
+          )
+          existingIds.add(generated)
+          idMap.set(component.id, generated)
         }
       }
       const existingLibraryIds = new Set(

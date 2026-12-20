@@ -9,7 +9,7 @@ import {
 } from '../blocks/catalog'
 import { builtinComponents } from '../components/presets'
 import { computeAutoLayout } from '../layout/autoLayout'
-import { createId } from '../lib/id'
+import { createId, semanticBaseFromId, toSnakeCaseId, uniqueSemanticId } from '../lib/id'
 import {
   createEmptyProject,
   type BlockInstance,
@@ -48,6 +48,44 @@ import {
 import type { FunctionDefinition } from '../functions/types'
 
 const HISTORY_LIMIT = 100
+
+function componentBlockBase(componentId: unknown): string {
+  if (typeof componentId !== 'string' || componentId.trim() === '') {
+    return 'component_block'
+  }
+  const raw = componentId.startsWith('builtin.')
+    ? componentId.slice('builtin.'.length)
+    : componentId
+  const stem = raw.replace(/_\d+$/, '')
+  if (/^[a-z][a-z0-9_]*$/.test(stem) && !/^component_\d+$/.test(stem)) {
+    return stem
+  }
+  const slug = toSnakeCaseId(raw)
+  return slug && !/^component_\d+$/.test(slug) ? slug : 'component_block'
+}
+
+function blockIdBase(block: BlockInstance): string {
+  if (block.type === COMPONENT_BLOCK_TYPE) {
+    return componentBlockBase(block.params.componentId)
+  }
+  if (block.type === FUNCTION_CALL_BLOCK_TYPE) {
+    const moduleId = typeof block.params.moduleId === 'string' ? block.params.moduleId : ''
+    const method = typeof block.params.method === 'string' ? block.params.method : ''
+    const moduleRaw = moduleId.startsWith('builtin.module.')
+      ? moduleId.slice('builtin.module.'.length)
+      : moduleId
+    const moduleSlug = toSnakeCaseId(moduleRaw) || 'function'
+    const methodSlug = toSnakeCaseId(method) || 'call'
+    return `${moduleSlug}_${methodSlug}`
+  }
+  if (block.type === FUNCTION_BLOCK_TYPE) {
+    return 'function'
+  }
+  if (block.type === PROBE_BLOCK_TYPE) {
+    return 'probe'
+  }
+  return toSnakeCaseId(block.type) || 'block'
+}
 
 export interface ProjectState {
   project: Project
@@ -257,13 +295,16 @@ export const useProjectStore = create<ProjectState>()(
       if (!definition) {
         return null
       }
-      const id = createId('b')
+      let id: string | null = null
       set((state) => {
         pushHistory(state)
         const graph = currentGraph(state)
+        const existing = new Set(graph.blocks.map((block) => block.id))
+        const newId = uniqueSemanticId(toSnakeCaseId(type) || 'block', existing)
+        id = newId
         const count = graph.blocks.filter((block) => block.type === type).length + 1
         const block: BlockInstance = {
-          id,
+          id: newId,
           type,
           name: `${definition.label} ${count}`,
           position,
@@ -272,7 +313,7 @@ export const useProjectStore = create<ProjectState>()(
         }
         migrateLegacyInputParams(block)
         graph.blocks.push(block)
-        state.selectedBlockIds = [id]
+        state.selectedBlockIds = [newId]
         state.selectedConnectionId = null
       })
       return id
@@ -292,9 +333,12 @@ export const useProjectStore = create<ProjectState>()(
           return
         }
         pushHistory(state)
+        const existing = new Set(graph.blocks.map((block) => block.id))
         const idMap = new Map<string, string>()
         for (const source of sources) {
-          const newId = createId('b')
+          const base = semanticBaseFromId(source.id, blockIdBase(source))
+          const newId = uniqueSemanticId(base, existing)
+          existing.add(newId)
           idMap.set(source.id, newId)
           newIds.push(newId)
           graph.blocks.push({
@@ -825,7 +869,7 @@ export const useProjectStore = create<ProjectState>()(
     },
 
     addComponentInstance: (componentId, position, definition) => {
-      const id = createId('b')
+      let id: string | null = null
       let added = false
       set((state) => {
         let component = state.project.components.find((entry) => entry.id === componentId)
@@ -848,19 +892,22 @@ export const useProjectStore = create<ProjectState>()(
         ensureComponentDependencies(state, component)
         pushHistory(state)
         const graph = currentGraph(state)
+        const existing = new Set(graph.blocks.map((block) => block.id))
+        const newId = uniqueSemanticId(componentBlockBase(componentId), existing)
+        id = newId
         const count =
           graph.blocks.filter(
             (block) =>
               block.type === COMPONENT_BLOCK_TYPE && block.params.componentId === componentId,
           ).length + 1
         graph.blocks.push({
-          id,
+          id: newId,
           type: COMPONENT_BLOCK_TYPE,
           name: `${component.name} ${count}`,
           position,
           params: componentDefaultParams(component),
         })
-        state.selectedBlockIds = [id]
+        state.selectedBlockIds = [newId]
         state.selectedConnectionId = null
         added = true
       })
@@ -868,11 +915,14 @@ export const useProjectStore = create<ProjectState>()(
     },
 
     addFunctionInstance: (functionId, position, definition) => {
-      const id = createId('b')
+      let id: string | null = null
       let added = false
       set((state) => {
         pushHistory(state)
         const graph = currentGraph(state)
+        const existing = new Set(graph.blocks.map((block) => block.id))
+        const newId = uniqueSemanticId(toSnakeCaseId(functionId) || 'function', existing)
+        id = newId
         const count =
           graph.blocks.filter(
             (block) =>
@@ -882,13 +932,13 @@ export const useProjectStore = create<ProjectState>()(
               (block.params.functionDefinition as { id?: string }).id === functionId,
           ).length + 1
         graph.blocks.push({
-          id,
+          id: newId,
           type: FUNCTION_BLOCK_TYPE,
           name: `${definition.name} ${count}`,
           position,
           params: functionDefaultParams(definition),
         })
-        state.selectedBlockIds = [id]
+        state.selectedBlockIds = [newId]
         state.selectedConnectionId = null
         added = true
       })
@@ -904,12 +954,22 @@ export const useProjectStore = create<ProjectState>()(
       if (!isGetter && !method) {
         return null
       }
-      const id = createId('b')
+      let id: string | null = null
       set((state) => {
         pushHistory(state)
         const graph = currentGraph(state)
         const modules = (state.project.functionModules ??= [])
         const existing = modules.findIndex((entry) => entry.id === module.id)
+        const blockIds = new Set(graph.blocks.map((block) => block.id))
+        const moduleRaw = module.id.startsWith('builtin.module.')
+          ? module.id.slice('builtin.module.'.length)
+          : module.id
+        const methodRaw = isGetter ? (getter?.name ?? 'get') : methodName
+        const newId = uniqueSemanticId(
+          `${toSnakeCaseId(moduleRaw) || 'function'}_${toSnakeCaseId(methodRaw) || 'call'}`,
+          blockIds,
+        )
+        id = newId
         const snapshot = structuredClone(module)
         if (existing >= 0) {
           modules[existing] = snapshot
@@ -923,7 +983,7 @@ export const useProjectStore = create<ProjectState>()(
         const count =
           graph.blocks.filter((block) => block.type === FUNCTION_CALL_BLOCK_TYPE).length + 1
         graph.blocks.push({
-          id,
+          id: newId,
           type: FUNCTION_CALL_BLOCK_TYPE,
           name: count > 1 ? `${name} ${count}` : name,
           position,
@@ -934,7 +994,7 @@ export const useProjectStore = create<ProjectState>()(
             ...(isGetter ? { outputs: defaultGetterOutputs(module) } : {}),
           },
         })
-        state.selectedBlockIds = [id]
+        state.selectedBlockIds = [newId]
         state.selectedConnectionId = null
       })
       return id
@@ -1079,10 +1139,18 @@ export const useProjectStore = create<ProjectState>()(
     },
 
     createEmptyComponent: (position) => {
-      const componentId = createId('comp')
-      const instanceId = createId('b')
+      let componentId = ''
       set((state) => {
         pushHistory(state)
+        componentId = uniqueSemanticId(
+          'component',
+          new Set(state.project.components.map((component) => component.id)),
+          'component',
+        )
+        const instanceId = uniqueSemanticId(
+          'component_block',
+          new Set(currentGraph(state).blocks.map((block) => block.id)),
+        )
         let index = 1
         while (state.project.components.some((component) => component.name === `新组件 ${index}`)) {
           index += 1
@@ -1141,7 +1209,21 @@ export const useProjectStore = create<ProjectState>()(
         return { ok: false, error: '不能把组件接口块再嵌套为组件' }
       }
 
-      const componentId = createId('comp')
+      const componentId = uniqueSemanticId(
+        'component',
+        new Set(state.project.components.map((component) => component.id)),
+        'component',
+      )
+      const instanceId = uniqueSemanticId(
+        'component_block',
+        new Set(graph.blocks.map((block) => block.id)),
+      )
+      const internalIds = new Set(selectedBlocks.map((block) => block.id))
+      const nextInternalId = (base: string): string => {
+        const newId = uniqueSemanticId(base, internalIds)
+        internalIds.add(newId)
+        return newId
+      }
       const componentName = `组件 ${state.project.components.length + 1}`
       const minX = Math.min(...selectedBlocks.map((block) => block.position.x))
       const minY = Math.min(...selectedBlocks.map((block) => block.position.y))
@@ -1183,7 +1265,7 @@ export const useProjectStore = create<ProjectState>()(
         const portId = `in${index + 1}`
         const label = `${targetBlock?.name ?? connection.to.blockId}.${connection.to.port}`
         inputs.push({ id: portId, label })
-        const interfaceId = createId('b')
+        const interfaceId = nextInternalId('component_input')
         internalBlocks.push({
           id: interfaceId,
           type: COMPONENT_INPUT_TYPE,
@@ -1213,7 +1295,7 @@ export const useProjectStore = create<ProjectState>()(
         const portId = `out${outputIndex}`
         const label = `${sourceBlock?.name ?? group.from.blockId}.${group.from.port}`
         outputs.push({ id: portId, label })
-        const interfaceId = createId('b')
+        const interfaceId = nextInternalId('component_output')
         internalBlocks.push({
           id: interfaceId,
           type: COMPONENT_OUTPUT_TYPE,
@@ -1246,7 +1328,6 @@ export const useProjectStore = create<ProjectState>()(
         blocks: internalBlocks,
         connections: internalConnections,
       }
-      const instanceId = createId('b')
       set((draft) => {
         pushHistory(draft)
         const parent = currentGraph(draft)
@@ -1330,7 +1411,10 @@ export const useProjectStore = create<ProjectState>()(
         const label = `${direction === 'input' ? '输入' : '输出'} ${index}`
         ports.push({ id: portId, label })
         const type = direction === 'input' ? COMPONENT_INPUT_TYPE : COMPONENT_OUTPUT_TYPE
-        const interfaceId = createId('b')
+        const interfaceId = uniqueSemanticId(
+          direction === 'input' ? 'component_input' : 'component_output',
+          new Set(component.blocks.map((block) => block.id)),
+        )
         const minX = component.blocks.length
           ? Math.min(...component.blocks.map((block) => block.position.x))
           : 0
@@ -1455,7 +1539,10 @@ export const useProjectStore = create<ProjectState>()(
           ? Math.max(...component.blocks.map((block) => block.position.x))
           : 0
         component.blocks.push({
-          id: createId('b'),
+          id: uniqueSemanticId(
+            'component_param',
+            new Set(component.blocks.map((block) => block.id)),
+          ),
           type: COMPONENT_PARAM_TYPE,
           name: `参数 ${index}`,
           position: { x: maxX + 220, y: 110 + component.params.length * 90 },

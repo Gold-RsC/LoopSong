@@ -69,6 +69,7 @@
 - [ ] 根对象 `version` 为 `1`，`meta.name`、`meta.createdAt`、`meta.updatedAt` 非空。
 - [ ] `global.tickRate` 是 1–1,000,000 的整数；`global.mode` 默认必须是 `"realtime"`，只有用户明确要求离线批量 / 尽快运行时才写 `"max"`。
 - [ ] 每个块都有 `id`、`type`、`name`、`position`、`params`（旧的块级 `trigger` 字段已废弃，不要再写）。
+- [ ] 所有块 / 组件 / 函数对象模块 `id` 使用不重复的英文 / 数字 / 下划线唯一标识（如 `gain_1`、`component_1`、`function_1`）；中文名称只写在 `name` / `label`，不作为引用键。
 - [ ] 所有 `id` 在同一张图内唯一；所有 `connection.id` 唯一。
 - [ ] 每个输入端口最多一条连线；所有必需输入已连接或已通过 `inputValues` 提供设定值；bool / trigger 输入的设定值只能是 `0` / `1`。
 - [ ] 端口 id 使用定义中的 id，不是界面标签。

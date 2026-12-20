@@ -13,7 +13,7 @@ import {
   upsertLocalFunctionModule,
 } from '../functions/moduleLibrary'
 import type { FunctionModuleDefinition } from '../schema/project'
-import { createId } from '../lib/id'
+import { createId, toSnakeCaseId, uniqueSemanticId } from '../lib/id'
 import { readFileAsText, sanitizeFileName, saveTextFile } from '../store/persistence'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
@@ -208,7 +208,16 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
       : loadLocalFunctionModules().find((entry) => entry.id === module.id)
     const saved = structuredClone(module)
     if (builtin) {
-      saved.id = createId('module')
+      const existingIds = new Set([
+        ...builtinFunctionModules.map((entry) => entry.id),
+        ...loadLocalFunctionModules().map((entry) => entry.id),
+        ...(useProjectStore.getState().project.functionModules ?? []).map((entry) => entry.id),
+      ])
+      saved.id = uniqueSemanticId(
+        toSnakeCaseId(module.id.replace(/^builtin\.module\./, '')) || 'function',
+        existingIds,
+        'function',
+      )
       if (saved.name === builtin.name) {
         saved.name = `${builtin.name}（副本）`
       }
@@ -331,7 +340,13 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
     const modules = parsed.modules.map((entry) => {
       const next = structuredClone(entry)
       if (existingIds.has(next.id) || next.id.startsWith('builtin.')) {
-        next.id = createId('module')
+        next.id = uniqueSemanticId(
+          toSnakeCaseId(
+            next.id.startsWith('builtin.') ? next.id.replace(/^builtin\.module\./, '') : next.id,
+          ) || 'function',
+          existingIds,
+          'function',
+        )
       }
       existingIds.add(next.id)
       next.libraryId = libraryId

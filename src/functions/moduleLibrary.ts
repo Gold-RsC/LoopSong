@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { toSnakeCaseId, uniqueSemanticId } from '../lib/id'
 import {
   functionModuleSchema,
   type FunctionMethodDefinition,
@@ -55,7 +56,11 @@ export function isBuiltinFunctionModuleId(id: string): boolean {
 
 export function createEmptyFunctionModule(): FunctionModuleDefinition {
   return {
-    id: `module.${Date.now().toString(36)}`,
+    id: uniqueSemanticId(
+      'function',
+      loadLocalFunctionModules().map((entry) => entry.id),
+      'function',
+    ),
     name: '新函数对象',
     description: '',
     libraryId: 'local',
@@ -156,7 +161,11 @@ export function createFunctionModuleFromSource(
     })
   }
   return {
-    id: `module.${Date.now().toString(36)}`,
+    id: uniqueSemanticId(
+      toSnakeCaseId(name) || 'function',
+      loadLocalFunctionModules().map((entry) => entry.id),
+      'function',
+    ),
     name,
     description: `从 ${name}.js 导入`,
     libraryId: 'local',

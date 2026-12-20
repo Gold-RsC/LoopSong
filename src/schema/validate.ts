@@ -42,6 +42,23 @@ export interface ValidationIssue {
   source?: 'compile' | 'runtime'
 }
 
+function isAsciiId(id: string): boolean {
+  return id.length > 0 && !/[^\x21-\x7E]/.test(id) && !/\s/.test(id)
+}
+
+function warnNonAsciiId(
+  kind: '块' | '组件' | '函数对象模块',
+  id: string,
+  issues: ValidationIssue[],
+): void {
+  if (!isAsciiId(id)) {
+    issues.push({
+      severity: 'warning',
+      message: `${kind} id「${id}」建议使用不重复的英文 / 数字 / 下划线标识；中文显示名称请写在 name`,
+    })
+  }
+}
+
 function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
@@ -188,6 +205,7 @@ function validateGraph(
     if (blockIds.has(block.id)) {
       issues.push({ severity: 'error', message: `重复的元件 id：${block.id}`, blockId: block.id })
     }
+    warnNonAsciiId('块', block.id, issues)
     blockIds.add(block.id)
     blocksById.set(block.id, block)
 
@@ -785,6 +803,7 @@ function validateFunctionModules(
     if (moduleIds.has(module.id)) {
       issues.push({ severity: 'error', message: `重复的函数对象模块 id：${module.id}` })
     }
+    warnNonAsciiId('函数对象模块', module.id, issues)
     moduleIds.add(module.id)
     if (module.source.trim() === '') {
       issues.push({
@@ -911,6 +930,7 @@ export function validateProject(project: Project): ValidationIssue[] {
         message: `重复的组件 id：${component.id}`,
       })
     }
+    warnNonAsciiId('组件', component.id, issues)
     componentIds.add(component.id)
     validateComponentDefinition(
       component,

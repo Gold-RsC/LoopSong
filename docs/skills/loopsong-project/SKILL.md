@@ -50,6 +50,7 @@ description: 为 LoopSong 创建、修改、调参或排查控制系统工程 JS
 ## 核心约束
 
 - 默认只交付完整工程 JSON；不凭空发明元件 / 组件 / 函数模块 id 或端口 id。
+- 同类型元素（元件 / 组件 / 函数对象）用不重复的英文 / 数字 / 下划线 `id`（如 `gain_1`、`component_1`、`function_1`、`pi_update_1`）作为唯一标识；中文只写在 `name` / `label` 显示名中。
 - 不修改内置组件 / 函数对象定义，也不要求把内置内容写入本地组件库 / 函数库。
 - 触发关系单父来源、不允许触发环；数据 / bool 反馈环直接连接，不要额外插入 `unitDelay`。
 - 可读性规则按 `presentation.mode` 判定：`compact` 遵守封装阈值；`control-flow` 不强制封装控制块，按控制展示清单自检。
