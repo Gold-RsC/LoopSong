@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "meta": {
+    "name": "电源与表达式指标示例",
+    "createdAt": "2026-12-20T00:00:00.000Z",
+    "updatedAt": "2026-12-20T00:00:00.000Z"
+  },
+  "global": {
+    "tickRate": 20000,
+    "mode": "realtime"
+  },
+  "signals": {
+    "vin": "vin.y",
+    "iin": "iin.y",
+    "vout": "vout.y",
+    "iout": "iout.y"
+  },
+  "blocks": [
+    {
+      "id": "vin",
+      "type": "function",
+      "name": "输入电压",
+      "position": { "x": 40, "y": 160 },
+      "params": {
+        "waveform": "sine",
+        "amplitude": 10,
+        "frequency": 50,
+        "phase": 0,
+        "offset": 0
+      }
+    },
+    {
+      "id": "iin",
+      "type": "function",
+      "name": "输入电流",
+      "position": { "x": 280, "y": 160 },
+      "params": {
+        "waveform": "sine",
+        "amplitude": 2,
+        "frequency": 50,
+        "phase": 0,
+        "offset": 0
+      }
+    },
+    {
+      "id": "vout",
+      "type": "function",
+      "name": "输出电压",
+      "position": { "x": 520, "y": 160 },
+      "params": {
+        "waveform": "sine",
+        "amplitude": 9,
+        "frequency": 50,
+        "phase": 0,
+        "offset": 0
+      }
+    },
+    {
+      "id": "iout",
+      "type": "function",
+      "name": "输出电流",
+      "position": { "x": 760, "y": 160 },
+      "params": {
+        "waveform": "sine",
+        "amplitude": 2,
+        "frequency": 50,
+        "phase": 0,
+        "offset": 0
+      }
+    }
+  ],
+  "connections": [],
+  "components": [],
+  "testbench": {
+    "name": "功率 / 效率 / 谐波 / 相位验收",
+    "seconds": 0.1,
+    "metrics": [
+      {
+        "id": "p_in",
+        "type": "power",
+        "signal": "vin.y",
+        "voltage": "vin.y",
+        "current": "iin.y",
+        "window": { "lastCycles": 2, "fundamentalHz": 50 },
+        "min": 9.5,
+        "max": 10.5,
+        "unit": "W"
+      },
+      {
+        "id": "pf",
+        "type": "powerFactor",
+        "signal": "vin.y",
+        "voltage": "vin.y",
+        "current": "iin.y",
+        "window": { "lastCycles": 2, "fundamentalHz": 50 },
+        "min": 0.98,
+        "max": 1.02
+      },
+      {
+        "id": "efficiency",
+        "type": "efficiency",
+        "signal": "vout.y",
+        "input": { "voltage": "vin.y", "current": "iin.y" },
+        "output": { "voltage": "vout.y", "current": "iout.y" },
+        "window": { "lastSeconds": 0.04 },
+        "min": 0.88,
+        "max": 0.92
+      },
+      {
+        "id": "efficiency_expr",
+        "type": "expression",
+        "expr": "mean(vout*iout) / mean(vin*iin)",
+        "window": { "lastCycles": 2, "fundamentalHz": 50 },
+        "min": 0.88,
+        "max": 0.92
+      },
+      {
+        "id": "phase",
+        "type": "phaseDifferenceDeg",
+        "signal": "vout.y",
+        "reference": "vin.y",
+        "fundamentalHz": 50,
+        "min": -1,
+        "max": 1
+      },
+      {
+        "id": "thd",
+        "type": "thd",
+        "signal": "vin.y",
+        "fundamentalHz": 50,
+        "maxOrder": 10,
+        "max": 1
+      },
+      {
+        "id": "h3",
+        "type": "harmonicContent",
+        "signal": "vin.y",
+        "fundamentalHz": 50,
+        "order": 3,
+        "max": 1
+      },
+      {
+        "id": "rms_ratio",
+        "type": "rmsRatio",
+        "signal": "vin.y",
+        "reference": "vout.y",
+        "window": { "lastSeconds": 0.04 },
+        "min": 1.1,
+        "max": 1.12
+      }
+    ]
+  }
+}

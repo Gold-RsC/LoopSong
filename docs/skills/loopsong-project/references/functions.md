@@ -213,6 +213,14 @@ module.exports = { init, bump, get }
 | `functionModules[].methods[]` 未列出但源码中存在的函数 | 仍可在 JS 内部通过 `this.other()` 或闭包调用，只是不能在画布上直接放置调用节点。                                                                                                                                                                                                                                                                                                                                                                                               |
 | `functionInstances[]`                                  | `{id, moduleId, initArgs}`；`id` 对应 `functionCall.params.instanceId`，`moduleId` 对应 `params.moduleId`；`initArgs` 按模块参数 id 覆盖默认值，用于创建 / 复位实例时自动调用 `init`，未提供的参数使用默认值。修改初始化参数后该实例会在下次调用时按新参数重新初始化（不重置仿真 tick），复位也会重新调用 init。                                                                                                                                                               |
 
+导入 / 编译期静态校验（基于 acorn AST，不执行源码）：
+
+- 源码语法错误会给出带行列位置的错误；
+- 校验 `module.exports = { ... }` / `module.exports.foo = ...` / 顶层 `return { ... }` 对象导出是否包含 `init`、全部 `methods[].name` 与 getter 方法；缺失导出报错；
+- `init` 声明参数数量必须等于 `module.params` 数量；每个方法声明参数数量必须等于 `methods[].inputs` 数量（存在剩余参数 `...args` 时跳过数量检查）；getter 声明参数数量 > 0 给警告；
+- getter 若在源码中直接 `return { ... }` 或箭头函数返回对象，字段未在返回对象键中出现时给**警告**（不阻塞运行，缺失字段运行时输出 0）；
+- 工厂函数导出等非对象形式给出警告并跳过导出 / 参数数量静态检查；内置 `builtin.*` 模块视为可信规范定义，不做重复静态检查。
+
 ### 7.3 旧 `userFunction` 兼容
 
 旧工程的 `type: "userFunction"` 块（`functionDefinition` + `bindings` 的 update/trigger/init/reset 模型）仍可加载运行，但新工程、内置库与 AI 生成应使用 `functionCall` + `functionModules` 的面向对象模型。

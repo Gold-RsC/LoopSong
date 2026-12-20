@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "meta": {
+    "name": "跨工况调整率示例",
+    "createdAt": "2026-12-20T00:00:00.000Z",
+    "updatedAt": "2026-12-20T00:00:00.000Z"
+  },
+  "global": {
+    "tickRate": 1000,
+    "mode": "realtime"
+  },
+  "signals": {
+    "Uo": "gain.y"
+  },
+  "blocks": [
+    {
+      "id": "src",
+      "type": "constant",
+      "name": "输入",
+      "position": { "x": 40, "y": 160 },
+      "params": { "value": 2 },
+      "constexpr": true
+    },
+    {
+      "id": "gain",
+      "type": "gain",
+      "name": "输出级",
+      "position": { "x": 300, "y": 160 },
+      "params": { "k": 4 }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "from": { "blockId": "src", "port": "v" },
+      "to": { "blockId": "gain", "port": "u" }
+    }
+  ],
+  "components": [],
+  "testbench": {
+    "name": "负载调整率验收",
+    "seconds": 0.005,
+    "scenarios": [
+      {
+        "id": "no_load",
+        "name": "空载",
+        "params": { "gain": { "k": 4 } }
+      },
+      {
+        "id": "full_load",
+        "name": "满载",
+        "params": { "gain": { "k": 3.6 } }
+      }
+    ],
+    "metrics": [
+      {
+        "id": "load_diff",
+        "type": "scenarioDifference",
+        "scenarioA": "full_load",
+        "scenarioB": "no_load",
+        "signal": "Uo",
+        "aggregate": "final",
+        "min": -0.9,
+        "max": -0.7
+      },
+      {
+        "id": "load_ratio",
+        "type": "scenarioRatio",
+        "scenarioA": "full_load",
+        "scenarioB": "no_load",
+        "signal": "Uo",
+        "aggregate": "final",
+        "min": 0.89,
+        "max": 0.91
+      },
+      {
+        "id": "load_regulation",
+        "type": "scenarioErrorPercent",
+        "scenarioA": "full_load",
+        "scenarioB": "no_load",
+        "signal": "Uo",
+        "aggregate": "final",
+        "relativeTo": "B",
+        "max": 12
+      }
+    ]
+  }
+}

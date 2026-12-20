@@ -18,6 +18,13 @@
 <目标项目>/.claude/skills/loopsong-project/references/validation.md
 <目标项目>/.claude/skills/loopsong-project/references/debugging.md
 <目标项目>/.claude/skills/loopsong-project/references/maintenance.md
+<目标项目>/.claude/skills/loopsong-project/examples/README.md
+<目标项目>/.claude/skills/loopsong-project/examples/control-flow-demo.json
+<目标项目>/.claude/skills/loopsong-project/examples/metrics-demo.json
+<目标项目>/.claude/skills/loopsong-project/examples/cross-scenario-demo.json
+<目标项目>/.claude/skills/loopsong-project/examples/events-demo.json
 ```
+
+`examples/` 提供 4 个可直接导入 / 命令行评估的完整示例工程与预期输出。
 
 复制整个 `loopsong-project` 目录即可直接使用。AI 会先读 `SKILL.md`，再按任务类型读取对应参考文件；如果目标项目包含 LoopSong 源码与 `npm run sim`，还可进行命令行校验与试跑。

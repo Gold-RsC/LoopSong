@@ -84,6 +84,7 @@
 - [ ] 可读性检查按 `presentation.mode` 分支执行：`compact`（默认）顶层没有 PI / QPR / 误差求和 / 控制滤波 / 限幅等控制内部块，反馈通过组件输入接入，任一层块数 ≤ 12 且闭环 ≤ 2；`control-flow` 关键控制链显式可见、关键块有 `role` / `comment`、控制区域有 `groups` 且通过 `group` 归属、关键信号有 `signals` 别名，不套用块数阈值与强制封装要求。
 - [ ] 常量源之外没有随意标记 constexpr；被 `__trigger` 门控的块、`functionCall`（含 getter）与 `probe` 不标记 constexpr。
 - [ ] 文件可被 JSON 解析，没有注释、尾逗号、NaN、Infinity。
+- [ ] 自定义函数对象源码通过静态校验：语法、`module.exports` 导出、`init` / 方法参数数量与 getter 字段一致（详见 `functions.md` §7.2）。
 - [ ] 每个块的 `position` 明确，节点不重叠、间距合理，组件输入接口在左、输出接口在右。
 - [ ] 已用 `npm run sim -- -p <工程.json> --audit-layout --quiet` 通过布局检查。
 - [ ] 已用 `npm run sim -- -p <工程.json> -n <本次运行的 tick 数> --quiet` 或浏览器导入验证过编译与运行。

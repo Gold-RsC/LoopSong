@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -7,6 +7,8 @@ import { hydrateBuiltinProject } from '../../src/components/hydrate'
 import { builtinComponents } from '../../src/components/presets'
 import { builtinFunctionModules } from '../../src/functions/builtinModules'
 import { compileProject } from '../../src/engine/compile'
+import { evaluateProject } from '../../src/engine/testbench'
+import { auditProjectLayout } from '../../src/layout/audit'
 import { decodeProject } from '../../src/schema/project'
 import { validateProject } from '../../src/schema/validate'
 
@@ -31,7 +33,7 @@ const guide = skillFiles.map((entry) => entry.content).join('\n\n')
 const jsonFences = [...guide.matchAll(/```json\r?\n([\s\S]*?)```/g)].map((match) => match[1])
 
 describe('AI 工程 Skill 规范', () => {
-  it('SKILL.md 导航覆盖全部 reference 文件', () => {
+  it('SKILL.md 导航覆盖全部 reference 文件，且 docs/skills/README.md 列出 tuning.md', () => {
     const referenceFiles = collectMarkdown(join(skillDir, 'references'))
       .map((entry) => entry.file.replace(/\\/g, '/'))
       .map((file) => file.slice(file.lastIndexOf('/') + 1))
@@ -39,6 +41,13 @@ describe('AI 工程 Skill 规范', () => {
     expect(referenceFiles.length).toBeGreaterThanOrEqual(8)
     for (const file of referenceFiles) {
       expect(skillEntry).toContain(`references/${file}`)
+    }
+    const skillsReadme = readFileSync(
+      fileURLToPath(new URL('../../docs/skills/README.md', import.meta.url)),
+      'utf8',
+    )
+    for (const file of referenceFiles) {
+      expect(skillsReadme).toContain(`references/${file}`)
     }
   })
 
@@ -74,6 +83,34 @@ describe('AI 工程 Skill 规范', () => {
       const { simulation, issues: compileIssues } = compileProject(hydrated)
       expect(compileIssues.filter((issue) => issue.severity === 'error')).toEqual([])
       expect(simulation).not.toBeNull()
+    }
+  })
+
+  it('Skill 示例工程可导入、校验、编译、通过布局审计与自身 testbench', () => {
+    const examplesDir = join(skillDir, 'examples')
+    const exampleFiles = existsSync(examplesDir)
+      ? readdirSync(examplesDir).filter((file) => file.endsWith('.json'))
+      : []
+    expect(exampleFiles.length).toBeGreaterThanOrEqual(4)
+    for (const file of exampleFiles) {
+      const raw = readFileSync(join(examplesDir, file), 'utf8')
+      const hydrated = hydrateBuiltinProject(decodeProject(raw))
+      const issues = validateProject(hydrated)
+      expect(
+        issues.filter((issue) => issue.severity === 'error'),
+        file,
+      ).toEqual([])
+      const { simulation, issues: compileIssues } = compileProject(hydrated)
+      expect(
+        compileIssues.filter((issue) => issue.severity === 'error'),
+        file,
+      ).toEqual([])
+      expect(simulation, file).not.toBeNull()
+      expect(auditProjectLayout(hydrated), file).toEqual([])
+      if (hydrated.testbench) {
+        const result = evaluateProject(hydrated, hydrated.testbench)
+        expect(result.passed, `${file}: ${JSON.stringify(result.violations)}`).toBe(true)
+      }
     }
   })
 })

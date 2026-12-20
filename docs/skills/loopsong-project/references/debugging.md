@@ -22,7 +22,7 @@
    - 优先使用 `npm run sim -- -p <工程.json> --audit-layout --quiet` 排除布局问题。
    - 运行 `npm run sim -- -p <工程.json> --seconds 2 --json <结果.json> --quiet` 验证可编译且无 NaN / Inf；需要看具体信号时加 `--signal <blockId.port>` 或 `--list-signals`，需要试参数时加 `--set path=value`（支持顶层参数、输入设定值、函数实例 `initArgs` 与组件内部块参数）。
    - 波形 / 数值异常时加 `--summary` 查看所选信号的 min/max/mean/rms/频率与首末值；需要定位具体块时加 `--trace <文件>`（可配 `--trace-tick <tick>`）查看执行顺序、冻结跳过原因、饱和 / 近零除事件与逐块输入输出。
-   - 工程定义了 `testbench` 时用 `--evaluate` 对照指标与违例，用 `--sweep` 批量扫描候选参数；完整语法见 [`tuning.md`](tuning.md)。
+   - 工程定义了 `testbench` 时用 `--evaluate` 对照指标与违例（`failureKind` 区分 metric / config / runtime），用 `--sweep` 批量扫描候选参数；用 `--at-tick` / `--at-seconds` / `--events` 复现动态工况；用 `--validate --json --quiet` / `--list-signals --json` / `--list-functions --json` / `--describe-block` 做机器可读检查；完整语法见 [`tuning.md`](tuning.md)。
    - 命令行固定在 `max` 模式下尽快推进；关注实时性、触发节奏或波形显示的问题仍应回到实际运行环境确认。
 
 4. **修改与返回**
