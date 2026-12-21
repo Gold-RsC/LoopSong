@@ -1804,13 +1804,20 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(card).toContainText('严判与松判')
   const orderStrictTask = card.locator('[data-testid="tutorial-task"]')
   await expect(orderStrictTask).not.toHaveClass(/is-done/)
+  await expect(card).toContainText('打开「工程设置」')
   await page.locator('.toolbar-project').click()
   const settingsDialog = page.getByRole('dialog', { name: '工程设置' })
   await expect(settingsDialog).toBeVisible()
+  // 打开工程设置后，教程应继续引导选择「严判」并点击「应用」
+  await expect(card).toContainText('工程设置已打开')
+  await expect(orderStrictTask).toContainText('选择「严判」')
+  await expect(orderStrictTask).toContainText('应用')
+  await expect(orderStrictTask).not.toHaveClass(/is-done/)
   await expect(settingsDialog.getByTestId('order-policy-loose')).toBeChecked()
   await settingsDialog.getByTestId('order-policy-strict').check()
   await settingsDialog.getByRole('button', { name: '应用', exact: true }).click()
   await expect(settingsDialog).toBeHidden()
+  await expect(card).toContainText('已选择「严判」并应用')
   await expect(orderStrictTask).toHaveClass(/is-done/)
 
   // 严判下删除顺序连线：诊断报并列可执行节点；撤销恢复连线后报错消失

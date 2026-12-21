@@ -13,6 +13,7 @@ import { useEngineStore } from '../store/engineStore'
 import { useLayoutStore } from '../store/layoutStore'
 import { useProjectStore } from '../store/projectStore'
 import { useTutorialStore } from '../store/tutorialStore'
+import { useUiStore } from '../store/uiStore'
 import { useViewStore, type LibraryTab } from '../store/viewStore'
 
 interface TutorialOverlayProps {
@@ -40,6 +41,7 @@ interface TutorialSnapshot {
   hasOrderLessonEdge: boolean
   orderLayerVisible: boolean
   orderPolicy: string
+  settingsDialogOpen: boolean
 }
 
 interface TutorialTask {
@@ -193,6 +195,7 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
   const showBoolLayer = useViewStore((state) => state.showBoolLayer)
   const showTriggerLayer = useViewStore((state) => state.showTriggerLayer)
   const showOrderLayer = useViewStore((state) => state.showOrderLayer)
+  const projectSettingsOpen = useUiStore((state) => state.projectSettingsOpen)
 
   const conditionBlock = project.blocks.find((block) => block.id === 'condition')
   const rawCondition = conditionBlock?.params.value
@@ -224,6 +227,7 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
     ),
     orderLayerVisible: showOrderLayer,
     orderPolicy: getOrderPolicy(project),
+    settingsDialogOpen: projectSettingsOpen,
   }
 
   const chapters: TutorialChapter[] = [
@@ -711,24 +715,46 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           id: 'order-strict',
           title: '严判与松判：执行顺序确定性',
           lesson: 'order',
-          target: '.toolbar-project',
-          body: (
-            <>
+          target:
+            snapshot.orderPolicy === 'strict' && !snapshot.settingsDialogOpen
+              ? undefined
+              : snapshot.settingsDialogOpen
+                ? '[data-testid="order-policy-strict"]'
+                : '.toolbar-project',
+          body:
+            snapshot.orderPolicy === 'strict' && !snapshot.settingsDialogOpen ? (
+              <>
+                <p className="tutorial-lead">
+                  已选择「严判」并应用：本工程已补齐 bump → peek 顺序约束，因此严判通过。
+                </p>
+                <p className="tutorial-lead">
+                  接下来可以点击选中顺序连线后按 Delete 删除它，观察诊断中的「严判失败」歧义报错，再按
+                  Ctrl+Z 撤销删除恢复连线，报错随之消失。
+                </p>
+              </>
+            ) : snapshot.settingsDialogOpen ? (
+              <>
+                <p className="tutorial-lead">
+                  工程设置已打开：在「执行顺序判定」中选择 <b>严判</b>，再点击底部 <b>应用</b>。
+                </p>
+                <p className="tutorial-lead">
+                  松判（默认）不要求唯一执行顺序，保留建模自由度；严判要求有效依赖产生唯一拓扑序，存在并列可执行节点会报错并提示补最少量顺序连线。
+                </p>
+              </>
+            ) : (
               <p className="tutorial-lead">
-                点击顶部工程名打开「工程设置」，在「执行顺序判定」中切换：
-                松判（默认）不要求唯一执行顺序，保留建模自由度；严判要求有效依赖产生唯一拓扑序，存在并列可执行节点会报错并提示补最少量顺序连线。
+                点击顶部工程名打开「工程设置」；打开后教程会继续指示在「执行顺序判定」中选择严判并应用。
               </p>
-              <p className="tutorial-lead">
-                切到严判并应用后，本工程已补齐 bump → peek 顺序约束，因此严判通过。可以点击选中顺序连线后按
-                Delete 删除它，观察诊断中的「严判失败」歧义报错，再按 Ctrl+Z
-                撤销删除恢复连线，报错随之消失。
-              </p>
-            </>
-          ),
+            ),
           task: {
             id: 'order-policy-strict',
-            label: '在工程设置中把执行顺序判定切换为「严判」并应用。',
-            isDone: (value) => value.orderPolicy === 'strict',
+            label:
+              snapshot.orderPolicy === 'strict' && !snapshot.settingsDialogOpen
+                ? '严判已应用，继续体验后面的顺序连线诊断。'
+                : snapshot.settingsDialogOpen
+                  ? '在弹窗的「执行顺序判定」选择「严判」，再点击底部「应用」。'
+                  : '点击顶部工程名打开「工程设置」。',
+            isDone: (value) => value.orderPolicy === 'strict' && !value.settingsDialogOpen,
           },
         },
         {
@@ -896,6 +922,13 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
         const debugBar = document.querySelector<HTMLElement>('.canvas-debug-bar')
         if (debugBar) {
           const bounds = debugBar.getBoundingClientRect()
+          if (bounds.width > 0 && bounds.height > 0) {
+            nextObstacles.push(toRect(bounds))
+          }
+        }
+        const modal = document.querySelector<HTMLElement>('.modal[role="dialog"]')
+        if (modal) {
+          const bounds = modal.getBoundingClientRect()
           if (bounds.width > 0 && bounds.height > 0) {
             nextObstacles.push(toRect(bounds))
           }

@@ -11,6 +11,9 @@ export interface Notice {
 
 interface UiState {
   notices: Notice[]
+  /** 工程设置弹窗是否打开（供新手教程等引导逻辑感知）。 */
+  projectSettingsOpen: boolean
+  setProjectSettingsOpen: (open: boolean) => void
   pushNotice: (message: string, level?: NoticeLevel) => void
   pushNoticeLines: (messages: string[], level?: NoticeLevel) => void
   dismissNotice: (id: string) => void
@@ -20,6 +23,14 @@ const NOTICE_LIMIT = 5
 
 export const useUiStore = create<UiState>()((set) => ({
   notices: [],
+  projectSettingsOpen: false,
+
+  setProjectSettingsOpen: (open) => {
+    if (useUiStore.getState().projectSettingsOpen === open) {
+      return
+    }
+    set({ projectSettingsOpen: open })
+  },
 
   pushNotice: (message, level = 'info') => {
     set((state) => ({

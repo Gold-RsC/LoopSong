@@ -66,6 +66,10 @@ function formatDraftTime(timestamp: number): string {
 export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const setProjectSettingsOpen = useUiStore((state) => state.setProjectSettingsOpen)
+  useEffect(() => {
+    setProjectSettingsOpen(settingsOpen)
+  }, [setProjectSettingsOpen, settingsOpen])
   const [systemSettingsOpen, setSystemSettingsOpen] = useState(false)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [examplesOpen, setExamplesOpen] = useState(false)
