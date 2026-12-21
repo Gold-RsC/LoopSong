@@ -110,7 +110,7 @@ export const CHECK_ORDER_HELP = `check order — 执行顺序与严判 / 松判�
   npm run sim -- check order -p <工程.json> [选项]
 
 检查工程顶层与各自定义组件定义图的顺序连线（orderEdges）以及执行顺序确定性：
-  - 结构校验：顺序连线端点存在且同图、可执行、非自环 / 重复、无含顺序边的环
+  - 结构校验：顺序连线端点存在且同图（所有图内节点均可作为端点，组件实例按内部全部块复合排序）、非自环 / 重复、无含顺序边的环
   - constexpr 节点按执行阶段处理：constexpr ↔ constexpr 允许，constexpr → 逐拍节点
     冗余提示，逐拍节点 → 已折叠 constexpr 报错
   - 松判（默认）：只报结构错误与冗余提示，不要求唯一拓扑序

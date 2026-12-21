@@ -43,9 +43,9 @@ npm run sim -- check order -p project.json --strict --quiet
 
 检查内容（工程顶层图 + 每个非内置组件定义图分别检查）：
 
-1. 顺序连线结构校验：`id` 重复、端点缺失、自环、重复 `from → to`、非法端点（组件实例 / `scope` / `probe` / 组件接口与参数块）、端点跨图、含顺序边的环；`constexpr` 端点按阶段检查：`constexpr ↔ constexpr` 允许并参与常量阶段排序；`constexpr → 调度节点` 给冗余提醒不阻断；`调度节点 → 已折叠 constexpr` 报错；
+1. 顺序连线结构校验：`id` 重复、端点缺失（端点必须位于同一张图，所有图内节点——含组件实例、`scope`、`probe`、组件接口 / 参数块——均可作为端点；组件实例作为复合端点展开为内部全部块整体排序）、自环、重复 `from → to`、含顺序边的环；`constexpr` 端点按阶段检查：`constexpr ↔ constexpr` 允许并参与常量阶段排序；`constexpr → 调度节点` 给冗余提醒不阻断；`调度节点 → 已折叠 constexpr` 报错；
 2. 冗余提醒（warning）：已有数据 / 触发 / 其他顺序依赖推出 `from → to` 时提示可删除，不阻断；
-3. 按最终判定模式：`loose` 只报结构错误与冗余提醒；`strict` 额外对 constexpr 阶段与逐拍调度阶段分别做 Kahn 唯一性检查（组件实例在父图中作为复合节点参与），存在 >1 零入度候选节点报 `order-ambiguous` error。
+3. 按最终判定模式：`loose` 只报结构错误与冗余提醒；`strict` 额外对 constexpr 阶段与逐拍调度阶段分别做 Kahn 唯一性检查（图内全部节点含组件实例、观测 / 接口块均参与；组件实例在父图中作为复合节点），存在 >1 零入度候选节点报 `order-ambiguous` error。
 
 输出 JSON 结构：
 

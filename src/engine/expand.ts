@@ -157,14 +157,6 @@ function expandGraph(
   const componentInstances = new Map<string, ComponentInstanceInfo>()
   const componentTriggers: ExpandedComponentTrigger[] = []
   const orderingDeps: ExpandedOrderingDep[] = []
-  for (const edge of orderEdges) {
-    if (edge.from !== edge.to) {
-      orderingDeps.push({
-        sourceId: `${context.prefix}${edge.from}`,
-        targetId: `${context.prefix}${edge.to}`,
-      })
-    }
-  }
   const componentList = Array.from(context.components.values())
   const triggeredIds = new Set(
     connections
@@ -404,6 +396,41 @@ function expandGraph(
     }
     for (const innerBlock of instance.inner.blocks) {
       orderingDeps.push({ sourceId: innerBlock.id, targetId: instance.instanceId })
+    }
+  }
+
+  // 顺序连线：普通节点直接映射到运行时块；组件实例作为复合端点展开为
+  // 其内部全部已展开块（含触发完成节点），保证整体先于 / 后于对端节点。
+  const endpointRuntimeIds = (localId: string): string[] => {
+    const block = blocksById.get(localId)
+    if (!block) {
+      return []
+    }
+    if (block.type === COMPONENT_BLOCK_TYPE) {
+      const instance = componentInstances.get(localId)
+      if (!instance) {
+        return []
+      }
+      const ids = instance.inner.blocks.map((entry) => entry.id)
+      if (instance.triggered) {
+        ids.push(instance.instanceId)
+      }
+      return ids
+    }
+    return [`${context.prefix}${localId}`]
+  }
+  for (const edge of orderEdges) {
+    if (edge.from === edge.to) {
+      continue
+    }
+    const sources = endpointRuntimeIds(edge.from)
+    const targets = endpointRuntimeIds(edge.to)
+    for (const sourceId of sources) {
+      for (const targetId of targets) {
+        if (sourceId !== targetId) {
+          orderingDeps.push({ sourceId, targetId })
+        }
+      }
     }
   }
 

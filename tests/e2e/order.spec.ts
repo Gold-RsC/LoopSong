@@ -125,7 +125,6 @@ test.describe('顺序连线与严判 / 松判', () => {
     await inspector.getByLabel('顺序约束目标').selectOption('b')
     await inspector.getByRole('button', { name: '添加顺序约束', exact: true }).click()
     await expect(page.locator('.flow-edge-order')).toHaveCount(1)
-    await expect(page.locator('.order-edge-label')).toHaveText('先 → 后')
     await expect(page.locator('.canvas-statusbar')).toContainText('顺序 1')
     const orderPath = page.locator('.flow-edge-order-path')
     await expect(orderPath).toHaveAttribute('marker-end', "url('#flow-order-arrow')")
@@ -181,7 +180,6 @@ test.describe('顺序连线与严判 / 松判', () => {
     await expect(page.locator('.react-flow__node')).toHaveCount(0)
     await page.locator('[data-testid="project-file-input"]').setInputFiles(savedPath)
     await expect(page.locator('.flow-edge-order')).toHaveCount(1)
-    await expect(page.locator('.order-edge-label')).toHaveText('先 → 后')
   })
 
   test('严判歧义诊断、补顺序连线消除错误、切换松判并保存 orderPolicy', async ({ page }, testInfo) => {
@@ -297,9 +295,14 @@ test.describe('顺序连线与严判 / 松判', () => {
     }
     await loadProject(page, project)
     await expect(page.locator('.flow-node[data-block-id="inst"]')).toHaveClass(/flow-node-flat/)
+    await expect(
+      page.locator('.flow-node[data-block-id="inst"] .flow-order-handle-out'),
+    ).toHaveCount(1)
+    await expect(
+      page.locator('.flow-node[data-block-id="inst"] .flow-order-handle-in'),
+    ).toHaveCount(1)
     await expect(page.locator('.flow-node[data-block-id="inst::inner-a"]')).toBeVisible()
     await expect(page.locator('.flow-edge-order')).toHaveCount(1)
-    await expect(page.locator('.order-edge-label')).toHaveText('先 → 后')
     await expect(page.locator('.status-issues')).toHaveCount(0)
 
     const edgeSelector = '.react-flow__edge[data-id="order:inst::ord_inner"]'

@@ -38,6 +38,6 @@
 - **触发环报错**：`__trigger` / `__done` / 触发信号参与的有向环会被拒绝；跨作用域条件改用 bool 标志 + 逻辑运算 + `triggerOut` 解耦。
 - **严判失败（存在并列可执行节点）**：`check order --policy strict --json` 的 `graphs[].phases[].ambiguities[].ready` 给出同一阶段同时就绪的候选节点；只给确实需要语义先后的节点对补最少量 `orderEdges`（`from` 先于 `to`），再跑 `check order --policy strict` 与 `check validate` 确认返回 0。不要为了过严判把所有节点两两连起来，也不要擅自把 `orderPolicy` 从 `strict` 改成 `loose`；如果用户明确同意松判或 v1 跨组件边界无法消除歧义，说明原因并保留用户决定。
 - **顺序约束报环**：含顺序边的有向环（与数据 / 触发 / 其他顺序边组成）必须删除或反向冲突边；纯数据 / bool 反馈环不需要顺序线，直接连接由引擎延迟一拍。若只是已有依赖能确定先后，删除冗余 `orderEdges` 即可（`order-redundant` warning 不阻断但应清理）。
-- **顺序连线看似不生效**：确认 `from` / `to` 在同一张图内、端点不是组件实例 / 示波器 / 数显笔 / 接口块；若经由组件边界需改在组件定义内部添加 `orderEdges`；检查是否有 `__trigger` 冻结（顺序线不传播冻结，但被冻结节点自身会跳过）；检查目标是否已实际折叠为 `constexpr`（`逐拍 → constexpr` 会报错）。可用 `sim trace` / `check order` 的 `graphs[].phases[].order` 确认调度顺序。
+- **顺序连线看似不生效**：确认 `from` / `to` 位于同一张图；组件实例作为端点会展开为内部全部块整体先于 / 后于对端节点，跨组件边界需改在组件定义内部添加 `orderEdges`；检查是否有 `__trigger` 冻结（顺序线不传播冻结，但被冻结节点自身会跳过）；检查目标是否已实际折叠为 `constexpr`（`逐拍 → constexpr` 会报错）。可用 `sim trace` / `check order` 的 `graphs[].phases[].order` 确认调度顺序。
 - **布局审计失败**：调整节点坐标使节点不重叠、组件输入在左 / 输出在右，并留出走线空间；不要通过修改拓扑规避布局问题。
 - **只读约束**：不要为了让工程跑起来而修改内置组件 / 函数对象本身或把内置定义另存到本地库。

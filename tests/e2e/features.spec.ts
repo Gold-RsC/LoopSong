@@ -1736,6 +1736,12 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(orderLayerButton).toHaveAttribute('aria-pressed', 'true')
   await expect(bumpNode.locator('.flow-order-handle-out')).toHaveCount(1)
   await expect(peekNode.locator('.flow-order-handle-in')).toHaveCount(1)
+  await expect(page.locator('.flow-node[data-block-id="probe"] .flow-order-handle-in')).toHaveCount(
+    1,
+  )
+  await expect(page.locator('.flow-node[data-block-id="probe"] .flow-order-handle-out')).toHaveCount(
+    1,
+  )
   const orderLayerTask = card.locator('[data-testid="tutorial-task"]')
   await expect(orderLayerTask).not.toHaveClass(/is-done/)
   await orderLayerButton.click()
@@ -1776,7 +1782,6 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   )
   await page.mouse.up()
   await expect(page.locator('.flow-edge-order')).toHaveCount(1)
-  await expect(page.locator('.order-edge-label')).toHaveText('先 → 后')
   await expect(orderDrawTask).toHaveClass(/is-done/)
 
   await nextStep()

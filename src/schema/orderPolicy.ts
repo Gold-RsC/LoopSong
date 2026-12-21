@@ -1,11 +1,5 @@
-import { isForcedConstexprType, PROBE_BLOCK_TYPE } from '../blocks/catalog'
-import {
-  COMPONENT_BLOCK_TYPE,
-  COMPONENT_INPUT_TYPE,
-  COMPONENT_OUTPUT_TYPE,
-  COMPONENT_PARAM_TYPE,
-  COMPONENT_TRIGGER_PORT_ID,
-} from '../components/definitions'
+import { isForcedConstexprType } from '../blocks/catalog'
+import { COMPONENT_TRIGGER_PORT_ID } from '../components/definitions'
 import { analyzeConstantBlocks } from '../engine/constexpr'
 import {
   getOrderEdges,
@@ -69,35 +63,14 @@ interface PrecedenceEdge {
   orderEdgeId?: string
 }
 
-const NON_ORDERABLE_TYPES = new Set<string>([
-  COMPONENT_BLOCK_TYPE,
-  COMPONENT_INPUT_TYPE,
-  COMPONENT_OUTPUT_TYPE,
-  COMPONENT_PARAM_TYPE,
-  'scope',
-  PROBE_BLOCK_TYPE,
-])
-
-/** stage 调度中不产生实际计算语义的块：仅接口 / 观测块，不参与严格唯一性判定。 */
-const NON_PHASE_TYPES = new Set<string>([
-  COMPONENT_INPUT_TYPE,
-  COMPONENT_OUTPUT_TYPE,
-  COMPONENT_PARAM_TYPE,
-  'scope',
-  PROBE_BLOCK_TYPE,
-])
+/** 所有图内节点（含组件实例、示波器、数显笔与组件接口 / 参数块）均可作为顺序约束端点。 */
+export function isOrderableBlockType(type: string): boolean {
+  return type.length > 0
+}
 
 export const ORDER_SOURCE_HANDLE = '__order_out'
 export const ORDER_TARGET_HANDLE = '__order_in'
 export const ORDER_EDGE_UI_PREFIX = 'order:'
-
-export function isOrderableBlockType(type: string): boolean {
-  return !NON_ORDERABLE_TYPES.has(type)
-}
-
-function isPhaseBlockType(type: string): boolean {
-  return !NON_PHASE_TYPES.has(type)
-}
 
 function blockLabel(block: BlockInstance | undefined, id: string): string {
   return block ? `${block.name}（${block.id}）` : `「${id}」`
@@ -393,23 +366,10 @@ function analyzeGraph(input: GraphInput): OrderGraphReport {
       continue
     }
     seenPairs.add(pairKey)
-    if (NON_ORDERABLE_TYPES.has(fromBlock.type) || NON_ORDERABLE_TYPES.has(toBlock.type)) {
-      const bad = NON_ORDERABLE_TYPES.has(fromBlock.type) ? fromBlock : toBlock
-      push({
-        severity: 'error',
-        code: 'order-endpoint-unsupported',
-        orderEdgeId: edge.id,
-        blockIds: [bad.id],
-        message: `顺序连线 ${edge.id} 的端点 ${blockLabel(bad, bad.id)} 不支持顺序约束`,
-      })
-      continue
-    }
     validEdges.push(edge)
   }
 
-  const phaseIds = new Set(
-    blocks.filter((block) => isPhaseBlockType(block.type)).map((block) => block.id),
-  )
+  const phaseIds = new Set(blocks.map((block) => block.id))
   const folded = phaseConstexprIds(blocks, connections, components)
   const constexprIds = new Set(
     [...folded].filter((id) => phaseIds.has(id)),
@@ -653,9 +613,6 @@ export function checkOrderEdgeCandidate(
   if (!fromBlock || !toBlock) {
     return '顺序约束的端点元件不存在'
   }
-  if (!isOrderableBlockType(fromBlock.type) || !isOrderableBlockType(toBlock.type)) {
-    return '组件实例、示波器、数显笔与组件接口块不支持顺序约束'
-  }
   if (orderEdges.some((edge) => edge.from === fromId && edge.to === toId)) {
     return '这两个节点之间已存在相同方向的顺序约束'
   }
@@ -669,9 +626,7 @@ export function checkOrderEdgeCandidate(
     return null
   }
   const phaseIds = new Set(
-    blocks
-      .filter((block) => isPhaseBlockType(block.type) && folded.has(block.id) === fromFolded)
-      .map((block) => block.id),
+    blocks.filter((block) => folded.has(block.id) === fromFolded).map((block) => block.id),
   )
   phaseIds.add(fromId)
   phaseIds.add(toId)

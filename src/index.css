@@ -6870,18 +6870,7 @@ button.function-hook:disabled {
   stroke-width: 2;
 }
 
-.order-edge-label {
-  position: absolute;
-  pointer-events: none;
-  padding: 0 5px;
-  border: 1px solid rgba(148, 163, 184, 0.45);
-  border-radius: 4px;
-  background: var(--bg-elevated);
-  color: #94a3b8;
-  font-size: 9px;
-  line-height: 14px;
-  white-space: nowrap;
-}
+
 
 .flow-layer-swatch-order {
   border-top: 2px dashed #94a3b8;
@@ -6889,7 +6878,6 @@ button.function-hook:disabled {
 
 .canvas-hide-order-layer .flow-edge-order,
 .canvas-hide-order-layer .flow-edge-order-path,
-.canvas-hide-order-layer .order-edge-label,
 .canvas-hide-order-layer .flow-order-handle {
   display: none;
 }

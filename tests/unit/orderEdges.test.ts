@@ -301,8 +301,84 @@ describe('顺序连线（order edge）语义', () => {
   })
 })
 
+describe('所有图内节点均可作为顺序端点', () => {
+  it('示波器与数显笔也可作为顺序端点并展开为 orderingDeps', () => {
+    const project = projectWith(
+      [
+        block('a', 'gain', { k: 2 }, { inputValues: { u: 1 } }),
+        block('b', 'gain', { k: 3 }, { inputValues: { u: 1 } }),
+        block('scope', 'scope', {}),
+        block('probe', 'probe', { decimals: 3 }, { inputValues: { u: 1 } }),
+      ],
+      [],
+      {
+        orderEdges: [
+          orderEdge('ord_as', 'a', 'scope'),
+          orderEdge('ord_bp', 'b', 'probe'),
+        ],
+      },
+    )
+    expect(errorsOf(project)).toEqual([])
+    const expanded = expandProject(project)
+    expect(expanded.orderingDeps).toEqual(
+      expect.arrayContaining([
+        { sourceId: 'a', targetId: 'scope' },
+        { sourceId: 'b', targetId: 'probe' },
+      ]),
+    )
+  })
+})
+
+describe('组件实例复合顺序端点', () => {
+  it('组件实例作为顺序端点时展开为内部全部块与外部节点的顺序约束', () => {
+    const component: ComponentDefinition = {
+      id: 'composite-order',
+      name: '复合顺序组件',
+      description: '',
+      inputs: [],
+      outputs: [],
+      params: [],
+      blocks: [
+        block('a', 'gain', { k: 2 }, { inputValues: { u: 1 } }),
+        block('b', 'gain', { k: 3 }, { inputValues: { u: 1 } }),
+      ],
+      connections: [],
+    }
+    const project = projectWith(
+      [
+        block('inst', 'component', { componentId: component.id }),
+        block('x', 'gain', { k: 1 }, { inputValues: { u: 1 } }),
+      ],
+      [],
+      {
+        components: [component],
+        orderEdges: [orderEdge('ord_inst_x', 'inst', 'x')],
+      },
+    )
+    expect(errorsOf(project)).toEqual([])
+    const expanded = expandProject(project)
+    expect(expanded.orderingDeps).toEqual(
+      expect.arrayContaining([
+        { sourceId: 'inst::a', targetId: 'x' },
+        { sourceId: 'inst::b', targetId: 'x' },
+      ]),
+    )
+    const simulation = compile(project)
+    const order: string[] = []
+    for (let index = 0; index < 3; index += 1) {
+      const step = simulation.debugStep()
+      if (step) {
+        order.push(step.blockId)
+      }
+    }
+    expect(order).toHaveLength(3)
+    expect(order[2]).toBe('x')
+    expect(order.slice(0, 2).sort()).toEqual(['inst::a', 'inst::b'])
+  })
+})
+
 describe('顺序连线校验与 constexpr 阶段', () => {
-  it('校验自环、重复、重复 id、缺失端点与非法端点', () => {
+  it('校验自环、重复、重复 id 与缺失端点，并允许所有图内节点作为端点', () => {
     const component: ComponentDefinition = {
       id: 'c1',
       name: '组件',
@@ -337,8 +413,9 @@ describe('顺序连线校验与 constexpr 阶段', () => {
     expect(hasCode(issues, 'order-duplicate-edge')).toBe(true)
     expect(hasCode(issues, 'order-duplicate-id')).toBe(true)
     expect(hasCode(issues, 'order-endpoint-missing')).toBe(true)
-    expect(hasCode(issues, 'order-endpoint-unsupported')).toBe(true)
+    expect(hasCode(issues, 'order-endpoint-unsupported')).toBe(false)
     expect(checkOrderEdgeCandidate(project.blocks, [], [], [], 'a', 'a')).toContain('自身')
+    expect(checkOrderEdgeCandidate(project.blocks, [], [], [], 'scope', 'a')).toBeNull()
   })
 
   it('含顺序边的环报错，候选连线预检拒绝成环；纯数据反馈环不受影响', () => {
