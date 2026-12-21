@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { componentDefinitionSchema, type ComponentDefinition } from '../schema/project'
+import {
+  componentDefinitionSchema,
+  type ComponentDefinition,
+  type FunctionModuleDefinition,
+} from '../schema/project'
+import { isLibraryBundleRaw, parseLibraryBundleObject } from '../schema/libraryBundle'
 import { collectComponentDependencies } from './definitions'
 
 const STORAGE_KEY = 'loopsong.component-library.v1'
@@ -168,8 +173,18 @@ export function parseComponentLibraryPackage(text: string): {
   id?: string
   name: string
   components: ComponentDefinition[]
+  functions?: FunctionModuleDefinition[]
 } {
   const raw: unknown = JSON.parse(text)
+  if (isLibraryBundleRaw(raw)) {
+    const bundle = parseLibraryBundleObject(raw)
+    return {
+      id: bundle.id,
+      name: bundle.name,
+      components: bundle.components,
+      functions: bundle.functions,
+    }
+  }
   const library = componentLibraryPackageSchema.safeParse(raw)
   if (library.success) {
     return {

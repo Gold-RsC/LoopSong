@@ -23,6 +23,7 @@ interface ToolbarProps {
   onLoad: () => void
   onNew: () => void
   onExportReport: () => void
+  onExportLibrary: () => void
   onOpenRecent: (id: string) => void
   onOpenDraftRecovery: () => void
   onClearRecent: () => void
@@ -40,6 +41,7 @@ export default function Toolbar({
   onLoad,
   onNew,
   onExportReport,
+  onExportLibrary,
   onOpenRecent,
   onOpenDraftRecovery,
   onClearRecent,
@@ -178,25 +180,27 @@ export default function Toolbar({
   ]
   if (recentProjects.length > 0) {
     fileMenuItems.push({
-      key: 'recent-heading',
+      key: 'recent',
       label: '最近工程',
-      heading: true,
-      separatorBefore: true,
+      children: [
+        ...recentProjects.slice(0, 8).map((entry) => ({
+          key: `recent-${entry.id}`,
+          label: `${entry.name} · ${recentTimeLabel(entry.lastOpenedAt)}`,
+          onSelect: () => onOpenRecent(entry.id),
+        })),
+        {
+          key: 'recent-clear',
+          label: '清除最近记录',
+          separatorBefore: true,
+          onSelect: onClearRecent,
+        },
+      ],
     })
-    for (const entry of recentProjects.slice(0, 8)) {
-      fileMenuItems.push({
-        key: `recent-${entry.id}`,
-        label: `${entry.name} · ${recentTimeLabel(entry.lastOpenedAt)}`,
-        onSelect: () => onOpenRecent(entry.id),
-      })
-    }
-    fileMenuItems.push({ key: 'recent-clear', label: '清除最近记录', onSelect: onClearRecent })
   }
   if (activeDraft || backups.length > 0) {
     fileMenuItems.push({
       key: 'draft-recovery',
       label: '恢复草稿与备份…',
-      separatorBefore: recentProjects.length === 0,
       onSelect: onOpenDraftRecovery,
     })
   }
@@ -205,6 +209,7 @@ export default function Toolbar({
       key: 'save',
       label: '保存',
       shortcut: 'Ctrl+S',
+      separatorBefore: true,
       disabled: saveStatus === 'saving',
       onSelect: onSave,
     },
@@ -220,6 +225,11 @@ export default function Toolbar({
       label: '导出工程报告 (Markdown)',
       separatorBefore: true,
       onSelect: onExportReport,
+    },
+    {
+      key: 'export-library',
+      label: '导出组件与函数库…',
+      onSelect: onExportLibrary,
     },
     {
       key: 'examples',

@@ -552,9 +552,14 @@ test.describe('工程文件机制 P1', () => {
     await expect(page.locator('.react-flow__node')).toHaveCount(2)
     await page.waitForTimeout(200)
 
+    // 文件菜单最近工程默认折叠，点击后展开
     await page.getByRole('button', { name: '文件', exact: true }).click()
-    const recentHeading = page.locator('.toolbar-menu-heading')
-    await expect(recentHeading).toHaveText('最近工程')
+    const recentToggle = page.getByRole('menuitem', { name: '最近工程', exact: true })
+    await expect(recentToggle).toBeVisible()
+    await expect(recentToggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.getByRole('menuitem', { name: /第一个工程|第二个工程/ })).toHaveCount(0)
+    await recentToggle.click()
+    await expect(recentToggle).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByRole('menuitem', { name: /第一个工程/ })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: /第二个工程/ })).toBeVisible()
     await page.keyboard.press('Escape')
@@ -577,17 +582,19 @@ test.describe('工程文件机制 P1', () => {
     await expect(page.locator('.toolbar-project-name')).toHaveText('第一个工程')
     await expect(page.locator('.notice-bar')).toContainText('已从本地副本打开')
 
-    // 未保存时打开最近工程走守卫
+    // 未保存时从最近工程打开走守卫
     await page.locator('.flow-node[data-block-id="gain"] .flow-node-title').click()
     await page.keyboard.press('Control+d')
     await expect(page.locator('.react-flow__node')).toHaveCount(3)
     await page.getByRole('button', { name: '文件', exact: true }).click()
+    await page.getByRole('menuitem', { name: '最近工程', exact: true }).click()
     await page.getByRole('menuitem', { name: /第二个工程/ }).click()
     const guard = page.getByTestId('unsaved-dialog')
     await expect(guard).toBeVisible()
     await guard.getByRole('button', { name: '取消', exact: true }).click()
     await expect(page.locator('.react-flow__node')).toHaveCount(3)
     await page.getByRole('button', { name: '文件', exact: true }).click()
+    await page.getByRole('menuitem', { name: '最近工程', exact: true }).click()
     await page.getByRole('menuitem', { name: /第二个工程/ }).click()
     await page
       .getByTestId('unsaved-dialog')
@@ -597,10 +604,10 @@ test.describe('工程文件机制 P1', () => {
     await expect(page.locator('.toolbar-project-name')).toHaveText('第二个工程')
     await expect(page.locator('.toolbar-project-dirty')).toHaveCount(0)
 
-    // 刷新后最近记录保留在 IndexedDB
+    // 刷新后最近记录保留在 IndexedDB，文件菜单可展开并打开
     await page.reload()
     await page.getByRole('button', { name: '文件', exact: true }).click()
-    await expect(page.locator('.toolbar-menu-heading')).toHaveText('最近工程')
+    await page.getByRole('menuitem', { name: '最近工程', exact: true }).click()
     await expect(page.getByRole('menuitem', { name: /第一个工程/ })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: /第二个工程/ })).toBeVisible()
     await page.getByRole('menuitem', { name: /第一个工程/ }).click()
@@ -609,6 +616,19 @@ test.describe('工程文件机制 P1', () => {
     await page.keyboard.press('Control+d')
     await expect(page.locator('.react-flow__node')).toHaveCount(3)
     await page.waitForTimeout(1400)
+
+    // 最近工程与恢复草稿与备份相邻放在打开工程区域
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    const recentEntry = page.getByRole('menuitem', { name: '最近工程', exact: true })
+    const draftRecoveryEntry = page.getByRole('menuitem', { name: '恢复草稿与备份…', exact: true })
+    await expect(recentEntry).toBeVisible()
+    await expect(draftRecoveryEntry).toBeVisible()
+    const recentEntryBox = await recentEntry.boundingBox()
+    const draftRecoveryBox = await draftRecoveryEntry.boundingBox()
+    expect(recentEntryBox).not.toBeNull()
+    expect(draftRecoveryBox).not.toBeNull()
+    expect(draftRecoveryBox!.y).toBeGreaterThan(recentEntryBox!.y)
+    await page.keyboard.press('Escape')
 
     // 系统设置：自动草稿开关、本地数据摘要与清除确认
     await page.getByRole('button', { name: '设置', exact: true }).click()
@@ -637,6 +657,7 @@ test.describe('工程文件机制 P1', () => {
     await expect(settingsAgain.getByTestId('local-data-summary')).not.toContainText('有当前草稿')
     await settingsAgain.getByRole('button', { name: '关闭', exact: true }).click()
     await page.getByRole('button', { name: '文件', exact: true }).click()
+    await expect(page.getByRole('menuitem', { name: '最近工程', exact: true })).toHaveCount(0)
     await expect(page.getByRole('menuitem', { name: /第一个工程/ })).toHaveCount(0)
   })
 

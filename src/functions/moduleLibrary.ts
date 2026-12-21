@@ -4,8 +4,10 @@ import {
   functionModuleSchema,
   type FunctionMethodDefinition,
   type FunctionModuleDefinition,
+  type ComponentDefinition,
   type ComponentParam,
 } from '../schema/project'
+import { isLibraryBundleRaw, parseLibraryBundleObject } from '../schema/libraryBundle'
 
 const STORAGE_KEY = 'loopsong.function-modules.v1'
 export const FUNCTION_MODULES_CHANGED_EVENT = 'loopsong-function-modules-changed'
@@ -266,8 +268,18 @@ export function parseFunctionModulePackage(text: string): {
   id?: string
   name: string
   modules: FunctionModuleDefinition[]
+  components?: ComponentDefinition[]
 } {
   const raw: unknown = JSON.parse(text)
+  if (isLibraryBundleRaw(raw)) {
+    const bundle = parseLibraryBundleObject(raw)
+    return {
+      id: bundle.id,
+      name: bundle.name,
+      modules: bundle.functions,
+      components: bundle.components,
+    }
+  }
   const library = moduleLibraryPackageSchema.safeParse(raw)
   if (library.success) {
     return {

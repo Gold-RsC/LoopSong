@@ -10,15 +10,14 @@ import {
   parseFunctionModulePackage,
   removeLocalFunctionModule,
   removeLocalFunctionModuleLibrary,
-  upsertLocalFunctionModule,
 } from '../functions/moduleLibrary'
 import type { FunctionModuleDefinition } from '../schema/project'
-import { createId, toSnakeCaseId, uniqueSemanticId } from '../lib/id'
-import { readFileAsText, sanitizeFileName, saveTextFile } from '../store/persistence'
+import { readFileAsText } from '../store/persistence'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { useViewStore } from '../store/viewStore'
+import { importLibraryPackage } from './libraryImport'
 import { LIBRARY_SOURCE_SECTIONS, mergeLibrarySource, type LibrarySource } from './librarySources'
 import { usePlacementContext } from './placement'
 import FunctionModuleDialog from './FunctionModuleDialog'
@@ -253,78 +252,17 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
     pushNotice(`已删除函数库「${group.name}」`, 'info')
   }
 
-  const handleExport = async (group: FunctionLibraryGroup) => {
-    const libraryModules = moduleEntries
-      .filter((entry) => (entry.module.libraryId ?? 'local') === group.id)
-      .map((entry) => entry.module)
-    const pkg = {
-      format: 'loopsong-function-module-library' as const,
-      version: 1 as const,
-      id: group.id,
-      name: group.name,
-      modules: libraryModules.map((entry) => ({
-        ...structuredClone(entry),
-        libraryId: group.id,
-        libraryName: group.name,
-      })),
-    }
-    const result = await saveTextFile({
-      fileName: `${sanitizeFileName(group.name)}.functions.json`,
-      content: JSON.stringify(pkg, null, 2),
-      mime: 'application/json',
-      description: 'LoopSong 函数对象库 JSON',
-      extensions: ['.json'],
-    })
-    if (result.ok) {
-      pushNotice(
-        result.method === 'handle'
-          ? `已保存函数库「${group.name}」到「${result.fileName}」（${libraryModules.length} 个函数对象）`
-          : `已导出函数库「${group.name}」（${libraryModules.length} 个函数对象）`,
-        'info',
-      )
-    } else if (!result.canceled) {
-      pushNotice(result.error ?? '导出函数库失败', 'error')
-    }
-  }
-
-  const importJsonPackage = async (file: File): Promise<number> => {
+  const importJsonPackage = async (
+    file: File,
+  ): Promise<{ components: number; functions: number }> => {
     const parsed = parseFunctionModulePackage(await readFileAsText(file))
-    const existing = loadLocalFunctionModules()
-    const existingIds = new Set([
-      ...builtinFunctionModules.map((entry) => entry.id),
-      ...existing.map((entry) => entry.id),
-      ...(useProjectStore.getState().project.functionModules ?? []).map((entry) => entry.id),
-    ])
-    const existingLibraryIds = new Set([
-      'builtin-base',
-      'builtin-filter',
-      'builtin-measure',
-      'builtin-power',
-      'builtin-control',
-      ...existing.map((entry) => entry.libraryId).filter((id): id is string => Boolean(id)),
-    ])
-    const libraryId = parsed.id && !existingLibraryIds.has(parsed.id) ? parsed.id : createId('lib')
-    const modules = parsed.modules.map((entry) => {
-      const next = structuredClone(entry)
-      if (existingIds.has(next.id) || next.id.startsWith('builtin.')) {
-        next.id = uniqueSemanticId(
-          toSnakeCaseId(
-            next.id.startsWith('builtin.') ? next.id.replace(/^builtin\.module\./, '') : next.id,
-          ) || 'function',
-          existingIds,
-          'function',
-        )
-      }
-      existingIds.add(next.id)
-      next.libraryId = libraryId
-      next.libraryName = parsed.name
-      return next
+    const outcome = importLibraryPackage({
+      id: parsed.id,
+      name: parsed.name,
+      components: parsed.components ?? [],
+      functions: parsed.modules,
     })
-    for (const entry of modules) {
-      upsertLocalFunctionModule(entry)
-    }
-    setLibraryGroupExpanded(groupExpansionKey(libraryId), true)
-    return modules.length
+    return { components: outcome.components.length, functions: outcome.functions.length }
   }
 
   const handleImport = async (files: File[]) => {
@@ -335,13 +273,23 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
       return
     }
     try {
-      let imported = 0
+      let importedFunctions = 0
+      let importedComponents = 0
       for (const file of jsonFiles) {
-        imported += await importJsonPackage(file)
+        const imported = await importJsonPackage(file)
+        importedFunctions += imported.functions
+        importedComponents += imported.components
       }
-      if (imported > 0) {
+      if (importedFunctions > 0 || importedComponents > 0) {
         setLocalModules(loadLocalFunctionModules())
-        pushNotice(`已导入 ${imported} 个函数对象`, 'info')
+        const parts: string[] = []
+        if (importedFunctions > 0) {
+          parts.push(`${importedFunctions} 个函数对象`)
+        }
+        if (importedComponents > 0) {
+          parts.push(`${importedComponents} 个组件`)
+        }
+        pushNotice(`已导入 ${parts.join('，')}`, 'info')
       }
       if (sourceFiles.length > 0) {
         const sources = await Promise.all(
@@ -477,15 +425,6 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
                       <span className="cat-count">
                         {group.modules.reduce((sum, module) => sum + module.methods.length, 0)}
                       </span>
-                      <button
-                        className="function-export-btn"
-                        type="button"
-                        aria-label={`导出函数库 ${group.name}`}
-                        title="导出函数库"
-                        onClick={() => void handleExport(group)}
-                      >
-                        ⤓
-                      </button>
                       {!group.id.startsWith('builtin') && hasLocalModules && (
                         <button
                           className="component-delete-btn"

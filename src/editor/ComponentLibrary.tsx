@@ -1,21 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import {
-  assignComponentsToLibrary,
   COMPONENTS_CHANGED_EVENT,
   loadLocalComponents,
   parseComponentLibraryPackage,
   removeLocalComponent,
   removeLocalLibrary,
-  upsertLocalComponent,
 } from '../components/library'
 import { builtinComponents } from '../components/presets'
-import { createId, toSnakeCaseId, uniqueSemanticId } from '../lib/id'
 import type { ComponentDefinition } from '../schema/project'
 import { readFileAsText } from '../store/persistence'
 import { useEngineStore } from '../store/engineStore'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { useViewStore } from '../store/viewStore'
+import { importLibraryPackage } from './libraryImport'
 import { LIBRARY_SOURCE_SECTIONS, mergeLibrarySource, type LibrarySource } from './librarySources'
 import { usePlacementContext } from './placement'
 
@@ -290,54 +288,24 @@ export default function ComponentLibrary({ hideHeader = false }: { hideHeader?: 
   const handleImport = async (file: File) => {
     try {
       const parsed = parseComponentLibraryPackage(await readFileAsText(file))
-      const existingComponents = [
-        ...builtinComponents,
-        ...loadLocalComponents(),
-        ...useProjectStore.getState().project.components,
-      ]
-      const existingIds = new Set(existingComponents.map((component) => component.id))
-      const idMap = new Map<string, string>()
-      for (const component of parsed.components) {
-        if (existingIds.has(component.id)) {
-          const generated = uniqueSemanticId(
-            toSnakeCaseId(component.id.replace(/^builtin\./, '')) || 'component',
-            existingIds,
-            'component',
-          )
-          existingIds.add(generated)
-          idMap.set(component.id, generated)
-        }
-      }
-      const existingLibraryIds = new Set(
-        loadLocalComponents()
-          .map((component) => component.libraryId)
-          .filter((id): id is string => Boolean(id)),
-      )
-      const libraryId =
-        parsed.id && !existingLibraryIds.has(parsed.id) && parsed.id !== 'builtin'
-          ? parsed.id
-          : createId('lib')
-      const components = assignComponentsToLibrary(
-        parsed.components.map((component) => {
-          const next = structuredClone(component)
-          next.id = idMap.get(next.id) ?? next.id
-          for (const block of next.blocks) {
-            if (block.type === 'component' && typeof block.params.componentId === 'string') {
-              block.params.componentId =
-                idMap.get(block.params.componentId) ?? block.params.componentId
-            }
-          }
-          return next
-        }),
-        libraryId,
-        parsed.name,
-      )
-      for (const component of components) {
-        upsertLocalComponent(component)
-      }
+      const outcome = importLibraryPackage({
+        id: parsed.id,
+        name: parsed.name,
+        components: parsed.components,
+        functions: parsed.functions ?? [],
+      })
       setLocalComponents(loadLocalComponents())
-      setLibraryGroupExpanded(groupExpansionKey(libraryId), true)
-      pushNotice(`已导入组件库「${parsed.name}」（${components.length} 个组件）`, 'info')
+      const parts: string[] = []
+      if (outcome.components.length > 0) {
+        parts.push(`${outcome.components.length} 个组件`)
+      }
+      if (outcome.functions.length > 0) {
+        parts.push(`${outcome.functions.length} 个函数对象`)
+      }
+      if (parts.length === 0) {
+        throw new Error('文件中没有可导入的组件或函数对象')
+      }
+      pushNotice(`已导入「${parsed.name}」（${parts.join('，')}）`, 'info')
     } catch (error) {
       pushNotice(error instanceof Error ? error.message : '导入组件库失败', 'error')
     }

@@ -7,6 +7,7 @@ export interface ToolbarMenuItem {
   disabled?: boolean
   separatorBefore?: boolean
   heading?: boolean
+  children?: ToolbarMenuItem[]
   onSelect?: () => void
 }
 
@@ -17,6 +18,7 @@ interface ToolbarMenuProps {
 
 export default function ToolbarMenu({ label, items }: ToolbarMenuProps) {
   const [open, setOpen] = useState(false)
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set())
   const wrapperRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -78,6 +80,81 @@ export default function ToolbarMenu({ label, items }: ToolbarMenuProps) {
     items[nextIndex]?.focus()
   }
 
+  const toggleExpanded = (key: string) => {
+    setExpandedKeys((current) => {
+      const next = new Set(current)
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+      return next
+    })
+  }
+
+  const closeMenu = () => {
+    setOpen(false)
+    setExpandedKeys(new Set())
+  }
+
+  const renderItem = (item: ToolbarMenuItem, depth = 0) => {
+    if (item.heading) {
+      return (
+        <div key={item.key}>
+          {item.separatorBefore && <div className="toolbar-menu-sep" role="separator" />}
+          <div className="toolbar-menu-heading" role="presentation">
+            {item.label}
+          </div>
+        </div>
+      )
+    }
+    if (item.children && item.children.length > 0) {
+      const expanded = expandedKeys.has(item.key)
+      return (
+        <div key={item.key}>
+          {item.separatorBefore && <div className="toolbar-menu-sep" role="separator" />}
+          <button
+            className={`toolbar-menu-item toolbar-menu-group-toggle${depth > 0 ? ' is-child' : ''}`}
+            type="button"
+            role="menuitem"
+            aria-expanded={expanded}
+            disabled={item.disabled}
+            onClick={() => toggleExpanded(item.key)}
+          >
+            <span>{item.label}</span>
+            <span className="toolbar-menu-caret" aria-hidden="true">
+              {expanded ? '▾' : '▸'}
+            </span>
+          </button>
+          {expanded && (
+            <div className="toolbar-menu-children" role="group" aria-label={item.label}>
+              {item.children.map((child) => renderItem(child, depth + 1))}
+            </div>
+          )}
+        </div>
+      )
+    }
+    return (
+      <div key={item.key}>
+        {item.separatorBefore && <div className="toolbar-menu-sep" role="separator" />}
+        <button
+          className={`toolbar-menu-item${depth > 0 ? ' is-child' : ''}`}
+          type="button"
+          role="menuitem"
+          disabled={item.disabled}
+          title={depth > 0 ? item.label : undefined}
+          onClick={() => {
+            closeMenu()
+            item.onSelect?.()
+          }}
+        >
+          <span>{item.label}</span>
+          {item.shortcut && <kbd>{item.shortcut}</kbd>}
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="toolbar-menu-wrap" ref={wrapperRef}>
       <button
@@ -86,10 +163,18 @@ export default function ToolbarMenu({ label, items }: ToolbarMenuProps) {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (open) {
+            closeMenu()
+          } else {
+            setExpandedKeys(new Set())
+            setOpen(true)
+          }
+        }}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' && !open) {
             event.preventDefault()
+            setExpandedKeys(new Set())
             setOpen(true)
           }
         }}
@@ -104,30 +189,7 @@ export default function ToolbarMenu({ label, items }: ToolbarMenuProps) {
           aria-label={`${label}菜单`}
           onKeyDown={handleMenuKeyDown}
         >
-          {items.map((item) => (
-            <div key={item.key}>
-              {item.separatorBefore && <div className="toolbar-menu-sep" role="separator" />}
-              {item.heading ? (
-                <div className="toolbar-menu-heading" role="presentation">
-                  {item.label}
-                </div>
-              ) : (
-                <button
-                  className="toolbar-menu-item"
-                  type="button"
-                  role="menuitem"
-                  disabled={item.disabled}
-                  onClick={() => {
-                    setOpen(false)
-                    item.onSelect?.()
-                  }}
-                >
-                  <span>{item.label}</span>
-                  {item.shortcut && <kbd>{item.shortcut}</kbd>}
-                </button>
-              )}
-            </div>
-          ))}
+          {items.map((item) => renderItem(item))}
         </div>
       )}
     </div>

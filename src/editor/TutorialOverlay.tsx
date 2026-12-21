@@ -551,7 +551,8 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
                 新建空白组件」「导入组件库」。
               </p>
               <p className="tutorial-lead">
-                组件可嵌套；「保存到本地」「导出组件库」会递归包含嵌套依赖。
+                组件可嵌套；「保存到本地」会递归包含嵌套依赖，导出可在「文件 →
+                导出组件与函数库…」中选择组件和函数。
               </p>
             </>
           ),

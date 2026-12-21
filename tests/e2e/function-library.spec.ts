@@ -70,21 +70,34 @@ test('导入 JS 对象、放置运行并导出函数库', async ({ page }, testI
     .toBeGreaterThan(5)
   await page.getByRole('button', { name: '暂停', exact: true }).click()
 
+  await page.getByRole('button', { name: '文件', exact: true }).click()
+  await page.getByRole('menuitem', { name: '导出组件与函数库…', exact: true }).click()
+  const exportDialog = page.getByTestId('export-library-dialog')
+  await expect(exportDialog).toBeVisible()
+  await exportDialog.getByLabel('导出名称').fill('本地函数导出')
+  await expect(exportDialog.getByRole('button', { name: '导出', exact: true })).toBeDisabled()
+  await exportDialog.getByRole('checkbox', { name: '选择函数 计数器' }).check()
+  await expect(exportDialog).toContainText('将导出 0 个组件、1 个函数对象')
+
   const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: '导出函数库 本地函数' }).click()
+  await exportDialog.getByRole('button', { name: '导出', exact: true }).click()
   const download = await downloadPromise
-  const path = testInfo.outputPath('local.functions.json')
+  const path = testInfo.outputPath('local.library.json')
   await download.saveAs(path)
+  await expect(exportDialog).toBeHidden()
+  await expect(page.locator('.notice-bar')).toContainText('已导出组件与函数库「本地函数导出」')
   const exported = JSON.parse(await readFile(path, 'utf8')) as {
     format: string
     name: string
-    modules: Array<{ name: string; source: string; methods: Array<{ name: string }> }>
+    components: Array<{ id: string }>
+    functions: Array<{ name: string; source: string; methods: Array<{ name: string }> }>
   }
-  expect(exported.format).toBe('loopsong-function-module-library')
-  expect(exported.name).toBe('本地函数')
-  expect(exported.modules[0]?.name).toBe('计数器')
-  expect(exported.modules[0]?.source).toContain('this.count += 1')
-  expect(exported.modules[0]?.methods.map((entry) => entry.name)).toContain('bump')
+  expect(exported.format).toBe('loopsong-library-bundle')
+  expect(exported.name).toBe('本地函数导出')
+  expect(exported.components).toHaveLength(0)
+  expect(exported.functions[0]?.name).toBe('计数器')
+  expect(exported.functions[0]?.source).toContain('this.count += 1')
+  expect(exported.functions[0]?.methods.map((entry) => entry.name)).toContain('bump')
 
   await page.reload()
   await page.getByRole('tab', { name: '函数库' }).click()
@@ -228,9 +241,128 @@ module.exports = { init, step, get }`,
   await page.waitForTimeout(120)
   await node.click()
   await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('dialog').getByLabel('名称', { exact: true })).toHaveValue(
+    '工程函数改',
+  )
+})
+
+test('统一导出弹窗可选择组件和函数并重新导入', async ({ page }, testInfo) => {
+  await disableFileSystemAccess(page)
+  await page.goto('/')
+  const project = {
+    version: 1,
+    meta: {
+      name: '统一导出测试',
+      createdAt: '2026-12-16T00:00:00.000Z',
+      updatedAt: '2026-12-16T00:00:00.000Z',
+    },
+    global: { tickRate: 20000, mode: 'max' },
+    blocks: [],
+    connections: [],
+    components: [
+      {
+        id: 'export-comp',
+        name: '导出组件 A',
+        description: '',
+        libraryId: 'proj-lib',
+        libraryName: '工程库',
+        inputs: [],
+        outputs: [],
+        params: [],
+        blocks: [],
+        connections: [],
+      },
+    ],
+    functionModules: [
+      {
+        id: 'export-fn',
+        name: '导出函数 B',
+        description: '',
+        libraryId: 'proj-lib',
+        libraryName: '工程库',
+        source: `function init() {
+  this.x = 0
+}
+
+function step() {
+  this.x += 1
+  return { y: this.x }
+}
+
+function get() {
+  return { x: this.x }
+}
+
+module.exports = { init, step, get }`,
+        params: [],
+        methods: [
+          {
+            name: 'step',
+            label: '步进',
+            inputs: [],
+            outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+          },
+        ],
+        getter: { name: 'get', label: '读取状态', fields: [{ id: 'x', label: 'x' }] },
+      },
+    ],
+  }
+  await page.locator('[data-testid="project-file-input"]').setInputFiles({
+    name: 'export-bundle-project.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(project), 'utf8'),
+  })
+
+  await page.getByRole('button', { name: '文件', exact: true }).click()
+  await page.getByRole('menuitem', { name: '导出组件与函数库…', exact: true }).click()
+  const dialog = page.getByTestId('export-library-dialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel('导出名称').fill('组合库')
+  await dialog.getByRole('checkbox', { name: '选择组件 导出组件 A' }).check()
+  await dialog.getByRole('checkbox', { name: '选择函数 导出函数 B' }).check()
+  await expect(dialog).toContainText('将导出 1 个组件、1 个函数对象')
+
+  const downloadPromise = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: '导出', exact: true }).click()
+  const download = await downloadPromise
+  const path = testInfo.outputPath('combined.library.json')
+  await download.saveAs(path)
+  await expect(dialog).toBeHidden()
+
+  const exported = JSON.parse(await readFile(path, 'utf8')) as {
+    format: string
+    name: string
+    components: Array<{ id: string; name: string }>
+    functions: Array<{ id: string; name: string }>
+  }
+  expect(exported.format).toBe('loopsong-library-bundle')
+  expect(exported.name).toBe('组合库')
+  expect(exported.components.map((entry) => entry.name)).toEqual(['导出组件 A'])
+  expect(exported.functions.map((entry) => entry.name)).toEqual(['导出函数 B'])
+
+  await page.getByRole('tab', { name: '组件库' }).click()
+  await page.locator('[data-testid="component-library-file-input"]').setInputFiles(path)
+  await expect(page.locator('.notice-bar')).toContainText(
+    '已导入「组合库」（1 个组件，1 个函数对象）',
+  )
+  const componentLibrary = page.locator('.component-library')
+  const localComponentSection = componentLibrary.locator(
+    '.library-source-section[data-library-source="local"]',
+  )
+  await expect(localComponentSection).toContainText('组合库')
   await expect(
-    page.getByRole('dialog').getByLabel('名称', { exact: true }),
-  ).toHaveValue('工程函数改')
+    localComponentSection.locator('.palette-item').filter({ hasText: '导出组件 A' }),
+  ).toBeVisible()
+
+  await page.getByRole('tab', { name: '函数库' }).click()
+  const functionLibrary = page.locator('.function-library')
+  const localFunctionSection = functionLibrary.locator(
+    '.library-source-section[data-library-source="local"]',
+  )
+  await expect(localFunctionSection).toContainText('组合库')
+  await expect(
+    localFunctionSection.locator('.function-module-card').filter({ hasText: '导出函数 B' }),
+  ).toBeVisible()
 })
 
 test('函数库按来源区分内置库与工程库', async ({ page }) => {

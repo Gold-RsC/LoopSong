@@ -6,6 +6,7 @@ import ComponentEditor from './editor/ComponentEditor'
 import DiagnosticsDialog from './editor/DiagnosticsDialog'
 import DraftRecoveryDialog from './editor/DraftRecoveryDialog'
 import ExampleLibraryDialog from './editor/ExampleLibraryDialog'
+import ExportLibraryDialog from './editor/ExportLibraryDialog'
 import FileConflictDialog from './editor/FileConflictDialog'
 import NoticeBar from './editor/NoticeBar'
 import ProjectSettingsDialog from './editor/ProjectSettingsDialog'
@@ -68,6 +69,7 @@ export default function App() {
   const [systemSettingsOpen, setSystemSettingsOpen] = useState(false)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [examplesOpen, setExamplesOpen] = useState(false)
+  const [exportLibraryOpen, setExportLibraryOpen] = useState(false)
   const [confirmNewOpen, setConfirmNewOpen] = useState(false)
   const [confirmClearRecentOpen, setConfirmClearRecentOpen] = useState(false)
   const [draftDialogOpen, setDraftDialogOpen] = useState(false)
@@ -398,19 +400,24 @@ export default function App() {
           : `已恢复${label}「${result.name}」`,
         errorCount > 0 ? 'warning' : 'info',
       )
-      setDraftDialogOpen(false)
     },
     [pushNotice],
   )
 
-  const handleRestoreActiveDraft = useCallback(async () => {
-    const proceed = await guardUnsaved('恢复草稿会替换当前工程。是否先保存当前工程？')
-    if (!proceed) {
-      return
-    }
-    const result = await useFileStore.getState().restoreActiveDraft()
-    await applyRestoredDraft(result, '工程草稿')
-  }, [applyRestoredDraft, guardUnsaved])
+  const handleRestoreActiveDraft = useCallback(
+    async (fromDialog = false) => {
+      const proceed = await guardUnsaved('恢复草稿会替换当前工程。是否先保存当前工程？')
+      if (!proceed) {
+        return
+      }
+      const result = await useFileStore.getState().restoreActiveDraft()
+      await applyRestoredDraft(result, '工程草稿')
+      if (fromDialog) {
+        setDraftDialogOpen(false)
+      }
+    },
+    [applyRestoredDraft, guardUnsaved],
+  )
 
   const handleRestoreBackupDraft = useCallback(
     async (id: string) => {
@@ -420,6 +427,7 @@ export default function App() {
       }
       const result = await useFileStore.getState().restoreBackupDraft(id)
       await applyRestoredDraft(result, '自动备份')
+      setDraftDialogOpen(false)
     },
     [applyRestoredDraft, guardUnsaved],
   )
@@ -753,6 +761,7 @@ export default function App() {
         setSettingsOpen(false)
         setSystemSettingsOpen(false)
         setDiagnosticsOpen(false)
+        setExportLibraryOpen(false)
       }
     }
 
@@ -784,6 +793,7 @@ export default function App() {
         onLoad={handleOpenFileDialog}
         onNew={handleNewProject}
         onExportReport={() => void handleExportReport()}
+        onExportLibrary={() => setExportLibraryOpen(true)}
         onOpenRecent={(id) => void handleOpenRecent(id)}
         onOpenDraftRecovery={() => setDraftDialogOpen(true)}
         onClearRecent={() => setConfirmClearRecentOpen(true)}
@@ -854,6 +864,7 @@ export default function App() {
         onClose={() => setSystemSettingsOpen(false)}
       />
       <DiagnosticsDialog open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
+      {exportLibraryOpen && <ExportLibraryDialog onClose={() => setExportLibraryOpen(false)} />}
       <ExampleLibraryDialog
         open={examplesOpen}
         onClose={() => setExamplesOpen(false)}
@@ -908,7 +919,7 @@ export default function App() {
         <DraftRecoveryDialog
           activeDraft={activeDraft}
           backups={backups}
-          onRestoreActive={() => void handleRestoreActiveDraft()}
+          onRestoreActive={() => void handleRestoreActiveDraft(true)}
           onRestoreBackup={(id) => void handleRestoreBackupDraft(id)}
           onDiscardActive={() => void handleDiscardActiveDraft()}
           onClose={() => setDraftDialogOpen(false)}
