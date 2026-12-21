@@ -35,7 +35,8 @@ import { loadLocalComponents } from '../components/library'
 import { builtinComponents } from '../components/presets'
 import { loadLocalFunctions } from '../functions/library'
 import { findBuiltinFunctionModule } from '../functions/builtinModules'
-import { loadLocalFunctionModules } from '../functions/moduleLibrary'
+import { FUNCTION_CALL_BLOCK_TYPE, resolveFunctionCall } from '../functions/functionCall'
+import { isBuiltinFunctionModuleId, loadLocalFunctionModules } from '../functions/moduleLibrary'
 import { builtinFunctions } from '../functions/presets'
 import { clearDebugEngine, debugStepEngine } from '../engine/client'
 import { createId } from '../lib/id'
@@ -43,6 +44,7 @@ import {
   isFlatModeEnabled,
   type BlockInstance,
   type Connection as ProjectConnection,
+  type FunctionModuleDefinition,
 } from '../schema/project'
 import { hasTriggerConnection } from '../schema/ports'
 import { wouldCreateTriggerCycle } from '../schema/triggerCycles'
@@ -58,6 +60,8 @@ import RoutedEdge from './edges/RoutedEdge'
 import { buildRoutedEdges, type RoutingNode } from './edges/routing'
 import { detectFeedbackEdges, type FeedbackEdgeKind, type FeedbackInput } from './feedbackEdges'
 import BlockNode, { type BlockFlowNode } from './nodes/BlockNode'
+import FunctionModuleDialog from './FunctionModuleDialog'
+import { saveFunctionModuleEdits } from './functionModuleEditing'
 import {
   buildFlatEmbedding,
   makeScopedId,
@@ -392,7 +396,9 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
   const lightTheme = theme === 'light'
   const placementRef = usePlacementContext()
   const containerRef = useRef<HTMLElement | null>(null)
-  const lastComponentClick = useRef<{ id: string; time: number } | null>(null)
+  const lastNodeClick = useRef<{ id: string; time: number } | null>(null)
+  const [functionEditorModule, setFunctionEditorModule] =
+    useState<FunctionModuleDefinition | null>(null)
   const [hoveredScope, setHoveredScope] = useState<{ kind: 'node' | 'edge'; id: string } | null>(
     null,
   )
@@ -1261,25 +1267,40 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
           }
           const state = useProjectStore.getState()
           const clicked = resolveScopedBlock(state.project, state.editStack, node.id)?.block
-          if (clicked?.type !== 'component') {
-            lastComponentClick.current = null
+          const clickable =
+            clicked?.type === 'component' || clicked?.type === FUNCTION_CALL_BLOCK_TYPE
+          if (!clicked || !clickable) {
+            lastNodeClick.current = null
             return
           }
           const now = Date.now()
-          const previous = lastComponentClick.current
+          const previous = lastNodeClick.current
           if (previous && previous.id === node.id && now - previous.time < 400) {
-            lastComponentClick.current = null
-            const componentId =
-              typeof clicked.params.componentId === 'string' ? clicked.params.componentId : ''
-            if (componentId) {
-              enterComponent(componentId)
+            lastNodeClick.current = null
+            if (clicked.type === 'component') {
+              const componentId =
+                typeof clicked.params.componentId === 'string' ? clicked.params.componentId : ''
+              if (componentId) {
+                enterComponent(componentId)
+              }
+              return
             }
+            if (running) {
+              pushNotice('运行中不可编辑函数对象，请先暂停', 'warning')
+              return
+            }
+            const resolved = resolveFunctionCall(clicked, state.project.functionModules ?? [])
+            if (!resolved) {
+              pushNotice('找不到该节点对应的函数对象定义，无法打开编辑界面', 'warning')
+              return
+            }
+            setFunctionEditorModule(structuredClone(resolved.module))
           } else {
-            lastComponentClick.current = { id: node.id, time: now }
+            lastNodeClick.current = { id: node.id, time: now }
           }
         }}
         onPaneClick={() => {
-          lastComponentClick.current = null
+          lastNodeClick.current = null
           cancelConnection()
           selectBlocks([])
           selectConnection(null)
@@ -1480,6 +1501,17 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
           元件 {graph.blocks.length} · 连线 {graph.connections.length}
         </span>
       </div>
+      {functionEditorModule && (
+        <FunctionModuleDialog
+          initial={functionEditorModule}
+          isBuiltin={isBuiltinFunctionModuleId(functionEditorModule.id)}
+          onSave={(module) => {
+            saveFunctionModuleEdits(module)
+            setFunctionEditorModule(null)
+          }}
+          onClose={() => setFunctionEditorModule(null)}
+        />
+      )}
     </section>
   )
 }

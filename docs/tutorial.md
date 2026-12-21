@@ -177,7 +177,8 @@ LoopSong 会根据信号来源自动判断信号类型并着色：
 2. 展开分组，找到需要的函数对象（例如 PID、SOGI、正弦分析器、全桥等）；
 3. 将普通方法节点拖到画布；如果是 getter 节点，可以在右侧属性面板勾选需要的输出字段；
 4. 选中节点后在右侧「初始化参数」里修改 `init` 参数；
-5. 需要同一 tick 内“先更新再读取”时，连接 `update.__done → getter.__trigger`。
+5. 需要同一 tick 内“先更新再读取”时，连接 `update.__done → getter.__trigger`；
+6. 双击画布上的函数节点（含 getter 节点、组件内部与扁平模式内的函数节点）可直接打开该函数对象的编辑界面，修改源码与接口后保存会同步到工程中的调用节点。
 
 ![函数对象与 getter：在函数库中拖出方法，并通过调试单步观察调用过程](../assets/screenshots/tutorial-function-getter.png)
 

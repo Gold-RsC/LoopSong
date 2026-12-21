@@ -22,6 +22,7 @@ import { useViewStore } from '../store/viewStore'
 import { LIBRARY_SOURCE_SECTIONS, mergeLibrarySource, type LibrarySource } from './librarySources'
 import { usePlacementContext } from './placement'
 import FunctionModuleDialog from './FunctionModuleDialog'
+import { saveFunctionModuleEdits } from './functionModuleEditing'
 
 interface FunctionLibraryGroup {
   id: string
@@ -202,43 +203,9 @@ export default function FunctionLibrary({ hideHeader = false }: { hideHeader?: b
   }
 
   const handleSave = (module: FunctionModuleDefinition) => {
-    const builtin = builtinFunctionModules.find((entry) => entry.id === module.id)
-    const existing = builtin
-      ? undefined
-      : loadLocalFunctionModules().find((entry) => entry.id === module.id)
-    const saved = structuredClone(module)
-    if (builtin) {
-      const existingIds = new Set([
-        ...builtinFunctionModules.map((entry) => entry.id),
-        ...loadLocalFunctionModules().map((entry) => entry.id),
-        ...(useProjectStore.getState().project.functionModules ?? []).map((entry) => entry.id),
-      ])
-      saved.id = uniqueSemanticId(
-        toSnakeCaseId(module.id.replace(/^builtin\.module\./, '')) || 'function',
-        existingIds,
-        'function',
-      )
-      if (saved.name === builtin.name) {
-        saved.name = `${builtin.name}（副本）`
-      }
-      if ((saved.libraryName ?? '') === builtin.libraryName) {
-        saved.libraryName = '本地函数'
-      }
-      saved.libraryId = 'local'
-    }
-    upsertLocalFunctionModule(saved)
-    const synced = useProjectStore.getState().syncFunctionModule(saved)
+    saveFunctionModuleEdits(module)
     setLocalModules(loadLocalFunctionModules())
-    setLibraryGroupExpanded(groupExpansionKey(saved.libraryId ?? 'local'), true)
     setDialogInitial(null)
-    pushNotice(
-      builtin
-        ? `已从内置函数对象创建本地副本「${saved.name}」`
-        : existing
-          ? `已更新函数对象「${saved.name}」${synced > 0 ? `，同步 ${synced} 个调用节点` : ''}`
-          : `已添加函数对象「${saved.name}」到${saved.libraryName ?? '本地函数'}`,
-      'info',
-    )
   }
 
   const handleDeleteModule = (module: FunctionModuleDefinition) => {

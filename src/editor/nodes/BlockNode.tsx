@@ -334,7 +334,13 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
         <span className="flow-node-dot" aria-hidden="true" />
         <span
           className="flow-node-title"
-          title={block.type === 'component' ? '双击组件进入编辑' : block.name}
+          title={
+            block.type === 'component'
+              ? '双击组件进入编辑'
+              : block.type === FUNCTION_CALL_BLOCK_TYPE
+                ? '双击编辑函数对象'
+                : block.name
+          }
         >
           {block.name}
         </span>

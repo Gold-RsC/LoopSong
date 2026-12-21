@@ -152,6 +152,87 @@ test('内置函数对象可放置并另存为本地副本', async ({ page }) => 
   ).toBeVisible()
 })
 
+test('画布上双击函数节点打开函数对象编辑界面并同步修改', async ({ page }) => {
+  await page.goto('/')
+  const project = {
+    version: 1,
+    meta: {
+      name: '画布双击函数编辑测试',
+      createdAt: '2026-12-16T00:00:00.000Z',
+      updatedAt: '2026-12-16T00:00:00.000Z',
+    },
+    global: { tickRate: 20000, mode: 'max' },
+    blocks: [
+      {
+        id: 'counter_step',
+        type: 'functionCall',
+        name: '工程函数 · 步进',
+        position: { x: 320, y: 260 },
+        params: { moduleId: 'proj-mod', method: 'step', instanceId: 'default' },
+      },
+    ],
+    connections: [],
+    components: [],
+    functionModules: [
+      {
+        id: 'proj-mod',
+        name: '工程函数',
+        description: '',
+        libraryId: 'proj-lib',
+        libraryName: '工程算法',
+        source: `function init() {
+  this.x = 0
+}
+
+function step() {
+  this.x += 1
+  return { y: this.x }
+}
+
+function get() {
+  return { x: this.x }
+}
+
+module.exports = { init, step, get }`,
+        params: [],
+        methods: [{ name: 'step', label: '步进', inputs: [], outputs: [{ id: 'y', label: 'y' }] }],
+        getter: { name: 'get', label: '读取状态', fields: [{ id: 'x', label: 'x' }] },
+      },
+    ],
+  }
+  await page.locator('[data-testid="project-file-input"]').setInputFiles({
+    name: 'canvas-function-edit.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(project), 'utf8'),
+  })
+
+  const node = page.locator('.flow-node[data-block-type="functionCall"]').first()
+  await expect(node).toBeVisible()
+  await expect(node.locator('.flow-node-title')).toHaveAttribute('title', '双击编辑函数对象')
+  await node.click()
+  await page.waitForTimeout(120)
+  await node.click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('函数对象')
+  await expect(dialog.getByLabel('名称', { exact: true })).toHaveValue('工程函数')
+  const nameInput = dialog.getByLabel('名称', { exact: true })
+  await nameInput.fill('工程函数改')
+  await dialog.getByRole('button', { name: '保存函数对象' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('.notice-bar')).toContainText('已更新函数对象「工程函数改」')
+  await expect(page.locator('.notice-bar')).toContainText('同步 1 个调用节点')
+
+  await node.click()
+  await page.waitForTimeout(120)
+  await node.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(
+    page.getByRole('dialog').getByLabel('名称', { exact: true }),
+  ).toHaveValue('工程函数改')
+})
+
 test('函数库按来源区分内置库与工程库', async ({ page }) => {
   await page.goto('/')
   const project = {
