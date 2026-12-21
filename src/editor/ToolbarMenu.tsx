@@ -141,6 +141,7 @@ export default function ToolbarMenu({ label, items }: ToolbarMenuProps) {
           className={`toolbar-menu-item${depth > 0 ? ' is-child' : ''}`}
           type="button"
           role="menuitem"
+          data-menu-key={item.key}
           disabled={item.disabled}
           title={depth > 0 ? item.label : undefined}
           onClick={() => {
@@ -161,6 +162,7 @@ export default function ToolbarMenu({ label, items }: ToolbarMenuProps) {
         ref={triggerRef}
         className="btn toolbar-menu-trigger"
         type="button"
+        data-toolbar-menu={label}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {

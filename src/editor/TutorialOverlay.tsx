@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { TutorialLessonId } from '../examples/tutorialLessons'
-import { getOrderPolicy } from '../schema/project'
+import { getOrderPolicy, isFlatModeEnabled } from '../schema/project'
 import { useEngineStore } from '../store/engineStore'
 import { useLayoutStore } from '../store/layoutStore'
 import { useProjectStore } from '../store/projectStore'
@@ -43,6 +43,9 @@ interface TutorialSnapshot {
   orderPolicy: string
   settingsDialogOpen: boolean
   settingsOrderPolicyDraft: string | null
+  settingsFlatModeDraft: boolean | null
+  systemSettingsOpen: boolean
+  flatModeEnabled: boolean
 }
 
 interface TutorialTask {
@@ -200,6 +203,10 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
   const projectSettingsOrderPolicyDraft = useUiStore(
     (state) => state.projectSettingsOrderPolicyDraft,
   )
+  const projectSettingsFlatModeDraft = useUiStore(
+    (state) => state.projectSettingsFlatModeDraft,
+  )
+  const systemSettingsOpen = useUiStore((state) => state.systemSettingsOpen)
 
   const conditionBlock = project.blocks.find((block) => block.id === 'condition')
   const rawCondition = conditionBlock?.params.value
@@ -233,6 +240,9 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
     orderPolicy: getOrderPolicy(project),
     settingsDialogOpen: projectSettingsOpen,
     settingsOrderPolicyDraft: projectSettingsOrderPolicyDraft,
+    settingsFlatModeDraft: projectSettingsFlatModeDraft,
+    systemSettingsOpen,
+    flatModeEnabled: isFlatModeEnabled(project),
   }
 
   const chapters: TutorialChapter[] = [
@@ -349,6 +359,71 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
             label: '点击「开始」或「单步」，让 tick 前进。',
             practiceButton: true,
             isDone: (value) => value.running || value.tick > 0,
+          },
+        },
+
+        {
+          id: 'project-settings',
+          title: '工程设置：全局参数与模式',
+          target: snapshot.settingsDialogOpen
+            ? '.modal[aria-labelledby="settings-title"] .modal-body'
+            : '.toolbar-project',
+          body: snapshot.settingsDialogOpen ? (
+            <>
+              <p className="tutorial-lead">
+                工程设置控制整个工程：工程名称、tickRate（仿真节拍）、运行模式（实时 / 尽快）、扁平模式（组件展开为可交互内部结构）与执行顺序判定（松判 / 严判）。
+              </p>
+              <p className="tutorial-lead">
+                修改后点击底部「应用」生效；稍后讲组件时会在这里开启扁平模式，讲执行顺序时会在这里切换严判。查看后可点击「取消」或右上角关闭弹窗。
+              </p>
+            </>
+          ) : (
+            <p className="tutorial-lead">
+              工程设置控制整个工程的基础参数与行为：点击顶部工程名打开「工程设置」，查看工程名称、tickRate、运行模式、扁平模式与执行顺序判定。
+            </p>
+          ),
+          task: {
+            id: 'open-project-settings',
+            label: snapshot.settingsDialogOpen
+              ? '已打开工程设置，查看后可关闭弹窗继续下一步。'
+              : '点击顶部工程名打开「工程设置」。',
+            isDone: (value) => value.settingsDialogOpen,
+          },
+        },
+        {
+          id: 'system-settings',
+          title: '系统设置：界面与操作偏好',
+          target: snapshot.settingsDialogOpen
+            ? '.modal[aria-labelledby="settings-title"] .modal-footer .btn:not(.btn-primary)'
+            : snapshot.systemSettingsOpen
+              ? '.modal[aria-labelledby="system-settings-title"] .modal-body'
+              : '[data-toolbar-menu="设置"]',
+          body: snapshot.settingsDialogOpen ? (
+            <p className="tutorial-lead">
+              先点击「取消」或右上角关闭「工程设置」弹窗，再从顶部「设置」菜单进入「系统设置」。
+            </p>
+          ) : snapshot.systemSettingsOpen ? (
+            <>
+              <p className="tutorial-lead">
+                系统设置控制界面与操作偏好：界面主题（暗色 / 亮色）、连线样式（正交避障 / 原始曲线）、画布与交互（点阵网格、网格吸附、小地图、减少动态效果、滚轮缩放、刷新前提醒）、工作区布局预设，以及「文件与本地数据」（自动草稿与本地数据管理）。
+              </p>
+              <p className="tutorial-lead">
+                修改后点击「应用」生效；查看后可点击「取消」或右上角关闭弹窗，再点下一步完成第一章。
+              </p>
+            </>
+          ) : (
+            <p className="tutorial-lead">
+              系统设置只影响当前浏览器的界面与操作偏好：点击顶部「设置」，在下拉菜单中选择「系统设置」。
+            </p>
+          ),
+          task: {
+            id: 'open-system-settings',
+            label: snapshot.settingsDialogOpen
+              ? '先关闭工程设置弹窗，再点击顶部「设置」→「系统设置」。'
+              : snapshot.systemSettingsOpen
+                ? '已打开系统设置，查看后可关闭弹窗继续下一步。'
+                : '点击顶部「设置」→「系统设置」打开系统设置。',
+            isDone: (value) => value.systemSettingsOpen,
           },
         },
         {
@@ -608,6 +683,54 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
               value.debugHasInternal &&
               value.editDepth === 0 &&
               value.probeValue === 4,
+          },
+        },
+        {
+          id: 'component-flat',
+          title: '扁平模式：把组件当分组展开',
+          lesson: 'component',
+          target:
+            snapshot.flatModeEnabled && !snapshot.settingsDialogOpen
+              ? '.flow-node[data-block-id="comp"]'
+              : snapshot.settingsDialogOpen
+                ? snapshot.settingsFlatModeDraft === true
+                  ? '.modal[role="dialog"] .modal-footer .btn-primary'
+                  : 'input[aria-label="扁平模式"]'
+                : '.toolbar-project',
+          body:
+            snapshot.flatModeEnabled && !snapshot.settingsDialogOpen ? (
+              <>
+                <p className="tutorial-lead">
+                  扁平模式已开启：组件以轻量虚线框展开，内部「输入 u → 增益 ×2 → 输出 y」直接显示且可选中、拖动、连线，并在属性面板编辑内部块。
+                </p>
+                <p className="tutorial-lead">
+                  组件框本身就是分组区域，不会与其它元件或其它扁平组件框重叠；嵌套组件会递归展开。
+                </p>
+              </>
+            ) : snapshot.settingsDialogOpen && snapshot.settingsFlatModeDraft === true ? (
+              <p className="tutorial-lead">
+                已勾选「扁平模式」：点击弹窗底部 <b>应用</b>，组件会以扁平框展开显示内部结构。
+              </p>
+            ) : snapshot.settingsDialogOpen ? (
+              <p className="tutorial-lead">
+                工程设置已打开：勾选 <b>扁平模式</b>，开启后组件像分组一样直接展开显示内部结构。
+              </p>
+            ) : (
+              <p className="tutorial-lead">
+                扁平模式让组件像分组一样直接展开显示可交互的内部结构：点击顶部工程名打开「工程设置」，勾选「扁平模式」并应用。
+              </p>
+            ),
+          task: {
+            id: 'component-flat-mode',
+            label:
+              snapshot.flatModeEnabled && !snapshot.settingsDialogOpen
+                ? '扁平模式已生效，查看展开后的组件内部结构。'
+                : snapshot.settingsDialogOpen && snapshot.settingsFlatModeDraft === true
+                  ? '点击弹窗底部「应用」开启扁平模式。'
+                  : snapshot.settingsDialogOpen
+                    ? '在工程设置中勾选「扁平模式」。'
+                    : '点击顶部工程名打开「工程设置」，准备开启扁平模式。',
+            isDone: (value) => value.flatModeEnabled && !value.settingsDialogOpen,
           },
         },
         {

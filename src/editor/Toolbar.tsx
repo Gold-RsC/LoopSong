@@ -13,6 +13,9 @@ import { useProjectStore } from '../store/projectStore'
 import { useTutorialStore } from '../store/tutorialStore'
 import { detectLayoutPreset, useLayoutStore, type LayoutPreset } from '../store/layoutStore'
 import { useUiStore } from '../store/uiStore'
+import { isFlatModeEnabled } from '../schema/project'
+import { COMPONENT_BLOCK_TYPE } from '../components/definitions'
+import { resolveScopedBlock } from './scopedGraph'
 import ToolbarMenu, { type ToolbarMenuItem } from './ToolbarMenu'
 
 interface ToolbarProps {
@@ -58,6 +61,9 @@ export default function Toolbar({
   const undo = useProjectStore((state) => state.undo)
   const redo = useProjectStore((state) => state.redo)
   const autoLayout = useProjectStore((state) => state.autoLayout)
+  const autoLayoutAll = useProjectStore((state) => state.autoLayoutAll)
+  const selectedBlockIds = useProjectStore((state) => state.selectedBlockIds)
+  const editStack = useProjectStore((state) => state.editStack)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const openTutorial = useTutorialStore((state) => state.openTutorial)
   const fileName = useFileStore((state) => state.fileName)
@@ -74,6 +80,13 @@ export default function Toolbar({
   const applyLayoutPreset = useLayoutStore((state) => state.applyLayoutPreset)
 
   const running = status.running
+  const flatMode = isFlatModeEnabled(project)
+  const selectedComponentBlockId = selectedBlockIds.length === 1 ? selectedBlockIds[0] : null
+  const selectedIsComponent = Boolean(
+    selectedComponentBlockId &&
+      resolveScopedBlock(project, editStack, selectedComponentBlockId)?.block.type ===
+        COMPONENT_BLOCK_TYPE,
+  )
   const runtimeIssue = status.errorIssue
   const totalIssueCount = issues.length + (runtimeIssue ? 1 : 0)
   const errorCount =
@@ -351,21 +364,57 @@ export default function Toolbar({
           </button>
         </div>
 
-        <button
-          className="btn btn-icon toolbar-layout-btn"
-          type="button"
-          onClick={autoLayout}
-          disabled={running || project.blocks.length === 0}
-          title="自动布局（Ctrl+Shift+L）：选中组件时仅排布该组件内部"
-          aria-label="自动布局"
-          data-testid="auto-layout"
-        >
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <rect x="1.5" y="2.5" width="4.5" height="3.5" rx="0.9" />
-            <rect x="10" y="10" width="4.5" height="3.5" rx="0.9" />
-            <path d="M6 4.25h4.5v5.75" fill="none" />
-          </svg>
-        </button>
+        {flatMode ? (
+          <>
+            <button
+              className="btn btn-icon toolbar-layout-btn"
+              type="button"
+              onClick={autoLayoutAll}
+              disabled={running || project.blocks.length === 0}
+              title="全体自动布局（Ctrl+Shift+L）：从各组件内部到最外层递归排布"
+              aria-label="全体自动布局"
+              data-testid="auto-layout-all"
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <rect x="1" y="1.5" width="4" height="3" rx="0.8" />
+                <rect x="10.5" y="1.5" width="4" height="3" rx="0.8" />
+                <rect x="1" y="10" width="4" height="3" rx="0.8" />
+                <rect x="10.5" y="10" width="4" height="3" rx="0.8" />
+                <path d="M5.5 3h4.5M3 5v4.5M12.5 5v4.5M5.5 11.5h4.5" fill="none" />
+              </svg>
+            </button>
+            <button
+              className="btn btn-icon toolbar-layout-btn"
+              type="button"
+              onClick={autoLayout}
+              disabled={running || !selectedIsComponent}
+              title="选中自动布局：仅排布选中的单个组件内部（需先选中组件实例）"
+              aria-label="选中自动布局"
+              data-testid="auto-layout-selected"
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" strokeDasharray="2 1.5" />
+                <rect x="6" y="6" width="4" height="4" rx="0.8" />
+              </svg>
+            </button>
+          </>
+        ) : (
+          <button
+            className="btn btn-icon toolbar-layout-btn"
+            type="button"
+            onClick={autoLayout}
+            disabled={running || project.blocks.length === 0}
+            title="自动布局（Ctrl+Shift+L）：选中组件时仅排布该组件内部"
+            aria-label="自动布局"
+            data-testid="auto-layout"
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <rect x="1.5" y="2.5" width="4.5" height="3.5" rx="0.9" />
+              <rect x="10" y="10" width="4.5" height="3.5" rx="0.9" />
+              <path d="M6 4.25h4.5v5.75" fill="none" />
+            </svg>
+          </button>
+        )}
 
         <span className="toolbar-divider" aria-hidden="true" />
 

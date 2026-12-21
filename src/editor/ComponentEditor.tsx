@@ -1,11 +1,13 @@
 import { useEffect, useMemo } from 'react'
 import { useDialogFocus } from '../lib/useDialogFocus'
 import { upsertLocalComponent } from '../components/library'
-import { collectComponentDependencies } from '../components/definitions'
+import { collectComponentDependencies, COMPONENT_BLOCK_TYPE } from '../components/definitions'
 import { debugStepEngine, pauseEngine, syncEngineProject } from '../engine/client'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { useViewStore } from '../store/viewStore'
+import { isFlatModeEnabled } from '../schema/project'
+import { resolveScopedBlock } from './scopedGraph'
 import Workspace from './Workspace'
 
 function defaultValueForKind(kind: string): unknown {
@@ -40,6 +42,8 @@ export default function ComponentEditor() {
   const exitComponentEditor = useProjectStore((state) => state.exitComponentEditor)
   const requestFitView = useProjectStore((state) => state.requestFitView)
   const autoLayout = useProjectStore((state) => state.autoLayout)
+  const autoLayoutAll = useProjectStore((state) => state.autoLayoutAll)
+  const selectedBlockIds = useProjectStore((state) => state.selectedBlockIds)
   const updateComponentMeta = useProjectStore((state) => state.updateComponentMeta)
   const updateComponentPort = useProjectStore((state) => state.updateComponentPort)
   const addComponentPort = useProjectStore((state) => state.addComponentPort)
@@ -51,6 +55,13 @@ export default function ComponentEditor() {
   const endEdit = useProjectStore((state) => state.endEdit)
   const pushNotice = useUiStore((state) => state.pushNotice)
 
+  const flatMode = isFlatModeEnabled(project)
+  const selectedComponentBlockId = selectedBlockIds.length === 1 ? selectedBlockIds[0] : null
+  const selectedIsComponent = Boolean(
+    selectedComponentBlockId &&
+      resolveScopedBlock(project, editStack, selectedComponentBlockId)?.block.type ===
+        COMPONENT_BLOCK_TYPE,
+  )
   const componentId = editStack[editStack.length - 1]
   const component = useMemo(
     () => project.components.find((entry) => entry.id === componentId),
@@ -200,14 +211,36 @@ export default function ComponentEditor() {
             >
               ⏯ 调试单步
             </button>
-            <button
-              className="btn btn-small"
-              type="button"
-              onClick={autoLayout}
-              title="自动布局（Ctrl+Shift+L）：选中组件时仅排布该组件内部"
-            >
-              自动布局
-            </button>
+            {flatMode ? (
+              <>
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  onClick={autoLayoutAll}
+                  title="全体自动布局（Ctrl+Shift+L）：从各组件内部到最外层递归排布"
+                >
+                  全体自动布局
+                </button>
+                <button
+                  className="btn btn-small"
+                  type="button"
+                  onClick={autoLayout}
+                  disabled={!selectedIsComponent}
+                  title="选中自动布局：仅排布选中的单个组件内部（需先选中组件实例）"
+                >
+                  选中自动布局
+                </button>
+              </>
+            ) : (
+              <button
+                className="btn btn-small"
+                type="button"
+                onClick={autoLayout}
+                title="自动布局（Ctrl+Shift+L）：选中组件时仅排布该组件内部"
+              >
+                自动布局
+              </button>
+            )}
             <button className="btn btn-small" type="button" onClick={requestFitView}>
               适应视图
             </button>

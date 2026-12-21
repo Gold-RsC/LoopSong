@@ -301,4 +301,137 @@ test.describe('组件扁平模式与兼容性', () => {
       '内层增益块',
     )
   })
+
+  test('扁平模式下工具栏拆分为全体自动布局与选中自动布局', async ({ page }) => {
+    const componentBlock = (
+      id: string,
+      name: string,
+      type: string,
+      position: { x: number; y: number },
+      params: Record<string, unknown>,
+      inputValues?: Record<string, number>,
+    ) => ({ id, name, type, position, params, ...(inputValues ? { inputValues } : {}) })
+    const project = {
+      version: 1,
+      meta: {
+        name: '扁平自动布局',
+        createdAt: '2026-12-21T00:00:00.000Z',
+        updatedAt: '2026-12-21T00:00:00.000Z',
+      },
+      global: { tickRate: 1000, mode: 'realtime' },
+      flatMode: true,
+      components: [
+        {
+          id: 'inner',
+          name: '内层',
+          description: '',
+          inputs: [],
+          outputs: [],
+          params: [],
+          blocks: [
+            componentBlock('ia', '内层 A', 'gain', { x: 0, y: 0 }, { k: 2 }, { u: 1 }),
+            componentBlock('ib', '内层 B', 'gain', { x: 0, y: 0 }, { k: 3 }),
+          ],
+          connections: [
+            { id: 'ic', from: { blockId: 'ia', port: 'y' }, to: { blockId: 'ib', port: 'u' } },
+          ],
+        },
+        {
+          id: 'outer',
+          name: '外层',
+          description: '',
+          inputs: [],
+          outputs: [],
+          params: [],
+          blocks: [
+            componentBlock('oi', '内层实例', 'component', { x: 0, y: 0 }, { componentId: 'inner' }),
+            componentBlock('og', '外层增益', 'gain', { x: 0, y: 0 }, { k: 4 }, { u: 1 }),
+          ],
+          connections: [],
+        },
+      ],
+      blocks: [
+        componentBlock('outer-1', '外层实例', 'component', { x: 600, y: 400 }, { componentId: 'outer' }),
+        componentBlock('top-d', '顶层增益', 'gain', { x: 900, y: 400 }, { k: 5 }, { u: 1 }),
+      ],
+      connections: [],
+    }
+    const importProject = async () => {
+      await page.goto('/')
+      await page.locator('[data-testid="project-file-input"]').setInputFiles({
+        name: 'flat-autolayout.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(project), 'utf8'),
+      })
+      await expect(page.locator('.flow-node[data-block-id="outer-1::oi::ia"]')).toBeVisible()
+    }
+    const positions = () =>
+      page.evaluate(() =>
+        Object.fromEntries(
+          [...document.querySelectorAll('.react-flow__node')].map((element) => {
+            const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(
+              (element as HTMLElement).style.transform,
+            )
+            return [
+              element.getAttribute('data-id') ?? '',
+              match ? `${Number(match[1])},${Number(match[2])}` : '',
+            ]
+          }),
+        ) as Record<string, string>,
+      )
+
+    await disableFileSystemAccess(page)
+    await importProject()
+    await expect(page.getByTestId('auto-layout')).toHaveCount(0)
+    const fullButton = page.getByTestId('auto-layout-all')
+    const selectedButton = page.getByTestId('auto-layout-selected')
+    await expect(fullButton).toBeVisible()
+    await expect(selectedButton).toBeVisible()
+    await expect(selectedButton).toBeDisabled()
+    const before = await positions()
+    await fullButton.click()
+    await expect
+      .poll(async () => {
+        const current = await positions()
+        return (
+          current['outer-1::oi::ia'] !== current['outer-1::oi::ib'] &&
+          current['outer-1::oi'] !== current['outer-1::og'] &&
+          current['outer-1'] !== current['top-d'] &&
+          current['outer-1'] !== before['outer-1']
+        )
+      })
+      .toBe(true)
+    const afterFull = await positions()
+    expect(afterFull['outer-1::oi::ia']).toBeTruthy()
+    expect(afterFull['outer-1::oi::ib']).toBeTruthy()
+
+    // 扁平模式下 Ctrl+Shift+L 触发全体自动布局
+    await importProject()
+    await page.keyboard.press('Control+Shift+L')
+    await expect
+      .poll(async () => {
+        const current = await positions()
+        return current['outer-1::oi::ia'] !== current['outer-1::oi::ib']
+      })
+      .toBe(true)
+
+    // 选中自动布局：只排布选中的外层组件内部，不移动顶层与内层定义内部
+    await importProject()
+    const outerHeader = page.locator('.flow-node[data-block-id="outer-1"] .flow-node-header')
+    await outerHeader.click()
+    await expect(selectedButton).toBeEnabled()
+    const beforeSelected = await positions()
+    await selectedButton.click()
+    await expect
+      .poll(async () => {
+        const current = await positions()
+        return current['outer-1::oi'] !== current['outer-1::og']
+      })
+      .toBe(true)
+    const afterSelected = await positions()
+    expect(afterSelected['outer-1']).toBe(beforeSelected['outer-1'])
+    expect(afterSelected['top-d']).toBe(beforeSelected['top-d'])
+    expect(afterSelected['outer-1::oi::ia']).toBe(afterSelected['outer-1::oi::ib'])
+  })
+
 })

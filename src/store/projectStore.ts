@@ -105,6 +105,8 @@ export interface ProjectState {
   updateBlockPosition: (id: string, position: { x: number; y: number }) => void
   updateBlockInputValue: (id: string, portId: string, value: number | null) => void
   autoLayout: () => void
+  /** 从组件内部到最外层全体递归自动布局（扁平模式下的全体布局）。 */
+  autoLayoutAll: () => void
   updateBlockName: (id: string, name: string) => void
   updateBlockParams: (id: string, patch: Record<string, unknown>) => void
   updateBlockConstexpr: (id: string, enabled: boolean) => void
@@ -578,6 +580,71 @@ export const useProjectStore = create<ProjectState>()(
         }
         pushHistory(state)
         layoutBlocks(graph.blocks, graph.connections)
+        state.fitViewRequest += 1
+      })
+    },
+
+    autoLayoutAll: () => {
+      set((state) => {
+        const layoutBlocks = (blocks: Draft<BlockInstance>[], connections: Draft<Connection>[]) => {
+          const positions = computeAutoLayout(
+            blocks,
+            connections,
+            state.project.components,
+            state.project.functionModules ?? [],
+            { flatMode: isFlatModeEnabled(state.project) },
+          )
+          for (const block of blocks) {
+            const position = positions.get(block.id)
+            if (position) {
+              block.position = position
+            }
+          }
+        }
+        const componentById = new Map(
+          state.project.components.map((component) => [component.id, component]),
+        )
+        const laidOut = new Set<string>()
+        const layoutComponent = (componentId: string, stack: Set<string>): void => {
+          if (laidOut.has(componentId) || stack.has(componentId)) {
+            return
+          }
+          const component = componentById.get(componentId)
+          if (!component) {
+            return
+          }
+          stack.add(componentId)
+          for (const block of component.blocks) {
+            if (
+              block.type === COMPONENT_BLOCK_TYPE &&
+              typeof block.params.componentId === 'string'
+            ) {
+              layoutComponent(block.params.componentId, stack)
+            }
+          }
+          if (component.blocks.length > 0) {
+            layoutBlocks(component.blocks, component.connections)
+          }
+          stack.delete(componentId)
+          laidOut.add(componentId)
+        }
+        const customComponents = state.project.components.filter(
+          (component) => !component.id.startsWith('builtin.'),
+        )
+        const hasWork =
+          state.project.blocks.length > 0 ||
+          customComponents.some((component) => component.blocks.length > 0)
+        if (!hasWork) {
+          return
+        }
+        pushHistory(state)
+        // 先自底向上排布各组件内部，再排布最外层顶层画布；扁平框尺寸随内部布局更新。
+        for (const component of customComponents) {
+          layoutComponent(component.id, new Set())
+        }
+        if (state.project.blocks.length > 0) {
+          layoutBlocks(state.project.blocks, state.project.connections)
+        }
         state.fitViewRequest += 1
       })
     },

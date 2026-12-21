@@ -32,11 +32,19 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
   const setProjectSettingsOrderPolicyDraft = useUiStore(
     (state) => state.setProjectSettingsOrderPolicyDraft,
   )
+  const setProjectSettingsFlatModeDraft = useUiStore(
+    (state) => state.setProjectSettingsFlatModeDraft,
+  )
 
   useEffect(() => {
     setProjectSettingsOrderPolicyDraft(orderPolicy)
     return () => setProjectSettingsOrderPolicyDraft(null)
   }, [orderPolicy, setProjectSettingsOrderPolicyDraft])
+
+  useEffect(() => {
+    setProjectSettingsFlatModeDraft(flatMode)
+    return () => setProjectSettingsFlatModeDraft(null)
+  }, [flatMode, setProjectSettingsFlatModeDraft])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

@@ -353,4 +353,65 @@ describe('工程状态与撤销重做', () => {
       inner.blocks.find((block) => block.id === 'out_y')!.position.x,
     )
   })
+
+  it('autoLayoutAll 从各组件内部到最外层顶层画布递归排布全部节点', () => {
+    const raw = {
+      version: 1,
+      meta: {
+        name: '全体自动布局测试',
+        createdAt: '2026-12-21T00:00:00.000Z',
+        updatedAt: '2026-12-21T00:00:00.000Z',
+      },
+      global: { tickRate: 1000, mode: 'realtime' },
+      flatMode: true,
+      components: [
+        {
+          id: 'inner',
+          name: '内层',
+          description: '',
+          inputs: [],
+          outputs: [],
+          params: [],
+          blocks: [
+            { id: 'inner-a', type: 'gain', name: '内层 A', position: { x: 0, y: 0 }, params: { k: 2 }, inputValues: { u: 1 } },
+            { id: 'inner-b', type: 'gain', name: '内层 B', position: { x: 0, y: 0 }, params: { k: 3 }, inputValues: { u: 1 } },
+          ],
+          connections: [],
+        },
+        {
+          id: 'outer',
+          name: '外层',
+          description: '',
+          inputs: [],
+          outputs: [],
+          params: [],
+          blocks: [
+            { id: 'outer-inner', type: 'component', name: '内层实例', position: { x: 0, y: 0 }, params: { componentId: 'inner' } },
+            { id: 'outer-gain', type: 'gain', name: '外层增益', position: { x: 0, y: 0 }, params: { k: 4 }, inputValues: { u: 1 } },
+          ],
+          connections: [],
+        },
+      ],
+      blocks: [
+        { id: 'outer-1', type: 'component', name: '外层实例', position: { x: 0, y: 0 }, params: { componentId: 'outer' } },
+        { id: 'top-gain', type: 'gain', name: '顶层增益', position: { x: 0, y: 0 }, params: { k: 5 }, inputValues: { u: 1 } },
+      ],
+      connections: [],
+    }
+    useProjectStore.getState().loadProject(decodeProject(JSON.stringify(raw)))
+    useProjectStore.getState().autoLayoutAll()
+    const project = useProjectStore.getState().project
+    const inner = project.components.find((entry) => entry.id === 'inner')!
+    const outer = project.components.find((entry) => entry.id === 'outer')!
+    const innerA = inner.blocks.find((block) => block.id === 'inner-a')!.position
+    const innerB = inner.blocks.find((block) => block.id === 'inner-b')!.position
+    expect(`${innerA.x},${innerA.y}`).not.toBe(`${innerB.x},${innerB.y}`)
+    const outerInner = outer.blocks.find((block) => block.id === 'outer-inner')!.position
+    const outerGain = outer.blocks.find((block) => block.id === 'outer-gain')!.position
+    expect(`${outerInner.x},${outerInner.y}`).not.toBe(`${outerGain.x},${outerGain.y}`)
+    const topOuter = project.blocks.find((block) => block.id === 'outer-1')!.position
+    const topGain = project.blocks.find((block) => block.id === 'top-gain')!.position
+    expect(`${topOuter.x},${topOuter.y}`).not.toBe(`${topGain.x},${topGain.y}`)
+  })
+
 })

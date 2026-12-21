@@ -35,7 +35,7 @@ import {
 } from './lib/fileSystem'
 import { createTutorialPracticeProject } from './examples/tutorial'
 import { createTutorialLessonProject, type TutorialLessonId } from './examples/tutorialLessons'
-import { decodeProject, ProjectFormatError, type Project } from './schema/project'
+import { decodeProject, isFlatModeEnabled, ProjectFormatError, type Project } from './schema/project'
 import { validateProject } from './schema/validate'
 import { useEngineStore } from './store/engineStore'
 import { assertValidProjectFile, readFileAsText, saveProjectReport } from './store/persistence'
@@ -66,17 +66,30 @@ function formatDraftTime(timestamp: number): string {
 export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [systemSettingsOpen, setSystemSettingsOpenState] = useState(false)
   const setProjectSettingsOpen = useUiStore((state) => state.setProjectSettingsOpen)
   const setProjectSettingsOrderPolicyDraft = useUiStore(
     (state) => state.setProjectSettingsOrderPolicyDraft,
   )
+  const setProjectSettingsFlatModeDraft = useUiStore(
+    (state) => state.setProjectSettingsFlatModeDraft,
+  )
+  const setSystemSettingsOpen = useUiStore((state) => state.setSystemSettingsOpen)
   useEffect(() => {
     setProjectSettingsOpen(settingsOpen)
     if (!settingsOpen) {
       setProjectSettingsOrderPolicyDraft(null)
+      setProjectSettingsFlatModeDraft(null)
     }
-  }, [setProjectSettingsOpen, setProjectSettingsOrderPolicyDraft, settingsOpen])
-  const [systemSettingsOpen, setSystemSettingsOpen] = useState(false)
+  }, [
+    setProjectSettingsFlatModeDraft,
+    setProjectSettingsOpen,
+    setProjectSettingsOrderPolicyDraft,
+    settingsOpen,
+  ])
+  useEffect(() => {
+    setSystemSettingsOpen(systemSettingsOpen)
+  }, [setSystemSettingsOpen, systemSettingsOpen])
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [examplesOpen, setExamplesOpen] = useState(false)
   const [exportLibraryOpen, setExportLibraryOpen] = useState(false)
@@ -729,7 +742,11 @@ export default function App() {
       } else if (modifier && event.shiftKey && key === 'l') {
         event.preventDefault()
         if (!running) {
-          store.autoLayout()
+          if (isFlatModeEnabled(store.project)) {
+            store.autoLayoutAll()
+          } else {
+            store.autoLayout()
+          }
         }
       } else if (!modifier && event.key === ' ') {
         event.preventDefault()
@@ -773,7 +790,7 @@ export default function App() {
         store.selectOrderEdge(null)
         setAboutOpen(false)
         setSettingsOpen(false)
-        setSystemSettingsOpen(false)
+        setSystemSettingsOpenState(false)
         setDiagnosticsOpen(false)
         setExportLibraryOpen(false)
       }
@@ -812,7 +829,7 @@ export default function App() {
         onOpenDraftRecovery={() => setDraftDialogOpen(true)}
         onClearRecent={() => setConfirmClearRecentOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
-        onOpenSystemSettings={() => setSystemSettingsOpen(true)}
+        onOpenSystemSettings={() => setSystemSettingsOpenState(true)}
         onOpenDiagnostics={() => setDiagnosticsOpen(true)}
         onOpenExamples={() => setExamplesOpen(true)}
       />
@@ -875,7 +892,7 @@ export default function App() {
       <ProjectSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <SystemSettingsDialog
         open={systemSettingsOpen}
-        onClose={() => setSystemSettingsOpen(false)}
+        onClose={() => setSystemSettingsOpenState(false)}
       />
       <DiagnosticsDialog open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
       {exportLibraryOpen && <ExportLibraryDialog onClose={() => setExportLibraryOpen(false)} />}
