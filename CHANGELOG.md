@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+暂无。
+
+## [1.10.0] - 2026-12-21
+
 ### Added
 
 - 内置库接口与 `learning/template` 输出字段对齐：正弦分析器组件输出按 `sin_analyzer.h` 的 `out` 字段顺序排列为 `rms / freq / amplitude / theta / rms_total / dc_offset / locked`，`data_ready` 对应 `trigger.data_ready` 放在最后（`out7 = locked`、`out8 = data_ready`）；函数对象 `update` 严格按模板返回类型声明输出（`void` 的 `sin-analyzer` / `power-meter` / `spll` / `sogi` / `protect` / `droop` 不声明输出，`goertzel` / `thd` / `dc-meter` / `spwm` 仅保留 `magnitude` / `thd` / `average` / `duty` 单输出），测量结果与其余 `out` 字段通过 getter 读取，带 `dataReady()` 的模块用 `update.__done → dataReady().__trigger → getter.__trigger` 触发链在就绪时读取；单相功率计输出改为模板字段名 `active_power / reactive_power / apparent_power / power_factor / rms_voltage / rms_current / freq / locked`（组件 `out8 = locked`、`out9 = data_ready`），输入对齐 `voltage_sample / current_sample`；SPLL 输出 `sin / cos / θ` 改为 `sine / cosine / theta`、输入对齐 `ac_voltage`，复位清零 `fo`；SOGI 输入对齐 `sample / grid_freq`、输出显示为 `alpha / beta`；MPPT 输入对齐 `v_in / i_in`、输出对齐 `out`；滤波与控制器输出统一对齐模板 `out` 字段（含 getter 主字段），滑动平均方法名与参数对齐 `Sliding_Filter_Update(out_min, out_max, initial_value)`（`step` → `update`，`initial` → `initial_value`），模板中返回 `void` 的 `reset` 不再声明输出；正弦分析器函数对象与旧算法示例相位改用模板 `Atan2_Fast`，并在参数说明中标注 `grid_freq` 对应模板 `GRID_FREQUENCY`、采样频率取工程 `tickRate`；同步更新 Skill 文档、教程/示例工程引脚、单元测试与界面截图。
