@@ -673,8 +673,9 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           body: (
             <>
               <p className="tutorial-lead">
-                确认「顺序层」已重新开启：节点左右两侧会出现灰色小方柄。从「累加 ·
-                bump」右侧的顺序输出拖到「读取 · peek」左侧的顺序输入；也可以在选中节点后到右侧属性面板「执行顺序」添加。
+                确认「顺序层」已重新开启：所有图内元素（含组件、示波器、数显笔）左右两侧都会出现灰色小方柄。
+                从「累加 · bump」右侧的顺序输出拖到「读取 · peek」左侧的顺序输入；也可以在选中节点后到右侧属性面板「执行顺序」添加。
+                顺序线带方向箭头，从先执行的源节点指向后执行的目标节点；组件作为端点时按其内部全部块整体排序。
               </p>
               <p className="tutorial-lead">
                 顺序连线只保证同一 tick 内先 bump 后 peek：不传数据、不占触发端口、不加入触发作用域，也不会因为上游冻结而连带冻结下游。需要门控冻结时仍用
