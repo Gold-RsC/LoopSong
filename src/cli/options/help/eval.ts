@@ -25,7 +25,7 @@ export const EVAL_EVALUATE_HELP = `eval evaluate — 按 testbench 评估指标
   --at-seconds <秒>:<path>=<值> 内联秒事件，可重复
   --set <path=值>               覆盖参数，可重复
   --json <文件>                 写出评估结果 JSON（含 warnings / baseline 字段）
-  --baseline <文件>             与之前 eval evaluate 输出 JSON 对比，记录回归 / 缺失 / 新增 / 容差变化
+  --baseline <文件>             与之前 eval evaluate 输出 JSON 对比，记录回归 / 缺失 / 新出现 / 容差变化
   --baseline-tolerance <数值>   数值变化超过容差时记录为 changed（需配合 --baseline）
   --fail-on-regression          当前评估通过但 baseline.ok=false 时返回 1（需配合 --baseline）
   --report <文件.md>            写出 Markdown 评估报告（目前只支持 .md）

@@ -8,8 +8,8 @@
 
 - `Project` / `BlockInstance` / `Connection` / `ComponentDefinition` / `FunctionModuleDefinition` / `FunctionInstanceConfig` 的字段或校验规则；
 - 基础元件库的 type、端口、参数、默认值、运行时行为；
-- 内置组件库的 id、输入 / 输出、参数、默认值，或新增 / 删除组件；
-- 内置函数库的 id、接口、参数、默认值、方法签名，或新增 / 删除函数对象模块；
+- 内置组件库的 id、输入 / 输出、参数、默认值，或添加 / 删除组件；
+- 内置函数库的 id、接口、参数、默认值、方法签名，或添加 / 删除函数对象模块；
 - 触发、反馈、单位延迟、constexpr、导入解析等仿真语义；
 - 便捷导入字段（如 `componentId`、`moduleId`、旧 `userFunction` 的 `functionId`）或迁移规则；
 - 工程 `flatMode` 组件扁平模式开关（含扁平组件框不重叠布局规则）或 `signals` 信号别名规则；

@@ -654,7 +654,7 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
                 先后、又没有因果关系的节点才需要补最少量顺序约束。
               </p>
               <p className="tutorial-lead">
-                画布底部新增「顺序层」：控制所有顺序连线与节点两侧灰色顺序句柄的显示 /
+                画布底部的「顺序层」开关控制所有顺序连线与节点两侧灰色顺序句柄的显示 /
                 隐藏，不影响数据流层、bool 层、触发流层与仿真语义。
               </p>
             </>

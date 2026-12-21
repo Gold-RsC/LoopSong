@@ -71,7 +71,7 @@ npm run sim -- query block gain --json gain.json --quiet
 - 未指定 `--signal` 时优先使用示波器通道源；工程没有示波器时默认导出顶层基础块输出。
 - 信号名是运行时块 id；组件内部块带实例前缀（`inst::inner.port`），可用 `query signals` 查看；工程 `signals` 别名可替代运行时 id 使用（CLI / testbench / 表达式 / trace 均支持）。
 - 运行时出现 NaN / Inf 或块异常会立即停止，并打印元件、端口、tick、输入与参数。
-- 旧版平铺参数（如 `npm run sim -- -p project.json --evaluate`）仍兼容；新工程与脚本推荐使用上面的分模块子命令。
+- 同时兼容平铺参数写法（如 `npm run sim -- -p project.json --evaluate`）；脚本与生成工具推荐使用上面的分模块子命令。
 
 ## 3. 返回码
 

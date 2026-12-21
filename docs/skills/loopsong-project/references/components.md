@@ -30,7 +30,7 @@
 - 组件的输入端口默认都是必需的，必须逐条连接（或在实例 `inputValues` 中提供设定值）；组件定义中显式标了 `optional: true` 的输入可以省略（例如 SPWM 的 `phase` 外部相位输入，仅在 `phase_sync=true` 时需要连接）。实例上的 `__trigger` 是可选触发输入；接入后实例成为触发作用域节点并获得系统输出 `__done`，内部全部块继承该作用域，外层冻结时内部全部冻结且不读取输入。
 - 输出端口用组件定义中的 id，例如 `out1`、`out2`；不要用显示标签当端口 id。
 - `params.componentId` 不能省略；其余参数可以省略并使用组件默认值，但推荐写全。
-- 组件实例不再有 `trigger` 配置；未连接 `__trigger` 时位于根作用域、内部所有块每 tick 按拓扑序执行；实例接入 `__trigger` 后整个内部图受触发作用域门控，并可通过实例的 `__done → 下游.__trigger` 延续作用域。组件内部可通过 `__done → 内部节点.__trigger` 延续触发链（不算新触发源），也可接入内部触发源开启子作用域；外层冻结时内部全部冻结。
+- 组件实例通过 `__trigger` 端口接入触发作用域，没有独立的 `trigger` 配置；未连接 `__trigger` 时位于根作用域、内部所有块每 tick 按拓扑序执行；实例接入 `__trigger` 后整个内部图受触发作用域门控，并可通过实例的 `__done → 下游.__trigger` 延续作用域。组件内部可通过 `__done → 内部节点.__trigger` 延续触发链（不算新触发源），也可接入内部触发源开启子作用域；外层冻结时内部全部冻结。
 
 ### 6.1 组件随工程导入
 
@@ -62,7 +62,7 @@
 | `builtin.diansai-goertzel`     | Goertzel 单频 DFT       | `sample`（采样值）                 | `magnitude`（幅值）、`phase`（相位 rad）、`ready`（bool，单拍脉冲）                                                                                   | `target_freq=50`、`window_size=1000`                                                                 |
 | `builtin.diansai-thd`          | THD 总谐波畸变率        | `sample`（采样值）                 | `fundamental`（基波幅值）、`thd`（THD）、`data_ready`（trigger，单拍脉冲）                                                                            | `fundamental_freq=50`、`max_order=15`（≤15）                                                         |
 
-`builtin.diansai-sin-analyzer.out7`、`power-meter.out8`、`thd.data_ready` 是单 tick 触发脉冲；`dc-meter.out5` 在 `window_size>0` 时也是单 tick 触发脉冲，在 `window_size=0`（无限窗口）时保持高电平；`goertzel.ready` 与 `protect` 的 `over` / `under` / `tripped` 为 `bool`。上述触发输出为 `trigger` 类型，可以直接接组件 / 元件的 `__trigger` 或布尔使能输入；`sin-analyzer.out8` / `power-meter.out9` 的 `locked` 为 `bool`，其余端口按 `number` 处理。内置组件内部块的旧参数已迁移到统一的 `inputValues`。
+`builtin.diansai-sin-analyzer.out7`、`power-meter.out8`、`thd.data_ready` 是单 tick 触发脉冲；`dc-meter.out5` 在 `window_size>0` 时也是单 tick 触发脉冲，在 `window_size=0`（无限窗口）时保持高电平；`goertzel.ready` 与 `protect` 的 `over` / `under` / `tripped` 为 `bool`。上述触发输出为 `trigger` 类型，可以直接接组件 / 元件的 `__trigger` 或布尔使能输入；`sin-analyzer.out8` / `power-meter.out9` 的 `locked` 为 `bool`，其余端口按 `number` 处理。内置组件内部块的输入参数统一写在 `inputValues`。
 
 #### 控制器
 
@@ -164,7 +164,7 @@
 
 组件定义规则：
 
-- 组件的画布展现由工程级扁平模式开关控制（顶层 `flatMode: true` 或工程设置中的「扁平模式」），组件定义不再单独声明展现字段；按控制环组合、调制、保护 / 均流、测量调理等子系统封装组件后，开启扁平模式即以组件框作为分组展示（替代旧 `groups` 元数据；功率级优先保持函数对象）；开启后所有组件实例以类似分组的轻量虚线框展开，内部块与内部连线是真实可交互节点（可选中、拖动、连线，并在属性面板编辑内部块）；扁平模式仍是真实组件实例，外部连线连接组件端口，内部参数 / 输入设定值 / `$param` 绑定 / `__trigger` / `__done` 照常生效，支持嵌套组件；扁平组件框不得与其它元件或其它扁平组件框重叠。
+- 组件的画布展现由工程级扁平模式开关控制（顶层 `flatMode: true` 或工程设置中的「扁平模式」），组件定义不包含展现字段；按控制环组合、调制、保护 / 均流、测量调理等子系统封装组件后，开启扁平模式即以组件框作为分组展示（分组信息由组件与 `flatMode` 表达，不使用 `groups` 元数据；功率级优先保持函数对象）；开启后所有组件实例以类似分组的轻量虚线框展开，内部块与内部连线是真实可交互节点（可选中、拖动、连线，并在属性面板编辑内部块）；扁平模式仍是真实组件实例，外部连线连接组件端口，内部参数 / 输入设定值 / `$param` 绑定 / `__trigger` / `__done` 照常生效，支持嵌套组件；扁平组件框不得与其它元件或其它扁平组件框重叠。
 - `inputs` / `outputs` 中每个接口都必须在内部图里有一个对应的 `componentInput` / `componentOutput` 接口块，且只能有一个。
 - `inputs` / `outputs` 端口可声明 `kind: "number" | "bool" | "trigger"`（缺省 `"number"`）；`bool` / `trigger` 端口按对应信号语义传播和着色，其输入 `inputValues` 只能是 `0` 或 `1`。
 - 每个 `params` 项都必须在内部图里有一个 `componentParam` 源块，且 `paramId` 匹配。

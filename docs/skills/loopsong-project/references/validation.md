@@ -52,7 +52,7 @@
 | `组件存在循环引用`                                                     | 组件嵌套不能形成环。                                                                                                                                                                                                                                    |
 | `组件内部暂不支持示波器 / 数显笔`                                      | 把 `scope` 或 `probe` 移到顶层；组件内部只能放可执行的数据处理 / 控制块。                                                                                                                                                                               |
 | `函数定义无效` / `必须绑定 Update`                                     | 旧 `userFunction` 需补齐 `functionDefinition`、`implementation` 与 `bindings.update`；新工程改用 `functionCall` + `functionModules`。                                                                                                                   |
-| `函数对象「...」没有方法「xxx」`                                       | 检查 `params.moduleId`、`params.method` 是否存在于工程 `functionModules` 或内置 `builtin.module.*`；`setGains` / `setOutput` / `setFrequency` / `getOutput` 等动态 setter 已移除，初始化配置改走 `functionInstances.initArgs`，读状态改用 getter 节点。 |
+| `函数对象「...」没有方法「xxx」`                                       | 检查 `params.moduleId`、`params.method` 是否存在于工程 `functionModules` 或内置 `builtin.module.*`；内置函数对象不提供 `setGains` / `setOutput` / `setFrequency` / `getOutput` 等动态 setter，初始化配置写 `functionInstances.initArgs`，读状态使用 getter 节点。 |
 | `函数对象模块 ...`（重复 id / 方法名 / 参数 id / 缺少源码 / 保留端口） | 按第 7.2 节规则修正：模块 id、方法名、参数 id 唯一；`source` 非空；方法、getter 字段与参数 id 不能使用保留系统端口名。                                                                                                                                  |
 | 函数对象模块缺少 getter 警告 / 源码中未找到 getter 函数                | 每个函数对象模块必须提供特殊固定钩子 getter（默认 `get`），并在 `getter.fields` 声明可选输出字段；新工程请补齐。                                                                                                                                        |
 | `getter 字段「xxx」不存在` / getter 输出字段选择无效                   | `functionCall.params.outputs` 必须是模块 `getter.fields` 中 id 的数组（无重复）；getter 节点只生成已选字段的输出端口。                                                                                                                                  |
@@ -74,7 +74,7 @@
 
 - [ ] 根对象 `version` 为 `1`，`meta.name`、`meta.createdAt`、`meta.updatedAt` 非空。
 - [ ] `global.tickRate` 是 1–1,000,000 的整数；`global.mode` 默认必须是 `"realtime"`，只有用户明确要求离线批量 / 尽快运行时才写 `"max"`。
-- [ ] 每个块都有 `id`、`type`、`name`、`position`、`params`（旧的块级 `trigger` 字段已废弃，不要再写）。
+- [ ] 每个块都有 `id`、`type`、`name`、`position`、`params`（块实例不写 `trigger` 字段）。
 - [ ] 所有块 / 组件 / 函数对象模块 `id` 使用不重复的英文 / 数字 / 下划线唯一标识（如 `gain_1`、`component_1`、`function_1`）；中文名称只写在 `name` / `label`，不作为引用键。
 - [ ] 所有 `id` 在同一张图内唯一；所有 `connection.id` 唯一。
 - [ ] 每个输入端口最多一条连线；所有必需输入已连接或已通过 `inputValues` 提供设定值；bool / trigger 输入的设定值只能是 `0` / `1`。
@@ -83,7 +83,7 @@
 - [ ] 所有组件实例必需输入已连接或已在 `inputValues` 中提供设定值；需要门控时连接 `__trigger`；每个 `__trigger` 只有一个来源，触发链用 `__done → __trigger` 串联或扇出，不存在触发环。
 - [ ] 根作用域节点（未接 `__trigger`）没有也不使用 `__done`；接入 `__trigger` 的节点才通过系统输出 `__done` 延续作用域；组件定义不声明 `__trigger` / `__done`。
 - [ ] 内置算法优先使用函数库：与内置组件能力等价时使用 `functionCall` + `builtin.module.*` 而不是 `builtin.diansai-*` 组件，以减少运行时展开块并提高仿真速度。
-- [ ] 函数调用节点写 `params.{moduleId, method, instanceId}`；自定义函数对象完整写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐；`methods` 的 `inputs` / `outputs` 与 template 源码行为严格一致（无返回值则无输出端口，`dataReady` 等触发方法输出声明 `kind: "trigger"`）；不调用已移除的动态 setter；需要初始化参数时写入 `functionInstances`（按 `module.params` 顺序传 `init`，运行中不动态改）。
+- [ ] 函数调用节点写 `params.{moduleId, method, instanceId}`；自定义函数对象完整写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐；`methods` 的 `inputs` / `outputs` 与 template 源码行为严格一致（无返回值则无输出端口，`dataReady` 等触发方法输出声明 `kind: "trigger"`）；不调用动态 setter；需要初始化参数时写入 `functionInstances`（按 `module.params` 顺序传 `init`，运行中不动态改）。
 - [ ] 自定义函数对象必须导出 `init` 与特殊 getter（默认 `get`），JSON 写入 `getter: {name,label?,fields:[...]}`；getter 调用节点写 `params.method` 为 getter 名并写 `params.outputs` 选中字段；同 tick 更新后读取用 `update.__done → getter.__trigger`（此时 update 已接入 `__trigger`）。
 - [ ] 连线类型合法：触发输出只连接触发输入或 bool 使能输入，非触发输出不连接触发输入，触发输出不连接 `number` 输入；触发用于数值计算时经 `triggerToData` 显式转 0/1。
 - [ ] `scope` 与 `probe`（数显笔）只出现在顶层；`scope` 至少连接一个通道，`probe` 的 `u` 已连接或设定。

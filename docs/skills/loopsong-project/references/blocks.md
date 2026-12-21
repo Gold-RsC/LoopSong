@@ -10,7 +10,7 @@
 
 | type       | 输入（可选）                                    | 输出      | 参数                                                                                                                             | 说明                                                                                                                                                                                                           |
 | ---------- | ----------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `variable` | `set`（写入，可选）                             | `v`       | `initial=0`                                                                                                                      | 同一张图内变量名必须唯一。`set` 输入与其他输入一致：未连接时可用 `inputValues.set` 直接设定；接线或设定值都从第一拍直接输出该值，否则输出 `initial`。不再有噪声相关参数（噪声请用函数发生器的 `noise` 波形）。 |
+| `variable` | `set`（写入，可选）                             | `v`       | `initial=0`                                                                                                                      | 同一张图内变量名必须唯一。`set` 输入与其他输入一致：未连接时可用 `inputValues.set` 直接设定；接线或设定值都从第一拍直接输出该值，否则输出 `initial`。噪声信号由函数发生器的 `noise` 波形提供，变量块本身没有噪声参数。 |
 | `constant` | —                                               | `v`       | `value=1`                                                                                                                        | 常量源，强制 constexpr。                                                                                                                                                                                       |
 | `clock`    | —                                               | `t`、`dt` | —                                                                                                                                | 当前仿真时间与步长；`dt=1/tickRate`。                                                                                                                                                                          |
 | `function` | `amplitude?`、`frequency?`、`phase?`、`offset?` | `y`       | `waveform="sine"`、`amplitude=1`、`frequency=50`、`phase=0`、`offset=0`、`duty=0.5`、`startTime=0`、`softStart=0`、`noiseSeed=1` | 信号发生器。波形：`sine/cosine/square/triangle/sawtooth/pulse/step/ramp/dc/noise`。端口未连接时使用 `inputValues` 或默认参数；端口接线后设定值与参数停用，从第一拍起跟随输入。                                 |
@@ -95,8 +95,8 @@
 以下块仍能加载，但不建议在新工程中使用：
 
 - 原生控制器：`pOnly`、`pi`、`pd`、`pid`、`pr`、`qpr`。请改用函数库中的 `builtin.module.p/pi/pd/pid/pr/qpr` 函数对象（优先，速度快），或组件库中的 `builtin.diansai-*` 控制器组件；阈值保护、CV/CC 双环、下垂控制见 `builtin.module.protect` / `cv-cc` / `droop`（对应组件 `builtin.diansai-protect` / `cv-cc` / `droop`）。
-- 旧 `userFunction` 函数块：仅为兼容旧工程保留（详见 7.3）；新工程使用 `functionCall` + `functionModules`。
+- `userFunction` 函数块：兼容加载（详见 7.3）；工程生成统一使用 `functionCall` + `functionModules`。
 - 组件接口块：`componentInput`、`componentOutput`、`componentParam`。只在组件定义的内部图中使用，详见第 6 节。
-- 旧工程中的 `clamp` 会在导入时自动迁移为 `saturation`。
+- 导入时 `clamp` 会自动迁移为 `saturation`。
 
 ---

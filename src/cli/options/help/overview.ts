@@ -52,5 +52,5 @@ export const OVERVIEW_HELP = `LoopSong 命令行仿真
 
 说明：
   - 仿真在命令行中按 "max" 模式尽快推进；eval evaluate 参考输出恒为 max 模式。
-  - 仍兼容旧版平铺参数（如 \`npm run sim -- -p proj.json --evaluate\`），推荐使用上述分模块子命令。
+  - 同时兼容平铺参数写法（如 \`npm run sim -- -p proj.json --evaluate\`）；推荐使用上述分模块子命令。
 `

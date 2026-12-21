@@ -95,9 +95,9 @@ npm run sim -- eval evaluate -p project.json --events events.json --at-tick 40:l
 
 - 指标键：工况指标为 `scenarioId:metricId`，跨工况指标为 `cross:metricId`；
 - `regressions`：基线通过 → 当前未通过（`pass-to-fail`）或基线有值 → 当前 `null`（`value-lost`）；
-- `missing` / `added`：基线中但当前缺失 / 当前新增的指标；
+- `missing` / `added`：基线中缺失 / 新出现的指标；
 - `changed`：提供 `--baseline-tolerance` 时，两边数值差超过容差的指标；
-- `ok = regressions 为空且 changed 为空`；默认只报告，`--fail-on-regression` 才会把“当前评估通过但 `baseline.ok === false`”改为返回码 `1`；
+- `ok = regressions 为空且 changed 为空`；默认只报告；启用 `--fail-on-regression` 时，若当前评估通过但 `baseline.ok === false`，返回码为 `1`；
 - `--report <文件.md>`：写出 Markdown 报告，包含概要、警告 / 错误、工况汇总与指标表、事件时间线、跨工况指标、违例明细；配置错误时也会写出仅含错误概要的报告；
 - `--baseline` 文件读取或格式错误返回码 `2`。
 
