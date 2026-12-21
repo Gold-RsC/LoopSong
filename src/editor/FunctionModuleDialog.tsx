@@ -210,7 +210,7 @@ export default function FunctionModuleDialog({
 
   return (
     <div
-      className="modal-backdrop"
+      className="function-editor-backdrop"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
@@ -220,267 +220,277 @@ export default function FunctionModuleDialog({
     >
       <div
         ref={dialogRef}
-        className="modal function-binding-modal"
+        className="function-editor-card"
         role="dialog"
         aria-modal="true"
         aria-labelledby="function-module-title"
+        data-testid="function-module-dialog"
       >
-        <header className="modal-header">
-          <h2 id="function-module-title">函数对象</h2>
-          <button className="icon-btn" type="button" onClick={onClose} aria-label="关闭">
-            ✕
-          </button>
+        <header className="function-editor-header">
+          <span id="function-module-title" className="function-editor-badge">
+            函数对象
+          </span>
+          <input
+            className="component-title-input function-editor-name"
+            value={name}
+            aria-label="名称"
+            placeholder="函数对象名称"
+            onChange={(event) => setName(event.target.value)}
+          />
+          <input
+            className="component-description-input function-editor-description"
+            value={description}
+            aria-label="说明"
+            placeholder="说明"
+            onChange={(event) => setDescription(event.target.value)}
+          />
+          <div className="component-editor-actions">
+            <button className="btn btn-small" type="button" onClick={onClose}>
+              取消
+            </button>
+            <button className="btn btn-small btn-primary" type="button" onClick={handleSave}>
+              保存函数对象
+            </button>
+          </div>
         </header>
 
-        <div className="modal-body function-binding-body">
-          <p className="field-help">
-            源码导出一个 JS 方法对象（<code>module.exports = {'{ ... }'}</code>
-            ）。必须提供两个特殊固定钩子：<code>init(...)</code> 在实例创建或仿真复位时自动调用，
-            接收下方初始化参数；<code>{getterName || 'get'}()</code>{' '}
-            只读返回内部状态快照，不改变实例状态。其他导出函数是与 template 一一对应的普通方法，
-            方法内通过 <code>this</code> 读写实例状态，并可读取 <code>this.tickRate</code> /{' '}
-            <code>this.dt</code>（初始化配置只在 init 时固定，不提供运行中动态 setter）。
-          </p>
-          {isBuiltin && (
-            <p className="function-binding-note">
-              这是内置函数对象。保存会创建一个本地副本，内置对象与工程中已放置的内置实例不会被修改。
+        <div className="function-editor-body">
+          <div className="function-editor-config">
+            <p className="field-help function-editor-intro">
+              源码导出一个 JS 方法对象（<code>module.exports = {'{ ... }'}</code>
+              ）。必须提供两个特殊固定钩子：<code>init(...)</code> 在实例创建或仿真复位时自动调用，
+              接收下方初始化参数；<code>{getterName || 'get'}()</code>{' '}
+              只读返回内部状态快照，不改变实例状态。其他导出函数是与 template 一一对应的普通方法，
+              方法内通过 <code>this</code> 读写实例状态，并可读取 <code>this.tickRate</code> /{' '}
+              <code>this.dt</code>（初始化配置只在 init 时固定，不提供运行中动态 setter）。
             </p>
-          )}
-
-          <div className="function-binding-grid">
-            <label className="field-row">
-              <span>名称</span>
-              <input
-                className="field-input"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            <label className="field-row">
-              <span>函数库</span>
-              <input
-                className="field-input"
-                value={libraryName}
-                onChange={(event) => setLibraryName(event.target.value)}
-              />
-            </label>
-          </div>
-
-          <label className="field-row">
-            <span>说明</span>
-            <input
-              className="field-input"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </label>
-
-          <section className="function-interface-editor" aria-label="初始化参数">
-            <p className="field-help">
-              <code>init</code> 的构造参数：按顺序传给
-              init；每个对象实例可在调用节点属性面板中覆盖这些值。
-            </p>
-            <FunctionInterfaceEditor
-              inputs={[]}
-              outputs={[]}
-              params={params}
-              onInputsChange={() => undefined}
-              onOutputsChange={() => undefined}
-              onParamsChange={setParams}
-              showInputs={false}
-              showOutputs={false}
-              helpText=""
-            />
-          </section>
-
-          <section
-            className="function-interface-editor function-special-hooks-editor"
-            aria-label="特殊固定钩子"
-          >
-            <div className="function-interface-heading">
-              <h4>特殊固定钩子</h4>
-              <span className="badge getter-badge">必选</span>
-            </div>
-            <p className="field-help">
-              <code>init</code> 与 getter 是框架级特殊固定函数，在函数库与画布上使用特殊样式；
-              它们不是普通 template 方法，也不计入普通方法列表。
-            </p>
-            <div className="function-binding-grid">
-              <label className="field-row">
-                <span>getter 导出方法名</span>
-                <input
-                  className="field-input"
-                  value={getterName}
-                  aria-label="getter 导出方法名"
-                  onChange={(event) => setGetterName(event.target.value.trim())}
-                />
-              </label>
-              <label className="field-row">
-                <span>getter 显示名称</span>
-                <input
-                  className="field-input"
-                  value={getterLabel}
-                  aria-label="getter 显示名称"
-                  onChange={(event) => setGetterLabel(event.target.value)}
-                />
-              </label>
-            </div>
-            <div className="getter-field-editor-heading">
-              <span className="field-help">可读取字段（getter 节点按需勾选输出）</span>
-              <button className="btn btn-small" type="button" onClick={addGetterField}>
-                + 字段
-              </button>
-            </div>
-            <div className="getter-field-editor">
-              {getterFields.length === 0 && (
-                <p className="field-help">尚未声明字段；getter 节点将没有可选输出。</p>
-              )}
-              {getterFields.map((field, index) => (
-                <div className="getter-field-row" key={index}>
-                  <input
-                    className="field-input"
-                    value={field.id}
-                    placeholder="字段 id"
-                    aria-label={`getter 字段 ${index + 1} id`}
-                    onChange={(event) =>
-                      updateGetterField(index, { id: event.target.value.trim() })
-                    }
-                  />
-                  <input
-                    className="field-input"
-                    value={field.label ?? ''}
-                    placeholder="显示名称"
-                    aria-label={`getter 字段 ${index + 1} 显示名称`}
-                    onChange={(event) => updateGetterField(index, { label: event.target.value })}
-                  />
-                  <select
-                    className="field-input"
-                    value={field.kind ?? 'number'}
-                    aria-label={`getter 字段 ${index + 1} 类型`}
-                    onChange={(event) =>
-                      updateGetterField(index, {
-                        kind: event.target.value as FunctionGetterField['kind'],
-                      })
-                    }
-                  >
-                    <option value="number">number</option>
-                    <option value="bool">bool</option>
-                    <option value="trigger">trigger</option>
-                  </select>
-                  <button
-                    className="icon-btn"
-                    type="button"
-                    aria-label={`删除 getter 字段 ${field.id}`}
-                    onClick={() => removeGetterField(index)}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="function-interface-editor" aria-label="对象方法">
-            <div className="function-interface-heading">
-              <h4>方法</h4>
-              <button className="btn btn-small" type="button" onClick={addMethod}>
-                + 方法
-              </button>
-            </div>
-            <div className="function-module-methods">
-              {methods.map((method, index) => (
-                <div
-                  key={index}
-                  className={`function-module-method-row${
-                    index === selectedIndex ? ' is-selected' : ''
-                  }`}
-                >
-                  <button
-                    type="button"
-                    className="btn btn-small"
-                    aria-pressed={index === selectedIndex}
-                    onClick={() => setSelectedIndex(index)}
-                  >
-                    {method.label || method.name}
-                  </button>
-                  <span className="field-help">{method.name}</span>
-                  <button
-                    className="icon-btn"
-                    type="button"
-                    aria-label={`删除方法 ${method.name}`}
-                    onClick={() => removeMethod(index)}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-            {selectedMethod && (
-              <div className="function-module-method-editor">
-                <div className="function-binding-grid">
-                  <label className="field-row">
-                    <span>导出方法名</span>
-                    <input
-                      className="field-input"
-                      value={selectedMethod.name}
-                      aria-label="导出方法名"
-                      onChange={(event) =>
-                        updateMethod(selectedIndex, { name: event.target.value.trim() })
-                      }
-                    />
-                  </label>
-                  <label className="field-row">
-                    <span>显示名称</span>
-                    <input
-                      className="field-input"
-                      value={selectedMethod.label ?? ''}
-                      aria-label="方法显示名称"
-                      onChange={(event) =>
-                        updateMethod(selectedIndex, { label: event.target.value })
-                      }
-                    />
-                  </label>
-                </div>
-                <FunctionInterfaceEditor
-                  inputs={selectedMethod.inputs}
-                  outputs={selectedMethod.outputs}
-                  params={[]}
-                  onInputsChange={(inputs) => updateMethod(selectedIndex, { inputs })}
-                  onOutputsChange={(outputs) => updateMethod(selectedIndex, { outputs })}
-                  onParamsChange={() => undefined}
-                  showParams={false}
-                />
-              </div>
+            {isBuiltin && (
+              <p className="function-binding-note">
+                这是内置函数对象。保存会创建一个本地副本，内置对象与工程中已放置的内置实例不会被修改。
+              </p>
             )}
-          </section>
 
-          <div className="field-row">
-            <span>JavaScript 对象源码</span>
-            <Suspense
-              fallback={
-                <textarea
-                  className="field-textarea function-binding-code"
-                  rows={12}
-                  spellCheck={false}
-                  value={source}
-                  onChange={(event) => setSource(event.target.value)}
+            <section className="function-interface-editor" aria-label="基本信息">
+              <div className="function-interface-heading">
+                <h4>基本信息</h4>
+              </div>
+              <label className="field-row">
+                <span>函数库</span>
+                <input
+                  className="field-input"
+                  value={libraryName}
+                  aria-label="函数库"
+                  onChange={(event) => setLibraryName(event.target.value)}
                 />
-              }
-            >
-              <FunctionCodeEditor value={source} onChange={setSource} />
-            </Suspense>
-          </div>
-          {error && <p className="field-error">{error}</p>}
-        </div>
+              </label>
+            </section>
 
-        <footer className="modal-footer">
-          <button className="btn" type="button" onClick={onClose}>
-            取消
-          </button>
-          <button className="btn btn-primary" type="button" onClick={handleSave}>
-            保存函数对象
-          </button>
-        </footer>
+            <section className="function-interface-editor" aria-label="初始化参数">
+              <div className="function-interface-heading">
+                <h4>初始化参数</h4>
+              </div>
+              <p className="field-help">
+                <code>init</code> 的构造参数：按顺序传给
+                init；每个对象实例可在调用节点属性面板中覆盖这些值。
+              </p>
+              <FunctionInterfaceEditor
+                inputs={[]}
+                outputs={[]}
+                params={params}
+                onInputsChange={() => undefined}
+                onOutputsChange={() => undefined}
+                onParamsChange={setParams}
+                showInputs={false}
+                showOutputs={false}
+                helpText=""
+              />
+            </section>
+
+            <section
+              className="function-interface-editor function-special-hooks-editor"
+              aria-label="特殊固定钩子"
+            >
+              <div className="function-interface-heading">
+                <h4>特殊固定钩子</h4>
+                <span className="badge getter-badge">必选</span>
+              </div>
+              <p className="field-help">
+                <code>init</code> 与 getter 是框架级特殊固定函数，在函数库与画布上使用特殊样式；
+                它们不是普通 template 方法，也不计入普通方法列表。
+              </p>
+              <div className="function-binding-grid">
+                <label className="field-row">
+                  <span>getter 导出方法名</span>
+                  <input
+                    className="field-input"
+                    value={getterName}
+                    aria-label="getter 导出方法名"
+                    onChange={(event) => setGetterName(event.target.value.trim())}
+                  />
+                </label>
+                <label className="field-row">
+                  <span>getter 显示名称</span>
+                  <input
+                    className="field-input"
+                    value={getterLabel}
+                    aria-label="getter 显示名称"
+                    onChange={(event) => setGetterLabel(event.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="getter-field-editor-heading">
+                <span className="field-help">可读取字段（getter 节点按需勾选输出）</span>
+                <button className="btn btn-small" type="button" onClick={addGetterField}>
+                  + 字段
+                </button>
+              </div>
+              <div className="getter-field-editor">
+                {getterFields.length === 0 && (
+                  <p className="field-help">尚未声明字段；getter 节点将没有可选输出。</p>
+                )}
+                {getterFields.map((field, index) => (
+                  <div className="getter-field-row" key={index}>
+                    <input
+                      className="field-input"
+                      value={field.id}
+                      placeholder="字段 id"
+                      aria-label={`getter 字段 ${index + 1} id`}
+                      onChange={(event) =>
+                        updateGetterField(index, { id: event.target.value.trim() })
+                      }
+                    />
+                    <input
+                      className="field-input"
+                      value={field.label ?? ''}
+                      placeholder="显示名称"
+                      aria-label={`getter 字段 ${index + 1} 显示名称`}
+                      onChange={(event) => updateGetterField(index, { label: event.target.value })}
+                    />
+                    <select
+                      className="field-input"
+                      value={field.kind ?? 'number'}
+                      aria-label={`getter 字段 ${index + 1} 类型`}
+                      onChange={(event) =>
+                        updateGetterField(index, {
+                          kind: event.target.value as FunctionGetterField['kind'],
+                        })
+                      }
+                    >
+                      <option value="number">number</option>
+                      <option value="bool">bool</option>
+                      <option value="trigger">trigger</option>
+                    </select>
+                    <button
+                      className="icon-btn"
+                      type="button"
+                      aria-label={`删除 getter 字段 ${field.id}`}
+                      onClick={() => removeGetterField(index)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="function-interface-editor" aria-label="对象方法">
+              <div className="function-interface-heading">
+                <h4>方法</h4>
+                <button className="btn btn-small" type="button" onClick={addMethod}>
+                  + 方法
+                </button>
+              </div>
+              <div className="function-module-methods">
+                {methods.map((method, index) => (
+                  <div
+                    key={index}
+                    className={`function-module-method-row${
+                      index === selectedIndex ? ' is-selected' : ''
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      aria-pressed={index === selectedIndex}
+                      onClick={() => setSelectedIndex(index)}
+                    >
+                      {method.label || method.name}
+                    </button>
+                    <span className="field-help">{method.name}</span>
+                    <button
+                      className="icon-btn"
+                      type="button"
+                      aria-label={`删除方法 ${method.name}`}
+                      onClick={() => removeMethod(index)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {selectedMethod && (
+                <div className="function-module-method-editor">
+                  <div className="function-binding-grid">
+                    <label className="field-row">
+                      <span>导出方法名</span>
+                      <input
+                        className="field-input"
+                        value={selectedMethod.name}
+                        aria-label="导出方法名"
+                        onChange={(event) =>
+                          updateMethod(selectedIndex, { name: event.target.value.trim() })
+                        }
+                      />
+                    </label>
+                    <label className="field-row">
+                      <span>显示名称</span>
+                      <input
+                        className="field-input"
+                        value={selectedMethod.label ?? ''}
+                        aria-label="方法显示名称"
+                        onChange={(event) =>
+                          updateMethod(selectedIndex, { label: event.target.value })
+                        }
+                      />
+                    </label>
+                  </div>
+                  <FunctionInterfaceEditor
+                    inputs={selectedMethod.inputs}
+                    outputs={selectedMethod.outputs}
+                    params={[]}
+                    onInputsChange={(inputs) => updateMethod(selectedIndex, { inputs })}
+                    onOutputsChange={(outputs) => updateMethod(selectedIndex, { outputs })}
+                    onParamsChange={() => undefined}
+                    showParams={false}
+                  />
+                </div>
+              )}
+            </section>
+          </div>
+
+          <section className="function-editor-code-pane" aria-label="JavaScript 对象源码">
+            <div className="function-editor-code-heading">
+              <h4>JavaScript 对象源码</h4>
+              <span className="field-help">通过 module.exports 导出 init、普通方法与 getter</span>
+            </div>
+            <div className="function-editor-code-frame">
+              <Suspense
+                fallback={
+                  <textarea
+                    className="field-textarea function-binding-code"
+                    rows={12}
+                    spellCheck={false}
+                    value={source}
+                    onChange={(event) => setSource(event.target.value)}
+                  />
+                }
+              >
+                <FunctionCodeEditor value={source} onChange={setSource} />
+              </Suspense>
+            </div>
+            {error && <p className="field-error function-editor-error">{error}</p>}
+          </section>
+        </div>
       </div>
     </div>
   )

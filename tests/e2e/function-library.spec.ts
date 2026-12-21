@@ -230,6 +230,21 @@ module.exports = { init, step, get }`,
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('函数对象')
   await expect(dialog.getByLabel('名称', { exact: true })).toHaveValue('工程函数')
+  const layout = await page.getByTestId('function-module-dialog').evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    const body = element.querySelector('.function-editor-body') as HTMLElement | null
+    return {
+      centerX: rect.left + rect.width / 2,
+      centerY: rect.top + rect.height / 2,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      bodyOverflow: body ? body.scrollHeight - body.clientHeight : 0,
+    }
+  })
+  expect(Math.abs(layout.centerX - layout.viewportWidth / 2)).toBeLessThan(12)
+  expect(Math.abs(layout.centerY - layout.viewportHeight / 2)).toBeLessThan(12)
+  expect(layout.bodyOverflow).toBeLessThanOrEqual(1)
+  await expect(dialog.locator('.function-editor-code-frame .cm-editor')).toBeVisible()
   const nameInput = dialog.getByLabel('名称', { exact: true })
   await nameInput.fill('工程函数改')
   await dialog.getByRole('button', { name: '保存函数对象' }).click()
