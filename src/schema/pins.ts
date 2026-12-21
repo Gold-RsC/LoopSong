@@ -83,7 +83,7 @@ function auditGraphPins(
     }
     const inputValues = block.inputValues ?? {}
     for (const input of definition.inputs) {
-      // 系统可选触发输入不参与空引脚检查。
+      // 系统可选触发端口不参与空引脚检查。
       if (input.id === COMPONENT_TRIGGER_PORT_ID) {
         continue
       }

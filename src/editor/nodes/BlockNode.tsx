@@ -508,7 +508,7 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                   key={`in-${port.id}`}
                   title={
                     inputKind === 'trigger'
-                      ? '触发输入：脉冲或逻辑电平'
+                      ? '触发：脉冲或逻辑电平；有效时执行，为 0 时跳过且不读取输入'
                       : inputKind === 'bool'
                         ? '布尔输入：逻辑 0 / 1'
                         : undefined
@@ -583,9 +583,9 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
                   key={`out-${port.id}`}
                   title={
                     isDonePort
-                      ? '触发完成输出 __done：本 tick 实际执行时有效，冻结时无效；连接下游触发输入 __trigger 可延续触发作用域'
+                      ? '触发完成输出 __done：本 tick 实际执行时有效，冻结时无效；连接下游触发 __trigger 可延续触发作用域'
                       : signalType === 'trigger'
-                        ? '触发输出：由触发源或触发方法产生，可连接到下游触发输入或 __trigger'
+                        ? '触发输出：由触发源或触发方法产生，可连接到下游触发或 __trigger'
                         : signalType === 'bool'
                           ? '布尔信号：由逻辑运算、保 0/1 的运算或函数接口声明'
                           : undefined

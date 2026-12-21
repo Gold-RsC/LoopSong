@@ -745,7 +745,7 @@ export const blockDefinitions: BlockDefinition[] = [
     category: 'trigger',
     description:
       '把触发信号显式转换为数值数据 0 / 1，供算术运算或函数数值输入使用。示波器与数显笔可直接接收触发信号，无需转换；反向转换使用「边沿 / 电平触发」triggerOut。',
-    inputs: [{ id: 'trig', label: '触发输入', kind: 'trigger' }],
+    inputs: [{ id: 'trig', label: '触发', kind: 'trigger' }],
     outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
     defaultParams: {},
     fields: [],

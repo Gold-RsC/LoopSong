@@ -1182,9 +1182,9 @@ export default function Inspector({ onCollapse }: InspectorProps) {
             <h3>组件</h3>
             <p className="field-help">点击组件标题或下方按钮可进入内部编辑；组件可继续嵌套。</p>
             <p className="field-help">
-              触发输入（__trigger）可选：未连接时组件位于根作用域、每 tick 执行；接入触发源或上游
-              触发完成（__done）后成为触发作用域节点。触发输入为低时整个组件冻结、不读取输入，
-              触发完成无效；可用本组件的触发完成输出（__done）连接下游触发输入（__trigger）延续作用域。
+              触发（__trigger）可选：未连接时组件位于根作用域、每 tick 执行；接入触发源或上游
+              触发完成（__done）后成为触发作用域节点。触发为低时整个组件冻结、不读取输入，
+              触发完成无效；可用本组件的触发完成输出（__done）连接下游触发（__trigger）延续作用域。
             </p>
             <button
               className="btn"

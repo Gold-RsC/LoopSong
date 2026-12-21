@@ -92,7 +92,7 @@ module.exports = { init, bump, get }
 - 方法输入未连接时可用 `inputValues` 设定常数；所有非可选输入必须连接或提供设定值；声明为 `optional: true` 的输入未连接时实参按 0 传入。
 - 返回值可为对象（按输出 id 写端口，未返回的键保持上次值）、数组（按输出顺序）、标量（仅单输出）或 `undefined`（纯副作用调用，输出保持）。普通方法的 `outputs` 必须与 template 实际返回一致：无返回值的 `update` 不声明输出端口。
 - **getter 调用节点（特殊固定钩子）**：`params.method` 写模块 `getter.name`（默认 `get`），`params.outputs` 是选中的字段 id 数组（缺省时默认选择第一个字段；工程 JSON 中保留选择）。只有选中字段生成输出端口，并按模块 `getter.fields` 定义顺序排列；支持的字段 `kind` 为 `number` / `bool` / `trigger`。getter 返回内部状态快照，不改变实例状态；字段缺失或为 `null` 时输出 0。取消已连接字段时界面会自动断开其输出连线。
-- 函数调用节点自动带可选触发输入 `__trigger`，并遵循 3.1 节作用域规则：未连接时位于根作用域、每 tick 调用且没有 `__done`；连接后成为触发作用域节点并获得系统输出 `__done`（本 tick 实际执行时为 1，冻结时为 0）。冻结时不调用方法、不读取输入，实例状态与数据输出保持，`kind: "trigger"` 输出清零。
+- 函数调用节点自动带可选触发端口 `__trigger`，并遵循 3.1 节作用域规则：未连接时位于根作用域、每 tick 调用且没有 `__done`；连接后成为触发作用域节点并获得系统输出 `__done`（本 tick 实际执行时为 1，冻结时为 0）。冻结时不调用方法、不读取输入，实例状态与数据输出保持，`kind: "trigger"` 输出清零。
 - `dataReady()` 等方法按 template 语义读取并清除标志，其 `kind: "trigger"` 输出可直接接任意元件 / 组件 / 函数调用节点的 `__trigger` 或布尔使能输入；一个调用节点的输出扇出到多个下游时只执行一次，需要多次调用请放置多个节点。
 - 同一实例的 update 与 getter 需要“更新后同 tick 读取”时有两种方式，按语义选择：
   - **需要触发作用域 / 冻结联动**（update 冻结时 getter 也冻结、只在更新完成后读取）：让 update 接入 `__trigger`（例如 `triggerClock.trig → update.__trigger`，period=1 可每 tick 执行），再连 `update.__done → getter.__trigger`；根作用域节点没有 `__done`，不能直接作为作用域上游。

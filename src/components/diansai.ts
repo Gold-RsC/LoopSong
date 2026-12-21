@@ -23,7 +23,7 @@ import type {
  * - 模板已把 data_ready 移入 trigger 结构，通过 Sin_Analyzer_Data_Ready() /
  *   Power_Meter_Data_Ready() 检查并清除。仿真组件没有消费者清零接口，因此
  *   内部经过脉冲器整理为 1 tick 脉冲；等价于每个 tick 调用一次 Data_Ready()
- *   并消费一次结果。结构上直接是 trigger 信号，可接到组件触发输入。
+ *   并消费一次结果。结构上直接是 trigger 信号，可接到组件触发端口。
  */
 
 /** 模板 mbase.h 使用 MATH_PI 3.1415926f，这里保持同一常数。 */

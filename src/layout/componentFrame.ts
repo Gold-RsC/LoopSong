@@ -76,7 +76,7 @@ function computeFrameLayoutInternal(
   const functionModules = options.functionModules ?? []
   const stack = options.stack ?? []
   const includeDone = options.includeDone ?? false
-  const inputsCount = component.inputs.length + 1 // 触发输入 __trigger
+  const inputsCount = component.inputs.length + 1 // 触发端口 __trigger
   const outputsCount = component.outputs.length + (includeDone ? 1 : 0)
   const inputRailWidth = FLAT_PORT_RAIL_WIDTH
   const outputRailWidth = outputsCount > 0 ? FLAT_PORT_RAIL_WIDTH : 0

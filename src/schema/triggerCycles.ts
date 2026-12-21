@@ -21,7 +21,7 @@ interface Edge {
  * - 触发依赖边 = 信号语义为 trigger 的连线（含 `__done → __trigger`、
  *   触发源 → `__trigger`、经组件触发端口的触发信号等）；
  * - 纯数据 / bool 反馈环允许由引擎自动延迟一拍，不在结果中；
- * - 指向 unitDelay 的非触发输入由显式 z⁻¹ 断开，不参与组合环判断；
+ * - 指向 unitDelay 的非触发端口由显式 z⁻¹ 断开，不参与组合环判断；
  *   指向 unitDelay 的触发依赖边仍然参与（触发不允许回边）。
  */
 export function findTriggerDependencyCycles(

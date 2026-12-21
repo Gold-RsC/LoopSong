@@ -489,7 +489,7 @@ function validateGraph(
       if (mismatch) {
         issues.push({
           severity: 'error',
-          message: `连线 ${connection.id} 类型不匹配：触发输出只能连接触发输入或布尔使能，数据输出不能直接连接触发输入`,
+          message: `连线 ${connection.id} 类型不匹配：触发输出只能连接触发或布尔使能，数据输出不能直接连接触发`,
           connectionId: connection.id,
         })
       }
@@ -501,7 +501,7 @@ function validateGraph(
         severity: 'error',
         message:
           connection.to.port === COMPONENT_TRIGGER_PORT_ID
-            ? `「${target.name}」的触发输入 __trigger 只能连接一个触发来源（不允许作用域汇合）`
+            ? `「${target.name}」的触发 __trigger 只能连接一个触发来源（不允许作用域汇合）`
             : `「${target.name}」的端口 ${connection.to.port} 被重复连接`,
         connectionId: connection.id,
       })

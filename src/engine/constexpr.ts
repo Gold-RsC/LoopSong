@@ -210,8 +210,8 @@ export function checkConstexprMark(
       ok: false,
       reason:
         block.type === COMPONENT_BLOCK_TYPE
-          ? '组件已由触发输入门控，不能折叠为常量表达式'
-          : '元件已接入触发输入，按触发作用域执行，不能折叠为常量表达式',
+          ? '组件已由触发门控，不能折叠为常量表达式'
+          : '元件已接入触发，按触发作用域执行，不能折叠为常量表达式',
     }
   }
   if (isForcedConstexprType(block.type)) {

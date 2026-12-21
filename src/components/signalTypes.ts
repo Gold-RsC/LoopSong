@@ -21,7 +21,7 @@ import {
  * - bool 经过选择、采样保持、单位延迟和组件接口时保持 bool；
  * - 算术运算不负责产生 bool，bool 逻辑统一用逻辑元件表达；
  * - 触发输出元件产生 trigger；
- * - 任意输出接到组件触发输入后，在这条连接上承担 trigger 角色。
+ * - 任意输出接到组件触发端口后，在这条连接上承担 trigger 角色。
  *
  * 引擎运行时仍然只处理 Float64，不依赖这些类型。
  */
@@ -363,7 +363,7 @@ export function inferSignalTypes(
 
 /**
  * 推导每条连线承载的信号语义（用于流图层、触发环校验与作用域分析）。
- * 触发输出或触发输入角色均归为 trigger。
+ * 触发输出或触发端口角色均归为 trigger。
  */
 export function inferConnectionSignalKinds(
   blocks: BlockInstance[],

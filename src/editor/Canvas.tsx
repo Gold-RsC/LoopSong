@@ -1177,7 +1177,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         if (acceptsAnySignal) {
           pushNotice(`「${target.name}」没有空闲的输入端口`, 'warning')
         } else if (sourceTrigger) {
-          pushNotice(`「${target.name}」没有空闲的触发输入端口`, 'warning')
+          pushNotice(`「${target.name}」没有空闲的触发端口`, 'warning')
         } else {
           pushNotice(`「${target.name}」没有空闲的数据输入端口`, 'warning')
         }
@@ -1640,7 +1640,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
             type="button"
             className={`flow-layer-btn${showTriggerLayer ? ' is-on' : ''}`}
             aria-pressed={showTriggerLayer}
-            title="触发流层（执行触发作用域）：显示/隐藏触发连线与端口；触发有效时执行，为 0 时跳过；每个触发输入只允许一个来源，触发线不允许回边成环"
+            title="触发流层（执行触发作用域）：显示/隐藏触发连线与端口；触发有效时执行，为 0 时跳过；每个触发只允许一个来源，触发线不允许回边成环"
             onClick={toggleTriggerLayer}
           >
             <span className="flow-layer-swatch flow-layer-swatch-trigger" aria-hidden="true" />
