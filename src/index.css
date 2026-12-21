@@ -6894,30 +6894,12 @@ button.function-hook:disabled {
   display: none;
 }
 
-.order-policy-setting {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-panel-2);
-}
-
-.order-policy-setting > strong {
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .order-policy-options {
-  display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 1px 0;
 }
 
-.order-policy-setting .field-help {
-  margin: 0;
-}
 
 .inspector-order-list {
   display: flex;

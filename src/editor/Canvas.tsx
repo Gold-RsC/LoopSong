@@ -740,13 +740,13 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
           targetHandle: ORDER_TARGET_HANDLE,
           selected: selectedOrderEdgeId === scopedId,
           className: 'flow-edge flow-edge-order',
-          markerEnd: 'url(#flow-order-arrow)',
-          data: { orderEdge: true, scopedId },
+          markerEnd: 'flow-order-arrow',
+          data: { orderEdge: true, scopedId, edgeStyle },
         })
       }
     }
     return result
-  }, [embedding.scopes, selectedOrderEdgeId, showOrderLayer])
+  }, [edgeStyle, embedding.scopes, selectedOrderEdgeId, showOrderLayer])
 
   const edges = useMemo(() => {
     const built =
@@ -768,10 +768,10 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       const signalKind = scopedSignalKinds.get(edge.id) ?? 'number'
       const markerEnd =
         signalKind === 'trigger'
-          ? 'url(#flow-trigger-arrow)'
+          ? 'flow-trigger-arrow'
           : signalKind === 'bool'
-            ? 'url(#flow-bool-arrow)'
-            : 'url(#flow-number-arrow)'
+            ? 'flow-bool-arrow'
+            : 'flow-number-arrow'
       const blocked = frozenEdgeTargetIds.has(String(edge.target))
       return {
         ...edge,
@@ -1362,13 +1362,13 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
           <marker
             id="flow-order-arrow"
             viewBox="0 0 10 10"
-            refX="8"
+            refX="9"
             refY="5"
-            markerWidth="6"
-            markerHeight="6"
+            markerWidth="8"
+            markerHeight="8"
             orient="auto-start-reverse"
           >
-            <path d="M9 5 L2 1 L0 5 L2 9 Z" fill="#94a3b8" />
+            <path d="M10 5 L1 1 L3.2 5 L1 9 Z" fill="#94a3b8" />
           </marker>
         </defs>
       </svg>

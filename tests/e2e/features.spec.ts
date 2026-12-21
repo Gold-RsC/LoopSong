@@ -1776,7 +1776,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   )
   await page.mouse.up()
   await expect(page.locator('.flow-edge-order')).toHaveCount(1)
-  await expect(page.locator('.order-edge-label')).toHaveText('顺序')
+  await expect(page.locator('.order-edge-label')).toHaveText('先 → 后')
   await expect(orderDrawTask).toHaveClass(/is-done/)
 
   await nextStep()

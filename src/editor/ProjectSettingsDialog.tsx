@@ -90,58 +90,6 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
         <div className="modal-body">
           {running && <p className="field-error">运行中不可修改工程设置，请先暂停或复位。</p>}
 
-          <label className="settings-toggle project-flat-toggle">
-            <span className="settings-toggle-copy">
-              <strong>扁平模式</strong>
-              <small>
-                开启后画布上的组件以扁平框展开显示内部结构，可直接选中、拖动、连线和编辑内部元件属性。
-              </small>
-            </span>
-            <input
-              type="checkbox"
-              aria-label="扁平模式"
-              checked={flatMode}
-              disabled={running}
-              onChange={(event) => setFlatModeState(event.target.checked)}
-            />
-          </label>
-
-          <div className="order-policy-setting" role="group" aria-label="执行顺序判定">
-            <strong>执行顺序判定</strong>
-            <div className="order-policy-options">
-              <label className="field-checkbox">
-                <input
-                  type="radio"
-                  name="project-order-policy"
-                  value="loose"
-                  aria-label="松判"
-                  data-testid="order-policy-loose"
-                  checked={orderPolicy === 'loose'}
-                  disabled={running}
-                  onChange={() => setOrderPolicyState('loose')}
-                />
-                <span>松判（默认）</span>
-              </label>
-              <label className="field-checkbox">
-                <input
-                  type="radio"
-                  name="project-order-policy"
-                  value="strict"
-                  aria-label="严判"
-                  data-testid="order-policy-strict"
-                  checked={orderPolicy === 'strict'}
-                  disabled={running}
-                  onChange={() => setOrderPolicyState('strict')}
-                />
-                <span>严判</span>
-              </label>
-            </div>
-            <p className="field-help">
-              松判：不要求唯一执行顺序，没有语义先后要求的节点按引擎默认拓扑序执行，可自由省略顺序连线；
-              严判：要求执行顺序唯一确定，存在并列可执行节点会报错，需要补最少量顺序连线或调整依赖。
-            </p>
-          </div>
-
           <label className="field-row">
             <span className="field-label">工程名称</span>
             <span className="field-control">
@@ -186,6 +134,65 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
               </select>
             </span>
           </label>
+
+          <div className="field-row">
+            <span className="field-label">扁平模式</span>
+            <label className="field-checkbox">
+              <input
+                type="checkbox"
+                aria-label="扁平模式"
+                checked={flatMode}
+                disabled={running}
+                onChange={(event) => setFlatModeState(event.target.checked)}
+              />
+              <span>开启扁平模式</span>
+            </label>
+            <span className="field-help">
+              开启后画布上的组件以扁平框展开显示内部结构，可直接选中、拖动、连线和编辑内部元件属性；不影响仿真语义。
+            </span>
+          </div>
+
+          <div className="field-row">
+            <span className="field-label" id="project-order-policy-label">
+              执行顺序判定
+            </span>
+            <div
+              className="field-control order-policy-options"
+              role="radiogroup"
+              aria-labelledby="project-order-policy-label"
+            >
+              <label className="field-checkbox">
+                <input
+                  type="radio"
+                  name="project-order-policy"
+                  value="loose"
+                  aria-label="松判"
+                  data-testid="order-policy-loose"
+                  checked={orderPolicy === 'loose'}
+                  disabled={running}
+                  onChange={() => setOrderPolicyState('loose')}
+                />
+                <span>松判（默认）</span>
+              </label>
+              <label className="field-checkbox">
+                <input
+                  type="radio"
+                  name="project-order-policy"
+                  value="strict"
+                  aria-label="严判"
+                  data-testid="order-policy-strict"
+                  checked={orderPolicy === 'strict'}
+                  disabled={running}
+                  onChange={() => setOrderPolicyState('strict')}
+                />
+                <span>严判</span>
+              </label>
+            </div>
+            <span className="field-help">
+              松判：不要求唯一执行顺序，没有语义先后要求的节点按引擎默认拓扑序执行，可自由省略顺序连线；
+              严判：要求执行顺序唯一确定，存在并列可执行节点会报错，需要补最少量顺序连线或调整依赖。
+            </span>
+          </div>
 
           {error && <p className="field-error">{error}</p>}
         </div>
