@@ -3,6 +3,7 @@ import { useDialogFocus } from '../lib/useDialogFocus'
 import { useEngineStore } from '../store/engineStore'
 import { getOrderPolicy, type OrderPolicy } from '../schema/project'
 import { useProjectStore } from '../store/projectStore'
+import { useUiStore } from '../store/uiStore'
 
 interface ProjectSettingsDialogProps {
   open: boolean
@@ -28,6 +29,14 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
   const [flatMode, setFlatModeState] = useState(project.flatMode === true)
   const [orderPolicy, setOrderPolicyState] = useState<OrderPolicy>(getOrderPolicy(project))
   const [error, setError] = useState<string | null>(null)
+  const setProjectSettingsOrderPolicyDraft = useUiStore(
+    (state) => state.setProjectSettingsOrderPolicyDraft,
+  )
+
+  useEffect(() => {
+    setProjectSettingsOrderPolicyDraft(orderPolicy)
+    return () => setProjectSettingsOrderPolicyDraft(null)
+  }, [orderPolicy, setProjectSettingsOrderPolicyDraft])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

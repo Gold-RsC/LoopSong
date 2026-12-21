@@ -1555,8 +1555,10 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(card.locator('.tutorial-progress')).toHaveText('3 / 6')
   await expect(card).toContainText('让触发源停发')
   await conditionNode.click()
+  await expect(card).toContainText('右侧已显示「条件」的参数')
   const conditionInput = page.locator('.inspector input[type="number"]').first()
   await conditionInput.fill('0')
+  await expect(card).toContainText('数值已改为 0')
   await expect(card.locator('[data-testid="tutorial-task"]')).toHaveClass(/is-done/)
 
   await nextStep()
@@ -1646,6 +1648,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await componentBody.click()
   const editorCard = page.locator('.component-editor-card')
   await expect(editorCard).toBeVisible()
+  await expect(card).toContainText('已进入组件编辑器')
   await expect(componentEnterTask).toHaveClass(/is-done/)
 
   // 在组件编辑器内继续调试单步，内部块逐个高亮
@@ -1706,6 +1709,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   const getterTask = card.locator('[data-testid="tutorial-task"]')
   await expect(getterTask).not.toHaveClass(/is-done/)
   await getterNode.click()
+  await expect(card).toContainText('右侧已显示 getter 字段')
   await expect(getterTask).toHaveClass(/is-done/)
   const inspector = page.locator('.inspector')
   await expect(inspector.locator('.inspector-getter-section')).toBeVisible()
@@ -1782,6 +1786,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   )
   await page.mouse.up()
   await expect(page.locator('.flow-edge-order')).toHaveCount(1)
+  await expect(card).toContainText('顺序连线已创建')
   await expect(orderDrawTask).toHaveClass(/is-done/)
 
   await nextStep()
@@ -1793,6 +1798,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await debugButton.click()
   await expect(debugBar).toBeVisible()
   await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'bump')
+  await expect(card).toContainText('已执行「累加 · bump」')
   await debugBar.getByRole('button', { name: '下一块' }).click()
   await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'peek')
   await expect(debugBar).toContainText('读取 · peek')
@@ -1808,13 +1814,17 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await page.locator('.toolbar-project').click()
   const settingsDialog = page.getByRole('dialog', { name: '工程设置' })
   await expect(settingsDialog).toBeVisible()
-  // 打开工程设置后，教程应继续引导选择「严判」并点击「应用」
+  // 打开工程设置后，教程先引导选择「严判」
   await expect(card).toContainText('工程设置已打开')
   await expect(orderStrictTask).toContainText('选择「严判」')
-  await expect(orderStrictTask).toContainText('应用')
   await expect(orderStrictTask).not.toHaveClass(/is-done/)
   await expect(settingsDialog.getByTestId('order-policy-loose')).toBeChecked()
   await settingsDialog.getByTestId('order-policy-strict').check()
+  // 点击严判后，教程继续引导点击「应用」
+  await expect(card).toContainText('已选中「严判」')
+  await expect(card).toContainText('点击弹窗底部')
+  await expect(orderStrictTask).toContainText('点击弹窗底部「应用」')
+  await expect(orderStrictTask).not.toHaveClass(/is-done/)
   await settingsDialog.getByRole('button', { name: '应用', exact: true }).click()
   await expect(settingsDialog).toBeHidden()
   await expect(card).toContainText('已选择「严判」并应用')

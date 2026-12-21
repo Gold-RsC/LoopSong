@@ -42,6 +42,7 @@ interface TutorialSnapshot {
   orderLayerVisible: boolean
   orderPolicy: string
   settingsDialogOpen: boolean
+  settingsOrderPolicyDraft: string | null
 }
 
 interface TutorialTask {
@@ -196,6 +197,9 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
   const showTriggerLayer = useViewStore((state) => state.showTriggerLayer)
   const showOrderLayer = useViewStore((state) => state.showOrderLayer)
   const projectSettingsOpen = useUiStore((state) => state.projectSettingsOpen)
+  const projectSettingsOrderPolicyDraft = useUiStore(
+    (state) => state.projectSettingsOrderPolicyDraft,
+  )
 
   const conditionBlock = project.blocks.find((block) => block.id === 'condition')
   const rawCondition = conditionBlock?.params.value
@@ -228,6 +232,7 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
     orderLayerVisible: showOrderLayer,
     orderPolicy: getOrderPolicy(project),
     settingsDialogOpen: projectSettingsOpen,
+    settingsOrderPolicyDraft: projectSettingsOrderPolicyDraft,
   }
 
   const chapters: TutorialChapter[] = [
@@ -264,12 +269,14 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
         {
           id: 'place',
           title: '第一步：放一个元件',
-          target: '.library-panel',
+          target: snapshot.blockCount > 0 ? '.canvas' : '.library-panel',
           ensure: 'library',
           libraryTab: 'blocks',
           body: (
             <p className="tutorial-lead">
-              在左侧「元件库」单击或拖入元件；顶部搜索可按名称筛选，画布上的元件可自由拖动。
+              {snapshot.blockCount > 0
+                ? '已放置元件：可在画布上拖动调整位置，或继续从左侧「元件库」添加其它元件；下一步把它们连起来。'
+                : '在左侧「元件库」单击或拖入元件；顶部搜索可按名称筛选，画布上的元件可自由拖动。'}
             </p>
           ),
           task: {
@@ -285,7 +292,9 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           target: '.canvas',
           body: (
             <p className="tutorial-lead">
-              拖动右侧输出端口到左侧输入端口；也可以先点输出端口，再点目标节点自动接线。
+              {snapshot.connectionCount > 0
+                ? '连线已创建：信号会沿连线在同一 tick 内按拓扑序传播；可以继续添加其它连线，然后进入下一步修改参数。'
+                : '拖动右侧输出端口到左侧输入端口；也可以先点输出端口，再点目标节点自动接线。'}
             </p>
           ),
           task: {
@@ -298,11 +307,13 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
         {
           id: 'inspector',
           title: '第三步：在右侧改参数',
-          target: '.inspector',
+          target: snapshot.selectedCount > 0 ? '.inspector' : '.react-flow__node',
           ensure: 'inspector',
           body: (
             <p className="tutorial-lead">
-              单击元件，在右侧修改名称、参数和输入设定值；带红点的输入必须接线或填写设定值。
+              {snapshot.selectedCount > 0
+                ? '已选中元件：在右侧修改它的名称、参数和输入设定值；带红点的输入必须接线或填写设定值。'
+                : '先单击画布上的一个元件；选中后在右侧修改名称、参数和输入设定值，带红点的输入必须接线或填写设定值。'}
             </p>
           ),
           task: {
@@ -315,12 +326,16 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
         {
           id: 'run',
           title: '第四步：运行观察',
-          target: '.transport',
+          target: snapshot.running || snapshot.tick > 0 ? '.run-status' : '.transport',
           ensure: 'scope-if-present',
           keepVisible: ['.scope-panel'],
           body: (
             <>
-              <p className="tutorial-lead">顶部控制仿真；数显笔直接读数，示波器看波形。</p>
+              <p className="tutorial-lead">
+                {snapshot.running || snapshot.tick > 0
+                  ? '已开始运行 / 推进 tick：数显笔和示波器会实时刷新读数与波形；可继续运行、暂停或复位。'
+                  : '顶部控制仿真；数显笔直接读数，示波器看波形。'}
+              </p>
               <div className="tutorial-pill-row">
                 <span className="tutorial-pill">Space 运行 / 暂停</span>
                 <span className="tutorial-pill">S 单步</span>
@@ -363,10 +378,12 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           id: 'trigger-debug',
           title: '调试单步：按拓扑序执行',
           lesson: 'trigger',
-          target: '.debug-step-btn',
+          target: snapshot.debugStepActive ? '.canvas-debug-bar' : '.debug-step-btn',
           body: (
             <p className="tutorial-lead">
-              点「调试单步」（Shift+S）或画布里的「下一块」：每次只执行一个块，当前块高亮，端口显示输出值。
+              {snapshot.debugStepActive
+                ? '已进入调试单步：当前执行块高亮，端口显示输出值；下一步点浮条「下一块」继续走完本 tick。'
+                : '点「调试单步」（Shift+S）或画布里的「下一块」：每次只执行一个块，当前块高亮，端口显示输出值。'}
             </p>
           ),
           task: {
@@ -382,8 +399,9 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           target: '.canvas-debug-bar',
           body: (
             <p className="tutorial-lead">
-              继续点「下一块」走完本 tick：A 被触发后累加为 1，其「完成」再触发 B，B 也累加为
-              1；最后一块执行完 tick 才前进。
+              {snapshot.tick > 0
+                ? '本 tick 已走完：A 被触发后累加为 1，其「完成」再触发 B，B 也累加为 1；tick 前进到 1。'
+                : '继续点「下一块」走完本 tick：A 被触发后累加为 1，其「完成」再触发 B，B 也累加为 1；最后一块执行完 tick 才前进。'}
             </p>
           ),
           task: {
@@ -396,9 +414,22 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           id: 'trigger-zero',
           title: '让触发源停发',
           lesson: 'trigger',
-          target: '.inspector',
+          target:
+            snapshot.conditionValue === 0
+              ? '.inspector'
+              : snapshot.selectedBlockIds.includes('condition')
+                ? '.inspector input[type="number"]'
+                : '.flow-node[data-block-id="condition"]',
           ensure: 'inspector',
-          body: <p className="tutorial-lead">单击「条件」，在右侧把数值改为 0。</p>,
+          body: (
+            <p className="tutorial-lead">
+              {snapshot.conditionValue === 0
+                ? '数值已改为 0：下一步点「调试单步」验证触发输出变 0 后的跳过行为。'
+                : snapshot.selectedBlockIds.includes('condition')
+                  ? '右侧已显示「条件」的参数：把「数值」改为 0。'
+                  : '先单击画布上的「条件」元件，准备在右侧把数值改为 0。'}
+            </p>
+          ),
           task: {
             id: 'trigger-condition-zero',
             label: '把「条件」的数值改为 0。',
@@ -409,8 +440,17 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           id: 'trigger-zero-step',
           title: '触发输出变 0',
           lesson: 'trigger',
-          target: '.debug-step-btn',
-          body: <p className="tutorial-lead">点一次「调试单步」：触发源执行，trig 输出变为 0。</p>,
+          target:
+            snapshot.debugStepActive && snapshot.debugBlockId === 'trigger'
+              ? '.canvas-debug-bar'
+              : '.debug-step-btn',
+          body: (
+            <p className="tutorial-lead">
+              {snapshot.debugStepActive && snapshot.debugBlockId === 'trigger'
+                ? '触发源已执行：trig 输出变为 0；下一步继续点「下一块」观察 A、B 跳过。'
+                : '点一次「调试单步」：触发源执行，trig 输出变为 0。'}
+            </p>
+          ),
           task: {
             id: 'trigger-zero-step',
             label: '点「调试单步」执行触发源，看到 trig = 0。',
@@ -427,8 +467,9 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           target: '.canvas-debug-bar',
           body: (
             <p className="tutorial-lead">
-              再点「下一块」到 A、B：节点变灰虚线并标「跳过 · 不读取」，输出保持
-              1，触发输出与「完成」清零。
+              {snapshot.debugFrozen
+                ? '已看到跳过效果：节点变灰虚线并标「跳过 · 不读取」，输出保持 1，触发输出与「完成」清零；可继续点「下一块」查看其它节点。'
+                : '再点「下一块」到 A、B：节点变灰虚线并标「跳过 · 不读取」，输出保持 1，触发输出与「完成」清零。'}
             </p>
           ),
           task: {
@@ -474,7 +515,9 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
                 白线传数值，绿线传 bool，洋红线传触发，颜色由来源自动推导。
               </p>
               <p className="tutorial-lead">
-                底部三个层开关可分别隐藏对应端口与连线；触发当数值用时接「触发转数据」。
+                {snapshot.hiddenLayerCount > 0
+                  ? '已隐藏信号层：再次点击对应层开关即可恢复显示；顺序层单独控制顺序连线与句柄。'
+                  : '底部各层开关可分别隐藏对应端口与连线；触发当数值用时接「触发转数据」。'}
               </p>
             </>
           ),
@@ -493,7 +536,9 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           body: (
             <>
               <p className="tutorial-lead">
-                点「调试单步」或「单步」：累加每 tick 加 1，数显笔同步读数。
+                {snapshot.debugStepActive || snapshot.tick > 0
+                  ? '已推进仿真：累加每 tick 加 1，数显笔同步读数。'
+                  : '点「调试单步」或「单步」：累加每 tick 加 1，数显笔同步读数。'}
               </p>
               <p className="tutorial-lead">
                 累加.y 回到输入 b 是数据反馈回边，自动延迟一拍（端口标 z⁻¹）；数据与 bool
@@ -517,10 +562,15 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           id: 'component-enter',
           title: '进入组件：查看内部',
           lesson: 'component',
-          target: '.flow-node[data-block-id="comp"]',
+          target:
+            snapshot.editDepth > 0
+              ? '.component-editor-card'
+              : '.flow-node[data-block-id="comp"]',
           body: (
             <p className="tutorial-lead">
-              双击「放大组件」（或属性面板点「进入组件编辑」）：内部是 输入 u → 增益 ×2 → 输出 y。
+              {snapshot.editDepth > 0
+                ? '已进入组件编辑器：内部是 输入 u → 增益 ×2 → 输出 y；下一步在组件编辑器顶部继续调试单步。'
+                : '双击「放大组件」（或属性面板点「进入组件编辑」）：内部是 输入 u → 增益 ×2 → 输出 y。'}
             </p>
           ),
           task: {
@@ -533,10 +583,21 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           id: 'component-debug',
           title: '组件内继续调试单步',
           lesson: 'component',
-          target: '.component-debug-step-btn',
+          target:
+            snapshot.editDepth === 0
+              ? '.flow-node[data-block-id="comp"]'
+              : snapshot.debugStepActive
+                ? '.component-editor-card [data-testid="canvas-debug-bar"]'
+                : '.component-debug-step-btn',
           body: (
             <p className="tutorial-lead">
-              在组件编辑器顶部点「调试单步」：内部块逐个高亮，输出值实时更新，数显笔最终为 4。
+              {snapshot.editDepth === 0 && snapshot.probeValue === 4
+                ? '已完成组件内部调试并返回顶层：数显笔读数为 4。'
+                : snapshot.editDepth === 0
+                  ? '先双击「放大组件」重新进入组件编辑器，再按下一步提示调试单步。'
+                  : snapshot.debugStepActive
+                    ? '调试单步进行中：继续点浮条「下一块」走完本 tick，数显笔最终为 4，再点「完成编辑」返回。'
+                    : '在组件编辑器顶部点「调试单步」：内部块逐个高亮，输出值实时更新，数显笔最终为 4。'}
             </p>
           ),
           task: {
@@ -600,13 +661,16 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           id: 'function-getter',
           title: 'getter：提取对象变量',
           lesson: 'getter',
-          target: '.inspector',
+          target: snapshot.selectedBlockIds.includes('getter')
+            ? '.inspector-getter-section'
+            : '.flow-node[data-block-id="getter"]',
           ensure: 'inspector',
           body: (
             <>
               <p className="tutorial-lead">
-                单击画布里的「PID 控制器 · 读取状态」，在右侧勾选输出字段（如
-                output、previousError），节点端口随之增减。
+                {snapshot.selectedBlockIds.includes('getter')
+                  ? '右侧已显示 getter 字段：勾选或取消需要输出的字段（如 output、previousError），节点端口会随之增减。'
+                  : '先单击画布里的「PID 控制器 · 读取状态」，选中后在右侧勾选输出字段（如 output、previousError）。'}
               </p>
               <p className="tutorial-lead">
                 点「调试单步」先执行「更新」再执行 getter，两者共享实例 #default；getter
@@ -658,8 +722,9 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
                 先后、又没有因果关系的节点才需要补最少量顺序约束。
               </p>
               <p className="tutorial-lead">
-                画布底部的「顺序层」开关控制所有顺序连线与节点两侧灰色顺序句柄的显示 /
-                隐藏，不影响数据流层、bool 层、触发流层与仿真语义。
+                {snapshot.orderLayerVisible
+                  ? '画布底部的「顺序层」开关控制所有顺序连线与节点两侧灰色顺序句柄的显示 / 隐藏，不影响数据流层、bool 层、触发流层与仿真语义。'
+                  : '已隐藏顺序层与节点两侧的顺序句柄：再点一次底部「顺序层」开关恢复显示，然后进入下一步添加顺序约束。'}
               </p>
             </>
           ),
@@ -673,8 +738,19 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           id: 'order-draw',
           title: '拖出顺序连线：bump 先于 peek',
           lesson: 'order',
-          target: '.flow-node[data-block-id="bump"]',
-          body: (
+          target: snapshot.hasOrderLessonEdge
+            ? '.flow-edge-order'
+            : '.flow-node[data-block-id="bump"]',
+          body: snapshot.hasOrderLessonEdge ? (
+            <>
+              <p className="tutorial-lead">
+                顺序连线已创建：方向箭头从「累加 · bump」指向「读取 · peek」，表示同一 tick 内 bump 先执行、peek 后执行。
+              </p>
+              <p className="tutorial-lead">
+                可点击选中后按 Delete 删除、Ctrl+Z 撤销；顺序层开关只控制显示。接下来用调试单步验证执行顺序。
+              </p>
+            </>
+          ) : (
             <>
               <p className="tutorial-lead">
                 确认「顺序层」已重新开启：所有图内元素（含组件、示波器、数显笔）左右两侧都会出现灰色小方柄。
@@ -697,11 +773,18 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           id: 'order-debug',
           title: '调试单步验证顺序',
           lesson: 'order',
-          target: '.debug-step-btn',
+          target: snapshot.debugStepActive ? '.canvas-debug-bar' : '.debug-step-btn',
           body: (
             <p className="tutorial-lead">
-              点「调试单步」两次（或点浮条「下一块」）：有顺序连线时先执行「累加 · bump」再执行「读取 ·
-              peek」，peek 同 tick 读到累加后的 1；没有顺序连线时 peek 会先执行并读到 0。
+              {snapshot.debugStepActive && snapshot.debugBlockId === 'bump'
+                ? '已执行「累加 · bump」：点浮条「下一块」，下一步应执行「读取 · peek」并读到 1。'
+                : snapshot.debugStepActive &&
+                    snapshot.debugBlockId === 'peek' &&
+                    snapshot.debugOutputs?.y === 1
+                  ? '「读取 · peek」读到累加后的 1，顺序约束生效；点浮条「退出」结束调试单步。'
+                  : snapshot.debugStepActive
+                    ? '调试单步进行中：继续点浮条「下一块」，观察是否先执行 bump 再执行 peek。'
+                    : '点「调试单步」执行第一个块：有顺序连线时应先执行「累加 · bump」，再点「下一块」到「读取 · peek」。'}
             </p>
           ),
           task: {
@@ -719,7 +802,9 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
             snapshot.orderPolicy === 'strict' && !snapshot.settingsDialogOpen
               ? undefined
               : snapshot.settingsDialogOpen
-                ? '[data-testid="order-policy-strict"]'
+                ? snapshot.settingsOrderPolicyDraft === 'strict'
+                  ? '.modal[role="dialog"] .modal-footer .btn-primary'
+                  : '[data-testid="order-policy-strict"]'
                 : '.toolbar-project',
           body:
             snapshot.orderPolicy === 'strict' && !snapshot.settingsDialogOpen ? (
@@ -732,10 +817,19 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
                   Ctrl+Z 撤销删除恢复连线，报错随之消失。
                 </p>
               </>
+            ) : snapshot.settingsDialogOpen && snapshot.settingsOrderPolicyDraft === 'strict' ? (
+              <>
+                <p className="tutorial-lead">
+                  已选中「严判」：点击弹窗底部 <b>应用</b> 按钮保存设置并关闭弹窗。
+                </p>
+                <p className="tutorial-lead">
+                  应用后本工程会因已补齐 bump → peek 顺序约束而通过严判。
+                </p>
+              </>
             ) : snapshot.settingsDialogOpen ? (
               <>
                 <p className="tutorial-lead">
-                  工程设置已打开：在「执行顺序判定」中选择 <b>严判</b>，再点击底部 <b>应用</b>。
+                  工程设置已打开：在「执行顺序判定」中选择 <b>严判</b>。
                 </p>
                 <p className="tutorial-lead">
                   松判（默认）不要求唯一执行顺序，保留建模自由度；严判要求有效依赖产生唯一拓扑序，存在并列可执行节点会报错并提示补最少量顺序连线。
@@ -743,7 +837,7 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
               </>
             ) : (
               <p className="tutorial-lead">
-                点击顶部工程名打开「工程设置」；打开后教程会继续指示在「执行顺序判定」中选择严判并应用。
+                点击顶部工程名打开「工程设置」；打开后教程会继续指示在「执行顺序判定」中选择严判并点击应用。
               </p>
             ),
           task: {
@@ -751,9 +845,11 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
             label:
               snapshot.orderPolicy === 'strict' && !snapshot.settingsDialogOpen
                 ? '严判已应用，继续体验后面的顺序连线诊断。'
-                : snapshot.settingsDialogOpen
-                  ? '在弹窗的「执行顺序判定」选择「严判」，再点击底部「应用」。'
-                  : '点击顶部工程名打开「工程设置」。',
+                : snapshot.settingsDialogOpen && snapshot.settingsOrderPolicyDraft === 'strict'
+                  ? '点击弹窗底部「应用」使严判生效。'
+                  : snapshot.settingsDialogOpen
+                    ? '在弹窗的「执行顺序判定」选择「严判」。'
+                    : '点击顶部工程名打开「工程设置」。',
             isDone: (value) => value.orderPolicy === 'strict' && !value.settingsDialogOpen,
           },
         },

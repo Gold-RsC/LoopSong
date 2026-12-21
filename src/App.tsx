@@ -67,9 +67,15 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const setProjectSettingsOpen = useUiStore((state) => state.setProjectSettingsOpen)
+  const setProjectSettingsOrderPolicyDraft = useUiStore(
+    (state) => state.setProjectSettingsOrderPolicyDraft,
+  )
   useEffect(() => {
     setProjectSettingsOpen(settingsOpen)
-  }, [setProjectSettingsOpen, settingsOpen])
+    if (!settingsOpen) {
+      setProjectSettingsOrderPolicyDraft(null)
+    }
+  }, [setProjectSettingsOpen, setProjectSettingsOrderPolicyDraft, settingsOpen])
   const [systemSettingsOpen, setSystemSettingsOpen] = useState(false)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const [examplesOpen, setExamplesOpen] = useState(false)

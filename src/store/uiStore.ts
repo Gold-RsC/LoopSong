@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { createId } from '../lib/id'
+import type { OrderPolicy } from '../schema/project'
 
 export type NoticeLevel = 'info' | 'warning' | 'error'
 
@@ -13,7 +14,10 @@ interface UiState {
   notices: Notice[]
   /** 工程设置弹窗是否打开（供新手教程等引导逻辑感知）。 */
   projectSettingsOpen: boolean
+  /** 工程设置弹窗内当前选中的执行顺序判定（点击应用前）。 */
+  projectSettingsOrderPolicyDraft: OrderPolicy | null
   setProjectSettingsOpen: (open: boolean) => void
+  setProjectSettingsOrderPolicyDraft: (policy: OrderPolicy | null) => void
   pushNotice: (message: string, level?: NoticeLevel) => void
   pushNoticeLines: (messages: string[], level?: NoticeLevel) => void
   dismissNotice: (id: string) => void
@@ -24,12 +28,20 @@ const NOTICE_LIMIT = 5
 export const useUiStore = create<UiState>()((set) => ({
   notices: [],
   projectSettingsOpen: false,
+  projectSettingsOrderPolicyDraft: null,
 
   setProjectSettingsOpen: (open) => {
     if (useUiStore.getState().projectSettingsOpen === open) {
       return
     }
     set({ projectSettingsOpen: open })
+  },
+
+  setProjectSettingsOrderPolicyDraft: (policy) => {
+    if (useUiStore.getState().projectSettingsOrderPolicyDraft === policy) {
+      return
+    }
+    set({ projectSettingsOrderPolicyDraft: policy })
   },
 
   pushNotice: (message, level = 'info') => {
