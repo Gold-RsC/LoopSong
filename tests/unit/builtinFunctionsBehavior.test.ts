@@ -82,8 +82,8 @@ describe('其余内置函数对象功能验收', () => {
     let last = {
       fo: 0,
       theta: 0,
-      sin: 0,
-      cos: 0,
+      sine: 0,
+      cosine: 0,
       u_Q: 0,
       u_D: 0,
     }
@@ -93,7 +93,7 @@ describe('其余内置函数对象功能验收', () => {
     expect(last.fo).toBeCloseTo(50, 1)
     expect(last.theta).toBeGreaterThanOrEqual(0)
     expect(last.theta).toBeLessThan(TWO_PI)
-    expect(last.sin * last.sin + last.cos * last.cos).toBeCloseTo(1, 5)
+    expect(last.sine * last.sine + last.cosine * last.cosine).toBeCloseTo(1, 5)
     expect(Math.abs(last.u_Q)).toBeLessThan(0.01)
     expect(last.u_D).toBeCloseTo(-1, 2)
   })
@@ -136,12 +136,12 @@ describe('其余内置函数对象功能验收', () => {
     for (let tick = 0; tick < 8000; tick += 1) {
       last = runner.call('update', sampleAt(tick), sampleAt(tick)) as Record<string, number>
     }
-    expect(last.P).toBeCloseTo(0.5, 2)
-    expect(Math.abs(last.Q)).toBeLessThan(0.001)
-    expect(last.S).toBeCloseTo(0.5, 2)
-    expect(last.PF).toBeCloseTo(1, 2)
-    expect(last.Vrms).toBeCloseTo(Math.SQRT1_2, 2)
-    expect(last.Irms).toBeCloseTo(Math.SQRT1_2, 2)
+    expect(last.active_power).toBeCloseTo(0.5, 2)
+    expect(Math.abs(last.reactive_power)).toBeLessThan(0.001)
+    expect(last.apparent_power).toBeCloseTo(0.5, 2)
+    expect(last.power_factor).toBeCloseTo(1, 2)
+    expect(last.rms_voltage).toBeCloseTo(Math.SQRT1_2, 2)
+    expect(last.rms_current).toBeCloseTo(Math.SQRT1_2, 2)
     expect(last.freq).toBeCloseTo(50, 1)
     expect(last.locked).toBe(1)
 
@@ -170,7 +170,8 @@ describe('其余内置函数对象功能验收', () => {
     expect(runner.call('update', 5, 1)).toBeCloseTo(0, 12)
     // 功率不变不再反向，继续反向扰动时在下限处限幅
     expect(runner.call('update', 5, 1)).toBeCloseTo(0, 12)
-    expect(runner.call('reset')).toBe(0)
+    expect(runner.call('reset')).toBeUndefined()
+    expect((runner.call('get') as { out: number }).out).toBe(0)
   })
 
   it('P / PI / PD / PID 函数对象与离散公式一致', () => {
@@ -183,7 +184,8 @@ describe('其余内置函数对象功能验收', () => {
     expect(p.call('update', 0, 1)).toBeCloseTo(2, 12)
     expect(p.call('update', 2, 1)).toBeCloseTo(-2, 12)
     expect(p.call('update', 0, 5)).toBeCloseTo(5, 12)
-    expect(p.call('reset', 1)).toBeCloseTo(1, 12)
+    expect(p.call('reset', 1)).toBeUndefined()
+    expect((p.call('get') as { out: number }).out).toBeCloseTo(1, 12)
 
     const pi = createRunner('builtin.module.pi', {
       kp: 2,
@@ -195,7 +197,8 @@ describe('其余内置函数对象功能验收', () => {
     expect(pi.call('update', 0, 1)).toBeCloseTo(5, 12)
     expect(pi.call('update', 0, 1)).toBeCloseTo(8, 12)
     expect(pi.call('update', 0, 1)).toBeCloseTo(10, 12)
-    expect(pi.call('reset', 2)).toBeCloseTo(2, 12)
+    expect(pi.call('reset', 2)).toBeUndefined()
+    expect((pi.call('get') as { out: number }).out).toBeCloseTo(2, 12)
 
     const pd = createRunner('builtin.module.pd', {
       kp: 1,
@@ -232,7 +235,7 @@ describe('其余内置函数对象功能验收', () => {
     })
     expect(pr.call('update', 2, 5)).toBeCloseTo(3, 12)
     pr.call('reset')
-    expect((pr.call('get') as { output: number }).output).toBeCloseTo(0, 12)
+    expect((pr.call('get') as { out: number }).out).toBeCloseTo(0, 12)
 
     const qpr = createRunner('builtin.module.qpr', {
       kp: 2,
@@ -251,8 +254,8 @@ describe('其余内置函数对象功能验收', () => {
     const a0 = k * k + 2 * wc * k + w0 * w0
     const b0 = (2 * 100 * wc * k) / a0
     expect(first).toBeCloseTo(2 + b0, 10)
-    expect(qpr.call('reset', 1)).toBe(1)
-    expect((qpr.call('get') as { output: number }).output).toBe(1)
+    expect(qpr.call('reset', 1)).toBeUndefined()
+    expect((qpr.call('get') as { out: number }).out).toBe(1)
   })
 
   it('Boost / 四管 Buck-Boost / 全桥逆变功率级函数对象稳态正确', () => {

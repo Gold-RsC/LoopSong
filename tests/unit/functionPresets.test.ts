@@ -173,12 +173,12 @@ describe('函数库内置算法示例', () => {
     expect(outputOf(simulation, 'fn', 3)).toBeLessThan(2 * Math.PI)
     expect(outputOf(simulation, 'fn', 4)).toBeCloseTo(10 / Math.SQRT2, 2)
     expect(Math.abs(outputOf(simulation, 'fn', 5))).toBeLessThan(1e-3)
-    expect(outputOf(simulation, 'fn', 7)).toBe(1)
+    expect(outputOf(simulation, 'fn', 6)).toBe(1)
 
     let pulses = 0
     for (let tick = 0; tick < TICK_RATE / 5; tick += 1) {
       simulation.advance(1)
-      if (outputOf(simulation, 'fn', 6) === 1) {
+      if (outputOf(simulation, 'fn', 7) === 1) {
         pulses += 1
       }
     }

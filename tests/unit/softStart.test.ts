@@ -53,7 +53,7 @@ function createSimulation(step: number, start: number, waveform = 'square'): Sim
 
 function outputOf(simulation: Simulation): number {
   const target = simulation.blocks.find(
-    (entry) => entry.type === 'componentOutput' && entry.params.portId === 'out1',
+    (entry) => entry.type === 'componentOutput' && entry.params.portId === 'out',
   )
   if (!target) {
     throw new Error('缺少软启动输出')

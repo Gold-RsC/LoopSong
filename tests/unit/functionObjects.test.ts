@@ -70,7 +70,7 @@ describe('面向对象函数对象模块', () => {
           block('x', 'constant', { value: 5 }),
           block('call', 'functionCall', {
             moduleId: 'builtin.module.sliding',
-            method: 'step',
+            method: 'update',
             instanceId: 'default',
           }),
         ],
@@ -90,7 +90,7 @@ describe('面向对象函数对象模块', () => {
           block('x', 'constant', { value: 5 }),
           block('call', 'functionCall', {
             moduleId: 'builtin.module.sliding',
-            method: 'step',
+            method: 'update',
             instanceId: 'inst',
           }),
         ],
@@ -100,7 +100,7 @@ describe('面向对象函数对象模块', () => {
             {
               id: 'inst',
               moduleId: 'builtin.module.sliding',
-              initArgs: { initial: 10, out_min: -100, out_max: 100 },
+              initArgs: { initial_value: 10, out_min: -100, out_max: 100 },
             },
           ],
         },
@@ -244,13 +244,13 @@ describe('面向对象函数对象模块', () => {
             moduleId: 'builtin.module.pid',
             method: 'get',
             instanceId: 'a',
-            outputs: ['output', 'previousError'],
+            outputs: ['out', 'previousError'],
           }),
           block('getB', 'functionCall', {
             moduleId: 'builtin.module.pid',
             method: 'get',
             instanceId: 'b',
-            outputs: ['output'],
+            outputs: ['out'],
           }),
         ],
         [

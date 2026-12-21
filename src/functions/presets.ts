@@ -89,14 +89,34 @@ module.exports = { init, reset, update }`
 
 const SIN_ANALYZER_IMPLEMENTATION = `${CLAMP_HELPER}
 
-const TWO_PI = 2 * Math.PI
-const INV_SQRT2 = Math.SQRT1_2
-const PLL_OMEGA_N = TWO_PI * 20
-const PLL_ZETA = 0.707
+const MATH_PI = 3.1415926
+const TWO_PI = 2 * MATH_PI
+const INV_SQRT2 = 0.70710678
 const SETTLE_CYCLES = 2
 const FREQ_CYCLES = 4
 const MIN_MAG_SQ = 1e-9
-const MIN_PLL_MAG = 1e-6
+
+function fastAtan2(y, x) {
+  const ax = Math.abs(x)
+  const ay = Math.abs(y)
+  const den = ax > ay ? ax : ay
+  if (den === 0) {
+    return 0
+  }
+  const a = (ax < ay ? ax : ay) / den
+  const s = a * a
+  let r = a * (0.999866 + s * (-0.3302995 + s * (0.180141 + s * (-0.085133 + s * 0.0208351))))
+  if (ay > ax) {
+    r = 0.5 * MATH_PI - r
+  }
+  if (x < 0) {
+    r = MATH_PI - r
+  }
+  if (y < 0) {
+    r = -r
+  }
+  return r
+}
 
 function resetState(ctx) {
   const { grid_freq, min_freq, max_freq } = ctx.params
@@ -106,8 +126,6 @@ function resetState(ctx) {
   const x = wn * dt
   const y = x * x
   const temp = 1 / (x + y + 4)
-  const lpfKp = 2 * PLL_ZETA * PLL_OMEGA_N / TWO_PI
-  const lpfKi = PLL_OMEGA_N * PLL_OMEGA_N / TWO_PI
   ctx.state = {
     gridFreq,
     dt,
@@ -123,13 +141,6 @@ function resetState(ctx) {
     osgU2: 0,
     osgQ1: 0,
     osgQ2: 0,
-    lpfB0: lpfKp + lpfKi * dt,
-    lpfB1: -lpfKp,
-    lpfYlf1: 0,
-    lpfErrPrev: 0,
-    pllTheta: 0,
-    sine: 0,
-    cosine: 0,
     alphaPrev: 0,
     ampSqSum: 0,
     sqSum: 0,
@@ -163,35 +174,11 @@ function update(ctx) {
   const s = ctx.state
   const sample = ctx.inputs.u
 
-  // SOGI 正交信号发生器
+  // SOGI 正交信号发生器（正交分量提取基波，对齐模板 dsp/sogi）
   const osgU0 = s.osgB0 * (sample - s.u2) + s.osgA1 * s.osgU1 + s.osgA2 * s.osgU2
   const osgQ0 =
-    s.osgQB0 * sample +
-    s.osgQB1 * s.u1 +
-    s.osgQB2 * s.u2 +
-    s.osgA1 * s.osgQ1 +
-    s.osgA2 * s.osgQ2
+    s.osgQB0 * sample + s.osgQB1 * s.u1 + s.osgQB2 * s.u2 + s.osgA1 * s.osgQ1 + s.osgA2 * s.osgQ2
 
-  // Park 变换与归一化鉴相
-  const uQ = s.cosine * osgU0 + s.sine * osgQ0
-  const uD = s.cosine * osgQ0 - s.sine * osgU0
-  const mag = Math.sqrt(uQ * uQ + uD * uD)
-  const err = mag > MIN_PLL_MAG ? uQ / mag : 0
-
-  // 环路滤波与 VCO
-  const ylf = s.lpfYlf1 + s.lpfB0 * err + s.lpfB1 * s.lpfErrPrev
-  s.lpfYlf1 = ylf
-  s.lpfErrPrev = err
-  const fo = s.gridFreq + ylf
-  let pllTheta = s.pllTheta + fo * s.dt * TWO_PI
-  if (pllTheta >= TWO_PI) {
-    pllTheta -= TWO_PI
-  }
-  s.pllTheta = pllTheta
-  s.sine = Math.sin(pllTheta)
-  s.cosine = Math.cos(pllTheta + Math.PI / 2)
-
-  // 数据移位
   s.u2 = s.u1
   s.u1 = sample
   s.osgU2 = s.osgU1
@@ -199,19 +186,17 @@ function update(ctx) {
   s.osgQ2 = s.osgQ1
   s.osgQ1 = osgQ0
 
-  // 基波相位
   const alpha = osgU0
   const beta = osgQ0
   const magSq = alpha * alpha + beta * beta
   if (magSq > MIN_MAG_SQ) {
-    let measuredTheta = Math.atan2(alpha, -beta)
-    if (measuredTheta < 0) {
-      measuredTheta += TWO_PI
+    let theta = fastAtan2(alpha, -beta)
+    if (theta < 0) {
+      theta += TWO_PI
     }
-    s.theta = measuredTheta
+    s.theta = theta
   }
 
-  // 上升过零检测与周期统计
   const zeroCross = s.alphaPrev < 0 && alpha > 0
   s.alphaPrev = alpha
   if (zeroCross && s.sampleCount > 0) {
@@ -223,7 +208,7 @@ function update(ctx) {
       s.freqSum += n
       s.freqCycles += 1
       if (s.freqCycles >= FREQ_CYCLES) {
-        s.freqAvg = ctx.tickRate * s.freqCycles / s.freqSum
+        s.freqAvg = (ctx.tickRate * s.freqCycles) / s.freqSum
         s.freqSum = 0
         s.freqCycles = 0
         s.freqValid = true
@@ -375,7 +360,7 @@ export const builtinFunctions: FunctionDefinition[] = [
     id: 'builtin.fn.sin-analyzer',
     name: '正弦分析器',
     description:
-      '与模板 measure/ac/sin_analyzer 对齐：SOGI-PLL 提取基波，按过零周期测量 RMS、频率、相位、真 RMS 与直流偏置；data_ready 由绑定的 dataReady 触发函数在 Update 后检查并清除，每基波周期输出一个 tick 的脉冲。',
+      '与模板 measure/ac/sin_analyzer 对齐：SOGI 正交分量提取基波，按整周期测量 RMS、频率、相位、真 RMS 与直流偏置；输出按 out 字段顺序 rms、freq、amplitude、theta、rms_total、dc_offset、locked，trigger.data_ready 由绑定的 dataReady 函数按 Sin_Analyzer_Data_Ready() 语义检查并清除。',
     libraryId: LIBRARY_ID,
     libraryName: LIBRARY_NAME,
     inputs: [{ id: 'u', label: '采样值', unit: 'V' }],
@@ -386,8 +371,8 @@ export const builtinFunctions: FunctionDefinition[] = [
       { id: 'theta', label: 'theta', unit: 'rad', kind: 'number' },
       { id: 'rms_total', label: 'rms_total', unit: 'V', kind: 'number' },
       { id: 'dc_offset', label: 'dc_offset', unit: 'V', kind: 'number' },
-      { id: 'data_ready', label: 'data_ready', kind: 'trigger' },
       { id: 'locked', label: 'locked', kind: 'bool' },
+      { id: 'data_ready', label: 'data_ready', kind: 'trigger' },
     ],
     params: [
       {

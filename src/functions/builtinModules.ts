@@ -15,17 +15,17 @@ const SLIDING_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
 }
 
-function init(initial, outMin, outMax) {
+function init(outMin, outMax, initialValue) {
   this.outMin = outMin
   this.outMax = outMax
-  this.initial = initial
-  this.window = [initial, initial, initial, initial, initial]
-  this.sum = initial * 5
+  this.initialValue = initialValue
+  this.window = [initialValue, initialValue, initialValue, initialValue, initialValue]
+  this.sum = initialValue * 5
   this.index = 0
-  this.out = initial
+  this.out = initialValue
 }
 
-function step(x) {
+function update(x) {
   this.sum += x - this.window[this.index]
   this.window[this.index] = x
   this.index = (this.index + 1) % 5
@@ -33,12 +33,12 @@ function step(x) {
   return this.out
 }
 
-function reset(initial) {
-  this.initial = initial
-  this.window = [initial, initial, initial, initial, initial]
-  this.sum = initial * 5
+function reset(initialValue) {
+  this.initialValue = initialValue
+  this.window = [initialValue, initialValue, initialValue, initialValue, initialValue]
+  this.sum = initialValue * 5
   this.index = 0
-  this.out = initial
+  this.out = initialValue
   return this.out
 }
 
@@ -46,7 +46,7 @@ function get() {
   return { out: this.out }
 }
 
-module.exports = { init, step, reset, get }`
+module.exports = { init, update, reset, get }`
 
 const PID_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
@@ -84,11 +84,10 @@ function reset(initialOutput) {
   this.previousPreviousError = 0
   this.count = 0
   this.output = clamp(initialOutput, this.outMin, this.outMax)
-  return this.output
 }
 
 function get() {
-  return { output: this.output, previousError: this.previousError }
+  return { out: this.output, previousError: this.previousError }
 }
 
 module.exports = { init, update, reset, get }`
@@ -144,11 +143,10 @@ function reset(initialOutput) {
   this.r1 = 0
   this.r2 = 0
   this.output = initialOutput
-  return this.output
 }
 
 function get() {
-  return { output: this.output, error: this.e1, resonance: this.r1 }
+  return { out: this.output, error: this.e1, resonance: this.r1 }
 }
 
 module.exports = { init, update, reset, get }`
@@ -162,10 +160,10 @@ const SOGI_SOURCE = `function init() {
   this.beta2 = 0
 }
 
-function update(u, freq) {
+function update(sample, gridFreq) {
   const dt = 1 / (this.tickRate || 20000)
   const twoPi = 2 * 3.1415926
-  const x = freq * twoPi * dt
+  const x = gridFreq * twoPi * dt
   const y = x * x
   const temp = 1 / (x + y + 4)
   const b0 = x * temp
@@ -173,10 +171,10 @@ function update(u, freq) {
   const a2 = (x - y - 4) * temp
   const qb0 = 0.5 * y * temp
   const qb1 = qb0 * 2
-  const alpha = b0 * (u - this.u2) + a1 * this.alpha1 + a2 * this.alpha2
-  const beta = qb0 * u + qb1 * this.u1 + qb0 * this.u2 + a1 * this.beta1 + a2 * this.beta2
+  const alpha = b0 * (sample - this.u2) + a1 * this.alpha1 + a2 * this.alpha2
+  const beta = qb0 * sample + qb1 * this.u1 + qb0 * this.u2 + a1 * this.beta1 + a2 * this.beta2
   this.u2 = this.u1
-  this.u1 = u
+  this.u1 = sample
   this.alpha2 = this.alpha1
   this.alpha1 = alpha
   this.beta2 = this.beta1
@@ -198,11 +196,34 @@ const SIN_ANALYZER_SOURCE = `function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
 }
 
-const TWO_PI = 2 * 3.1415926
+const MATH_PI = 3.1415926
+const TWO_PI = 2 * MATH_PI
 const INV_SQRT2 = 0.70710678
 const SETTLE_CYCLES = 2
 const FREQ_CYCLES = 4
 const MIN_MAG_SQ = 1e-9
+
+function fastAtan2(y, x) {
+  const ax = Math.abs(x)
+  const ay = Math.abs(y)
+  const den = ax > ay ? ax : ay
+  if (den === 0) {
+    return 0
+  }
+  const a = (ax < ay ? ax : ay) / den
+  const s = a * a
+  let r = a * (0.999866 + s * (-0.3302995 + s * (0.180141 + s * (-0.085133 + s * 0.0208351))))
+  if (ay > ax) {
+    r = 0.5 * MATH_PI - r
+  }
+  if (x < 0) {
+    r = MATH_PI - r
+  }
+  if (y < 0) {
+    r = -r
+  }
+  return r
+}
 
 function init(gridFreq, minFreq, maxFreq, zcdThreshold) {
   this.minFreq = minFreq
@@ -269,7 +290,7 @@ function update(sample) {
   const beta = osgQ0
   const magSq = alpha * alpha + beta * beta
   if (magSq > MIN_MAG_SQ) {
-    let theta = Math.atan2(alpha, -beta)
+    let theta = fastAtan2(alpha, -beta)
     if (theta < 0) {
       theta += TWO_PI
     }
@@ -355,7 +376,7 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
     id: 'builtin.module.sogi',
     name: 'SOGI 正交信号发生器',
     description:
-      '面向对象模块：init 在创建实例时自动调用；update(u, freq) 返回同相 alpha 与正交 beta；特殊 getter 读取内部状态 alpha / beta。',
+      '面向对象模块（对齐模板 dsp/sogi）：采样频率由工程 tickRate 提供，update(sample, grid_freq) 返回同相 alpha 与正交 beta（grid_freq 对应模板 SOGI_Init / SOGI_Set_Grid_Frequency 的 grid_freq）；特殊 getter 读取内部状态 alpha / beta。',
     libraryId: 'builtin-base',
     libraryName: '基础',
     source: SOGI_SOURCE,
@@ -365,12 +386,12 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
         name: 'update',
         label: '更新',
         inputs: [
-          { id: 'u', label: 'u' },
-          { id: 'freq', label: '频率', unit: 'Hz' },
+          { id: 'sample', label: 'sample（采样值）' },
+          { id: 'grid_freq', label: 'grid_freq（电网频率）', unit: 'Hz' },
         ],
         outputs: [
-          { id: 'alpha', label: 'α', kind: 'number' },
-          { id: 'beta', label: 'β', kind: 'number' },
+          { id: 'alpha', label: 'alpha', kind: 'number' },
+          { id: 'beta', label: 'beta', kind: 'number' },
         ],
       },
       {
@@ -384,8 +405,8 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
       name: 'get',
       label: '读取状态',
       fields: [
-        { id: 'alpha', label: 'α 同相分量', kind: 'number' },
-        { id: 'beta', label: 'β 正交分量', kind: 'number' },
+        { id: 'alpha', label: 'alpha 同相分量', kind: 'number' },
+        { id: 'beta', label: 'beta 正交分量', kind: 'number' },
       ],
     },
   },
@@ -393,27 +414,27 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
     id: 'builtin.module.sliding',
     name: '滑动平均滤波（5点）',
     description:
-      '面向对象模块：init 自动创建 5 点窗口；step(x) 返回滑动平均，reset(initial) 复位窗口；特殊 getter 读取内部输出。',
+      '面向对象模块（对齐模板 filter/sliding）：init(out_min, out_max, initial_value) 自动创建 5 点窗口；update(x) 返回滑动平均，reset(initial_value) 复位窗口；特殊 getter 读取内部输出。',
     libraryId: 'builtin-filter',
     libraryName: '滤波',
     source: SLIDING_SOURCE,
     params: [
-      numberParam('initial', '初始值', 0, { step: 0.1 }),
       numberParam('out_min', '输出下限', -1e6, { step: 1 }),
       numberParam('out_max', '输出上限', 1e6, { step: 1 }),
+      numberParam('initial_value', '初始值', 0, { step: 0.1 }),
     ],
     methods: [
       {
-        name: 'step',
+        name: 'update',
         label: '滑动平均',
         inputs: [{ id: 'x', label: 'x' }],
-        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位窗口',
-        inputs: [{ id: 'initial', label: '初始值' }],
-        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+        inputs: [{ id: 'initial_value', label: '初始值' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
     ],
     getter: {
@@ -426,12 +447,17 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
     id: 'builtin.module.sin-analyzer',
     name: '正弦分析器',
     description:
-      '面向对象模块：init(gridFreq, minFreq, maxFreq, zcdThreshold) 自动调用；update(sample) 返回基波测量值（无 data_ready 输出）；特殊 template 方法 dataReady() 读取并清除就绪标志，输出 trigger；特殊 getter 读取内部状态。',
+      '面向对象模块（对齐模板 measure/ac/sin_analyzer）：init(grid_freq, min_freq, max_freq, zcd_threshold) 自动调用，采样频率 measure_freq 由工程 tickRate 提供，grid_freq 对应模板 GRID_FREQUENCY（SOGI 中心频率限幅到 [min_freq, max_freq]）；update(sample) 按模板 out 字段顺序输出 rms / freq / amplitude / theta / rms_total / dc_offset / locked，data_ready 由单独的 dataReady() 方法按 Sin_Analyzer_Data_Ready() 语义读取并清除。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: SIN_ANALYZER_SOURCE,
     params: [
-      numberParam('grid_freq', 'SOGI 额定频率', 50, { unit: 'Hz', min: 0.1, step: 1 }),
+      numberParam('grid_freq', '电网额定频率（GRID_FREQUENCY）', 50, {
+        unit: 'Hz',
+        min: 0.1,
+        step: 1,
+        help: '对应模板 GRID_FREQUENCY，SOGI 中心频率按 [min_freq, max_freq] 限幅；采样频率 measure_freq 由工程 tickRate 提供',
+      }),
       numberParam('min_freq', '最小频率', 45, { unit: 'Hz', min: 0, step: 1 }),
       numberParam('max_freq', '最大频率', 55, { unit: 'Hz', min: 0, step: 1 }),
       numberParam('zcd_threshold', '最小基波有效值', 0.01, { min: 0, step: 0.001 }),
@@ -503,20 +529,20 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
           { id: 'now', label: '反馈 now' },
           { id: 'target', label: '目标 target' },
         ],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [{ id: 'initial_output', label: '初始输出' }],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+        outputs: [],
       },
     ],
     getter: {
       name: 'get',
       label: '读取状态',
       fields: [
-        { id: 'output', label: '输出', kind: 'number' },
+        { id: 'out', label: '输出', kind: 'number' },
         { id: 'previousError', label: '上次误差', kind: 'number' },
       ],
     },
@@ -546,20 +572,20 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
           { id: 'now', label: '反馈 now' },
           { id: 'target', label: '目标 target' },
         ],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [{ id: 'initial_output', label: '初始输出' }],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+        outputs: [],
       },
     ],
     getter: {
       name: 'get',
       label: '读取状态',
       fields: [
-        { id: 'output', label: '输出', kind: 'number' },
+        { id: 'out', label: '输出', kind: 'number' },
         { id: 'error', label: '上次误差', kind: 'number' },
         { id: 'resonance', label: '谐振项', kind: 'number' },
       ],

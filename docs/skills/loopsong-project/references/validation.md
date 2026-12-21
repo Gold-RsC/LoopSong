@@ -83,7 +83,7 @@
 - [ ] 所有组件实例必需输入已连接或已在 `inputValues` 中提供设定值；需要门控时连接 `__trigger`；每个 `__trigger` 只有一个来源，触发链用 `__done → __trigger` 串联或扇出，不存在触发环。
 - [ ] 根作用域节点（未接 `__trigger`）没有也不使用 `__done`；接入 `__trigger` 的节点才通过系统输出 `__done` 延续作用域；组件定义不声明 `__trigger` / `__done`。
 - [ ] 内置算法优先使用函数库：与内置组件能力等价时使用 `functionCall` + `builtin.module.*` 而不是 `builtin.diansai-*` 组件，以减少运行时展开块并提高仿真速度。
-- [ ] 函数调用节点写 `params.{moduleId, method, instanceId}`；自定义函数对象完整写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐；`methods` 的 `inputs` / `outputs` 与 template 源码行为严格一致（无返回值则无输出端口，`dataReady` 等触发方法输出声明 `kind: "trigger"`）；不调用动态 setter；需要初始化参数时写入 `functionInstances`（按 `module.params` 顺序传 `init`，运行中不动态改）。
+- [ ] 函数调用节点写 `params.{moduleId, method, instanceId}`；自定义函数对象完整写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐；`methods` 的 `inputs` / `outputs` 与 template 源码行为严格一致（返回单值对应 `out`，结果在结构体 `out` 中按字段顺序声明输出；既无返回值也无 `out` 字段时无输出端口，void `reset` 不声明输出，`dataReady` 等触发方法输出声明 `kind: "trigger"`）；不调用动态 setter；需要初始化参数时写入 `functionInstances`（按 `module.params` 顺序传 `init`，运行中不动态改）。
 - [ ] 自定义函数对象必须导出 `init` 与特殊 getter（默认 `get`），JSON 写入 `getter: {name,label?,fields:[...]}`；getter 调用节点写 `params.method` 为 getter 名并写 `params.outputs` 选中字段；同 tick 更新后读取用 `update.__done → getter.__trigger`（此时 update 已接入 `__trigger`）。
 - [ ] 连线类型合法：触发输出只连接触发或 bool 使能输入，非触发输出不连接触发，触发输出不连接 `number` 输入；触发用于数值计算时经 `triggerToData` 显式转 0/1。
 - [ ] `scope` 与 `probe`（数显笔）只出现在顶层；`scope` 至少连接一个通道，`probe` 的 `u` 已连接或设定。

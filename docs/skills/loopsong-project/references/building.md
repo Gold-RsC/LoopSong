@@ -56,7 +56,7 @@
 
 - **充分利用库函数（可读性与性能）**：内置算法、滤波器、测量、控制器与标准功率级在能力等价时一律使用 `functionCall` + `builtin.module.*`，一个语义化调用节点代替几十上百个内部块；节点 `name` 写清用途（如“电压外环 PI · 更新”），多实例用 `instanceId` 区分，初始化参数写 `functionInstances.initArgs`。不要把内置算法展开成基础块，也不要为了“看内部”复制一份组件内部图。模板算法均已内置为函数对象：`lpf`、`notch`、`sliding`、`kalman`、`harmonic`、`goertzel`、`thd`、`sogi`、`spll`、`sin-analyzer`、`power-meter`、`dc-meter`、`mppt`、`spwm`、`p`、`pi`、`pd`、`pid`、`pr`、`qpr`、`protect`、`cv-cc`、`droop` 与四种功率级（详见 `functions.md` 目录）。
 - **功率级直接封装为函数对象**：功率级优先直接使用内置功率级函数模块（`builtin.module.half-bridge-buck` / `half-bridge-boost` / `four-switch-buck-boost` / `full-bridge-inverter`）；非标准功率级（自定义拓扑 / 器件模型）优先写成自定义函数对象放入 `functionModules`：`init` 接收 L / C / R / fsw / dead_time / 初值等参数，普通方法 `update(d, vin)` 返回 `v_out` / `i_L` / `i_in` 等，getter 暴露 `v_out` / `i_L` / `i_load` / `loss` 等内部状态；画布上保持单个 `functionCall` 节点，不在顶层展开功率器件。
-- **其他部分适当组件化包装解耦**：把相对独立的子系统封装为组件，例如控制环组合（外环 / 内环、误差 + 限幅等）、调制 / 模式切换、保护 / 均流、测量调理、多步骤逻辑；组件端口语义化（控制器 `r` / `y` / `u`，功率接口 `d` / `vin` / `v_out` / `i_L` 等），明确参数与职责边界，可嵌套；简单的单个函数调用或单个块不需要再包一层空壳组件。建议（非强制阈值）：顶层块数尽量不超过 12、闭环子系统不超过 2。
+- **其他部分适当组件化包装解耦**：把相对独立的子系统封装为组件，例如控制环组合（外环 / 内环、误差 + 限幅等）、调制 / 模式切换、保护 / 均流、测量调理、多步骤逻辑；组件端口语义化（控制器 `r` / `y` / `out`，功率接口 `d` / `vin` / `v_out` / `i_L` 等），明确参数与职责边界，可嵌套；简单的单个函数调用或单个块不需要再包一层空壳组件。建议（非强制阈值）：顶层块数尽量不超过 12、闭环子系统不超过 2。
 - **组件扁平模式展示分组**：需要在一张画布里看到各组件的边界与内部结构时，开启工程扁平模式（工程设置「扁平模式」/ 工程 JSON 顶层 `"flatMode": true`）：所有组件实例以类似分组的轻量虚线框展开，框内是真实可交互的内部节点、端口、参数与连线。组件框本身就是分组区域，工程 JSON 不包含独立的 `groups` / `group` / `role` / 注释配置；关键信号可写 `signals` 别名。
 - 无论是否封装 / 函数化，都必须保证触发作用域、反馈延迟、信号类型等仿真语义正确。
 
@@ -171,7 +171,7 @@
     },
     {
       "id": "c3",
-      "from": { "blockId": "pi", "port": "u" },
+      "from": { "blockId": "pi", "port": "out" },
       "to": { "blockId": "plant", "port": "u" }
     },
     {

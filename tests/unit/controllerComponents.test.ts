@@ -164,7 +164,7 @@ function createSimulation(
   return simulation
 }
 
-function output(simulation: Simulation, name = '输出 u'): number {
+function output(simulation: Simulation, name = '输出 out'): number {
   const target = simulation.blocks.find((entry) => entry.name === name)
   if (!target) {
     throw new Error(`缺少输出块 ${name}`)

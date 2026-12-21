@@ -593,7 +593,7 @@ describe('内置算法组件库与模板逐行一致性', () => {
       const time = tick / 20000
       const sample = Math.sin(2 * Math.PI * 50 * time)
       reference.update(sample)
-      expectClose(output(simulation, '输出 y'), reference.out, `tick ${tick} y`)
+      expectClose(output(simulation, '输出 out'), reference.out, `tick ${tick} y`)
     }
   })
 
@@ -605,7 +605,7 @@ describe('内置算法组件库与模板逐行一致性', () => {
       const time = tick / 20000
       const sample = Math.sin(2 * Math.PI * 50 * time)
       reference.update(sample)
-      expectClose(output(simulation, '输出 滤波值'), reference.out, `tick ${tick} y`)
+      expectClose(output(simulation, '输出 out'), reference.out, `tick ${tick} y`)
     }
   })
 
@@ -617,7 +617,7 @@ describe('内置算法组件库与模板逐行一致性', () => {
       const time = tick / 20000
       const sample = Math.sin(2 * Math.PI * 100 * time)
       const expected = reference.update(sample)
-      expectClose(output(simulation, '输出 y'), expected, `tick ${tick} y`)
+      expectClose(output(simulation, '输出 out'), expected, `tick ${tick} y`)
     }
   })
 
@@ -626,9 +626,9 @@ describe('内置算法组件库与模板逐行一致性', () => {
     const reference = new RefSpll(50, 20000, TWO_PI * 20, 0.707)
     const names = {
       fo: '输出 fo',
-      theta: '输出 θ',
-      sin: '输出 sin',
-      cos: '输出 cos',
+      theta: '输出 theta',
+      sin: '输出 sine',
+      cos: '输出 cosine',
       uQ: '输出 u_Q',
       uD: '输出 u_D',
     }
@@ -704,12 +704,12 @@ describe('内置算法组件库与模板逐行一致性', () => {
     )
     const reference = new RefPowerMeter(20000, 45, 55, 100)
     const names = {
-      p: '输出 P',
-      q: '输出 Q',
-      s: '输出 S',
-      pf: '输出 PF',
-      vrms: '输出 Vrms',
-      irms: '输出 Irms',
+      p: '输出 active_power',
+      q: '输出 reactive_power',
+      s: '输出 apparent_power',
+      pf: '输出 power_factor',
+      vrms: '输出 rms_voltage',
+      irms: '输出 rms_current',
       freq: '输出 freq',
       dataReady: '输出 data_ready',
       locked: '输出 locked',
@@ -752,8 +752,8 @@ describe('内置算法组件库与模板逐行一致性', () => {
       const time = tick / 20000
       reference.setAmplitude(0.5 + 0.8 * Math.sin(2 * Math.PI * 50 * time))
       reference.update()
-      expectClose(output(simulation, '输出 占空比'), reference.out.duty, `tick ${tick} duty`)
-      expectClose(output(simulation, '输出 本拍相位'), reference.out.theta, `tick ${tick} theta`)
+      expectClose(output(simulation, '输出 duty'), reference.out.duty, `tick ${tick} duty`)
+      expectClose(output(simulation, '输出 theta'), reference.out.theta, `tick ${tick} theta`)
     }
   })
 
@@ -773,8 +773,8 @@ describe('内置算法组件库与模板逐行一致性', () => {
       const time = tick / 20000
       reference.setPhase(-1 + TWO_PI * 50 * time)
       reference.update()
-      expectClose(output(simulation, '输出 占空比'), reference.out.duty, `tick ${tick} duty`)
-      expectClose(output(simulation, '输出 本拍相位'), reference.out.theta, `tick ${tick} theta`)
+      expectClose(output(simulation, '输出 duty'), reference.out.duty, `tick ${tick} duty`)
+      expectClose(output(simulation, '输出 theta'), reference.out.theta, `tick ${tick} theta`)
     }
   })
 })

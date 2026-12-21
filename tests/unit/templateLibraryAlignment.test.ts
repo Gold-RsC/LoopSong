@@ -448,14 +448,14 @@ function componentOutput(simulation: Simulation, portId: string): number {
 describe('内置函数库与 learning/template 对齐', () => {
   it('滑动平均累加和保持未截断，输出限幅不会卡死', () => {
     const runner = createModule('builtin.module.sliding', {
-      initial: 0,
       out_min: 0,
       out_max: 1,
+      initial_value: 0,
     })
     const reference = new RefSliding(0, 1, 0)
     const samples = [2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0.5, 0.5, 0.5, 0.5, 0.5]
     for (const sample of samples) {
-      const actual = runner.call('step', sample)
+      const actual = runner.call('update', sample)
       expect(actual).toBeCloseTo(reference.update(sample), 12)
     }
     expect(runner.call('reset', 0.25)).toBeCloseTo(0.25, 12)
@@ -576,10 +576,10 @@ describe('内置函数库与 learning/template 对齐', () => {
       const time = tick / TICK_RATE
       const vOut = 4.5 + 0.5 * Math.sin(2 * Math.PI * 20 * time)
       const iOut = 1.2 * Math.sin(2 * Math.PI * 50 * time)
-      const actual = runner.call('update', vOut, iOut, 5, 1) as { duty: number }
-      expect(actual.duty).toBeCloseTo(reference.update(vOut, iOut, 5, 1), 12)
-      const state = runner.call('get') as { duty: number; mode: number }
-      expect(state.duty).toBeCloseTo(actual.duty, 12)
+      const actual = runner.call('update', vOut, iOut, 5, 1) as { out: number }
+      expect(actual.out).toBeCloseTo(reference.update(vOut, iOut, 5, 1), 12)
+      const state = runner.call('get') as { out: number; mode: number }
+      expect(state.out).toBeCloseTo(actual.out, 12)
       modes.add(state.mode)
     }
     expect([...modes].sort()).toEqual([0, 1])
@@ -603,7 +603,8 @@ describe('内置函数库与 learning/template 对齐', () => {
       expect(actual.freq).toBeCloseTo(reference.freq, 12)
       expect(actual.amplitude).toBeCloseTo(reference.amplitude, 12)
     }
-    const reset = runner.call('reset') as { freq: number; amplitude: number }
+    expect(runner.call('reset')).toBeUndefined()
+    const reset = runner.call('get') as { freq: number; amplitude: number }
     expect(reset.freq).toBe(50)
     expect(reset.amplitude).toBe(10)
   })
@@ -614,13 +615,13 @@ describe('内置组件库与 learning/template 对齐', () => {
     const simulation = createComponentSimulation(
       'builtin.diansai-sliding',
       [{ waveform: 'sine', amplitude: 2, frequency: 50 }],
-      { initial: 0, out_min: -1, out_max: 1 },
+      { out_min: -1, out_max: 1, initial_value: 0 },
     )
     const reference = new RefSliding(-1, 1, 0)
     for (let tick = 0; tick < 600; tick += 1) {
       simulation.advance(1)
       const x = sourceValue(simulation, 0)
-      expect(componentOutput(simulation, 'out1')).toBeCloseTo(reference.update(x), 10)
+      expect(componentOutput(simulation, 'out')).toBeCloseTo(reference.update(x), 10)
     }
   })
 
@@ -634,7 +635,7 @@ describe('内置组件库与 learning/template 对齐', () => {
     for (let tick = 0; tick < 400; tick += 1) {
       lpfSimulation.advance(1)
       const x = sourceValue(lpfSimulation, 0)
-      expect(componentOutput(lpfSimulation, 'y')).toBeCloseTo(lpfReference.update(x), 10)
+      expect(componentOutput(lpfSimulation, 'out')).toBeCloseTo(lpfReference.update(x), 10)
     }
 
     const notchSimulation = createComponentSimulation(
@@ -646,7 +647,7 @@ describe('内置组件库与 learning/template 对齐', () => {
     for (let tick = 0; tick < 400; tick += 1) {
       notchSimulation.advance(1)
       const x = sourceValue(notchSimulation, 0)
-      expect(componentOutput(notchSimulation, 'y')).toBeCloseTo(notchReference.update(x), 10)
+      expect(componentOutput(notchSimulation, 'out')).toBeCloseTo(notchReference.update(x), 10)
     }
   })
 
@@ -725,9 +726,9 @@ describe('内置组件库与 learning/template 对齐', () => {
     )
     const alpha = 1 - Math.exp((-TEMPLATE_TWO_PI * 100) / TICK_RATE)
     simulation.advance(1)
-    expect(componentOutput(simulation, 'y')).toBeCloseTo(alpha, 10)
+    expect(componentOutput(simulation, 'out')).toBeCloseTo(alpha, 10)
     simulation.advance(1999)
-    expect(componentOutput(simulation, 'y')).toBeCloseTo(1, 3)
+    expect(componentOutput(simulation, 'out')).toBeCloseTo(1, 3)
   })
 
   it('二阶陷波组件抑制 50 Hz 并直通直流', () => {
@@ -740,7 +741,7 @@ describe('内置组件库与 learning/template 对齐', () => {
     let maxLate = 0
     for (let tick = 0; tick < 400; tick += 1) {
       notch.advance(1)
-      maxLate = Math.max(maxLate, Math.abs(componentOutput(notch, 'y')))
+      maxLate = Math.max(maxLate, Math.abs(componentOutput(notch, 'out')))
     }
     expect(maxLate).toBeLessThan(0.01)
 
@@ -750,7 +751,7 @@ describe('内置组件库与 learning/template 对齐', () => {
       { freq: 50, q: 5, initial_value: 0 },
     )
     dc.advance(6000)
-    expect(componentOutput(dc, 'y')).toBeCloseTo(2, 2)
+    expect(componentOutput(dc, 'out')).toBeCloseTo(2, 2)
   })
 
   it('Goertzel 组件整周期 50 Hz 幅值约为 1 且每窗口输出一次 ready', () => {
@@ -819,7 +820,7 @@ describe('内置组件库与 learning/template 对齐', () => {
         sourceValue(cvSimulation, 2),
         sourceValue(cvSimulation, 3),
       )
-      expect(componentOutput(cvSimulation, 'duty')).toBeCloseTo(expected, 10)
+      expect(componentOutput(cvSimulation, 'out')).toBeCloseTo(expected, 10)
     }
 
     const droopSimulation = createComponentSimulation(

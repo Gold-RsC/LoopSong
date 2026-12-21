@@ -158,7 +158,7 @@ describe('工程参数增量同步', () => {
     simulation!.advance(3)
     expect(simulation!.tick).toBe(3)
     expect(simulation!.getOutputValue('inst::gain', 'y')).toBeCloseTo(6, 9)
-    expect(simulation!.getOutputValue('p', 'u')).toBeCloseTo(2, 9)
+    expect(simulation!.getOutputValue('p', 'out')).toBeCloseTo(2, 9)
 
     const updates = collectIncrementalUpdates(previous, next)
     for (const update of updates.blockParams) {
@@ -174,11 +174,11 @@ describe('工程参数增量同步', () => {
     // 尚未推进 tick：仿真时间不被重置，新参数等待下一次执行
     expect(simulation!.tick).toBe(3)
     expect(simulation!.getOutputValue('inst::gain', 'y')).toBeCloseTo(6, 9)
-    expect(simulation!.getOutputValue('p', 'u')).toBeCloseTo(2, 9)
+    expect(simulation!.getOutputValue('p', 'out')).toBeCloseTo(2, 9)
 
     simulation!.advance(1)
     expect(simulation!.tick).toBe(4)
     expect(simulation!.getOutputValue('inst::gain', 'y')).toBeCloseTo(15, 9)
-    expect(simulation!.getOutputValue('p', 'u')).toBeCloseTo(6, 9)
+    expect(simulation!.getOutputValue('p', 'out')).toBeCloseTo(6, 9)
   })
 })

@@ -104,7 +104,7 @@ describe('调试单步（tick 内按拓扑序逐块执行）', () => {
     }
     expect(steps.map((step) => step.blockId)).toEqual(['clock', 'update', 'getter'])
     expect(steps[1]?.outputs.__done).toBe(1)
-    expect(steps[2]?.outputs.output).toBeDefined()
+    expect(steps[2]?.outputs.out).toBeDefined()
     expect(steps[2]?.outputs.previousError).toBeCloseTo(1, 5)
     expect(steps[2]?.tickCompleted).toBe(true)
 

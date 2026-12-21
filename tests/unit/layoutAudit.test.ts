@@ -16,7 +16,7 @@ describe('组件布局与复杂度规范', () => {
     }
   })
 
-  it('控制器组件使用语义化 r / y / u 接口', () => {
+  it('控制器组件使用语义化 r / y / out 接口（out 对齐模板 out 字段）', () => {
     const controllerIds = [
       'builtin.diansai-p',
       'builtin.diansai-pi',
@@ -35,7 +35,7 @@ describe('组件布局与复杂度规范', () => {
       expect(
         component?.outputs.map((port) => port.id),
         id,
-      ).toEqual(['u'])
+      ).toEqual(['out'])
     }
   })
 

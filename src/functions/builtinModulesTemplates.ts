@@ -363,7 +363,6 @@ function resetState(initialOutput) {
 
 function reset(initialOutput) {
   resetState.call(this, initialOutput)
-  return { duty: this.out }
 }
 
 function update(vOut, iOut, vTarget, iTarget) {
@@ -398,12 +397,12 @@ function update(vOut, iOut, vTarget, iTarget) {
   }
 
   this.out = clamp(duty, this.outMin, this.outMax)
-  return { duty: this.out }
+  return { out: this.out }
 }
 
 function get() {
   return {
-    duty: this.out,
+    out: this.out,
     mode: this.mode,
     voltage_output: this.vOutput,
     current_output: this.iOutput,
@@ -432,7 +431,6 @@ function reset() {
   this.qY = 0
   this.outFreq = this.freqNoload
   this.outAmplitude = this.ampNoload
-  return { freq: this.outFreq, amplitude: this.outAmplitude }
 }
 
 function update(p, q) {
@@ -476,13 +474,13 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
         name: 'update',
         label: '滤波更新',
         inputs: [{ id: 'x', label: 'x' }],
-        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [],
-        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
     ],
     getter: {
@@ -509,13 +507,13 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
         name: 'update',
         label: '滤波更新',
         inputs: [{ id: 'x', label: 'x' }],
-        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [],
-        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
     ],
     getter: {
@@ -542,9 +540,9 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
         label: '采样更新',
         inputs: [{ id: 'sample', label: '采样值' }],
         outputs: [
-          { id: 'magnitude', label: '幅值', kind: 'number' },
-          { id: 'phase', label: '相位', unit: 'rad', kind: 'number' },
-          { id: 'ready', label: '本拍产出', kind: 'bool' },
+          { id: 'magnitude', label: 'magnitude', kind: 'number' },
+          { id: 'phase', label: 'phase', unit: 'rad', kind: 'number' },
+          { id: 'ready', label: 'ready', kind: 'bool' },
         ],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
@@ -577,8 +575,8 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
         label: '采样更新',
         inputs: [{ id: 'sample', label: '采样值' }],
         outputs: [
-          { id: 'fundamental', label: '基波幅值', kind: 'number' },
-          { id: 'thd', label: 'THD', kind: 'number' },
+          { id: 'fundamental', label: 'fundamental', kind: 'number' },
+          { id: 'thd', label: 'thd', kind: 'number' },
         ],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
@@ -619,9 +617,9 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
         label: '保护更新',
         inputs: [{ id: 'value', label: '监测值' }],
         outputs: [
-          { id: 'over', label: '越上阈值', kind: 'bool' },
-          { id: 'under', label: '越下阈值', kind: 'bool' },
-          { id: 'tripped', label: '已跳闸（锁存）', kind: 'bool' },
+          { id: 'over', label: 'over', kind: 'bool' },
+          { id: 'under', label: 'under', kind: 'bool' },
+          { id: 'tripped', label: 'tripped', kind: 'bool' },
         ],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
@@ -666,20 +664,20 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
           { id: 'v_target', label: '恒压目标', unit: 'V' },
           { id: 'i_target', label: '恒流目标', unit: 'A' },
         ],
-        outputs: [{ id: 'duty', label: '占空比', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [{ id: 'initial_output', label: '初始占空比' }],
-        outputs: [{ id: 'duty', label: '占空比', kind: 'number' }],
+        outputs: [],
       },
     ],
     getter: {
       name: 'get',
       label: '读取状态',
       fields: [
-        { id: 'duty', label: '占空比', kind: 'number' },
+        { id: 'out', label: '占空比', kind: 'number' },
         { id: 'mode', label: '模式（0=CV，1=CC）', kind: 'number' },
         { id: 'voltage_output', label: '电压环输出', kind: 'number' },
         { id: 'current_output', label: '电流环输出', kind: 'number' },
@@ -710,18 +708,15 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
           { id: 'q', label: '无功功率', unit: 'var' },
         ],
         outputs: [
-          { id: 'freq', label: '输出频率', unit: 'Hz', kind: 'number' },
-          { id: 'amplitude', label: '输出幅值', unit: 'V', kind: 'number' },
+          { id: 'freq', label: 'freq', unit: 'Hz', kind: 'number' },
+          { id: 'amplitude', label: 'amplitude', unit: 'V', kind: 'number' },
         ],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [],
-        outputs: [
-          { id: 'freq', label: '输出频率', unit: 'Hz', kind: 'number' },
-          { id: 'amplitude', label: '输出幅值', unit: 'V', kind: 'number' },
-        ],
+        outputs: [],
       },
     ],
     getter: {

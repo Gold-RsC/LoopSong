@@ -59,8 +59,8 @@ function createSimulation(
       }),
     ],
     connections: [
-      connection('c1', ['voltage', 'y'], ['inst', 'v']),
-      connection('c2', ['current', 'y'], ['inst', 'i']),
+      connection('c1', ['voltage', 'y'], ['inst', 'v_in']),
+      connection('c2', ['current', 'y'], ['inst', 'i_in']),
     ],
     components: [preset],
   }
@@ -73,7 +73,7 @@ function createSimulation(
 
 function outputOf(simulation: Simulation): number {
   const target = simulation.blocks.find(
-    (entry) => entry.type === 'componentOutput' && entry.params.portId === 'd',
+    (entry) => entry.type === 'componentOutput' && entry.params.portId === 'out',
   )
   if (!target) {
     throw new Error('缺少 MPPT 占空比输出')

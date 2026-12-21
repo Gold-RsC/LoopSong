@@ -33,7 +33,6 @@ function update(target) {
 
 function reset() {
   this.value = this.start
-  return this.value
 }
 
 function get() {
@@ -211,7 +210,7 @@ function reset() {
   this.theta = 0
   this.sine = 0
   this.cosine = 0
-  this.fo = this.gridFreq ?? 0
+  this.fo = 0
   this.u_Q = 0
   this.u_D = 0
 }
@@ -245,15 +244,15 @@ function update(u) {
   this.fo = fo
   this.u_Q = uQ
   this.u_D = uD
-  return { fo, theta, sin: this.sine, cos: this.cosine, u_Q: uQ, u_D: uD }
+  return { fo, theta, sine: this.sine, cosine: this.cosine, u_Q: uQ, u_D: uD }
 }
 
 function get() {
   return {
     fo: this.fo,
     theta: this.theta,
-    sin: this.sine,
-    cos: this.cosine,
+    sine: this.sine,
+    cosine: this.cosine,
     u_Q: this.u_Q,
     u_D: this.u_D,
   }
@@ -387,12 +386,12 @@ function update(v, i) {
   this.iSqSum += iAlpha * iAlpha + iBeta * iBeta
   this.sampleCount += 1
   return {
-    P: this.p,
-    Q: this.q,
-    S: this.s,
-    PF: this.pf,
-    Vrms: this.vrms,
-    Irms: this.irms,
+    active_power: this.p,
+    reactive_power: this.q,
+    apparent_power: this.s,
+    power_factor: this.pf,
+    rms_voltage: this.vrms,
+    rms_current: this.irms,
     freq: this.freq,
     locked: this.locked,
   }
@@ -408,12 +407,12 @@ function dataReady() {
 
 function get() {
   return {
-    P: this.p,
-    Q: this.q,
-    S: this.s,
-    PF: this.pf,
-    Vrms: this.vrms,
-    Irms: this.irms,
+    active_power: this.p,
+    reactive_power: this.q,
+    apparent_power: this.s,
+    power_factor: this.pf,
+    rms_voltage: this.vrms,
+    rms_current: this.irms,
     freq: this.freq,
     locked: this.locked,
   }
@@ -509,7 +508,6 @@ function reset() {
   this.direction = 1
   this.prevPower = 0
   this.count = 0
-  return this.duty
 }
 
 function update(v, i) {
@@ -527,7 +525,7 @@ function update(v, i) {
 }
 
 function get() {
-  return { duty: this.duty }
+  return { out: this.duty }
 }
 
 module.exports = { init, reset, update, get }`
@@ -616,11 +614,10 @@ function update(now, target) {
 
 function reset(initialOutput) {
   this.output = initialOutput
-  return this.output
 }
 
 function get() {
-  return { output: this.output }
+  return { out: this.output }
 }
 
 module.exports = { init, update, reset, get }`
@@ -649,11 +646,10 @@ function update(now, target) {
 function reset(initialOutput) {
   this.previousError = 0
   this.output = clamp(initialOutput, this.outMin, this.outMax)
-  return this.output
 }
 
 function get() {
-  return { output: this.output, previousError: this.previousError }
+  return { out: this.output, previousError: this.previousError }
 }
 
 module.exports = { init, update, reset, get }`
@@ -693,11 +689,10 @@ function reset(initialOutput) {
   this.previousPreviousError = 0
   this.count = 0
   this.output = clamp(initialOutput, this.outMin, this.outMax)
-  return this.output
 }
 
 function get() {
-  return { output: this.output, previousError: this.previousError }
+  return { out: this.output, previousError: this.previousError }
 }
 
 module.exports = { init, update, reset, get }`
@@ -756,7 +751,7 @@ function reset() {
 }
 
 function get() {
-  return { output: this.output }
+  return { out: this.output }
 }
 
 module.exports = { init, update, reset, get }`
@@ -944,13 +939,13 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         name: 'update',
         label: '更新',
         inputs: [{ id: 'target', label: '目标值' }],
-        outputs: [{ id: 'out', label: '软启动输出', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [],
-        outputs: [{ id: 'out', label: '软启动输出', kind: 'number' }],
+        outputs: [],
       },
     ],
     getter: {
@@ -979,13 +974,13 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         name: 'update',
         label: '滤波更新',
         inputs: [{ id: 'x', label: '测量值' }],
-        outputs: [{ id: 'y', label: '滤波值', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [],
-        outputs: [{ id: 'y', label: '滤波值', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
     ],
     getter: {
@@ -1019,13 +1014,13 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         name: 'update',
         label: '滤波更新',
         inputs: [{ id: 'x', label: 'x' }],
-        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [],
-        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
     ],
     getter: {
@@ -1038,7 +1033,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
     id: 'builtin.module.spll',
     name: 'SOGI 单相锁相环',
     description:
-      '面向对象模块：init(grid_freq, omega_n, zeta) 自动调用；update(u) 输出频率、相位与正余弦；特殊 getter 读取内部频率 / 相位 / 正余弦。',
+      '面向对象模块（对齐模板 measure/ac/spll）：init(grid_freq, omega_n, zeta) 自动调用（isr_freq 由工程 tickRate 提供）；update(ac_voltage) 按模板 out 字段顺序输出 fo / theta / sine / cosine / u_Q / u_D；特殊 getter 读取内部状态。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: SPLL_SOURCE,
@@ -1051,12 +1046,12 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       {
         name: 'update',
         label: '锁相更新',
-        inputs: [{ id: 'u', label: 'u' }],
+        inputs: [{ id: 'ac_voltage', label: 'ac_voltage（电压采样）', unit: 'V' }],
         outputs: [
           { id: 'fo', label: 'fo', unit: 'Hz', kind: 'number' },
-          { id: 'theta', label: 'θ', unit: 'rad', kind: 'number' },
-          { id: 'sin', label: 'sin', kind: 'number' },
-          { id: 'cos', label: 'cos', kind: 'number' },
+          { id: 'theta', label: 'theta', unit: 'rad', kind: 'number' },
+          { id: 'sine', label: 'sine', kind: 'number' },
+          { id: 'cosine', label: 'cosine', kind: 'number' },
           { id: 'u_Q', label: 'u_Q', unit: 'V', kind: 'number' },
           { id: 'u_D', label: 'u_D', unit: 'V', kind: 'number' },
         ],
@@ -1068,9 +1063,9 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       label: '读取状态',
       fields: [
         { id: 'fo', label: '输出频率 fo', unit: 'Hz', kind: 'number' },
-        { id: 'theta', label: '相位 θ', unit: 'rad', kind: 'number' },
-        { id: 'sin', label: 'sin', kind: 'number' },
-        { id: 'cos', label: 'cos', kind: 'number' },
+        { id: 'theta', label: '相位 theta', unit: 'rad', kind: 'number' },
+        { id: 'sine', label: '正弦 sine', kind: 'number' },
+        { id: 'cosine', label: '余弦 cosine', kind: 'number' },
         { id: 'u_Q', label: 'u_Q', unit: 'V', kind: 'number' },
         { id: 'u_D', label: 'u_D', unit: 'V', kind: 'number' },
       ],
@@ -1080,12 +1075,17 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
     id: 'builtin.module.power-meter',
     name: '单相功率计',
     description:
-      '面向对象模块：init(grid_freq, min_freq, max_freq) 自动调用；update(v, i) 输出功率、RMS 与锁定状态（无 data_ready 输出）；特殊 template 方法 dataReady() 读取并清除就绪标志，输出 trigger；特殊 getter 读取内部状态。',
+      '面向对象模块（对齐模板 measure/ac/power_meter）：init(grid_freq, min_freq, max_freq) 自动调用（采样频率 sample_freq 由工程 tickRate 提供，grid_freq 对应模板 GRID_FREQUENCY）；update(voltage_sample, current_sample) 按模板 out 字段顺序输出 active_power / reactive_power / apparent_power / power_factor / rms_voltage / rms_current / freq / locked；dataReady() 按 Power_Meter_Data_Ready() 读取并清除 trigger.data_ready。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: POWER_METER_SOURCE,
     params: [
-      num('grid_freq', '额定频率', 50, { unit: 'Hz', step: 1, min: 0.1 }),
+      num('grid_freq', '电网额定频率（GRID_FREQUENCY）', 50, {
+        unit: 'Hz',
+        step: 1,
+        min: 0.1,
+        help: '对应模板 GRID_FREQUENCY，SOGI 中心频率按 [min_freq, max_freq] 限幅；采样频率 sample_freq 由工程 tickRate 提供',
+      }),
       num('min_freq', '最小频率', 45, { unit: 'Hz', step: 1, min: 0 }),
       num('max_freq', '最大频率', 55, { unit: 'Hz', step: 1, min: 0 }),
     ],
@@ -1094,16 +1094,16 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         name: 'update',
         label: '测量更新',
         inputs: [
-          { id: 'v', label: 'v（电压）' },
-          { id: 'i', label: 'i（电流）' },
+          { id: 'voltage_sample', label: 'voltage_sample（电压）', unit: 'V' },
+          { id: 'current_sample', label: 'current_sample（电流）', unit: 'A' },
         ],
         outputs: [
-          { id: 'P', label: 'P', unit: 'W', kind: 'number' },
-          { id: 'Q', label: 'Q', unit: 'var', kind: 'number' },
-          { id: 'S', label: 'S', unit: 'VA', kind: 'number' },
-          { id: 'PF', label: 'PF', kind: 'number' },
-          { id: 'Vrms', label: 'Vrms', unit: 'V', kind: 'number' },
-          { id: 'Irms', label: 'Irms', unit: 'A', kind: 'number' },
+          { id: 'active_power', label: 'active_power', unit: 'W', kind: 'number' },
+          { id: 'reactive_power', label: 'reactive_power', unit: 'var', kind: 'number' },
+          { id: 'apparent_power', label: 'apparent_power', unit: 'VA', kind: 'number' },
+          { id: 'power_factor', label: 'power_factor', kind: 'number' },
+          { id: 'rms_voltage', label: 'rms_voltage', unit: 'V', kind: 'number' },
+          { id: 'rms_current', label: 'rms_current', unit: 'A', kind: 'number' },
           { id: 'freq', label: 'freq', unit: 'Hz', kind: 'number' },
           { id: 'locked', label: 'locked', kind: 'bool' },
         ],
@@ -1121,12 +1121,12 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       name: 'get',
       label: '读取状态',
       fields: [
-        { id: 'P', label: '有功 P', unit: 'W', kind: 'number' },
-        { id: 'Q', label: '无功 Q', unit: 'var', kind: 'number' },
-        { id: 'S', label: '视在 S', unit: 'VA', kind: 'number' },
-        { id: 'PF', label: '功率因数 PF', kind: 'number' },
-        { id: 'Vrms', label: '电压有效值 Vrms', unit: 'V', kind: 'number' },
-        { id: 'Irms', label: '电流有效值 Irms', unit: 'A', kind: 'number' },
+        { id: 'active_power', label: '有功功率 active_power', unit: 'W', kind: 'number' },
+        { id: 'reactive_power', label: '无功功率 reactive_power（感性为正）', unit: 'var', kind: 'number' },
+        { id: 'apparent_power', label: '视在功率 apparent_power', unit: 'VA', kind: 'number' },
+        { id: 'power_factor', label: '功率因数 power_factor', kind: 'number' },
+        { id: 'rms_voltage', label: '电压有效值 rms_voltage', unit: 'V', kind: 'number' },
+        { id: 'rms_current', label: '电流有效值 rms_current', unit: 'A', kind: 'number' },
         { id: 'freq', label: '频率 freq', unit: 'Hz', kind: 'number' },
         { id: 'locked', label: '锁定 locked', kind: 'bool' },
       ],
@@ -1177,7 +1177,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
     id: 'builtin.module.mppt',
     name: 'MPPT 扰动观察法',
     description:
-      '面向对象模块：init(step, min_duty, max_duty, period) 自动调用；update(v, i) 输出占空比；特殊 getter 读取占空比。',
+      '面向对象模块（对齐模板 control/dc/mppt）：init(step, min_duty, max_duty, period) 自动调用；update(v_in, i_in) 输出 out（占空比）；特殊 getter 读取 out。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: MPPT_SOURCE,
@@ -1192,22 +1192,22 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         name: 'update',
         label: '扰动更新',
         inputs: [
-          { id: 'v', label: '输入电压' },
-          { id: 'i', label: '输入电流' },
+          { id: 'v_in', label: '输入电压 v_in', unit: 'V' },
+          { id: 'i_in', label: '输入电流 i_in', unit: 'A' },
         ],
-        outputs: [{ id: 'd', label: '占空比', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [],
-        outputs: [{ id: 'd', label: '占空比', kind: 'number' }],
+        outputs: [],
       },
     ],
     getter: {
       name: 'get',
       label: '读取状态',
-      fields: [{ id: 'duty', label: '占空比', kind: 'number' }],
+      fields: [{ id: 'out', label: '占空比', kind: 'number' }],
     },
   },
   {
@@ -1232,8 +1232,8 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
           { id: 'phase', label: '外部相位', unit: 'rad', optional: true },
         ],
         outputs: [
-          { id: 'duty', label: '占空比', kind: 'number' },
-          { id: 'theta', label: '本拍相位', unit: 'rad', kind: 'number' },
+          { id: 'duty', label: 'duty', kind: 'number' },
+          { id: 'theta', label: 'theta', unit: 'rad', kind: 'number' },
         ],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
@@ -1269,19 +1269,19 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
           { id: 'now', label: '反馈 now' },
           { id: 'target', label: '目标 target' },
         ],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [{ id: 'initial_output', label: '初始输出' }],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+        outputs: [],
       },
     ],
     getter: {
       name: 'get',
       label: '读取状态',
-      fields: [{ id: 'output', label: '输出', kind: 'number' }],
+      fields: [{ id: 'out', label: '输出', kind: 'number' }],
     },
   },
   {
@@ -1307,20 +1307,20 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
           { id: 'now', label: '反馈 now' },
           { id: 'target', label: '目标 target' },
         ],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [{ id: 'initial_output', label: '初始输出' }],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+        outputs: [],
       },
     ],
     getter: {
       name: 'get',
       label: '读取状态',
       fields: [
-        { id: 'output', label: '输出', kind: 'number' },
+        { id: 'out', label: '输出', kind: 'number' },
         { id: 'previousError', label: '上次误差', kind: 'number' },
       ],
     },
@@ -1348,20 +1348,20 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
           { id: 'now', label: '反馈 now' },
           { id: 'target', label: '目标 target' },
         ],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       {
         name: 'reset',
         label: '复位',
         inputs: [{ id: 'initial_output', label: '初始输出' }],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+        outputs: [],
       },
     ],
     getter: {
       name: 'get',
       label: '读取状态',
       fields: [
-        { id: 'output', label: '输出', kind: 'number' },
+        { id: 'out', label: '输出', kind: 'number' },
         { id: 'previousError', label: '上次误差', kind: 'number' },
       ],
     },
@@ -1389,14 +1389,14 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
           { id: 'now', label: '反馈 now' },
           { id: 'target', label: '目标 target' },
         ],
-        outputs: [{ id: 'u', label: 'u', kind: 'number' }],
+        outputs: [{ id: 'out', label: 'out', kind: 'number' }],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
     getter: {
       name: 'get',
       label: '读取状态',
-      fields: [{ id: 'output', label: '输出', kind: 'number' }],
+      fields: [{ id: 'out', label: '输出', kind: 'number' }],
     },
   },
   {

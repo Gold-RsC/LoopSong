@@ -512,24 +512,24 @@ describe('触发作用域连线维护', () => {
         block('get', 'functionCall', {
           moduleId: 'builtin.module.pid',
           method: 'get',
-          outputs: ['output', 'previousError'],
+          outputs: ['out', 'previousError'],
         }),
         block('scope', 'scope', {}),
       ],
       [
         connection('c0', ['clk', 'trig'], ['update', '__trigger']),
         connection('c1', ['update', '__done'], ['get', '__trigger']),
-        connection('c2', ['get', 'output'], ['scope', 'ch1']),
+        connection('c2', ['get', 'out'], ['scope', 'ch1']),
         connection('c3', ['get', 'previousError'], ['scope', 'ch2']),
       ],
     )
     const store = useProjectStore.getState()
     store.loadProject(project)
-    useProjectStore.getState().updateGetterOutputs('get', ['output'])
+    useProjectStore.getState().updateGetterOutputs('get', ['out'])
     const state = useProjectStore.getState()
     expect(state.project.connections.map((entry) => entry.id).sort()).toEqual(['c0', 'c1', 'c2'])
     const getBlock = state.project.blocks.find((entry) => entry.id === 'get')
-    expect(getBlock?.params.outputs).toEqual(['output'])
+    expect(getBlock?.params.outputs).toEqual(['out'])
   })
 })
 

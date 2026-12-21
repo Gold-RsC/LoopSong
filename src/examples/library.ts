@@ -104,11 +104,11 @@ function createBuckVoltageExample(): Project {
     [
       link('c1', ['ref', 'y'], ['pi', 'r']),
       link('c2', ['lc', 'out1'], ['pi', 'y']),
-      link('c3', ['pi', 'u'], ['vin', 'u']),
+      link('c3', ['pi', 'out'], ['vin', 'u']),
       link('c4', ['vin', 'y'], ['lc', 'in1']),
       link('c5', ['ref', 'y'], ['scope', 'ch1']),
       link('c6', ['lc', 'out1'], ['scope', 'ch2']),
-      link('c7', ['pi', 'u'], ['scope', 'ch3']),
+      link('c7', ['pi', 'out'], ['scope', 'ch3']),
     ],
     ['example.lc', 'builtin.diansai-pi'],
   )
@@ -148,11 +148,11 @@ function createBuckCurrentExample(): Project {
     [
       link('c1', ['ref', 'y'], ['pi', 'r']),
       link('c2', ['lc', 'out2'], ['pi', 'y']),
-      link('c3', ['pi', 'u'], ['vin', 'u']),
+      link('c3', ['pi', 'out'], ['vin', 'u']),
       link('c4', ['vin', 'y'], ['lc', 'in1']),
       link('c5', ['ref', 'y'], ['scope', 'ch1']),
       link('c6', ['lc', 'out2'], ['scope', 'ch2']),
-      link('c7', ['pi', 'u'], ['scope', 'ch3']),
+      link('c7', ['pi', 'out'], ['scope', 'ch3']),
     ],
     ['example.lc', 'builtin.diansai-pi'],
   )
@@ -194,10 +194,10 @@ function createMotorSpeedExample(): Project {
     [
       link('c1', ['ref', 'y'], ['pi', 'r']),
       link('c2', ['motor', 'out1'], ['pi', 'y']),
-      link('c3', ['pi', 'u'], ['motor', 'in1']),
+      link('c3', ['pi', 'out'], ['motor', 'in1']),
       link('c4', ['ref', 'y'], ['scope', 'ch1']),
       link('c5', ['motor', 'out1'], ['scope', 'ch2']),
-      link('c6', ['pi', 'u'], ['scope', 'ch3']),
+      link('c6', ['pi', 'out'], ['scope', 'ch3']),
     ],
     ['example.dc-motor', 'builtin.diansai-pi'],
   )
@@ -236,10 +236,10 @@ function createTemperatureExample(): Project {
     [
       link('c1', ['ref', 'y'], ['pid', 'r']),
       link('c2', ['plant', 'out1'], ['pid', 'y']),
-      link('c3', ['pid', 'u'], ['plant', 'in1']),
+      link('c3', ['pid', 'out'], ['plant', 'in1']),
       link('c4', ['ref', 'y'], ['scope', 'ch1']),
       link('c5', ['plant', 'out1'], ['scope', 'ch2']),
-      link('c6', ['pid', 'u'], ['scope', 'ch3']),
+      link('c6', ['pid', 'out'], ['scope', 'ch3']),
     ],
     ['example.first-order', 'builtin.diansai-pid'],
   )
@@ -279,10 +279,10 @@ function createSecondOrderExample(): Project {
     [
       link('c1', ['ref', 'y'], ['pid', 'r']),
       link('c2', ['plant', 'out1'], ['pid', 'y']),
-      link('c3', ['pid', 'u'], ['plant', 'in1']),
+      link('c3', ['pid', 'out'], ['plant', 'in1']),
       link('c4', ['ref', 'y'], ['scope', 'ch1']),
       link('c5', ['plant', 'out1'], ['scope', 'ch2']),
-      link('c6', ['pid', 'u'], ['scope', 'ch3']),
+      link('c6', ['pid', 'out'], ['scope', 'ch3']),
     ],
     ['example.second-order-underdamped', 'builtin.diansai-pid'],
   )
@@ -333,15 +333,15 @@ function createBuckCascadeExample(): Project {
     [
       link('c1', ['ref', 'y'], ['vpi', 'r']),
       link('c2', ['lc', 'out1'], ['vpi', 'y']),
-      link('c3', ['vpi', 'u'], ['ipi', 'r']),
+      link('c3', ['vpi', 'out'], ['ipi', 'r']),
       link('c4', ['lc', 'out2'], ['ipi', 'y']),
-      link('c5', ['ipi', 'u'], ['vin', 'u']),
+      link('c5', ['ipi', 'out'], ['vin', 'u']),
       link('c6', ['vin', 'y'], ['lc', 'in1']),
       link('c7', ['ref', 'y'], ['scope', 'ch1']),
       link('c8', ['lc', 'out1'], ['scope', 'ch2']),
-      link('c9', ['vpi', 'u'], ['scope', 'ch3']),
+      link('c9', ['vpi', 'out'], ['scope', 'ch3']),
       link('c10', ['lc', 'out2'], ['scope', 'ch4']),
-      link('c11', ['ipi', 'u'], ['scope', 'ch5']),
+      link('c11', ['ipi', 'out'], ['scope', 'ch5']),
     ],
     ['example.lc', 'builtin.diansai-pi'],
   )
@@ -394,14 +394,14 @@ function createMotorCascadeExample(): Project {
     [
       link('c1', ['ref', 'y'], ['spi', 'r']),
       link('c2', ['motor', 'out1'], ['spi', 'y']),
-      link('c3', ['spi', 'u'], ['ipi', 'r']),
+      link('c3', ['spi', 'out'], ['ipi', 'r']),
       link('c4', ['motor', 'out2'], ['ipi', 'y']),
-      link('c5', ['ipi', 'u'], ['motor', 'in1']),
+      link('c5', ['ipi', 'out'], ['motor', 'in1']),
       link('c7', ['ref', 'y'], ['scope', 'ch1']),
       link('c8', ['motor', 'out1'], ['scope', 'ch2']),
-      link('c9', ['spi', 'u'], ['scope', 'ch3']),
+      link('c9', ['spi', 'out'], ['scope', 'ch3']),
       link('c10', ['motor', 'out2'], ['scope', 'ch4']),
-      link('c11', ['ipi', 'u'], ['scope', 'ch5']),
+      link('c11', ['ipi', 'out'], ['scope', 'ch5']),
     ],
     ['example.dc-motor', 'builtin.diansai-pi'],
   )
@@ -453,14 +453,14 @@ function createMotorPositionExample(): Project {
     [
       link('c1', ['ref', 'y'], ['pp', 'r']),
       link('c2', ['pos', 'y'], ['pp', 'y']),
-      link('c3', ['pp', 'u'], ['spi', 'r']),
+      link('c3', ['pp', 'out'], ['spi', 'r']),
       link('c4', ['motor', 'out1'], ['spi', 'y']),
-      link('c5', ['spi', 'u'], ['motor', 'in1']),
+      link('c5', ['spi', 'out'], ['motor', 'in1']),
       link('c6', ['motor', 'out1'], ['pos', 'u']),
       link('c7', ['ref', 'y'], ['scope', 'ch1']),
       link('c8', ['pos', 'y'], ['scope', 'ch2']),
       link('c9', ['motor', 'out1'], ['scope', 'ch3']),
-      link('c10', ['spi', 'u'], ['scope', 'ch4']),
+      link('c10', ['spi', 'out'], ['scope', 'ch4']),
     ],
     ['example.dc-motor', 'builtin.diansai-p', 'builtin.diansai-pi'],
   )
@@ -552,11 +552,11 @@ function createGridCurrentExample(): Project {
     [
       link('c1', ['ref', 'y'], ['qpr', 'r']),
       link('c2', ['l', 'out2'], ['qpr', 'y']),
-      link('c3', ['qpr', 'u'], ['bridge', 'u']),
+      link('c3', ['qpr', 'out'], ['bridge', 'u']),
       link('c4', ['bridge', 'y'], ['l', 'in1']),
       link('c5', ['ref', 'y'], ['scope', 'ch1']),
       link('c6', ['l', 'out2'], ['scope', 'ch2']),
-      link('c7', ['qpr', 'u'], ['scope', 'ch3']),
+      link('c7', ['qpr', 'out'], ['scope', 'ch3']),
     ],
     ['example.lc', 'builtin.diansai-qpr'],
   )

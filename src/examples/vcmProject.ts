@@ -162,7 +162,7 @@ export function createVcmExample(): Project {
       },
       {
         id: 'c-pi-sumcurrent',
-        from: { blockId: 'pi-voltage', port: 'u' },
+        from: { blockId: 'pi-voltage', port: 'out' },
         to: { blockId: 'sum-current', port: 'a' },
       },
       {
@@ -182,7 +182,7 @@ export function createVcmExample(): Project {
       },
       {
         id: 'c-qpr-bridge',
-        from: { blockId: 'qpr-current', port: 'u' },
+        from: { blockId: 'qpr-current', port: 'out' },
         to: { blockId: 'bridge', port: 'u' },
       },
       {

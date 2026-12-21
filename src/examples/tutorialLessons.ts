@@ -147,7 +147,7 @@ function getterLesson(): Project {
         moduleId: cloned.id,
         method: cloned.getter?.name ?? 'get',
         instanceId: 'default',
-        outputs: ['output', 'previousError'],
+        outputs: ['out', 'previousError'],
       }),
     ],
     [

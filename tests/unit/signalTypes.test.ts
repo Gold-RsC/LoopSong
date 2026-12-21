@@ -95,13 +95,13 @@ describe('信号类型推导', () => {
     const cases = [
       {
         id: 'builtin.diansai-sin-analyzer',
-        dataReady: 'out7',
-        locked: 'out8',
+        dataReady: 'out8',
+        locked: 'out7',
       },
       {
         id: 'builtin.diansai-power-meter',
-        dataReady: 'out8',
-        locked: 'out9',
+        dataReady: 'out9',
+        locked: 'out8',
       },
     ]
     for (const entry of cases) {
@@ -152,9 +152,9 @@ describe('信号类型推导', () => {
       block('analyzer', 'component', { componentId: analyzer.id }),
       block('pi', 'component', { componentId: pi.id }),
     ]
-    const connections = [connection('c1', ['analyzer', 'out7'], ['pi', '__trigger'])]
+    const connections = [connection('c1', ['analyzer', 'out8'], ['pi', '__trigger'])]
     const types = inferSignalTypes(blocks, connections, Array.from(components.values()))
-    expect(types.get('analyzer:out7')).toBe('trigger')
+    expect(types.get('analyzer:out8')).toBe('trigger')
     expect(types.get('analyzer:out1')).toBe('number')
   })
 })

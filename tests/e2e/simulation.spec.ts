@@ -290,7 +290,7 @@ test.describe('暂停后修改参数不重置 tick', () => {
       connections: [
         { id: 'c1', from: { blockId: 'zero', port: 'v' }, to: { blockId: 'p', port: 'now' } },
         { id: 'c2', from: { blockId: 'target', port: 'v' }, to: { blockId: 'p', port: 'target' } },
-        { id: 'c3', from: { blockId: 'p', port: 'u' }, to: { blockId: 'probe', port: 'u' } },
+        { id: 'c3', from: { blockId: 'p', port: 'out' }, to: { blockId: 'probe', port: 'u' } },
       ],
       components: [],
       functionInstances: [

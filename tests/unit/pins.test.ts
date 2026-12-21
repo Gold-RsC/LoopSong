@@ -173,7 +173,7 @@ describe('空引脚检查核心', () => {
     )
     expect(keys).toContain('project::func:input:now:error')
     expect(keys).toContain('project::func:input:target:error')
-    expect(keys).toContain('project::func:output:u:warning')
+    expect(keys).toContain('project::func:output:out:warning')
     expect(keys).toContain('project::comp_1:input:in_opt:warning')
     expect(keys).toContain('project::comp_1:output:out1:warning')
     expect(keys).not.toContain('project::comp_1:input:in_req:error')

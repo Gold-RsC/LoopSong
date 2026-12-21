@@ -247,7 +247,7 @@ describe('组件触发输入', () => {
         connection('c1', ['src', 'y'], ['analyzer', 'in1']),
         connection('c2', ['analyzer', 'out1'], ['pi', 'y']),
         connection('c3', ['r', 'v'], ['pi', 'r']),
-        connection('c4', ['analyzer', 'out7'], ['pi', '__trigger']),
+        connection('c4', ['analyzer', 'out8'], ['pi', '__trigger']),
       ],
       Array.from(dependencies.values()),
     )
@@ -258,14 +258,14 @@ describe('组件触发输入', () => {
     let updateCount = 0
     for (let tick = 0; tick < 8000; tick += 1) {
       simulation.advance(1)
-      if (componentOutputOf(simulation, 'analyzer::', 'out7') >= 0.5) {
+      if (componentOutputOf(simulation, 'analyzer::', 'out8') >= 0.5) {
         const error = 24 - componentOutputOf(simulation, 'analyzer::', 'out1')
         state = Math.min(6, Math.max(0, state + 0.01 * (error - previousError) + 0.005 * error))
         previousError = error
         latestOutput = state
         updateCount += 1
       }
-      expect(componentOutputOf(simulation, 'pi::', 'u')).toBeCloseTo(latestOutput, 9)
+      expect(componentOutputOf(simulation, 'pi::', 'out')).toBeCloseTo(latestOutput, 9)
     }
     expect(updateCount).toBeGreaterThanOrEqual(3)
   })
@@ -339,7 +339,7 @@ describe('触发源类型', () => {
     )
     const triggerPort = definition?.inputs.find((port) => port.id === '__trigger')
     expect(triggerPort).toMatchObject({ optional: true })
-    expect(definition?.outputs.find((port) => port.id === 'out7')).toBeDefined()
+    expect(definition?.outputs.find((port) => port.id === 'out8')?.kind).toBe('trigger')
   })
 })
 

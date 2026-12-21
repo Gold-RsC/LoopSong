@@ -417,7 +417,7 @@ function softStartComponent(): ComponentDefinition {
       numberParam('start', '起始值', 0, undefined, 0.001),
     ],
     [{ id: 'in1', label: '目标值' }],
-    [{ id: 'out1', label: '软启动输出' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
       const target = g.input('in1', '目标值')
       const step = g.param('step', '步长')
@@ -426,7 +426,7 @@ function softStartComponent(): ComponentDefinition {
       const lower = sum(g, [[value], [step, -1]], '下限')
       const next = clampSignal(g, target, lower, upper, '软启动限幅')
       g.link(next, value.id, 'u')
-      const out = g.output('out1', '软启动输出')
+      const out = g.output('out', 'out')
       g.link(next, out.id, 'u')
     },
     BASE_LIBRARY,
@@ -438,23 +438,23 @@ function sogiComponent(): ComponentDefinition {
   return component(
     'builtin.diansai-sogi',
     'SOGI 正交信号发生器',
-    '与模板 spll_1ph_sogi.c 的 SOGI 一致：输入 u 与电网频率 freq，输出同相 α 与正交 β。',
+    '与模板 dsp/sogi 一致：输入采样值 sample 与电网频率 grid_freq（对应 SOGI_Init / SOGI_Set_Grid_Frequency 的 grid_freq，运行时可变），输出同相分量 alpha 与正交分量 beta；采样频率取工程 tickRate。',
     [],
     [
-      { id: 'u', label: 'u' },
-      { id: 'freq', label: '频率', unit: 'Hz' },
+      { id: 'sample', label: 'sample（采样值）' },
+      { id: 'grid_freq', label: 'grid_freq（电网频率）', unit: 'Hz' },
     ],
     [
-      { id: 'alpha', label: 'α' },
-      { id: 'beta', label: 'β' },
+      { id: 'alpha', label: 'alpha' },
+      { id: 'beta', label: 'beta' },
     ],
     (g) => {
-      const u = g.input('u', 'u')
-      const freq = g.input('freq', '频率')
+      const sample = g.input('sample', '采样值')
+      const gridFreq = g.input('grid_freq', '电网频率')
       const dt = g.clock().dt
-      const { alpha, beta } = addSogi(g, u, freq, dt, 'SOGI')
-      const outAlpha = g.output('alpha', 'α')
-      const outBeta = g.output('beta', 'β')
+      const { alpha, beta } = addSogi(g, sample, gridFreq, dt, 'SOGI')
+      const outAlpha = g.output('alpha', 'alpha')
+      const outBeta = g.output('beta', 'beta')
       g.link(alpha, outAlpha.id, 'u')
       g.link(beta, outBeta.id, 'u')
     },
@@ -465,8 +465,8 @@ function sogiComponent(): ComponentDefinition {
 /** 在组件内部直接嵌套 SOGI 组件，不展开其内部实现。 */
 function nestSogi(g: Graph, u: Sig, freq: Sig, name: string): { alpha: Sig; beta: Sig } {
   const id = g.add('component', name, { componentId: 'builtin.diansai-sogi' })
-  g.link(u, id, 'u')
-  g.link(freq, id, 'freq')
+  g.link(u, id, 'sample')
+  g.link(freq, id, 'grid_freq')
   return {
     alpha: { id, port: 'alpha' },
     beta: { id, port: 'beta' },
@@ -479,26 +479,26 @@ function slidingAverage(): ComponentDefinition {
     '滑动平均滤波（5点）',
     '与模板 filter/sliding 一致：窗口 5 点，sum += x[n]−x[n−5]，y = clamp(sum/5, out_min, out_max)；累加和保持未截断，输出限幅不会卡死累加器。',
     [
-      numberParam('initial', '初始值', 0, undefined, 0.1),
       numberParam('out_min', '输出下限', -1e6, undefined, 1),
       numberParam('out_max', '输出上限', 1e6, undefined, 1),
+      numberParam('initial_value', '初始值', 0, undefined, 0.1),
     ],
     [{ id: 'in1', label: 'x' }],
-    [{ id: 'out1', label: 'y' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
       const x = g.input('in1', 'x')
       const five = g.constant(5, '窗口 5')
-      const d1 = delay(g, x, { $param: 'initial' }, 'x[n−1]')
-      const d2 = delay(g, d1, { $param: 'initial' }, 'x[n−2]')
-      const d3 = delay(g, d2, { $param: 'initial' }, 'x[n−3]')
-      const d4 = delay(g, d3, { $param: 'initial' }, 'x[n−4]')
-      const d5 = delay(g, d4, { $param: 'initial' }, 'x[n−5]')
+      const d1 = delay(g, x, { $param: 'initial_value' }, 'x[n−1]')
+      const d2 = delay(g, d1, { $param: 'initial_value' }, 'x[n−2]')
+      const d3 = delay(g, d2, { $param: 'initial_value' }, 'x[n−3]')
+      const d4 = delay(g, d3, { $param: 'initial_value' }, 'x[n−4]')
+      const d5 = delay(g, d4, { $param: 'initial_value' }, 'x[n−5]')
 
       // 累加和独立于输出限幅：模板修复后 sum 保持未截断，避免限幅时累加器卡死。
       const deltaPrev = delayOut(g, 0, '增量累加[n−1]')
       const deltaNext = sum(g, [[deltaPrev], [x], [d5, -1]], 'sum += x−x[n−5]')
       g.link(deltaNext, deltaPrev.id, 'u')
-      const initialSum = mul(g, g.param('initial', '初始值'), five, '5·initial')
+      const initialSum = mul(g, g.param('initial_value', '初始值'), five, '5·initial')
       const windowSum = sum(g, [[deltaNext], [initialSum]], '窗口和')
       const average = div(g, windowSum, five, '÷5')
 
@@ -509,7 +509,7 @@ function slidingAverage(): ComponentDefinition {
         { $param: 'out_max' },
         '输出限幅',
       )
-      const output = g.output('out1', 'y')
+      const output = g.output('out', 'out')
       g.link(outputLimit, output.id, 'u')
     },
     FILTER_LIBRARY,
@@ -529,7 +529,7 @@ function kalmanFilter(): ComponentDefinition {
       numberParam('initial_value', '初始值', 0, undefined, 0.1),
     ],
     [{ id: 'in1', label: '测量值' }],
-    [{ id: 'out1', label: '滤波值' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
       const measurement = g.input('in1', '测量值')
       const one = g.constant(1, '常数 1')
@@ -553,7 +553,7 @@ function kalmanFilter(): ComponentDefinition {
       g.link(sum(g, [[xPrev], [correction]], 'x[n]'), satId, 'u')
       g.link(estimate, xPrev.id, 'u')
 
-      const output = g.output('out1', '滤波值')
+      const output = g.output('out', 'out')
       g.link(estimate, output.id, 'u')
     },
     FILTER_LIBRARY,
@@ -614,7 +614,7 @@ function harmonicFilter(): ComponentDefinition {
       numberParam('initial_value', '初始值', 0, undefined, 0.1),
     ],
     [{ id: 'in1', label: 'x' }],
-    [{ id: 'out1', label: 'y' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
       const input = g.input('in1', 'x')
       const gridFreq = g.param('grid_freq', '基波频率')
@@ -652,7 +652,7 @@ function harmonicFilter(): ComponentDefinition {
         max: { $param: 'out_max' },
       })
       g.link(stage3, satId, 'u')
-      const output = g.output('out1', 'y')
+      const output = g.output('out', 'out')
       g.link({ id: satId, port: 'y' }, output.id, 'u')
     },
     FILTER_LIBRARY,
@@ -669,12 +669,12 @@ function spll(): ComponentDefinition {
       numberParam('omega_n', '环路自然频率 ωn', TWO_PI * 20, 'rad/s', 1, 0.1),
       numberParam('zeta', '阻尼比 ζ', 0.707, undefined, 0.01, 0.01),
     ],
-    [{ id: 'in1', label: 'u' }],
+    [{ id: 'in1', label: 'ac_voltage（电压采样）' }],
     [
       { id: 'out1', label: 'fo', unit: 'Hz' },
-      { id: 'out2', label: 'θ', unit: 'rad' },
-      { id: 'out3', label: 'sin' },
-      { id: 'out4', label: 'cos' },
+      { id: 'out2', label: 'theta', unit: 'rad' },
+      { id: 'out3', label: 'sine' },
+      { id: 'out4', label: 'cosine' },
       { id: 'out5', label: 'u_Q', unit: 'V' },
       { id: 'out6', label: 'u_D', unit: 'V' },
     ],
@@ -749,9 +749,9 @@ function spll(): ComponentDefinition {
       g.link(trig.cos, cosPrev.id, 'u')
 
       const outFo = g.output('out1', 'fo')
-      const outTheta = g.output('out2', 'θ')
-      const outSin = g.output('out3', 'sin')
-      const outCos = g.output('out4', 'cos')
+      const outTheta = g.output('out2', 'theta')
+      const outSin = g.output('out3', 'sine')
+      const outCos = g.output('out4', 'cosine')
       const outUQ = g.output('out5', 'u_Q')
       const outUD = g.output('out6', 'u_D')
       g.link(fo, outFo.id, 'u')
@@ -769,9 +769,9 @@ function sinAnalyzer(): ComponentDefinition {
   return component(
     'builtin.diansai-sin-analyzer',
     '正弦分析器',
-    '与模板 measure/ac/sin_analyzer 一致：SOGI 提取基波 αβ，测量基波 RMS、频率、相位、真 RMS 与直流偏置。data_ready 等价于 Sin_Analyzer_Data_Ready()：每基波周期一个 tick 的 true，读取一次后归零。',
+    '与模板 measure/ac/sin_analyzer 一致：输出端口按 sin_analyzer.h 的 out 字段顺序排列 rms、freq、amplitude、theta、rms_total、dc_offset、locked，随后是 trigger.data_ready；SOGI 中心频率取 grid_freq（对应模板 GRID_FREQUENCY）并限幅到 [min_freq, max_freq]，采样频率 measure_freq 取工程 tickRate。data_ready 按每个 tick 调用一次 Sin_Analyzer_Data_Ready() 的语义输出单 tick 触发脉冲。',
     [
-      numberParam('grid_freq', 'SOGI 额定频率', 50, 'Hz', 1, 0.1),
+      numberParam('grid_freq', '电网额定频率（GRID_FREQUENCY）', 50, 'Hz', 1, 0.1),
       numberParam('min_freq', '最小频率', 45, 'Hz', 1, 0),
       numberParam('max_freq', '最大频率', 55, 'Hz', 1, 0),
       numberParam('zcd_threshold', '最小基波有效值', 0.01, undefined, 0.001, 0),
@@ -784,8 +784,8 @@ function sinAnalyzer(): ComponentDefinition {
       { id: 'out4', label: 'theta', unit: 'rad' },
       { id: 'out5', label: 'rms_total', unit: 'V' },
       { id: 'out6', label: 'dc_offset', unit: 'V' },
-      { id: 'out7', label: 'data_ready', kind: 'trigger' },
-      { id: 'out8', label: 'locked', kind: 'bool' },
+      { id: 'out7', label: 'locked', kind: 'bool' },
+      { id: 'out8', label: 'data_ready', kind: 'trigger' },
     ],
     (g) => {
       const sample = g.input('in1', '采样值')
@@ -913,8 +913,8 @@ function sinAnalyzer(): ComponentDefinition {
       const outTheta = g.output('out4', 'theta')
       const outRmsTotal = g.output('out5', 'rms_total')
       const outDc = g.output('out6', 'dc_offset')
-      const outReady = g.output('out7', 'data_ready')
-      const outLocked = g.output('out8', 'locked')
+      const outLocked = g.output('out7', 'locked')
+      const outReady = g.output('out8', 'data_ready')
 
       g.link(sampleHold(g, rmsNew, outputUpdate, 0, 'rms 保持'), outRms.id, 'u')
       g.link(sampleHold(g, freqAvg, outputUpdate, 0, 'freq 输出'), outFreq.id, 'u')
@@ -922,8 +922,8 @@ function sinAnalyzer(): ComponentDefinition {
       g.link(thetaOut, outTheta.id, 'u')
       g.link(sampleHold(g, rmsTotalNew, outputUpdate, 0, 'rms_total 保持'), outRmsTotal.id, 'u')
       g.link(sampleHold(g, dcNew, outputUpdate, 0, 'dc 保持'), outDc.id, 'u')
-      g.link(outputUpdate, outReady.id, 'u')
       g.link(lockedValue, outLocked.id, 'u')
+      g.link(outputUpdate, outReady.id, 'u')
     },
     MEASURE_LIBRARY,
   )
@@ -933,26 +933,26 @@ function powerMeter(): ComponentDefinition {
   return component(
     'builtin.diansai-power-meter',
     '单相功率计',
-    '与模板 measure/ac/power_meter 一致：电压、电流各一路 SOGI，按电压基波整周期平均，输出 P/Q/S/PF 与 RMS。data_ready 等价于 Power_Meter_Data_Ready()：每基波周期一个 tick 的 true，读取一次后归零。',
+    '与模板 measure/ac/power_meter 一致：电压、电流各一路 SOGI，按电压基波整周期平均。输出端口按 power_meter.h 的 out 字段顺序排列 active_power、reactive_power、apparent_power、power_factor、rms_voltage、rms_current、freq、locked，随后是 trigger.data_ready；SOGI 中心频率取 grid_freq（对应模板 GRID_FREQUENCY）并限幅到 [min_freq, max_freq]，采样频率 sample_freq 取工程 tickRate。data_ready 按每个 tick 调用一次 Power_Meter_Data_Ready() 的语义输出单 tick 触发脉冲。',
     [
-      numberParam('grid_freq', '额定频率', 50, 'Hz', 1, 0.1),
+      numberParam('grid_freq', '电网额定频率（GRID_FREQUENCY）', 50, 'Hz', 1, 0.1),
       numberParam('min_freq', '最小频率', 45, 'Hz', 1, 0),
       numberParam('max_freq', '最大频率', 55, 'Hz', 1, 0),
     ],
     [
-      { id: 'in1', label: 'v' },
-      { id: 'in2', label: 'i' },
+      { id: 'in1', label: 'voltage_sample（电压）' },
+      { id: 'in2', label: 'current_sample（电流）' },
     ],
     [
-      { id: 'out1', label: 'P', unit: 'W' },
-      { id: 'out2', label: 'Q', unit: 'var' },
-      { id: 'out3', label: 'S', unit: 'VA' },
-      { id: 'out4', label: 'PF' },
-      { id: 'out5', label: 'Vrms', unit: 'V' },
-      { id: 'out6', label: 'Irms', unit: 'A' },
+      { id: 'out1', label: 'active_power', unit: 'W' },
+      { id: 'out2', label: 'reactive_power', unit: 'var' },
+      { id: 'out3', label: 'apparent_power', unit: 'VA' },
+      { id: 'out4', label: 'power_factor' },
+      { id: 'out5', label: 'rms_voltage', unit: 'V' },
+      { id: 'out6', label: 'rms_current', unit: 'A' },
       { id: 'out7', label: 'freq', unit: 'Hz' },
-      { id: 'out8', label: 'data_ready', kind: 'trigger' },
-      { id: 'out9', label: 'locked', kind: 'bool' },
+      { id: 'out8', label: 'locked', kind: 'bool' },
+      { id: 'out9', label: 'data_ready', kind: 'trigger' },
     ],
     (g) => {
       const v = g.input('in1', '电压')
@@ -1103,15 +1103,15 @@ function powerMeter(): ComponentDefinition {
         'data_ready 脉冲器',
       )
 
-      const outP = g.output('out1', 'P')
-      const outQ = g.output('out2', 'Q')
-      const outS = g.output('out3', 'S')
-      const outPf = g.output('out4', 'PF')
-      const outVrms = g.output('out5', 'Vrms')
-      const outIrms = g.output('out6', 'Irms')
+      const outP = g.output('out1', 'active_power')
+      const outQ = g.output('out2', 'reactive_power')
+      const outS = g.output('out3', 'apparent_power')
+      const outPf = g.output('out4', 'power_factor')
+      const outVrms = g.output('out5', 'rms_voltage')
+      const outIrms = g.output('out6', 'rms_current')
       const outFreq = g.output('out7', 'freq')
-      const outReady = g.output('out8', 'data_ready')
-      const outLocked = g.output('out9', 'locked')
+      const outLocked = g.output('out8', 'locked')
+      const outReady = g.output('out9', 'data_ready')
 
       g.link(sampleHold(g, pNew, outputUpdate, 0, 'P 保持'), outP.id, 'u')
       g.link(sampleHold(g, qNew, outputUpdate, 0, 'Q 保持'), outQ.id, 'u')
@@ -1120,8 +1120,8 @@ function powerMeter(): ComponentDefinition {
       g.link(sampleHold(g, vRmsNew, outputUpdate, 0, 'Vrms 保持'), outVrms.id, 'u')
       g.link(sampleHold(g, iRmsNew, outputUpdate, 0, 'Irms 保持'), outIrms.id, 'u')
       g.link(sampleHold(g, freqAvg, outputUpdate, 0, 'freq 输出'), outFreq.id, 'u')
-      g.link(outputUpdate, outReady.id, 'u')
       g.link(lockedValue, outLocked.id, 'u')
+      g.link(outputUpdate, outReady.id, 'u')
     },
     MEASURE_LIBRARY,
   )
@@ -1225,13 +1225,13 @@ function mpptController(): ComponentDefinition {
       numberParam('period', '扰动周期（tick）', 1000, undefined, 1, 1),
     ],
     [
-      { id: 'v', label: '输入电压' },
-      { id: 'i', label: '输入电流' },
+      { id: 'v_in', label: 'v_in（输入电压）' },
+      { id: 'i_in', label: 'i_in（输入电流）' },
     ],
-    [{ id: 'd', label: '占空比' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
-      const voltage = g.input('v', '输入电压')
-      const current = g.input('i', '输入电流')
+      const voltage = g.input('v_in', '输入电压')
+      const current = g.input('i_in', '输入电流')
       const step = g.param('step', '扰动步长')
       const period = g.param('period', '扰动周期')
       const zero = g.constant(0, '常数 0')
@@ -1271,7 +1271,7 @@ function mpptController(): ComponentDefinition {
       g.link(directionNext, directionPrev.id, 'u')
       g.link(powerNext, powerPrev.id, 'u')
 
-      const out = g.output('d', '占空比')
+      const out = g.output('out', 'out')
       g.link(dutyNext, out.id, 'u')
     },
     CONTROL_LIBRARY,
@@ -1305,8 +1305,8 @@ function spwmComponent(): ComponentDefinition {
       { id: 'phase', label: '外部相位', unit: 'rad', optional: true },
     ],
     [
-      { id: 'duty', label: '占空比' },
-      { id: 'theta', label: '本拍相位', unit: 'rad' },
+      { id: 'duty', label: 'duty' },
+      { id: 'theta', label: 'theta', unit: 'rad' },
     ],
     (g) => {
       const amp = g.input('amp', '调制比')
@@ -1340,9 +1340,9 @@ function spwmComponent(): ComponentDefinition {
       const thetaNext = select(g, shouldWrap, thetaWrapped, thetaSum, '相位回绕')
       g.link(thetaNext, thetaState.id, 'u')
 
-      const outDuty = g.output('duty', '占空比')
+      const outDuty = g.output('duty', 'duty')
       g.link(duty, outDuty.id, 'u')
-      const outTheta = g.output('theta', '本拍相位')
+      const outTheta = g.output('theta', 'theta')
       g.link(phaseSource, outTheta.id, 'u')
     },
     CONTROL_LIBRARY,
@@ -1363,7 +1363,7 @@ function pController(): ComponentDefinition {
       { id: 'r', label: 'r' },
       { id: 'y', label: 'y' },
     ],
-    [{ id: 'u', label: 'u' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
       const reference = g.input('r', 'r')
       const measurement = g.input('y', 'y')
@@ -1376,7 +1376,7 @@ function pController(): ComponentDefinition {
         { $param: 'out_max' },
         '输出限幅',
       )
-      const out = g.output('u', 'u')
+      const out = g.output('out', 'out')
       g.link(output, out.id, 'u')
     },
     CONTROL_LIBRARY,
@@ -1399,7 +1399,7 @@ function piController(): ComponentDefinition {
       { id: 'r', label: 'r' },
       { id: 'y', label: 'y' },
     ],
-    [{ id: 'u', label: 'u' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
       const reference = g.input('r', 'r')
       const measurement = g.input('y', 'y')
@@ -1424,7 +1424,7 @@ function piController(): ComponentDefinition {
         '输出限幅',
       )
       g.link(output, previousOutput.id, 'u')
-      const out = g.output('u', 'u')
+      const out = g.output('out', 'out')
       g.link(output, out.id, 'u')
     },
     CONTROL_LIBRARY,
@@ -1455,7 +1455,7 @@ function incrementalPidComponent(
       { id: 'r', label: 'r' },
       { id: 'y', label: 'y' },
     ],
-    [{ id: 'u', label: 'u' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
       const reference = g.input('r', 'r')
       const measurement = g.input('y', 'y')
@@ -1515,7 +1515,7 @@ function incrementalPidComponent(
       )
       g.link(output, previousOutput.id, 'u')
       g.link(countStateNext, countPrev.id, 'u')
-      const out = g.output('u', 'u')
+      const out = g.output('out', 'out')
       g.link(output, out.id, 'u')
     },
     CONTROL_LIBRARY,
@@ -1562,7 +1562,7 @@ function resonantController(kind: 'pr' | 'qpr'): ComponentDefinition {
       { id: 'r', label: 'r' },
       { id: 'y', label: 'y' },
     ],
-    [{ id: 'u', label: 'u' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
       const reference = g.input('r', 'r')
       const measurement = g.input('y', 'y')
@@ -1642,7 +1642,7 @@ function resonantController(kind: 'pr' | 'qpr'): ComponentDefinition {
         { $param: 'out_max' },
         '输出限幅',
       )
-      const out = g.output('u', 'u')
+      const out = g.output('out', 'out')
       g.link(output, out.id, 'u')
     },
     CONTROL_LIBRARY,
@@ -1661,7 +1661,7 @@ function lpfFilter(): ComponentDefinition {
       numberParam('initial_value', '初始值', 0, undefined, 0.1),
     ],
     [{ id: 'x', label: 'x' }],
-    [{ id: 'y', label: 'y' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
       const x = g.input('x', 'x')
       const cutoff = g.param('cutoff_freq', '截止频率')
@@ -1686,7 +1686,7 @@ function lpfFilter(): ComponentDefinition {
         { $param: 'out_max' },
         '输出限幅',
       )
-      const out = g.output('y', 'y')
+      const out = g.output('out', 'out')
       g.link(outputLimit, out.id, 'u')
     },
     FILTER_LIBRARY,
@@ -1704,7 +1704,7 @@ function notchFilter(): ComponentDefinition {
       numberParam('initial_value', '初始值', 0, undefined, 0.1),
     ],
     [{ id: 'x', label: 'x' }],
-    [{ id: 'y', label: 'y' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
       const x = g.input('x', 'x')
       const freq = g.param('freq', '陷波中心频率')
@@ -1732,7 +1732,7 @@ function notchFilter(): ComponentDefinition {
       const y = sum(g, [[t0], [t1], [t2], [t3, -1], [t4, -1]], 'y[n]')
       g.link(y, y1.id, 'u')
 
-      const out = g.output('y', 'y')
+      const out = g.output('out', 'out')
       g.link(y, out.id, 'u')
     },
     FILTER_LIBRARY,
@@ -1795,9 +1795,9 @@ function goertzelAnalyser(): ComponentDefinition {
     ],
     [{ id: 'sample', label: '采样值' }],
     [
-      { id: 'magnitude', label: '幅值' },
-      { id: 'phase', label: '相位', unit: 'rad' },
-      { id: 'ready', label: '本拍产出', kind: 'bool' },
+      { id: 'magnitude', label: 'magnitude' },
+      { id: 'phase', label: 'phase', unit: 'rad' },
+      { id: 'ready', label: 'ready', kind: 'bool' },
     ],
     (g) => {
       const sample = g.input('sample', '采样值')
@@ -1845,8 +1845,8 @@ function thdAnalyser(): ComponentDefinition {
     ],
     [{ id: 'sample', label: '采样值' }],
     [
-      { id: 'fundamental', label: '基波幅值' },
-      { id: 'thd', label: 'THD' },
+      { id: 'fundamental', label: 'fundamental' },
+      { id: 'thd', label: 'thd' },
       { id: 'data_ready', label: 'data_ready', kind: 'trigger' },
     ],
     (g) => {
@@ -1912,8 +1912,8 @@ function thdAnalyser(): ComponentDefinition {
       const readyGate = and(g, ready, maxOrderValid, '有效窗口')
       const dataReady = pulse(g, readyGate, 'rising', 'data_ready 脉冲器')
 
-      const outFundamental = g.output('fundamental', '基波幅值')
-      const outThd = g.output('thd', 'THD')
+      const outFundamental = g.output('fundamental', 'fundamental')
+      const outThd = g.output('thd', 'thd')
       const outReady = g.output('data_ready', 'data_ready')
       g.link(fundamental, outFundamental.id, 'u')
       g.link(thd, outThd.id, 'u')
@@ -1936,9 +1936,9 @@ function protectController(): ComponentDefinition {
     ],
     [{ id: 'value', label: '监测值' }],
     [
-      { id: 'over', label: '越上阈值', kind: 'bool' },
-      { id: 'under', label: '越下阈值', kind: 'bool' },
-      { id: 'tripped', label: '已跳闸（锁存）', kind: 'bool' },
+      { id: 'over', label: 'over', kind: 'bool' },
+      { id: 'under', label: 'under', kind: 'bool' },
+      { id: 'tripped', label: 'tripped', kind: 'bool' },
     ],
     (g) => {
       const value = g.input('value', '监测值')
@@ -2032,9 +2032,9 @@ function protectController(): ComponentDefinition {
       )
       g.link(trippedNext, trippedPrev.id, 'u')
 
-      const outOver = g.output('over', '越上阈值')
-      const outUnder = g.output('under', '越下阈值')
-      const outTripped = g.output('tripped', '已跳闸')
+      const outOver = g.output('over', 'over')
+      const outUnder = g.output('under', 'under')
+      const outTripped = g.output('tripped', 'tripped')
       g.link(overNext, outOver.id, 'u')
       g.link(underNext, outUnder.id, 'u')
       g.link(trippedNext, outTripped.id, 'u')
@@ -2064,7 +2064,7 @@ function cvCcController(): ComponentDefinition {
       { id: 'v_target', label: '恒压目标', unit: 'V' },
       { id: 'i_target', label: '恒流目标', unit: 'A' },
     ],
-    [{ id: 'duty', label: '占空比' }],
+    [{ id: 'out', label: 'out' }],
     (g) => {
       const vOut = g.input('v_out', '实测输出电压')
       const iOut = g.input('i_out', '实测输出电流')
@@ -2140,7 +2140,7 @@ function cvCcController(): ComponentDefinition {
       const duty = select(g, nextIsCC, dutyI, dutyV, '生效占空比')
       g.link(duty, dutyPrev.id, 'u')
 
-      const out = g.output('duty', '占空比')
+      const out = g.output('out', 'out')
       g.link(duty, out.id, 'u')
     },
     CONTROL_LIBRARY,
@@ -2164,8 +2164,8 @@ function droopController(): ComponentDefinition {
       { id: 'q', label: '无功功率', unit: 'var' },
     ],
     [
-      { id: 'freq', label: '输出频率', unit: 'Hz' },
-      { id: 'amplitude', label: '输出幅值', unit: 'V' },
+      { id: 'freq', label: 'freq', unit: 'Hz' },
+      { id: 'amplitude', label: 'amplitude', unit: 'V' },
     ],
     (g) => {
       const p = g.input('p', '有功功率')
@@ -2222,8 +2222,8 @@ function droopController(): ComponentDefinition {
         [[ampNoload], [mul(g, n, qFilt, 'n·q_filt'), -1]],
         'amplitude = V0 − n·q',
       )
-      const outFreq = g.output('freq', '输出频率')
-      const outAmplitude = g.output('amplitude', '输出幅值')
+      const outFreq = g.output('freq', 'freq')
+      const outAmplitude = g.output('amplitude', 'amplitude')
       g.link(freq, outFreq.id, 'u')
       g.link(amplitude, outAmplitude.id, 'u')
     },

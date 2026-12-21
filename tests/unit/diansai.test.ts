@@ -171,8 +171,16 @@ describe('内置算法组件库', () => {
     const sinAnalyzer = builtinComponents.find(
       (entry) => entry.id === 'builtin.diansai-sin-analyzer',
     )
-    expect(sinAnalyzer?.outputs.find((port) => port.id === 'out7')?.kind).toBe('trigger')
-    expect(sinAnalyzer?.outputs.find((port) => port.id === 'out8')?.kind).toBe('bool')
+    expect(sinAnalyzer?.outputs.map((port) => `${port.id}:${port.label}:${port.kind ?? 'number'}`)).toEqual([
+      'out1:rms:number',
+      'out2:freq:number',
+      'out3:amplitude:number',
+      'out4:theta:number',
+      'out5:rms_total:number',
+      'out6:dc_offset:number',
+      'out7:locked:bool',
+      'out8:data_ready:trigger',
+    ])
     const spwm = builtinComponents.find((entry) => entry.id === 'builtin.diansai-spwm')
     const saturation = spwm?.blocks.find((entry) => entry.type === 'saturation')
     expect(saturation?.inputValues).toBeDefined()
@@ -181,21 +189,21 @@ describe('内置算法组件库', () => {
 
   it('SOGI 组件输出等幅正交的 α / β 分量', () => {
     const simulation = run('builtin.diansai-sogi', [{}, { waveform: 'dc', amplitude: 50 }], 8000)
-    const alpha = output(simulation, '输出 α')
-    const beta = output(simulation, '输出 β')
+    const alpha = output(simulation, '输出 alpha')
+    const beta = output(simulation, '输出 beta')
     expect(Math.hypot(alpha, beta)).toBeCloseTo(1, 2)
   })
 
   it('滑动平均与模板 filter/sliding 的 5 点窗口一致', () => {
     const simulation = run('builtin.diansai-sliding', [{ waveform: 'dc', amplitude: 1 }], 1)
-    expect(output(simulation, '输出 y')).toBeCloseTo(0.2, 10)
+    expect(output(simulation, '输出 out')).toBeCloseTo(0.2, 10)
     simulation.advance(99)
-    expect(output(simulation, '输出 y')).toBeCloseTo(1, 10)
+    expect(output(simulation, '输出 out')).toBeCloseTo(1, 10)
   })
 
   it('Kalman 滤波对常值输入收敛', () => {
     const simulation = run('builtin.diansai-kalman', [{ waveform: 'dc', amplitude: 1 }], 200)
-    expect(output(simulation, '输出 滤波值')).toBeGreaterThan(0.999)
+    expect(output(simulation, '输出 out')).toBeGreaterThan(0.999)
   })
 
   it('谐波滤波器保留 50 Hz、抑制 100 Hz', () => {
@@ -205,7 +213,7 @@ describe('内置算法组件库', () => {
       const count = 4000
       for (let index = 0; index < count; index += 1) {
         simulation.advance(1)
-        const value = output(simulation, '输出 y')
+        const value = output(simulation, '输出 out')
         sum += value * value
       }
       return Math.sqrt(sum / count)
@@ -218,9 +226,9 @@ describe('内置算法组件库', () => {
   it('SOGI 锁相环锁定 50 Hz 并输出单位正余弦', () => {
     const simulation = run('builtin.diansai-spll', [{}], 8000)
     const fo = output(simulation, '输出 fo')
-    const theta = output(simulation, '输出 θ')
-    const sin = output(simulation, '输出 sin')
-    const cos = output(simulation, '输出 cos')
+    const theta = output(simulation, '输出 theta')
+    const sin = output(simulation, '输出 sine')
+    const cos = output(simulation, '输出 cosine')
     const uQ = output(simulation, '输出 u_Q')
     const uD = output(simulation, '输出 u_D')
 
@@ -260,12 +268,12 @@ describe('内置算法组件库', () => {
 
   it('单相功率计在同相时输出 P=0.5、Q=0、PF=1', () => {
     const simulation = run('builtin.diansai-power-meter', [{}, {}], 8000)
-    expect(output(simulation, '输出 P')).toBeCloseTo(0.5, 2)
-    expect(Math.abs(output(simulation, '输出 Q'))).toBeLessThan(0.001)
-    expect(output(simulation, '输出 S')).toBeCloseTo(0.5, 2)
-    expect(output(simulation, '输出 PF')).toBeCloseTo(1, 2)
-    expect(output(simulation, '输出 Vrms')).toBeCloseTo(Math.SQRT1_2, 2)
-    expect(output(simulation, '输出 Irms')).toBeCloseTo(Math.SQRT1_2, 2)
+    expect(output(simulation, '输出 active_power')).toBeCloseTo(0.5, 2)
+    expect(Math.abs(output(simulation, '输出 reactive_power'))).toBeLessThan(0.001)
+    expect(output(simulation, '输出 apparent_power')).toBeCloseTo(0.5, 2)
+    expect(output(simulation, '输出 power_factor')).toBeCloseTo(1, 2)
+    expect(output(simulation, '输出 rms_voltage')).toBeCloseTo(Math.SQRT1_2, 2)
+    expect(output(simulation, '输出 rms_current')).toBeCloseTo(Math.SQRT1_2, 2)
     expect(output(simulation, '输出 freq')).toBeCloseTo(50, 1)
     expect(output(simulation, '输出 locked')).toBe(1)
 
@@ -285,9 +293,9 @@ describe('内置算法组件库', () => {
 
   it('单相功率计在电流滞后 90° 时输出 Q=0.5（感性为正）', () => {
     const simulation = run('builtin.diansai-power-meter', [{}, { phase: -Math.PI / 2 }], 8000)
-    expect(Math.abs(output(simulation, '输出 P'))).toBeLessThan(0.001)
-    expect(output(simulation, '输出 Q')).toBeCloseTo(0.5, 2)
-    expect(output(simulation, '输出 S')).toBeCloseTo(0.5, 2)
-    expect(Math.abs(output(simulation, '输出 PF'))).toBeLessThan(0.001)
+    expect(Math.abs(output(simulation, '输出 active_power'))).toBeLessThan(0.001)
+    expect(output(simulation, '输出 reactive_power')).toBeCloseTo(0.5, 2)
+    expect(output(simulation, '输出 apparent_power')).toBeCloseTo(0.5, 2)
+    expect(Math.abs(output(simulation, '输出 power_factor'))).toBeLessThan(0.001)
   })
 })

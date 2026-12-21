@@ -792,8 +792,8 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
             <>
               <p className="tutorial-lead">
                 {snapshot.selectedBlockIds.includes('getter')
-                  ? '右侧已显示 getter 字段：勾选或取消需要输出的字段（如 output、previousError），节点端口会随之增减。'
-                  : '先单击画布里的「PID 控制器 · 读取状态」，选中后在右侧勾选输出字段（如 output、previousError）。'}
+                  ? '右侧已显示 getter 字段：勾选或取消需要输出的字段（如 out、previousError），节点端口会随之增减。'
+                  : '先单击画布里的「PID 控制器 · 读取状态」，选中后在右侧勾选输出字段（如 out、previousError）。'}
               </p>
               <p className="tutorial-lead">
                 点「调试单步」先执行「更新」再执行 getter，两者共享实例 #default；getter
