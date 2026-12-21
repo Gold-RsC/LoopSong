@@ -1599,7 +1599,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
           <span className="canvas-debug-outputs">
             {Object.entries(debugStep.outputs).map(([portId, value]) => (
               <span key={portId}>
-                <em>{portId === '__done' ? '完成' : portId}</em> = {formatDebugValue(value)}
+                <em>{debugStep.outputLabels[portId] ?? portId}</em> = {formatDebugValue(value)}
               </span>
             ))}
           </span>

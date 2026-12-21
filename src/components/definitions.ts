@@ -113,7 +113,7 @@ export function componentToBlockDefinition(component: ComponentDefinition): Bloc
       })),
       {
         id: COMPONENT_TRIGGER_PORT_ID,
-        label: '触发',
+        label: '触发输入',
         unit: '可选',
         optional: true,
         kind: 'trigger',
@@ -149,7 +149,7 @@ function isExecutableDefinition(definition: BlockDefinition): boolean {
 
 const TRIGGER_INPUT_PORT: PortDef = {
   id: COMPONENT_TRIGGER_PORT_ID,
-  label: '触发',
+  label: '触发输入',
   unit: '可选',
   optional: true,
   kind: 'trigger',
@@ -157,8 +157,7 @@ const TRIGGER_INPUT_PORT: PortDef = {
 
 const DONE_OUTPUT_PORT: PortDef = {
   id: COMPONENT_DONE_PORT_ID,
-  label: '完成',
-  unit: '可选',
+  label: '触发完成',
   kind: 'trigger',
 }
 

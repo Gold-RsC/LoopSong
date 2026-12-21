@@ -469,14 +469,14 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
         },
         {
           id: 'trigger-chain',
-          title: '触发接力：A 的完成触发 B',
+          title: '触发接力：A 的触发完成触发 B',
           lesson: 'trigger',
           target: '.canvas-debug-bar',
           body: (
             <p className="tutorial-lead">
               {snapshot.tick > 0
-                ? '本 tick 已走完：A 被触发后累加为 1，其「完成」再触发 B，B 也累加为 1；tick 前进到 1。'
-                : '继续点「下一块」走完本 tick：A 被触发后累加为 1，其「完成」再触发 B，B 也累加为 1；最后一块执行完 tick 才前进。'}
+                ? '本 tick 已走完：A 被触发后累加为 1，其「触发完成」再触发 B，B 也累加为 1；tick 前进到 1。'
+                : '继续点「下一块」走完本 tick：A 被触发后累加为 1，其「触发完成」再触发 B，B 也累加为 1；最后一块执行完 tick 才前进。'}
             </p>
           ),
           task: {
@@ -522,13 +522,13 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           body: (
             <p className="tutorial-lead">
               {snapshot.debugStepActive && snapshot.debugBlockId === 'trigger'
-                ? '触发源已执行：trig 输出变为 0；下一步继续点「下一块」观察 A、B 跳过。'
-                : '点一次「调试单步」：触发源执行，trig 输出变为 0。'}
+                ? '触发源已执行：触发输出变为 0；下一步继续点「下一块」观察 A、B 跳过。'
+                : '点一次「调试单步」：触发源执行，触发输出变为 0。'}
             </p>
           ),
           task: {
             id: 'trigger-zero-step',
-            label: '点「调试单步」执行触发源，看到 trig = 0。',
+            label: '点「调试单步」执行触发源，看到触发输出 = 0。',
             isDone: (value) =>
               value.debugTick === 1 &&
               ((value.debugBlockId === 'trigger' && value.debugOutputs?.trig === 0) ||
@@ -543,8 +543,8 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           body: (
             <p className="tutorial-lead">
               {snapshot.debugFrozen
-                ? '已看到跳过效果：节点变灰虚线并标「跳过 · 不读取」，输出保持 1，触发输出与「完成」清零；可继续点「下一块」查看其它节点。'
-                : '再点「下一块」到 A、B：节点变灰虚线并标「跳过 · 不读取」，输出保持 1，触发输出与「完成」清零。'}
+                ? '已看到跳过效果：节点变灰虚线并标「跳过 · 不读取」，输出保持 1，触发输出与「触发完成」清零；可继续点「下一块」查看其它节点。'
+                : '再点「下一块」到 A、B：节点变灰虚线并标「跳过 · 不读取」，输出保持 1，触发输出与「触发完成」清零。'}
             </p>
           ),
           task: {
@@ -568,7 +568,7 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
                 确保底部「触发流层」显示，悬停 A 或 B：整条作用域一起高亮，入口左侧竖条为触发品红。
               </p>
               <p className="tutorial-lead">
-                「完成」只传递触发、不算触发源；把「条件」改回 1 并点「复位」即可恢复。
+                「触发完成」只传递触发、不算触发源；把「条件」改回 1 并点「复位」即可恢复。
               </p>
             </>
           ),

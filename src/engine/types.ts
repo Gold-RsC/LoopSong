@@ -18,6 +18,8 @@ export interface DebugStepState {
   tickCompleted: boolean
   /** 该块本次产生的输出端口值 */
   outputs: Record<string, number>
+  /** 输出端口显示名（端口 id → 显示名） */
+  outputLabels: Record<string, string>
   /** 本 tick 已按拓扑序执行过的运行时块 id */
   executedBlockIds: string[]
 }

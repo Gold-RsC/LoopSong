@@ -721,7 +721,7 @@ export const blockDefinitions: BlockDefinition[] = [
     description:
       '按 period / offset 周期性产生单 tick 触发脉冲；enable 为 0 时暂停。offset 是延迟的 tick 数。',
     inputs: [{ id: 'enable', label: '使能', kind: 'bool', optional: true }],
-    outputs: [{ id: 'trig', label: '触发', kind: 'trigger' }],
+    outputs: [{ id: 'trig', label: '触发输出', kind: 'trigger' }],
     defaultParams: { period: 100, offset: 0 },
     fields: [
       { kind: 'number', key: 'period', label: '周期', unit: 'tick', min: 1, step: 1 },
@@ -735,7 +735,7 @@ export const blockDefinitions: BlockDefinition[] = [
     category: 'trigger',
     description: '仿真开始或复位后的第一个 tick 输出一次触发脉冲。',
     inputs: [],
-    outputs: [{ id: 'trig', label: '触发', kind: 'trigger' }],
+    outputs: [{ id: 'trig', label: '触发输出', kind: 'trigger' }],
     defaultParams: {},
     fields: [],
   },
@@ -745,7 +745,7 @@ export const blockDefinitions: BlockDefinition[] = [
     category: 'trigger',
     description:
       '把触发信号显式转换为数值数据 0 / 1，供算术运算或函数数值输入使用。示波器与数显笔可直接接收触发信号，无需转换；反向转换使用「边沿 / 电平触发」triggerOut。',
-    inputs: [{ id: 'trig', label: '触发', kind: 'trigger' }],
+    inputs: [{ id: 'trig', label: '触发输入', kind: 'trigger' }],
     outputs: [{ id: 'y', label: 'y', unit: '0 / 1' }],
     defaultParams: {},
     fields: [],
@@ -757,7 +757,7 @@ export const blockDefinitions: BlockDefinition[] = [
     description:
       '把数值 / 布尔信号转换为触发：上升沿、下降沿、变化沿输出单 tick 脉冲，电平模式在输入为 1 时持续输出。',
     inputs: [{ id: 'u', label: 'u', kind: 'bool' }],
-    outputs: [{ id: 'trig', label: 'trig', kind: 'trigger' }],
+    outputs: [{ id: 'trig', label: '触发输出', kind: 'trigger' }],
     defaultParams: { mode: 'rising' },
     fields: [
       {

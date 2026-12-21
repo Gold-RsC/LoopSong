@@ -249,10 +249,12 @@ export class Simulation {
       this.debugCursor = nextIndex
     }
     const outputs: Record<string, number> = {}
+    const outputLabels: Record<string, string> = {}
     for (let index = 0; index < block.outputPortIds.length; index += 1) {
       const portId = block.outputPortIds[index]
       if (portId !== undefined) {
         outputs[portId] = block.outputValues[index] ?? 0
+        outputLabels[portId] = block.outputPortLabels[index] ?? portId
       }
     }
     return {
@@ -265,6 +267,7 @@ export class Simulation {
       frozen: !executed,
       tickCompleted,
       outputs,
+      outputLabels,
       executedBlockIds: [...this.debugExecutedIds],
     }
   }

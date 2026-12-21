@@ -118,7 +118,7 @@ const COMPONENT_DONE_DEFINITION: BlockDefinition = {
   category: 'component',
   description: '内部系统块：表示组件实例本 tick 实际执行完成（__done）。',
   inputs: [],
-  outputs: [{ id: COMPONENT_DONE_PORT_ID, label: '完成', unit: '可选', kind: 'trigger' }],
+  outputs: [{ id: COMPONENT_DONE_PORT_ID, label: '触发完成', kind: 'trigger' }],
   defaultParams: {},
   fields: [],
   hidden: true,

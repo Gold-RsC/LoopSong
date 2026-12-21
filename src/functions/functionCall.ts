@@ -151,7 +151,7 @@ export function functionCallToBlockDefinition(resolved: ResolvedFunctionCall): B
       ...inputs,
       {
         id: COMPONENT_TRIGGER_PORT_ID,
-        label: '触发',
+        label: '触发输入',
         unit: '可选',
         optional: true,
         kind: 'trigger',

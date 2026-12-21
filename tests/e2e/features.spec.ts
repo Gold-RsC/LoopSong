@@ -1559,7 +1559,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(debugBar).toBeVisible()
   await expect(debugBar).toContainText('第 1/3 块')
   await expect(debugBar).toContainText('电平触发')
-  await expect(debugBar).toContainText('trig = 1')
+  await expect(debugBar).toContainText('触发输出 = 1')
   await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'trigger')
   await expect(
     page.locator('.flow-node[data-block-id="trigger"] .flow-port-debug-value'),
@@ -1603,7 +1603,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(card).toContainText('触发输出变 0')
   await debugButton.click()
   await expect(debugBar).toContainText('电平触发')
-  await expect(debugBar).toContainText('trig = 0')
+  await expect(debugBar).toContainText('触发输出 = 0')
   await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'trigger')
   await expect(card.locator('[data-testid="tutorial-task"]')).toHaveClass(/is-done/)
 

@@ -36,6 +36,8 @@ export interface RuntimeBlock {
   outputValues: Float64Array
   /** 输出端口 id，用于运行时错误定位。 */
   outputPortIds: string[]
+  /** 输出端口显示名（与 outputPortIds 顺序一致），用于调试单步等界面展示。 */
+  outputPortLabels: string[]
   outputOffsets: Int32Array
   initialOutputs: Float64Array
   /** 拓扑执行序号；同一 tick 内按此顺序执行。 */
@@ -94,6 +96,7 @@ export function blockShell(ctx: BlockContext): Omit<RuntimeBlock, 'reset' | 'ste
     inputFallbackAllowed: ctx.inputs.map(() => true),
     outputValues: new Float64Array(ctx.outputs.length),
     outputPortIds: ctx.outputs.map((port) => port.id),
+    outputPortLabels: ctx.outputs.map((port) => port.label),
     outputOffsets: new Int32Array(ctx.outputs.length).fill(-1),
     initialOutputs: new Float64Array(ctx.outputs.length),
     topoIndex: 0,
