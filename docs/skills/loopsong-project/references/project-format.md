@@ -16,7 +16,8 @@
 8. 使用函数调用时，`functionCall` 的 `params.moduleId` / `params.method` 必须能解析；自定义函数对象完整定义写入 `functionModules`，内置 `builtin.module.*` 可省略并自动补齐（见第 7 节）。
 9. **充分利用库函数（内置能力优先使用函数库而非组件库）**：内置组件与内置函数对象一一对应（28 个算法，含四种功率级，均有对应 `builtin.module.*`）。能用 `functionCall` 调用内置函数对象完成的功能，一律写成 `functionCall`，不要写成组件实例 `builtin.diansai-*`，也不要把等价算法展开成基础块；内置组件展开后每 tick 都要调度内部几十到上百个基础块，而函数对象只占一个 `functionCall` 节点并直接调用 JS 方法，运行速度明显更快、节点与连线也更少、用户更易读（理由见第 7 节）。即使需要展示控制 / 功率链路，也优先用语义化 `functionCall` 节点与组件边界表达。
 10. **功率级函数化、其他部分适当组件化解耦**：标准功率级直接使用内置功率级函数对象；自定义功率级优先写成 `functionModules` 自定义函数对象（`init` 配置 L / C / R / fsw / dead_time / 初值等）；控制环组合、调制 / 模式切换、保护 / 均流、测量调理等相对独立的子系统适当封装为组件（端口语义化，避免把单个函数调用或单个块包成空壳组件）；需要分组展开查看组件内部时开启 `flatMode: true`（详见 `building.md` §8.7）。
-11. 生成完成后执行第 10 节检查清单；不要输出把算法展开成一堆基础块或大段散落在顶层、难以维护的工程。
+11. **执行顺序约束**：`orderPolicy` 缺省 `"loose"`（松判）；`orderEdges` 只在没有既有数据 / 触发 / 顺序依赖、但语义上必须同 tick 先后的节点之间按最小必要原则添加。`orderPolicy: "strict"`（严判）必须保证顶层图与各组件定义图的 constexpr 阶段与逐拍调度阶段都有唯一拓扑序；不得擅自把严判改成松判。详见第 3.4 节。
+12. 生成完成后执行第 10 节检查清单；不要输出把算法展开成一堆基础块或大段散落在顶层、难以维护的工程。
 
 交付方式：只输出单个 JSON 工程文件，由用户导入 LoopSong；不需要依赖界面操作或快捷键。
 
@@ -102,8 +103,10 @@
   "version": 1,
   "meta": { "name": "工程名", "createdAt": "ISO 时间", "updatedAt": "ISO 时间" },
   "global": { "tickRate": 20000, "mode": "realtime" },
+  "orderPolicy": "loose",
   "blocks": [],
   "connections": [],
+  "orderEdges": [],
   "components": [],
   "functionModules": [],
   "functionInstances": [],
@@ -120,6 +123,8 @@
 | `global.mode`              | `"realtime"`（默认，推荐）按真实时间节拍推进，每墙钟秒最多推进 tickRate 个 tick，适合在浏览器中交互观察；`"max"` 不受墙钟限制尽快推进，仅用于用户明确要求的离线批量仿真 / 性能测试。**生成工程默认写 `"realtime"`，除非用户明确要求，否则不要写 `"max"`。**                                    |
 | `blocks`                   | 顶层元件 / 组件 / 函数实例数组。                                                                                                                                                                                                                                                               |
 | `connections`              | 顶层连线数组。                                                                                                                                                                                                                                                                                 |
+| `orderPolicy`              | 可选，`"loose"`（默认，松判）或 `"strict"`（严判）。松判只做顺序约束结构校验；严判额外要求每张检查图（工程顶层与每个组件定义）的 constexpr 阶段与逐拍调度阶段均有唯一拓扑序，存在并列可执行节点即校验失败并阻止编译 / 运行。组件定义内部统一遵循工程级模式。详见 §3.4。                                                                                          |
+| `orderEdges`               | 可选，顶层顺序连线数组 `[{ id, from, to }]`，`from` / `to` 为同一张图内的 block id；与 `connections` 完全独立，不传数据、不占端口、不参与信号类型 / 触发作用域 / 引脚统计。缺省 `[]`。组件定义内部也可有自己的 `orderEdges`。                                                                              |
 | `components`               | 自定义组件定义数组；可省略，默认 `[]`。内置组件定义可省略，导入时自动补齐。                                                                                                                                                                                                                    |
 | `functionModules`          | 可选，函数对象模块定义数组；引用 `builtin.module.*` 的内置模块可省略并在导入时自动补齐。自定义函数对象必须写在这里。                                                                                                                                                                           |
 | `functionInstances`        | 可选，对象实例初始化参数配置数组 `{id, moduleId, initArgs}`；`id` 对应 `functionCall.params.instanceId`，`moduleId` 对应 `params.moduleId`；缺省时使用模块 `params` 的默认值。                                                                                                                 |
@@ -229,6 +234,66 @@ ID 规则（唯一标识用英文，中文只做显示名）：
 - 组件定义端口可声明 `kind: "number" | "bool" | "trigger"`（缺省为 `number`）；bool / trigger 输入和输出会按对应语义在组件内部传播并着色，输入设定值同样只能为 `0` / `1`。
 - 所有输入端口统一：函数发生器的幅值 / 频率 / 相位 / 偏置、饱和 / 限幅的上下限等旧参数键（`params.amplitude` 等）在导入旧工程时会自动迁移到 `inputValues`；新生成工程推荐直接写 `inputValues`。端口接线后设定值与旧参数全部停用，改用输入信号。变量的 `set` 不再映射 `initial`，`initial` 只是变量状态初值。
 
+### 3.4 执行顺序约束 orderEdges 与 orderPolicy
+
+顺序连线是**图级纯排序约束**，不是信号端口，也不属于 `connections`：
+
+```json
+{ "id": "ord_1", "from": "update", "to": "getter" }
+```
+
+- **只影响调度先后**：保证同一 tick 内 `from` 先于 `to` 执行（`topoIndex` / `debugStep` / trace 均遵循）；不传递任何值、不增加输入 / 输出端口、不参与信号类型推导与端口校验。
+- **不改变触发语义**：顺序连线不是触发源，不占用 `__trigger`，不产生 / 消耗 `__done`，不加入触发作用域，不传播冻结；`A.__done → B.__trigger` 仍只用于触发作用域 / 门控链。
+- **最小必要原则**：数据 / 触发 / 既有顺序依赖已经能推出 `A → … → B` 时无需再加顺序连线（此时再加会产生 `order-redundant` warning）；只有没有既有依赖路径、语义上又必须同 tick 严格先后的节点对（如同一个函数对象实例的多个调用 / getter 共享状态、无输入或有副作用调用需要排序）才补最少量约束，不要给所有独立节点两两加线。无语义先后要求时沿用引擎默认拓扑序即可。
+- **合法端点**：同一张图内可执行的普通节点与 `functionCall` 节点（含 getter）；组件实例、`scope`、`probe`、`componentInput` / `componentOutput` / `componentParam` 不能作为端点；首版不支持跨组件边界排序（组件定义内部图可写自己的 `orderEdges`）。`from === to`、重复 `from → to`、重复 id、端点缺失都报错。
+- **环路**：任何包含顺序连线的有向环都会校验 / 编译报错（含与数据、触发边组成的环）；纯数据 / bool 反馈环仍按原规则由引擎自动延迟一拍，指向 `unitDelay` 的输入仍作为显式延迟断开组合依赖。
+- **constexpr 阶段**：按实际是否被常量分析折叠区分阶段：
+  - `constexpr ↔ constexpr`：允许，控制常量阶段的求值先后；
+  - `constexpr → 普通逐拍调度节点`：天然满足（常量阶段总先于逐拍），校验给 `order-cross-phase-redundant` warning，不阻断；
+  - `逐拍调度节点 → 已折叠 constexpr`：无法满足，报 `order-backward-from-scheduled-to-constexpr` error；
+  - 只标记 `constexpr: true` 但未被实际折叠的节点按普通逐拍调度节点处理；
+  - 严判分别检查 constexpr 阶段与逐拍调度阶段的唯一性。
+- **松判 / 严判**：
+  - `orderPolicy: "loose"`（默认）：只对顺序连线做结构校验（非法端点 / 自环 / 重复 / 环 / 跨阶段反向），不要求唯一拓扑序；
+  - `orderPolicy: "strict"`：额外要求工程顶层与各组件定义图在 constexpr、逐拍调度两个阶段的 Kahn 拓扑排序均唯一；出现并列可执行节点报 `order-ambiguous` error，阻止校验 / 编译 / 运行，修复方式为补最少量顺序连线或调整依赖，或由用户决定切回松判。组件实例在父图中作为复合节点参与唯一性检查；组件内部图独立检查。
+- 顺序约束随工程 JSON 保存与导入；`check autolayout` / `check layout` / `check pins` 不把顺序连线当作数据流依赖，也不会丢失 `orderEdges` / `orderPolicy`。
+
+最小严判示例（两个没有因果关系的独立增益通过顺序约束固定为先 a 后 b）：
+
+```json
+{
+  "version": 1,
+  "meta": {
+    "name": "严判顺序示例",
+    "createdAt": "2026-12-21T00:00:00.000Z",
+    "updatedAt": "2026-12-21T00:00:00.000Z"
+  },
+  "global": { "tickRate": 20000, "mode": "realtime" },
+  "orderPolicy": "strict",
+  "blocks": [
+    {
+      "id": "a",
+      "type": "gain",
+      "name": "先执行 A",
+      "position": { "x": 80, "y": 160 },
+      "params": { "k": 2 },
+      "inputValues": { "u": 1 }
+    },
+    {
+      "id": "b",
+      "type": "gain",
+      "name": "后执行 B",
+      "position": { "x": 340, "y": 160 },
+      "params": { "k": 3 },
+      "inputValues": { "u": 1 }
+    }
+  ],
+  "connections": [],
+  "orderEdges": [{ "id": "ord_ab", "from": "a", "to": "b" }],
+  "components": []
+}
+```
+
 ---
 
 ## 4. 连线与执行语义
@@ -250,7 +315,7 @@ ID 规则（唯一标识用英文，中文只做显示名）：
 
 执行顺序：
 
-- 引擎每个 tick 按**数据流与触发作用域拓扑序**执行所有非 constexpr 块，不按 JSON 数组顺序或画布位置；无环路径在同一 tick 内立即传播，下游能读到上游刚写入的值。
+- 引擎每个 tick 按**数据流、触发作用域与显式顺序约束（`orderEdges`）拓扑序**执行所有非 constexpr 块，不按 JSON 数组顺序或画布位置；无环路径在同一 tick 内立即传播，下游能读到上游刚写入的值。需要保证没有因果关系的两个节点同 tick 严格先后时，按 §3.4 补最少量 `orderEdges`（不要用 `__done → __trigger` 代替纯排序）。
 - 触发作用域节点只在所有门控（自身 `__trigger` 以及外层组件作用域）为 `>= 0.5` 的 tick 执行内部逻辑；冻结时跳过输入读取与方法调用，数据 / bool 输出保持，触发语义输出（含 `__done`）清 0。未接入 `__trigger` 的根作用域节点与触发源每个系统 tick 执行（触发源本身接入 `__trigger` 后同样受门控）。
 - 组件实例的 `__done` 在其内部全部块执行完成后才设为有效并驱动下游作用域；组件内部嵌套触发链额外叠加内层门控。
 - `constexpr` 块启动时求值，不参与每 tick 调度；被 `__trigger` 门控的块、函数调用节点与数显笔不能标记 constexpr。

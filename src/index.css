@@ -6812,3 +6812,133 @@ button.function-hook:disabled {
     display: none;
   }
 }
+
+/* ── 顺序约束连线与顺序层 ─────────────────── */
+
+.react-flow__handle.flow-order-handle {
+  position: absolute;
+  top: 16px;
+  z-index: 2;
+  width: 9px;
+  height: 9px;
+  border: 1px dashed #94a3b8;
+  border-radius: 3px;
+  background: var(--bg-panel);
+  opacity: 0.55;
+  pointer-events: all;
+  cursor: crosshair;
+  transition:
+    opacity 0.15s,
+    background 0.15s;
+}
+
+.react-flow__handle.flow-order-handle-in {
+  left: -5px;
+  transform: translate(-50%, -50%);
+}
+
+.react-flow__handle.flow-order-handle-out {
+  right: -5px;
+  background: rgba(148, 163, 184, 0.22);
+  transform: translate(50%, -50%);
+}
+
+.flow-node:hover .react-flow__handle.flow-order-handle,
+.flow-node-selected .react-flow__handle.flow-order-handle,
+.react-flow__handle.flow-order-handle:hover,
+.react-flow__handle.flow-order-handle.connecting {
+  opacity: 1;
+  background: rgba(148, 163, 184, 0.3);
+}
+
+.flow-node-flat .react-flow__handle.flow-order-handle {
+  pointer-events: all;
+}
+
+.react-flow__edge.flow-edge-order .react-flow__edge-path,
+.flow-edge-order-path {
+  stroke: #94a3b8;
+  stroke-width: 1.4;
+  stroke-dasharray: 6 4;
+  fill: none;
+}
+
+.react-flow__edge.flow-edge-order .react-flow__edge-path.selected,
+.react-flow__edge.flow-edge-order .react-flow__edge-path:hover,
+.flow-edge-order-path.selected {
+  stroke: #cbd5e1;
+  stroke-width: 2;
+}
+
+.order-edge-label {
+  position: absolute;
+  pointer-events: none;
+  padding: 0 5px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: #94a3b8;
+  font-size: 9px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.flow-layer-swatch-order {
+  border-top: 2px dashed #94a3b8;
+}
+
+.canvas-hide-order-layer .flow-edge-order,
+.canvas-hide-order-layer .flow-edge-order-path,
+.canvas-hide-order-layer .order-edge-label,
+.canvas-hide-order-layer .flow-order-handle {
+  display: none;
+}
+
+.order-policy-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel-2);
+}
+
+.order-policy-setting > strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.order-policy-options {
+  display: flex;
+  gap: 16px;
+}
+
+.order-policy-setting .field-help {
+  margin: 0;
+}
+
+.inspector-order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inspector-order-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel-2);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.inspector-order-item .btn {
+  padding: 2px 8px;
+  font-size: 11px;
+}

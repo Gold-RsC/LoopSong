@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useDialogFocus } from '../lib/useDialogFocus'
 import { useEngineStore } from '../store/engineStore'
+import { getOrderPolicy, type OrderPolicy } from '../schema/project'
 import { useProjectStore } from '../store/projectStore'
 
 interface ProjectSettingsDialogProps {
@@ -17,6 +18,7 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
   const project = useProjectStore((state) => state.project)
   const setGlobal = useProjectStore((state) => state.setGlobal)
   const setFlatMode = useProjectStore((state) => state.setFlatMode)
+  const setOrderPolicy = useProjectStore((state) => state.setOrderPolicy)
   const setMetaName = useProjectStore((state) => state.setMetaName)
   const running = useEngineStore((state) => state.status.running)
 
@@ -24,6 +26,7 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
   const [tickRate, setTickRate] = useState(String(project.global.tickRate))
   const [mode, setMode] = useState(project.global.mode)
   const [flatMode, setFlatModeState] = useState(project.flatMode === true)
+  const [orderPolicy, setOrderPolicyState] = useState<OrderPolicy>(getOrderPolicy(project))
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -53,6 +56,9 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
     setGlobal({ tickRate: rate, mode })
     if ((project.flatMode === true) !== flatMode) {
       setFlatMode(flatMode)
+    }
+    if (getOrderPolicy(project) !== orderPolicy) {
+      setOrderPolicy(orderPolicy)
     }
     onClose()
   }
@@ -99,6 +105,42 @@ function ProjectSettingsContent({ onClose }: ProjectSettingsContentProps) {
               onChange={(event) => setFlatModeState(event.target.checked)}
             />
           </label>
+
+          <div className="order-policy-setting" role="group" aria-label="执行顺序判定">
+            <strong>执行顺序判定</strong>
+            <div className="order-policy-options">
+              <label className="field-checkbox">
+                <input
+                  type="radio"
+                  name="project-order-policy"
+                  value="loose"
+                  aria-label="松判"
+                  data-testid="order-policy-loose"
+                  checked={orderPolicy === 'loose'}
+                  disabled={running}
+                  onChange={() => setOrderPolicyState('loose')}
+                />
+                <span>松判（默认）</span>
+              </label>
+              <label className="field-checkbox">
+                <input
+                  type="radio"
+                  name="project-order-policy"
+                  value="strict"
+                  aria-label="严判"
+                  data-testid="order-policy-strict"
+                  checked={orderPolicy === 'strict'}
+                  disabled={running}
+                  onChange={() => setOrderPolicyState('strict')}
+                />
+                <span>严判</span>
+              </label>
+            </div>
+            <p className="field-help">
+              松判：不要求唯一执行顺序，没有语义先后要求的节点按引擎默认拓扑序执行，可自由省略顺序连线；
+              严判：要求执行顺序唯一确定，存在并列可执行节点会报错，需要补最少量顺序连线或调整依赖。
+            </p>
+          </div>
 
           <label className="field-row">
             <span className="field-label">工程名称</span>

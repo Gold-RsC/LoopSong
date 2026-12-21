@@ -33,7 +33,10 @@ export interface CliOptions {
   eventsPath?: string
   validate: boolean
   checkPins: boolean
-  /** 仅 check pins：存在任何空引脚（含提醒）即返回失败。 */
+  checkOrder: boolean
+  /** 仅 check order：覆盖工程的 orderPolicy 进行判定。 */
+  orderPolicyOverride?: 'loose' | 'strict'
+  /** check pins：存在任何空引脚（含提醒）即失败；check order：等同 --policy strict。 */
   strict: boolean
   listFunctions: boolean
   describeBlock?: string

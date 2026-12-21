@@ -60,6 +60,12 @@
 | `输入设定值端口 ... 不存在或不支持设定值`                              | `inputValues` 的键必须是有效的普通输入端口 id，且不能包含 `__trigger` / `__done`；端口接线后对应设定值自动停用。                                                                                                                                        |
 | 输出非有限数值（NaN / Inf）                                            | 检查除零、发热 / 指数溢出、短路负载；引擎会在运行时中断并报错。                                                                                                                                                                                         |
 | `constexpr ... 将按普通元件运行`                                       | 标记但输入不是常数 / 组件内部未全部标记；去掉标记或补齐常数条件。                                                                                                                                                                                       |
+| `严判失败：...存在并列可执行节点 ...`（`order-ambiguous`）             | 工程 `orderPolicy: "strict"`，当前图某阶段（constexpr 或逐拍调度）有多个零入度候选节点。运行 `npm run sim -- check order -p <工程.json> --policy strict --json order.json --quiet` 查看 `graphs[].phases[].ambiguities[].ready` 候选；用最少量 `orderEdges` 或调整依赖消除歧义后重跑 `check order --policy strict` 与 `check validate`（均返回 0）。不要擅自把 `strict` 改成 `loose` 或添加冗余顺序线；确实无法消除时向用户说明原因由其决定。 |
+| `顺序约束不能形成环路：A → B → C → A` / `顺序依赖形成环路`             | 顺序连线与数据 / 触发 / 其他顺序边组成环；含顺序边的环一律非法。检查 `orderEdges` 是否与既有依赖反向，删除冲突边；纯数据 / bool 反馈环不需要顺序连线，保持直接连接由引擎延迟一拍。                                                                   |
+| `顺序连线 ... 冗余：既有依赖已保证 A 先于 B ...`                       | 已有数据 / 触发 / 顺序路径能推出该先后，删除这条 `orderEdges`；不要给数据链、普通控制链或所有独立节点加顺序线。                                                                                                                                         |
+| `顺序连线 ... 无效：目标 ... 为 constexpr 阶段节点 ...`               | 出现了 `逐拍调度节点 → 已折叠 constexpr` 的反向顺序约束；删除 / 反向调整该边，或删除目标的 constexpr 标记（仅标记未实际折叠的节点按逐拍处理）。`constexpr → 逐拍` 是冗余提醒不阻断；`constexpr ↔ constexpr` 合法。                                      |
+| `顺序连线 ... 的端点 ... 不支持顺序约束` / `源 / 目标元件不存在`        | 顺序端点必须与 `orderEdges` 位于同一张图，且是普通可执行节点或 `functionCall`（含 getter）；组件实例、`scope`、`probe`、组件接口 / 参数块不可作为端点；首版不支持跨组件边界排序。                                                                       |
+| 同一函数实例多个调用共享状态顺序不确定                                 | 若语义必须同 tick 先更新后读取：只需要纯排序（不传播冻结）时添加最少量 `orderEdges`（如 `update → getter`）；需要门控 / 冻结联动时让 update 接入 `__trigger` 再用 `update.__done → getter.__trigger`。不要用触发链充当纯排序线。                              |
 | 波形不动 / 一直是 0                                                    | 检查参考源参数、必需输入是否连接、组件是否被 `__trigger` 门控；作用域节点被冻结时不读取输入。                                                                                                                                                           |
 
 ---
@@ -87,6 +93,10 @@
 - [ ] 其他部分适当组件化解耦：控制环组合、调制 / 模式切换、保护 / 均流、测量调理等独立子系统按需封装为组件并语义化命名，未把单个函数调用或单个块包成空壳组件；需要画布分组展示时开启扁平模式（`flatMode: true`），关键信号有 `signals` 别名（详见 `building.md` §8.7）。
 - [ ] 开启工程扁平模式（`flatMode: true`）时，组件框（分组框）不与其他元件或其他扁平组件框重叠（由 `check layout` / 自动布局保证）；组件输入输出、参数、触发与 `__done` 以及嵌套组件均按组件语义校验。
 - [ ] 常量源之外没有随意标记 constexpr；被 `__trigger` 门控的块、`functionCall`（含 getter）与 `probe` 不标记 constexpr。
+- [ ] 读取并保留工程 `orderPolicy`（缺省 `loose` 松判）；严判工程不得擅自改松判，且顶层图与各组件定义图的 constexpr / 逐拍调度阶段均满足唯一拓扑序。
+- [ ] `orderEdges` 遵循最小必要原则：只在没有既有依赖路径且语义必须同 tick 先后的节点之间补最少量约束；数据 / 触发依赖已确定先后的地方和无语义顺序要求的独立节点不加冗余顺序线；不存在含顺序边的环、自环、重复边、非法端点或 `逐拍 → 已折叠 constexpr` 反向约束。
+- [ ] 顺序连线与触发链职责分离：`__done → __trigger` 只用于触发作用域 / 门控；纯排序使用 `orderEdges`，不占用 `__trigger`、不产生 `__done`、不传播冻结；组件定义内部 `orderEdges` 仅排序组件内部节点，不跨组件边界。
+- [ ] 严判工程交付前已运行 `npm run sim -- check order -p <工程.json> --policy strict --json order.json --quiet` 与 `npm run sim -- check validate -p <工程.json> --json validate.json --quiet`，返回码均为 0；松判工程也已运行 `check order` / `check validate` 无结构错误（冗余 warning 已清理或确认）。
 - [ ] 文件可被 JSON 解析，没有注释、尾逗号、NaN、Infinity。
 - [ ] 自定义函数对象源码通过静态校验：语法、`module.exports` 导出、`init` / 方法参数数量与 getter 字段一致（详见 `functions.md` §7.2）。
 - [ ] 每个块的 `position` 明确；生成 / 修改后已执行 `npm run sim -- check autolayout -p <工程.json> --write --quiet` 自动布局（或按自动布局规则排布），节点不重叠、间距合理，组件输入接口在左、输出接口在右。
@@ -109,7 +119,9 @@ bool / trigger 输入的设定值只能是 0 或 1；组件接口端口按需声
 数据 / bool 反馈环直接连线即可，不要为了“断开反馈环”添加 unitDelay；触发边不可成环；只有算法明确需要一拍延迟或历史状态时才使用 unitDelay；
 可读性与解耦：充分利用库函数——内置算法 / 滤波 / 测量 / 控制器 / 标准功率级直接放 functionCall 调用 builtin.module.*；功率级可直接封装为函数对象（内置功率级模块或自定义 functionModules），不要拆成基础元件堆在顶层；其他控制环组合、调制 / 模式切换、保护 / 均流、测量调理等独立子系统适当封装为组件解耦并语义化命名，避免空壳组件；需要分组展开显示组件内部时写 flatMode: true（参考 building.md §8.7），扁平组件框与其它元件 / 扁平组件框不能重叠，组件端口、参数、触发与 __done 保持组件语义；
 修改已有工程时注意空引脚：完成修改后运行 npm run sim -- check pins -p <文件> --json pins.json --quiet 检查未连接输入 / 未使用输出，补齐必需输入或清理无用残块，可选输入与未使用输出要确认是否修改遗漏，不要盲目短接未使用输出；
-最后按第 10 节检查清单自检；生成后先执行 npm run sim -- check autolayout -p <文件> --write --quiet 自动布局，再按第 10 节检查清单自检；环境允许时用 npm run sim -- check layout -p <文件> --quiet 与 npm run sim -- sim run -p <文件> -n 100 --quiet 做无界面验证。
+执行顺序：先读工程 orderPolicy（缺省 loose）；数据 / 触发依赖已能确定先后时不加 orderEdges，只在没有既有依赖路径且语义必须同 tick 先后的节点对（如同实例函数调用的更新后读取）补最少量 orderEdges；顺序线不传数据、不占 __trigger、不产生 __done、不传播冻结；__done → __trigger 仅用于触发作用域链；含顺序边的环非法，纯数据 / bool 反馈环仍直接连接；
+严判工程（orderPolicy: "strict"）必须保证顶层图与各组件定义图在 constexpr 阶段与逐拍调度阶段均有唯一拓扑序，不得擅自改成 loose；交付前运行 npm run sim -- check order -p <文件> --policy strict --json order.json --quiet 与 npm run sim -- check validate -p <文件> --json validate.json --quiet（均返回 0），有并列可执行节点时补最少量 orderEdges 或调整依赖；松判工程也运行 check order / check validate 确认无结构错误并清理冗余顺序线；
+最后按第 10 节检查清单自检；生成后先执行 npm run sim -- check autolayout -p <文件> --write --quiet 自动布局（保留 orderPolicy / orderEdges），再按第 10 节检查清单自检；环境允许时用 npm run sim -- check layout -p <文件> --quiet 与 npm run sim -- sim run -p <文件> -n 100 --quiet 做无界面验证。
 ```
 
 ---

@@ -17,6 +17,7 @@ import type {
   ComponentDefinition,
   Connection,
   FunctionModuleDefinition,
+  OrderEdge,
   Project,
 } from '../schema/project'
 
@@ -135,7 +136,7 @@ export function expandProject(project: Project): ExpandedProject {
     constexprParent: true,
     scopeOwners: [],
   }
-  const result = expandGraph(project.blocks, project.connections, context)
+  const result = expandGraph(project.blocks, project.connections, project.orderEdges ?? [], context)
   return {
     blocks: result.blocks,
     connections: result.connections,
@@ -148,6 +149,7 @@ export function expandProject(project: Project): ExpandedProject {
 function expandGraph(
   blocks: BlockInstance[],
   connections: Connection[],
+  orderEdges: OrderEdge[],
   context: ExpandContext,
 ): ExpansionResult {
   const expandedBlocks: ExpandedBlock[] = []
@@ -155,6 +157,14 @@ function expandGraph(
   const componentInstances = new Map<string, ComponentInstanceInfo>()
   const componentTriggers: ExpandedComponentTrigger[] = []
   const orderingDeps: ExpandedOrderingDep[] = []
+  for (const edge of orderEdges) {
+    if (edge.from !== edge.to) {
+      orderingDeps.push({
+        sourceId: `${context.prefix}${edge.from}`,
+        targetId: `${context.prefix}${edge.to}`,
+      })
+    }
+  }
   const componentList = Array.from(context.components.values())
   const triggeredIds = new Set(
     connections
@@ -184,7 +194,7 @@ function expandGraph(
       }
       context.bindings.push(binding)
       const triggered = triggeredIds.has(block.id)
-      const inner = expandGraph(component.blocks, component.connections, {
+      const inner = expandGraph(component.blocks, component.connections, component.orderEdges ?? [], {
         ...context,
         prefix: `${instanceId}::`,
         graphParams: params,

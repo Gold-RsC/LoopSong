@@ -4,6 +4,7 @@ import {
   CHECK_AUTOLAYOUT_HELP,
   CHECK_HELP,
   CHECK_LAYOUT_HELP,
+  CHECK_ORDER_HELP,
   CHECK_PINS_HELP,
   CHECK_VALIDATE_HELP,
 } from './check'
@@ -30,6 +31,7 @@ const HELP_BY_TOPIC: Record<string, string> = {
   check: CHECK_HELP,
   'check validate': CHECK_VALIDATE_HELP,
   'check pins': CHECK_PINS_HELP,
+  'check order': CHECK_ORDER_HELP,
   'check layout': CHECK_LAYOUT_HELP,
   'check autolayout': CHECK_AUTOLAYOUT_HELP,
   query: QUERY_HELP,

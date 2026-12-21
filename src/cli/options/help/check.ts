@@ -4,12 +4,14 @@ export const CHECK_HELP = `check — 校验与布局
 用法：
   npm run sim -- check validate [选项]  校验工程格式 / 语义 / 编译（可加 --audit-layout）
   npm run sim -- check pins [选项]      检查未连接输入 / 未使用输出等空引脚
+  npm run sim -- check order [选项]     检查顺序连线与严判 / 松判执行顺序确定性
   npm run sim -- check layout [选项]    仅做布局审计
   npm run sim -- check autolayout [选项] 自动布局节点并写出工程
 
 查看子命令选项：
   npm run sim -- check validate --help
   npm run sim -- check pins --help
+  npm run sim -- check order --help
   npm run sim -- check layout --help
   npm run sim -- check autolayout --help
 `
@@ -27,7 +29,8 @@ export const CHECK_VALIDATE_HELP = `check validate — 校验工程
   --quiet                 只输出错误与最终文件信息；无 --json 时输出 JSON
 
 输出：{ project, name, ok, formatErrors, issues, compile: { ok, simulation, issues }, layout?,
-signals, testbench }。返回码：0 无错误，1 有错误。
+order: { policy, ok, issues }, signals, testbench }。会按工程 orderPolicy 执行顺序检查，
+严判歧义计入 issues 并阻止编译。返回码：0 无错误，1 有错误。
 
 示例：
   npm run sim -- check validate -p proj.json --json validate.json --quiet
@@ -98,4 +101,34 @@ export const CHECK_LAYOUT_HELP = `check layout — 布局审计
 示例：
   npm run sim -- check layout -p proj.json --quiet
   npm run sim -- check layout -p proj.json --json layout.json --quiet
+`
+
+
+export const CHECK_ORDER_HELP = `check order — 执行顺序与严判 / 松判检查
+
+用法：
+  npm run sim -- check order -p <工程.json> [选项]
+
+检查工程顶层与各自定义组件定义图的顺序连线（orderEdges）以及执行顺序确定性：
+  - 结构校验：顺序连线端点存在且同图、可执行、非自环 / 重复、无含顺序边的环
+  - constexpr 节点按执行阶段处理：constexpr ↔ constexpr 允许，constexpr → 逐拍节点
+    冗余提示，逐拍节点 → 已折叠 constexpr 报错
+  - 松判（默认）：只报结构错误与冗余提示，不要求唯一拓扑序
+  - 严判：分别检查 constexpr 阶段与逐拍调度阶段的 Kahn 唯一拓扑序，存在并列可执行节点时报错
+
+选项：
+  --project, -p <文件>              工程 JSON 路径
+  --policy <auto|loose|strict>      判定模式覆盖；默认 auto 跟随工程 orderPolicy
+  --strict                          等同 --policy strict
+  --set <path=值>                   覆盖参数，可重复
+  --json <文件>                     写出检查结果 JSON
+  --quiet                           无 --json 时输出 JSON；有 --json 时不打印文件路径
+
+输出：{ project, name, policy, policySource, ok, graphs, orderEdges, issues }。
+返回码：0 通过，1 存在结构错误或严判歧义。
+
+示例：
+  npm run sim -- check order -p proj.json --json order.json --quiet
+  npm run sim -- check order -p proj.json --strict --quiet
+  npm run sim -- check order -p proj.json --policy loose --quiet
 `

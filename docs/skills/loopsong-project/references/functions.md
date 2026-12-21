@@ -94,8 +94,10 @@ module.exports = { init, bump, get }
 - **getter 调用节点（特殊固定钩子）**：`params.method` 写模块 `getter.name`（默认 `get`），`params.outputs` 是选中的字段 id 数组（缺省时默认选择第一个字段；工程 JSON 中保留选择）。只有选中字段生成输出端口，并按模块 `getter.fields` 定义顺序排列；支持的字段 `kind` 为 `number` / `bool` / `trigger`。getter 返回内部状态快照，不改变实例状态；字段缺失或为 `null` 时输出 0。取消已连接字段时界面会自动断开其输出连线。
 - 函数调用节点自动带可选触发输入 `__trigger`，并遵循 3.1 节作用域规则：未连接时位于根作用域、每 tick 调用且没有 `__done`；连接后成为触发作用域节点并获得系统输出 `__done`（本 tick 实际执行时为 1，冻结时为 0）。冻结时不调用方法、不读取输入，实例状态与数据输出保持，`kind: "trigger"` 输出清零。
 - `dataReady()` 等方法按 template 语义读取并清除标志，其 `kind: "trigger"` 输出可直接接任意元件 / 组件 / 函数调用节点的 `__trigger` 或布尔使能输入；一个调用节点的输出扇出到多个下游时只执行一次，需要多次调用请放置多个节点。
-- 同一实例的 update 与 getter 需要“更新后同 tick 读取”时：让 update 接入 `__trigger`（例如 `triggerClock.trig → update.__trigger`，period=1 可每 tick 执行），再连 `update.__done → getter.__trigger`；根作用域节点没有 `__done`，不能直接作为作用域上游。多个 getter 节点共享 `instanceId` 时读取同一对象实例，不同 `instanceId` 相互隔离。
-- 一个节点只有一个函数体；需要多个方法时放置多个调用节点，共享同一 `instanceId` 即可共享同一个对象实例；同 tick 调用顺序由触发作用域链（`__done → __trigger`）或数据依赖决定，没有依赖时保持确定性拓扑序。
+- 同一实例的 update 与 getter 需要“更新后同 tick 读取”时有两种方式，按语义选择：
+  - **需要触发作用域 / 冻结联动**（update 冻结时 getter 也冻结、只在更新完成后读取）：让 update 接入 `__trigger`（例如 `triggerClock.trig → update.__trigger`，period=1 可每 tick 执行），再连 `update.__done → getter.__trigger`；根作用域节点没有 `__done`，不能直接作为作用域上游。
+  - **只需要纯排序、不想进入触发作用域或传播冻结**（例如两者都是根作用域节点，每 tick 都执行）：在顶层 `orderEdges` 添加最少量顺序约束 `{ "id": "ord_update_getter", "from": "update", "to": "getter" }`；顺序连线不传数据、不占 `__trigger`、不产生 `__done`、不传播冻结。`functionCall`（含 getter）是合法的顺序端点；不要给所有调用节点两两加线。
+- 一个节点只有一个函数体；需要多个方法时放置多个调用节点，共享同一 `instanceId` 即可共享同一个对象实例；同 tick 调用顺序由数据依赖、触发作用域链（`__done → __trigger`）或显式 `orderEdges` 决定；这些依赖都未确定先后时，松判保持引擎默认确定性拓扑序（不作为语义保证），严判会报 `order-ambiguous` 要求补最少量 `orderEdges` 或调整依赖。函数调用节点不支持 constexpr（不能作为已折叠 constexpr，始终按逐拍调度节点参与顺序检查与排序）。
 - 方法内部递归、互递归按普通 JS 调用栈完成，不推进 tick；画布上的数据 / bool 回环读取上一 tick 快照，至少延迟一拍；触发回边不允许。JS 方法执行期间不会同步重入组件调度器。
 
 ### 7.2 自定义函数对象定义

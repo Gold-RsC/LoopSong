@@ -18,6 +18,7 @@ export const OVERVIEW_HELP = `LoopSong 命令行仿真
   check    校验与布局
     validate   校验工程格式 / 语义 / 编译（可加 --audit-layout）
     pins       检查未连接输入 / 未使用输出等空引脚
+    order      检查顺序连线与严判 / 松判执行顺序确定性（--policy / --strict）
     layout     仅做布局审计
     autolayout 自动布局节点并写出工程（--out <文件> / --write）
   query    结构化查询
@@ -41,6 +42,7 @@ export const OVERVIEW_HELP = `LoopSong 命令行仿真
   npm run sim -- eval sweep -p proj.json --sweep pi.kp=1..5:0.5 --sweep pi.ki=20,40,80 --json sweep.json
   npm run sim -- check validate -p proj.json --audit-layout --json validate.json --quiet
   npm run sim -- check pins -p proj.json --json pins.json --quiet
+  npm run sim -- check order -p proj.json --strict --json order.json --quiet
   npm run sim -- check layout -p proj.json --quiet
   npm run sim -- check autolayout -p proj.json --write --quiet
   npm run sim -- query signals -p proj.json --json signals.json

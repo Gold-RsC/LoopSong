@@ -37,6 +37,15 @@ export const connectionSchema = z.object({
   }),
 })
 
+/** 纯执行顺序约束：同一张图内 from 必须先于 to 调度，不传递数据 / 触发。 */
+export const orderEdgeSchema = z.object({
+  id: z.string().min(1),
+  from: z.string().min(1),
+  to: z.string().min(1),
+})
+
+export const orderPolicySchema = z.enum(['loose', 'strict'])
+
 export const projectMetaSchema = z.object({
   name: z.string().min(1).max(120),
   createdAt: z.string().min(1),
@@ -133,6 +142,7 @@ export const componentDefinitionSchema = z.object({
   params: z.array(componentParamSchema),
   blocks: z.array(blockInstanceSchema),
   connections: z.array(connectionSchema),
+  orderEdges: z.array(orderEdgeSchema).optional(),
 })
 
 export const projectSchema = z
@@ -142,6 +152,10 @@ export const projectSchema = z
     global: globalSchema,
     blocks: z.array(blockInstanceSchema),
     connections: z.array(connectionSchema),
+    /** 执行顺序判定模式：loose 松判（默认，不强制唯一顺序）/ strict 严判（要求唯一拓扑序）。 */
+    orderPolicy: orderPolicySchema.optional(),
+    /** 纯执行顺序约束（与 connections 分离，不参与信号 / 触发语义）。 */
+    orderEdges: z.array(orderEdgeSchema).optional(),
     components: z.array(componentDefinitionSchema).default([]),
     functionModules: z.array(functionModuleSchema).optional(),
     functionInstances: z.array(functionInstanceConfigSchema).optional(),
@@ -173,6 +187,8 @@ export const projectSchema = z
 
 export type BlockInstance = z.infer<typeof blockInstanceSchema>
 export type Connection = z.infer<typeof connectionSchema>
+export type OrderEdge = z.infer<typeof orderEdgeSchema>
+export type OrderPolicy = z.infer<typeof orderPolicySchema>
 export type ComponentPort = z.infer<typeof componentPortSchema>
 export type ComponentParam = z.infer<typeof componentParamSchema>
 export type ComponentDefinition = z.infer<typeof componentDefinitionSchema>
@@ -189,6 +205,23 @@ export type Project = z.infer<typeof projectSchema>
 /** 工程是否开启组件扁平模式。 */
 export function isFlatModeEnabled(project: Pick<Project, 'flatMode'> | undefined): boolean {
   return project?.flatMode === true
+}
+
+/** 工程执行顺序判定模式；缺省为松判（loose）。 */
+export function getOrderPolicy(
+  project: Pick<Project, 'orderPolicy'> | undefined,
+): OrderPolicy {
+  return project?.orderPolicy === 'strict' ? 'strict' : 'loose'
+}
+
+export function isStrictOrderPolicy(project: Pick<Project, 'orderPolicy'> | undefined): boolean {
+  return getOrderPolicy(project) === 'strict'
+}
+
+export function getOrderEdges(
+  graph: { orderEdges?: OrderEdge[] } | undefined,
+): OrderEdge[] {
+  return graph?.orderEdges ?? []
 }
 
 export function createEmptyProject(name = '未命名工程'): Project {

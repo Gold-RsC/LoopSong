@@ -71,6 +71,19 @@ describe('AI 工程 Skill 规范', () => {
     expect(guide).toContain('内置能力优先使用函数库而非组件库')
   })
 
+  it('Skill 文档覆盖顺序连线、严判 / 松判与 check order 检查流程', () => {
+    expect(guide).toContain('orderPolicy')
+    expect(guide).toContain('orderEdges')
+    expect(guide).toContain('check order')
+    expect(guide).toContain('--policy strict')
+    expect(guide).toContain('order-ambiguous')
+    const orderProjects = jsonFences
+      .map((fence) => JSON.parse(fence) as { version?: unknown; orderPolicy?: unknown; orderEdges?: unknown })
+      .filter((value) => value && value.version === 1 && value.orderPolicy === 'strict')
+    expect(orderProjects.length).toBeGreaterThanOrEqual(1)
+    expect(orderProjects.every((value) => Array.isArray(value.orderEdges))).toBe(true)
+  })
+
   it('完整工程示例可导入、校验并编译', () => {
     const projects = jsonFences
       .map((fence) => JSON.parse(fence) as { version?: unknown })

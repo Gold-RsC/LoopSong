@@ -32,7 +32,7 @@
 ### 8.4 级联 / 离散控制
 
 - 外环输出作为内环参考。
-- 需要固定采样周期时，用 `triggerClock`（或组件 `data_ready` 输出 / 函数 `dataReady()` 方法的 trigger 输出）接组件 / 元件的 `__trigger`，让整个控制子系统按触发执行；需要多个节点同 tick 顺序执行时，用 `A.__done → B.__trigger` 串链。
+- 需要固定采样周期时，用 `triggerClock`（或组件 `data_ready` 输出 / 函数 `dataReady()` 方法的 trigger 输出）接组件 / 元件的 `__trigger`，让整个控制子系统按触发执行；需要同一触发作用域内多个节点同 tick 顺序执行且共享门控 / 冻结时，用 `A.__done → B.__trigger` 串链。如果只需要纯排序、不希望进入触发作用域或传播冻结（例如同一个函数对象实例的多个根作用域调用），改用顺序连线 `orderEdges`（见 §8.9）。
 - 调参或验证中间量时，可在关键信号（如 `v_out`、误差、占空比）上并联数显笔 `probe`，直接读取实时值与最小 / 最大 / 平均 / RMS；数显笔高阻只读，不影响控制环或数据流。
 - 触发信号为 `>= 0.5` 时有效；周期脉冲由 `triggerClock` 产生，单 tick 边沿脉冲由 `triggerOut(mode="rising")` 产生，启动脉冲由 `triggerStart` 产生。
 
@@ -50,6 +50,7 @@
 - 常量源（`constant`）自动按 constexpr 折叠，不需要手动处理。
 - 其他块只有在输入全是常数时才建议标记 constexpr；普通仿真不需要标记。
 - 时钟、积分器、延迟、滤波器、控制器不要标记 constexpr。
+- 顺序连线允许以 constexpr 节点为端点：`constexpr ↔ constexpr` 控制常量阶段求值先后；`constexpr → 普通调度节点` 天然满足（冗余提醒）；`普通调度节点 → 已折叠 constexpr` 报错；仅标记但未被实际折叠的节点按普通调度节点处理。严判同时检查 constexpr 阶段与逐拍调度阶段的唯一性。
 
 ### 8.7 可读性、解耦与组件化
 
@@ -194,3 +195,32 @@
   ]
 }
 ```
+
+### 8.9 执行顺序、顺序连线与严判 / 松判
+
+- **先判断是否需要顺序连线**：引擎默认按数据、触发作用域和组件展开依赖做确定性拓扑排序。如果已经存在 `A → … → B` 的依赖路径（数据线、触发门控 / `__done → __trigger`、组件展开顺序或已有 `orderEdges`），不需要再加顺序连线，引擎自然保证 A 先于 B；没有任何语义先后要求的独立节点也沿用默认拓扑序即可，不要给所有独立节点两两加线。
+- **只在必要处补最少量 `orderEdges`**：两个节点没有既有依赖路径，但业务语义要求同一 tick 内严格先 A 后 B 时（典型：同一个函数对象实例 #shared 的 `bump` / `update` 与 `peek` / getter 共享内部状态；两个无输入 / 有副作用调用必须排序），才在顶层（或组件定义内部）添加：
+
+  ```json
+  { "orderEdges": [{ "id": "ord_bump_peek", "from": "bump", "to": "peek" }] }
+  ```
+
+  一条边只表达 `from` 先于 `to`；链式 / 扇出 / 汇入均可由最少量边组合。已有依赖路径时再加会得到 `order-redundant` warning，应删除冗余边；若已有反向路径则会成环报错。
+- **与触发链的区别**：
+  - `A.__done → B.__trigger`：触发作用域 / 门控链，占用 B 的 `__trigger`，B 获得 `__done`，A 冻结时 B 也冻结；必须 A 接入 `__trigger` 才有 `__done`。
+  - `orderEdges`：纯调度排序，不占端口、不产生 `__done`、不进入触发作用域、不传播冻结；A 被冻结跳过时 B 仍按自己的根作用域 / 触发源执行。**不要用 `__done → __trigger` 充当纯排序线，也不要为了排序破坏触发作用域。**
+- **端点与边界**：仅同一张图内的可执行普通节点 / `functionCall`（含 getter）可作为端点；组件实例、`scope`、`probe`、组件接口 / 参数块不可作为端点；首版不支持跨组件边界排序；组件定义内部图可写自己的 `orderEdges`（展开时递归生效）。含顺序边的任何环都非法；纯数据 / bool 反馈环仍按原规则自动延迟一拍。
+- **constexpr 阶段**：`constexpr ↔ constexpr` 允许，用于确定常量求值先后；`constexpr → 调度节点` 天然满足（冗余提醒，不阻断）；`调度节点 → 已折叠 constexpr` 错误；仅标记未折叠按逐拍调度节点处理。
+- **松判 vs 严判（工程顶层 `orderPolicy`）**：
+  - `"loose"`（默认，松判）：只做顺序约束结构校验，不要求唯一拓扑序，保留建模自由度；
+  - `"strict"`（严判）：工程顶层图与每个组件定义图分别按 constexpr 阶段、逐拍调度阶段做 Kahn 拓扑序唯一性检查；任何阶段出现 >1 个零入度候选节点都会报 `order-ambiguous` 错误（附候选节点），阻止校验 / 编译 / 运行。修复方法是补最少量 `orderEdges` 或调整依赖；**AI 不得擅自把用户工程的 `strict` 改成 `loose`**，确实无法在 v1 内消除歧义（例如跨组件边界）时报告原因由用户决定。
+  - 组件实例在父图中作为复合节点参与唯一性检查；组件内部图独立检查。松判与严判只影响校验严格程度，不改变引擎执行语义。
+- **自检命令**：
+
+  ```bash
+  npm run sim -- check order -p <工程.json> --json order.json --quiet
+  npm run sim -- check order -p <工程.json> --policy strict --json order.json --quiet
+  npm run sim -- check validate -p <工程.json> --json validate.json --quiet
+  ```
+
+  严判工程交付前必须让 `check order --policy strict` 与 `check validate` 均返回 0（`check validate` 会按工程 `orderPolicy` 把严判歧义计入 error）；`check autolayout --write` 会保留 `orderPolicy` 与 `orderEdges`。

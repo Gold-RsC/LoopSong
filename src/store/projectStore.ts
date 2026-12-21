@@ -19,6 +19,8 @@ import {
   type ComponentPort,
   type Connection,
   type FunctionModuleDefinition,
+  type OrderEdge,
+  type OrderPolicy,
   type Project,
 } from '../schema/project'
 import {
@@ -89,6 +91,7 @@ export interface ProjectState {
   project: Project
   selectedBlockIds: string[]
   selectedConnectionId: string | null
+  selectedOrderEdgeId: string | null
   pendingConnection: { blockId: string; port: string } | null
   past: Project[]
   future: Project[]
@@ -112,6 +115,9 @@ export interface ProjectState {
   selectBlocks: (ids: string[]) => void
   selectAllBlocks: () => void
   selectConnection: (id: string | null) => void
+  selectOrderEdge: (id: string | null) => void
+  addOrderEdge: (fromBlockId: string, toBlockId: string) => string | null
+  removeOrderEdges: (ids: string[]) => void
   startConnection: (blockId: string, port: string) => void
   cancelConnection: () => void
   beginEdit: () => void
@@ -122,6 +128,7 @@ export interface ProjectState {
   newProject: () => void
   setGlobal: (patch: Partial<Project['global']>) => void
   setFlatMode: (enabled: boolean) => void
+  setOrderPolicy: (policy: OrderPolicy) => void
   setMetaName: (name: string) => void
   markProjectSaved: (updatedAt: string) => void
   enterComponent: (componentId: string) => void
@@ -218,6 +225,7 @@ function ensureComponentDependencies(
 function currentGraph(state: Draft<ProjectState>): {
   blocks: Draft<BlockInstance>[]
   connections: Draft<Connection>[]
+  orderEdges?: Draft<OrderEdge>[]
 } {
   const componentId = state.editStack[state.editStack.length - 1]
   const component = componentId
@@ -229,6 +237,7 @@ function currentGraph(state: Draft<ProjectState>): {
 export interface CurrentGraph {
   blocks: BlockInstance[]
   connections: Connection[]
+  orderEdges: OrderEdge[]
   component: ComponentDefinition | null
 }
 
@@ -238,14 +247,25 @@ export function currentGraphOf(project: Project, editStack: string[]): CurrentGr
     ? project.components.find((candidate) => candidate.id === componentId)
     : undefined
   if (component) {
-    return { blocks: component.blocks, connections: component.connections, component }
+    return {
+      blocks: component.blocks,
+      connections: component.connections,
+      orderEdges: component.orderEdges ?? [],
+      component,
+    }
   }
-  return { blocks: project.blocks, connections: project.connections, component: null }
+  return {
+    blocks: project.blocks,
+    connections: project.connections,
+    orderEdges: project.orderEdges ?? [],
+    component: null,
+  }
 }
 
 interface GraphDraft {
   blocks: Draft<BlockInstance>[]
   connections: Draft<Connection>[]
+  orderEdges?: Draft<OrderEdge>[]
   component?: Draft<ComponentDefinition>
 }
 
@@ -291,6 +311,7 @@ function findBlock(state: Draft<ProjectState>, id: string): Draft<BlockInstance>
 interface GraphLike {
   blocks: BlockInstance[]
   connections: Connection[]
+  orderEdges?: OrderEdge[]
 }
 
 function allGraphs(project: Project): GraphLike[] {
@@ -302,6 +323,7 @@ export const useProjectStore = create<ProjectState>()(
     project: createEmptyProject(),
     selectedBlockIds: [],
     selectedConnectionId: null,
+    selectedOrderEdgeId: null,
     pendingConnection: null,
     past: [],
     future: [],
@@ -339,6 +361,7 @@ export const useProjectStore = create<ProjectState>()(
         graph.blocks.push(block)
         state.selectedBlockIds = [newId]
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
       })
       return id
     },
@@ -385,8 +408,28 @@ export const useProjectStore = create<ProjectState>()(
             to: { blockId: toBlock, port: connection.to.port },
           })
         }
+        const copiedOrderEdges: OrderEdge[] = []
+        for (const orderEdge of graph.orderEdges ?? []) {
+          const fromBlock = idMap.get(orderEdge.from)
+          const toBlock = idMap.get(orderEdge.to)
+          if (!fromBlock || !toBlock) {
+            continue
+          }
+          copiedOrderEdges.push({
+            id: createId('ord'),
+            from: fromBlock,
+            to: toBlock,
+          })
+        }
+        if (copiedOrderEdges.length > 0) {
+          if (!graph.orderEdges) {
+            graph.orderEdges = []
+          }
+          graph.orderEdges.push(...copiedOrderEdges)
+        }
         state.selectedBlockIds = newIds
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
       })
       return newIds
     },
@@ -423,6 +466,22 @@ export const useProjectStore = create<ProjectState>()(
           graph.connections = graph.connections.filter(
             (connection) => !removedConnectionIds.has(connection.id),
           )
+          const removedOrderEdgeIds = new Set(
+            (graph.orderEdges ?? [])
+              .filter((edge) => removing.has(edge.from) || removing.has(edge.to))
+              .map((edge) => edge.id),
+          )
+          if (graph.orderEdges) {
+            graph.orderEdges = graph.orderEdges.filter(
+              (edge) => !removing.has(edge.from) && !removing.has(edge.to),
+            )
+          }
+          if (state.selectedOrderEdgeId) {
+            const parsed = splitScopedId(state.selectedOrderEdgeId)
+            if (scopeKeyOf(parsed.scope) === key && removedOrderEdgeIds.has(parsed.localId)) {
+              state.selectedOrderEdgeId = null
+            }
+          }
           const matchesGroup = (scopedId: string): boolean => {
             const parsed = splitScopedId(scopedId)
             return scopeKeyOf(parsed.scope) === key && removing.has(parsed.localId)
@@ -658,6 +717,7 @@ export const useProjectStore = create<ProjectState>()(
             const parsed = splitScopedId(state.selectedConnectionId)
             if (scopeKeyOf(parsed.scope) === key && removing.has(parsed.localId)) {
               state.selectedConnectionId = null
+              state.selectedOrderEdgeId = null
             }
           }
         }
@@ -667,6 +727,7 @@ export const useProjectStore = create<ProjectState>()(
     selectBlock: (id, additive = false) => {
       set((state) => {
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
         if (!id) {
           state.selectedBlockIds = []
           return
@@ -684,6 +745,7 @@ export const useProjectStore = create<ProjectState>()(
     setBlockSelected: (id, selected) => {
       set((state) => {
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
         if (selected) {
           if (!state.selectedBlockIds.includes(id)) {
             state.selectedBlockIds.push(id)
@@ -699,6 +761,7 @@ export const useProjectStore = create<ProjectState>()(
         const existing = new Set(currentGraph(state).blocks.map((block) => block.id))
         state.selectedBlockIds = [...new Set(ids)].filter((id) => existing.has(id))
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
       })
     },
 
@@ -706,6 +769,7 @@ export const useProjectStore = create<ProjectState>()(
       set((state) => {
         state.selectedBlockIds = currentGraph(state).blocks.map((block) => block.id)
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
         state.pendingConnection = null
       })
     },
@@ -713,8 +777,86 @@ export const useProjectStore = create<ProjectState>()(
     selectConnection: (id) => {
       set((state) => {
         state.selectedConnectionId = id
+        state.selectedOrderEdgeId = null
         state.selectedBlockIds = []
         state.pendingConnection = null
+      })
+    },
+
+    selectOrderEdge: (id) => {
+      set((state) => {
+        state.selectedOrderEdgeId = id
+        state.selectedConnectionId = null
+        state.selectedBlockIds = []
+        state.pendingConnection = null
+      })
+    },
+
+    addOrderEdge: (fromBlockId, toBlockId) => {
+      let created: string | null = null
+      set((state) => {
+        const from = splitScopedId(fromBlockId)
+        const to = splitScopedId(toBlockId)
+        const fromScope = scopeKeyOf(from.scope)
+        const toScope = scopeKeyOf(to.scope)
+        if (fromScope !== toScope || from.localId === to.localId) {
+          return
+        }
+        const graph = resolveScopedGraphDraft(state, from.scope)
+        if (!graph) {
+          return
+        }
+        const existing = graph.orderEdges ?? []
+        if (
+          existing.some((edge) => edge.from === from.localId && edge.to === to.localId)
+        ) {
+          return
+        }
+        pushHistory(state)
+        const edgeId = createId('ord')
+        if (!graph.orderEdges) {
+          graph.orderEdges = []
+        }
+        graph.orderEdges.push({ id: edgeId, from: from.localId, to: to.localId })
+        created = fromScope ? `${fromScope}::${edgeId}` : edgeId
+        state.selectedOrderEdgeId = created
+        state.selectedConnectionId = null
+        state.selectedBlockIds = []
+        state.pendingConnection = null
+      })
+      return created
+    },
+
+    removeOrderEdges: (ids) => {
+      if (ids.length === 0) {
+        return
+      }
+      set((state) => {
+        pushHistory(state)
+        const groups = new Map<string, { scope: string[]; localIds: Set<string> }>()
+        for (const id of ids) {
+          const { scope, localId } = splitScopedId(id)
+          const key = scopeKeyOf(scope)
+          const group = groups.get(key) ?? { scope, localIds: new Set<string>() }
+          group.localIds.add(localId)
+          groups.set(key, group)
+        }
+        for (const [key, group] of groups) {
+          const graph = resolveScopedGraphDraft(state, group.scope)
+          if (!graph || !graph.orderEdges) {
+            continue
+          }
+          graph.orderEdges = graph.orderEdges.filter(
+            (edge) => !group.localIds.has(edge.id),
+          )
+          if (
+            state.selectedOrderEdgeId &&
+            scopeKeyOf(splitScopedId(state.selectedOrderEdgeId).scope) === key &&
+            group.localIds.has(splitScopedId(state.selectedOrderEdgeId).localId)
+          ) {
+            state.selectedOrderEdgeId = null
+          }
+        }
       })
     },
 
@@ -771,6 +913,7 @@ export const useProjectStore = create<ProjectState>()(
           !graph.connections.some((connection) => connection.id === state.selectedConnectionId)
         ) {
           state.selectedConnectionId = null
+          state.selectedOrderEdgeId = null
         }
         if (
           state.pendingConnection &&
@@ -802,6 +945,7 @@ export const useProjectStore = create<ProjectState>()(
           !graph.connections.some((connection) => connection.id === state.selectedConnectionId)
         ) {
           state.selectedConnectionId = null
+          state.selectedOrderEdgeId = null
         }
         if (
           state.pendingConnection &&
@@ -818,6 +962,7 @@ export const useProjectStore = create<ProjectState>()(
         state.project = hydrated
         state.selectedBlockIds = []
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
         state.pendingConnection = null
         state.past = []
         state.future = []
@@ -832,6 +977,7 @@ export const useProjectStore = create<ProjectState>()(
         state.project = createEmptyProject()
         state.selectedBlockIds = []
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
         state.pendingConnection = null
         state.past = []
         state.future = []
@@ -862,6 +1008,7 @@ export const useProjectStore = create<ProjectState>()(
         state.editStack.push(componentId)
         state.selectedBlockIds = []
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
         state.pendingConnection = null
         state.fitViewRequest += 1
       })
@@ -875,6 +1022,7 @@ export const useProjectStore = create<ProjectState>()(
         state.editStack.pop()
         state.selectedBlockIds = []
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
         state.pendingConnection = null
         state.fitViewRequest += 1
       })
@@ -885,6 +1033,7 @@ export const useProjectStore = create<ProjectState>()(
         state.editStack = []
         state.selectedBlockIds = []
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
         state.pendingConnection = null
         state.fitViewRequest += 1
       })
@@ -964,6 +1113,7 @@ export const useProjectStore = create<ProjectState>()(
         })
         state.selectedBlockIds = [newId]
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
         added = true
       })
       return added ? id : null
@@ -995,6 +1145,7 @@ export const useProjectStore = create<ProjectState>()(
         })
         state.selectedBlockIds = [newId]
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
         added = true
       })
       return added ? id : null
@@ -1051,6 +1202,7 @@ export const useProjectStore = create<ProjectState>()(
         })
         state.selectedBlockIds = [newId]
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
       })
       return id
     },
@@ -1094,6 +1246,7 @@ export const useProjectStore = create<ProjectState>()(
                 removedConnectionIds.has(selected.localId)
               ) {
                 state.selectedConnectionId = null
+                state.selectedOrderEdgeId = null
               }
             }
           }
@@ -1239,6 +1392,7 @@ export const useProjectStore = create<ProjectState>()(
         state.editStack.push(componentId)
         state.selectedBlockIds = []
         state.selectedConnectionId = null
+        state.selectedOrderEdgeId = null
         state.pendingConnection = null
         state.fitViewRequest += 1
       })
@@ -1305,6 +1459,11 @@ export const useProjectStore = create<ProjectState>()(
             selectedIds.has(connection.from.blockId) && selectedIds.has(connection.to.blockId),
         )
         .map((connection) => structuredClone(connection))
+      const internalOrderEdges = (graph.orderEdges ?? [])
+        .filter(
+          (edge) => selectedIds.has(edge.from) && selectedIds.has(edge.to),
+        )
+        .map((edge) => structuredClone(edge))
 
       const incoming = graph.connections.filter(
         (connection) =>
@@ -1387,6 +1546,7 @@ export const useProjectStore = create<ProjectState>()(
         params: [],
         blocks: internalBlocks,
         connections: internalConnections,
+        ...(internalOrderEdges.length > 0 ? { orderEdges: internalOrderEdges } : {}),
       }
       set((draft) => {
         pushHistory(draft)
@@ -1396,6 +1556,11 @@ export const useProjectStore = create<ProjectState>()(
           (connection) =>
             !selectedIds.has(connection.from.blockId) && !selectedIds.has(connection.to.blockId),
         )
+        if (parent.orderEdges) {
+          parent.orderEdges = parent.orderEdges.filter(
+            (edge) => !selectedIds.has(edge.from) && !selectedIds.has(edge.to),
+          )
+        }
         parent.blocks.push({
           id: instanceId,
           type: COMPONENT_BLOCK_TYPE,
@@ -1421,6 +1586,7 @@ export const useProjectStore = create<ProjectState>()(
         draft.editStack.push(componentId)
         draft.selectedBlockIds = []
         draft.selectedConnectionId = null
+        draft.selectedOrderEdgeId = null
         draft.pendingConnection = null
         draft.fitViewRequest += 1
       })
@@ -1692,6 +1858,13 @@ export const useProjectStore = create<ProjectState>()(
         } else {
           delete state.project.flatMode
         }
+      })
+    },
+
+    setOrderPolicy: (policy) => {
+      set((state) => {
+        pushHistory(state)
+        state.project.orderPolicy = policy
       })
     },
 

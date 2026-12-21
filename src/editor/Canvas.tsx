@@ -47,6 +47,12 @@ import {
   type FunctionModuleDefinition,
 } from '../schema/project'
 import { hasTriggerConnection } from '../schema/ports'
+import {
+  checkOrderEdgeCandidate,
+  ORDER_EDGE_UI_PREFIX,
+  ORDER_SOURCE_HANDLE,
+  ORDER_TARGET_HANDLE,
+} from '../schema/orderPolicy'
 import { wouldCreateTriggerCycle } from '../schema/triggerCycles'
 import { useEngineStore } from '../store/engineStore'
 import { resolveFrozenBlockIds } from '../lib/frozenBlocks'
@@ -56,6 +62,7 @@ import { useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
 import { useTutorialStore } from '../store/tutorialStore'
 import { useViewStore } from '../store/viewStore'
+import OrderEdge from './edges/OrderEdge'
 import RoutedEdge from './edges/RoutedEdge'
 import { buildRoutedEdges, type RoutingNode } from './edges/routing'
 import { detectFeedbackEdges, type FeedbackEdgeKind, type FeedbackInput } from './feedbackEdges'
@@ -72,7 +79,7 @@ import {
 import { usePlacementContext } from './placement'
 
 const nodeTypes = { block: BlockNode }
-const edgeTypes = { routed: RoutedEdge, flowDefault: RoutedEdge }
+const edgeTypes = { routed: RoutedEdge, flowDefault: RoutedEdge, order: OrderEdge }
 
 function formatDebugValue(value: number): string {
   if (!Number.isFinite(value)) {
@@ -253,6 +260,7 @@ interface EmbeddedNodeContext {
   rootTriggerConnectedIds: ReadonlySet<string>
   scopeStartNodeIds: ReadonlySet<string>
   showTriggerLayer: boolean
+  showOrderLayer: boolean
 }
 
 function isEmbeddedNodeFrozen(node: FlatEmbeddedNode, context: EmbeddedNodeContext): boolean {
@@ -277,6 +285,7 @@ function buildEmbeddedNodes(context: EmbeddedNodeContext): BlockFlowNode[] {
     rootTriggerConnectedIds,
     scopeStartNodeIds,
     showTriggerLayer,
+    showOrderLayer,
   } = context
   const selected = new Set(selectedBlockIds)
   return embedding.nodes.map((node) => {
@@ -301,6 +310,7 @@ function buildEmbeddedNodes(context: EmbeddedNodeContext): BlockFlowNode[] {
         feedbackInputs: feedbackInputsByBlock.get(node.id),
         frozen: isEmbeddedNodeFrozen(node, context),
         scopeColor: showScopeBar ? scope?.color : undefined,
+        showOrderLayer,
         ...(!isRoot && node.dragOffset && node.dragMin
           ? {
               drag: {
@@ -359,6 +369,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
   const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
   const selectedBlockIds = useProjectStore((state) => state.selectedBlockIds)
   const selectedConnectionId = useProjectStore((state) => state.selectedConnectionId)
+  const selectedOrderEdgeId = useProjectStore((state) => state.selectedOrderEdgeId)
   const pendingConnection = useProjectStore((state) => state.pendingConnection)
   const addBlock = useProjectStore((state) => state.addBlock)
   const addComponentInstance = useProjectStore((state) => state.addComponentInstance)
@@ -368,7 +379,10 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
   const updateBlockPosition = useProjectStore((state) => state.updateBlockPosition)
   const addConnection = useProjectStore((state) => state.addConnection)
+  const addOrderEdge = useProjectStore((state) => state.addOrderEdge)
   const removeConnections = useProjectStore((state) => state.removeConnections)
+  const removeOrderEdges = useProjectStore((state) => state.removeOrderEdges)
+  const selectOrderEdge = useProjectStore((state) => state.selectOrderEdge)
   const setBlockSelected = useProjectStore((state) => state.setBlockSelected)
   const selectBlocks = useProjectStore((state) => state.selectBlocks)
   const selectConnection = useProjectStore((state) => state.selectConnection)
@@ -388,9 +402,11 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
   const showDataLayer = useViewStore((state) => state.showDataLayer)
   const showBoolLayer = useViewStore((state) => state.showBoolLayer)
   const showTriggerLayer = useViewStore((state) => state.showTriggerLayer)
+  const showOrderLayer = useViewStore((state) => state.showOrderLayer)
   const toggleDataLayer = useViewStore((state) => state.toggleDataLayer)
   const toggleBoolLayer = useViewStore((state) => state.toggleBoolLayer)
   const toggleTriggerLayer = useViewStore((state) => state.toggleTriggerLayer)
+  const toggleOrderLayer = useViewStore((state) => state.toggleOrderLayer)
   const pushNotice = useUiStore((state) => state.pushNotice)
   const openTutorial = useTutorialStore((state) => state.openTutorial)
   const lightTheme = theme === 'light'
@@ -459,6 +475,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         rootGraph: {
           blocks: graph.blocks,
           connections: graph.connections,
+          orderEdges: graph.orderEdges ?? [],
           component: graph.component,
         },
       }),
@@ -467,6 +484,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       graph.blocks,
       graph.component,
       graph.connections,
+      graph.orderEdges,
       project.components,
       project.functionModules,
     ],
@@ -644,6 +662,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         rootTriggerConnectedIds,
         scopeStartNodeIds: scopeAnalysis.scopeStartNodeIds,
         showTriggerLayer,
+        showOrderLayer,
       }),
     [
       connectingSourceId,
@@ -656,6 +675,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       rootTriggerConnectedIds,
       scopeAnalysis,
       selectedBlockIds,
+      showOrderLayer,
       showTriggerLayer,
     ],
   )
@@ -697,6 +717,37 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
     return result
   }, [embedding.scopes, scopeMetaByPrefix, showBoolLayer, showDataLayer, showTriggerLayer])
 
+  useEffect(() => {
+    if (!showOrderLayer && selectedOrderEdgeId) {
+      selectOrderEdge(null)
+    }
+  }, [selectOrderEdge, selectedOrderEdgeId, showOrderLayer])
+
+  const visibleOrderEdges = useMemo(() => {
+    if (!showOrderLayer) {
+      return []
+    }
+    const result: Edge[] = []
+    for (const scope of embedding.scopes) {
+      for (const orderEdge of scope.graph.orderEdges) {
+        const scopedId = makeScopedId(scope.scopePrefix, orderEdge.id)
+        result.push({
+          id: `${ORDER_EDGE_UI_PREFIX}${scopedId}`,
+          type: 'order',
+          source: makeScopedId(scope.scopePrefix, orderEdge.from),
+          sourceHandle: ORDER_SOURCE_HANDLE,
+          target: makeScopedId(scope.scopePrefix, orderEdge.to),
+          targetHandle: ORDER_TARGET_HANDLE,
+          selected: selectedOrderEdgeId === scopedId,
+          className: 'flow-edge flow-edge-order',
+          markerEnd: 'url(#flow-order-arrow)',
+          data: { orderEdge: true, scopedId },
+        })
+      }
+    }
+    return result
+  }, [embedding.scopes, selectedOrderEdgeId, showOrderLayer])
+
   const edges = useMemo(() => {
     const built =
       edgeStyle === 'default'
@@ -713,7 +764,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
             scopedSignalKinds,
             scopedFeedbackConnectionIds,
           )
-    return built.map((edge) => {
+    const connectionEdges = built.map((edge) => {
       const signalKind = scopedSignalKinds.get(edge.id) ?? 'number'
       const markerEnd =
         signalKind === 'trigger'
@@ -732,6 +783,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         },
       }
     })
+    return [...connectionEdges, ...visibleOrderEdges]
   }, [
     edgeStyle,
     frozenEdgeTargetIds,
@@ -740,6 +792,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
     scopedSignalKinds,
     selectedConnectionId,
     visibleConnections,
+    visibleOrderEdges,
   ])
 
   // 作用域悬停高亮直接切换 DOM class，不重建 nodes / edges 数组，
@@ -844,23 +897,42 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
 
   const onEdgesChange: OnEdgesChange<Edge> = useCallback(
     (changeset) => {
-      const removed: string[] = []
+      const removedConnections: string[] = []
+      const removedOrderEdges: string[] = []
       for (const change of changeset.toArray()) {
+        const isOrderEdge = change.id.startsWith(ORDER_EDGE_UI_PREFIX)
+        const localId = isOrderEdge ? change.id.slice(ORDER_EDGE_UI_PREFIX.length) : change.id
         if (change.type === 'remove') {
-          removed.push(change.id)
+          if (isOrderEdge) {
+            removedOrderEdges.push(localId)
+          } else {
+            removedConnections.push(change.id)
+          }
         } else if (change.type === 'select') {
-          if (change.selected) {
+          if (isOrderEdge) {
+            if (change.selected) {
+              selectOrderEdge(localId)
+            } else if (useProjectStore.getState().selectedOrderEdgeId === localId) {
+              selectOrderEdge(null)
+            }
+          } else if (change.selected) {
             selectConnection(change.id)
           } else if (useProjectStore.getState().selectedConnectionId === change.id) {
             selectConnection(null)
           }
         }
       }
-      if (removed.length > 0) {
-        removeConnections(removed)
+      if (removedConnections.length > 0 || removedOrderEdges.length > 0) {
+        // 连接与顺序边使用不同的删除动作；批量时分别处理。
+        if (removedConnections.length > 0) {
+          removeConnections(removedConnections)
+        }
+        if (removedOrderEdges.length > 0) {
+          removeOrderEdges(removedOrderEdges)
+        }
       }
     },
-    [removeConnections, selectConnection],
+    [removeConnections, removeOrderEdges, selectConnection, selectOrderEdge],
   )
 
   const isValidConnection: IsValidConnection = useCallback((connection) => {
@@ -886,6 +958,29 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
     const target = targetResolved.block
     if (source.id === target.id) {
       return false
+    }
+    if (
+      connection.sourceHandle === ORDER_SOURCE_HANDLE ||
+      connection.targetHandle === ORDER_TARGET_HANDLE ||
+      connection.sourceHandle === ORDER_TARGET_HANDLE ||
+      connection.targetHandle === ORDER_SOURCE_HANDLE
+    ) {
+      if (
+        connection.sourceHandle !== ORDER_SOURCE_HANDLE ||
+        connection.targetHandle !== ORDER_TARGET_HANDLE
+      ) {
+        return false
+      }
+      return (
+        checkOrderEdgeCandidate(
+          current.blocks,
+          current.connections,
+          current.orderEdges ?? [],
+          state.project.components,
+          source.id,
+          target.id,
+        ) === null
+      )
     }
     const sourceDefinition = getDefinitionForBlock(
       source,
@@ -970,13 +1065,39 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       if (!isValidConnection(connection)) {
         return
       }
+      if (
+        connection.sourceHandle === ORDER_SOURCE_HANDLE &&
+        connection.targetHandle === ORDER_TARGET_HANDLE
+      ) {
+        const state = useProjectStore.getState()
+        const sourceResolved = resolveScopedBlock(state.project, state.editStack, connection.source)
+        const targetResolved = resolveScopedBlock(state.project, state.editStack, connection.target)
+        if (!sourceResolved || !targetResolved) {
+          return
+        }
+        const current = sourceResolved.graph
+        const error = checkOrderEdgeCandidate(
+          current.blocks,
+          current.connections,
+          current.orderEdges ?? [],
+          state.project.components,
+          sourceResolved.block.id,
+          targetResolved.block.id,
+        )
+        if (error) {
+          pushNotice(error, 'warning')
+          return
+        }
+        addOrderEdge(connection.source, connection.target)
+        return
+      }
       addConnection({
         id: createId('c'),
         from: { blockId: connection.source, port: connection.sourceHandle ?? 'y' },
         to: { blockId: connection.target, port: connection.targetHandle ?? 'u' },
       })
     },
-    [addConnection, isValidConnection],
+    [addConnection, addOrderEdge, isValidConnection, pushNotice],
   )
 
   const connectToNode = useCallback(
@@ -998,6 +1119,22 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       const target = targetResolved.block
       if (source.id === target.id) {
         return false
+      }
+      if (sourcePort === ORDER_SOURCE_HANDLE) {
+        const orderError = checkOrderEdgeCandidate(
+          current.blocks,
+          current.connections,
+          current.orderEdges ?? [],
+          state.project.components,
+          source.id,
+          target.id,
+        )
+        if (orderError) {
+          pushNotice(orderError, 'warning')
+          return false
+        }
+        addOrderEdge(sourceBlockId, targetId)
+        return true
       }
       const sourceDefinition = getDefinitionForBlock(
         source,
@@ -1063,7 +1200,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       })
       return true
     },
-    [addConnection, isValidConnection, pushNotice],
+    [addConnection, addOrderEdge, isValidConnection, pushNotice],
   )
 
   const handleConnectEnd = useCallback(
@@ -1178,6 +1315,8 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
       className={`canvas${showDataLayer ? '' : ' canvas-hide-data-layer'}${
         showBoolLayer ? '' : ' canvas-hide-bool-layer'
       }${showTriggerLayer ? '' : ' canvas-hide-trigger-layer'}${
+        showOrderLayer ? '' : ' canvas-hide-order-layer'
+      }${
         showTriggerLayer && !showDataLayer && !showBoolLayer ? ' canvas-trigger-only' : ''
       }`}
       aria-label="画布"
@@ -1220,6 +1359,17 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
           >
             <path d="M9 5 L2 1 L0 5 L2 9 Z" fill="var(--signal-number, #ffffff)" />
           </marker>
+          <marker
+            id="flow-order-arrow"
+            viewBox="0 0 10 10"
+            refX="8"
+            refY="5"
+            markerWidth="6"
+            markerHeight="6"
+            orient="auto-start-reverse"
+          >
+            <path d="M9 5 L2 1 L0 5 L2 9 Z" fill="#94a3b8" />
+          </marker>
         </defs>
       </svg>
       <ReactFlow<BlockFlowNode, Edge>
@@ -1231,7 +1381,13 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onConnectEnd={handleConnectEnd}
-        onEdgeClick={(_event, edge) => selectConnection(edge.id)}
+        onEdgeClick={(_event, edge) => {
+          if (edge.id.startsWith(ORDER_EDGE_UI_PREFIX)) {
+            selectOrderEdge(edge.id.slice(ORDER_EDGE_UI_PREFIX.length))
+          } else {
+            selectConnection(edge.id)
+          }
+        }}
         onNodeMouseEnter={(_event, node) => {
           if (showTriggerLayer && scopeAnalysis.scopeByNode.has(node.id)) {
             setHoveredScope({ kind: 'node', id: node.id })
@@ -1304,6 +1460,7 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
           cancelConnection()
           selectBlocks([])
           selectConnection(null)
+          selectOrderEdge(null)
         }}
         connectOnClick={false}
         onNodeDragStart={beginEdit}
@@ -1489,16 +1646,31 @@ function CanvasInner({ emptyActions }: { emptyActions?: CanvasEmptyActions }) {
             <span className="flow-layer-swatch flow-layer-swatch-trigger" aria-hidden="true" />
             触发流层
           </button>
+          <button
+            type="button"
+            className={`flow-layer-btn${showOrderLayer ? ' is-on' : ''}`}
+            aria-pressed={showOrderLayer}
+            title="顺序层：显示/隐藏顺序约束连线与顺序句柄；顺序约束只控制执行先后，不传数据、不触发、不传播冻结"
+            onClick={toggleOrderLayer}
+          >
+            <span className="flow-layer-swatch flow-layer-swatch-order" aria-hidden="true" />
+            顺序层
+          </button>
         </div>
         <span>
           {pendingConnection
-            ? '已选择起点：点击目标节点完成连线（Esc 取消）'
-            : selectedConnectionId
-              ? '连线已选中 · Delete 删除'
-              : '拖动端口或点击端口连线'}
+            ? pendingConnection.port === ORDER_SOURCE_HANDLE
+              ? '已选择顺序起点：点击目标节点创建顺序约束（Esc 取消）'
+              : '已选择起点：点击目标节点完成连线（Esc 取消）'
+            : selectedOrderEdgeId
+              ? '顺序约束已选中 · Delete 删除'
+              : selectedConnectionId
+                ? '连线已选中 · Delete 删除'
+                : '拖动端口或点击端口连线'}
         </span>
         <span>
-          元件 {graph.blocks.length} · 连线 {graph.connections.length}
+          元件 {graph.blocks.length} · 连线 {graph.connections.length} · 顺序{' '}
+          {graph.orderEdges?.length ?? 0}
         </span>
       </div>
       {functionEditorModule && (

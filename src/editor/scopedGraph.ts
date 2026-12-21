@@ -4,6 +4,7 @@ import type {
   ComponentDefinition,
   Connection,
   FunctionModuleDefinition,
+  OrderEdge,
   Project,
 } from '../schema/project'
 import { computeComponentFrameLayout, type ComponentFrameLayout } from '../layout/componentFrame'
@@ -11,6 +12,7 @@ import { computeComponentFrameLayout, type ComponentFrameLayout } from '../layou
 export interface ScopedGraph {
   blocks: BlockInstance[]
   connections: Connection[]
+  orderEdges: OrderEdge[]
   /** 当前图所属组件定义；顶层画布为 null。 */
   component: ComponentDefinition | null
 }
@@ -55,9 +57,19 @@ export function currentScopedGraphOf(project: Project, editStack: string[]): Sco
     ? project.components.find((candidate) => candidate.id === componentId)
     : undefined
   if (component) {
-    return { blocks: component.blocks, connections: component.connections, component }
+    return {
+      blocks: component.blocks,
+      connections: component.connections,
+      orderEdges: component.orderEdges ?? [],
+      component,
+    }
   }
-  return { blocks: project.blocks, connections: project.connections, component: null }
+  return {
+    blocks: project.blocks,
+    connections: project.connections,
+    orderEdges: project.orderEdges ?? [],
+    component: null,
+  }
 }
 
 function resolveGraphByScope(
@@ -77,7 +89,12 @@ function resolveGraphByScope(
     if (!component) {
       return undefined
     }
-    graph = { blocks: component.blocks, connections: component.connections, component }
+    graph = {
+      blocks: component.blocks,
+      connections: component.connections,
+      orderEdges: component.orderEdges ?? [],
+      component,
+    }
   }
   return graph
 }
@@ -102,7 +119,12 @@ function resolveComponentByInstanceChain(
       return undefined
     }
     params = getResolvedComponentParams(instance, component, params)
-    graph = { blocks: component.blocks, connections: component.connections, component }
+    graph = {
+      blocks: component.blocks,
+      connections: component.connections,
+      orderEdges: component.orderEdges ?? [],
+      component,
+    }
   }
   if (!component) {
     return undefined
@@ -160,6 +182,37 @@ export function resolveScopedConnection(
   }
   return {
     connection,
+    graph,
+    localId,
+    scopePrefix: scope.join('::'),
+    internal: scope.length > 0,
+  }
+}
+
+export interface ScopedOrderEdgeResolution {
+  orderEdge: OrderEdge
+  graph: ScopedGraph
+  localId: string
+  scopePrefix: string
+  internal: boolean
+}
+
+export function resolveScopedOrderEdge(
+  project: Project,
+  editStack: string[],
+  scopedId: string,
+): ScopedOrderEdgeResolution | undefined {
+  const { scope, localId } = parseScopedId(scopedId)
+  const graph = resolveGraphByScope(project, editStack, scope)
+  if (!graph) {
+    return undefined
+  }
+  const orderEdge = graph.orderEdges.find((candidate) => candidate.id === localId)
+  if (!orderEdge) {
+    return undefined
+  }
+  return {
+    orderEdge,
     graph,
     localId,
     scopePrefix: scope.join('::'),
@@ -261,6 +314,7 @@ export function buildFlatEmbedding(options: FlatEmbeddingOptions): FlatEmbedding
           childScope = {
             blocks: component.blocks,
             connections: component.connections,
+            orderEdges: component.orderEdges ?? [],
             component,
           }
           stack.push(component.id)

@@ -14,6 +14,7 @@ import { CliUsageError } from '../options/usage'
 import { emitEvaluationConfigError, runEvaluateMode } from './evaluate'
 import { runAuditLayout, runDescribeBlock, runDescribeFunction, runListFunctions } from './query'
 import { runAutoLayoutMode } from './autolayout'
+import { runOrderCheckMode } from './order'
 import { runPinCheckMode } from './pins'
 import { runSimulateMode } from './simulate'
 import { runSweepMode } from './sweep'
@@ -48,6 +49,9 @@ export async function runSimulationCli(argv: string[]): Promise<number> {
   }
   if (options.checkPins) {
     return runPinCheckMode(options)
+  }
+  if (options.checkOrder) {
+    return runOrderCheckMode(options)
   }
   if (options.autoLayout) {
     return runAutoLayoutMode(options)

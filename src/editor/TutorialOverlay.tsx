@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { TutorialLessonId } from '../examples/tutorialLessons'
+import { getOrderPolicy } from '../schema/project'
 import { useEngineStore } from '../store/engineStore'
 import { useLayoutStore } from '../store/layoutStore'
 import { useProjectStore } from '../store/projectStore'
@@ -36,6 +37,9 @@ interface TutorialSnapshot {
   probeValue: number | null
   hiddenLayerCount: number
   editDepth: number
+  hasOrderLessonEdge: boolean
+  orderLayerVisible: boolean
+  orderPolicy: string
 }
 
 interface TutorialTask {
@@ -188,6 +192,7 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
   const showDataLayer = useViewStore((state) => state.showDataLayer)
   const showBoolLayer = useViewStore((state) => state.showBoolLayer)
   const showTriggerLayer = useViewStore((state) => state.showTriggerLayer)
+  const showOrderLayer = useViewStore((state) => state.showOrderLayer)
 
   const conditionBlock = project.blocks.find((block) => block.id === 'condition')
   const rawCondition = conditionBlock?.params.value
@@ -214,6 +219,11 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
     hiddenLayerCount: [showDataLayer, showBoolLayer, showTriggerLayer].filter((visible) => !visible)
       .length,
     editDepth,
+    hasOrderLessonEdge: (project.orderEdges ?? []).some(
+      (edge) => edge.from === 'bump' && edge.to === 'peek',
+    ),
+    orderLayerVisible: showOrderLayer,
+    orderPolicy: getOrderPolicy(project),
   }
 
   const chapters: TutorialChapter[] = [
@@ -613,6 +623,7 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
           target: '.library-panel',
           ensure: 'library',
           libraryTab: 'functions',
+          nextLabel: '下一章：执行顺序与顺序层',
           body: (
             <>
               <p className="tutorial-lead">
@@ -624,13 +635,109 @@ export default function TutorialOverlay({ onLoadPractice, onLoadLesson }: Tutori
             </>
           ),
         },
+      ],
+    },
+    {
+      id: 'order',
+      label: '执行顺序与顺序层',
+      steps: [
+        {
+          id: 'order-layer',
+          title: '顺序层：独立于信号与触发的排序',
+          lesson: 'order',
+          target: '.flow-layer-controls',
+          body: (
+            <>
+              <p className="tutorial-lead">
+                「累加 · bump」和「读取 · peek」共享同一个函数实例 #shared，但两者没有数据连线或触发关系。
+                数据 / 触发依赖已经能确定先后时无需顺序连线；只有必须同 tick
+                先后、又没有因果关系的节点才需要补最少量顺序约束。
+              </p>
+              <p className="tutorial-lead">
+                画布底部新增「顺序层」：控制所有顺序连线与节点两侧灰色顺序句柄的显示 /
+                隐藏，不影响数据流层、bool 层、触发流层与仿真语义。
+              </p>
+            </>
+          ),
+          task: {
+            id: 'order-layer-hide',
+            label: '点底部「顺序层」按钮隐藏顺序约束（下一节前再点一次恢复显示）。',
+            isDone: (value) => !value.orderLayerVisible,
+          },
+        },
+        {
+          id: 'order-draw',
+          title: '拖出顺序连线：bump 先于 peek',
+          lesson: 'order',
+          target: '.flow-node[data-block-id="bump"]',
+          body: (
+            <>
+              <p className="tutorial-lead">
+                确认「顺序层」已重新开启：节点左右两侧会出现灰色小方柄。从「累加 ·
+                bump」右侧的顺序输出拖到「读取 · peek」左侧的顺序输入；也可以在选中节点后到右侧属性面板「执行顺序」添加。
+              </p>
+              <p className="tutorial-lead">
+                顺序连线只保证同一 tick 内先 bump 后 peek：不传数据、不占触发端口、不加入触发作用域，也不会因为上游冻结而连带冻结下游。需要门控冻结时仍用
+                __done → __trigger；只需纯排序时用顺序连线。
+              </p>
+            </>
+          ),
+          task: {
+            id: 'order-edge-created',
+            label: '在 bump 与 peek 之间添加顺序约束（顺序层需可见）。',
+            isDone: (value) => value.hasOrderLessonEdge,
+          },
+        },
+        {
+          id: 'order-debug',
+          title: '调试单步验证顺序',
+          lesson: 'order',
+          target: '.debug-step-btn',
+          body: (
+            <p className="tutorial-lead">
+              点「调试单步」两次（或点浮条「下一块」）：有顺序连线时先执行「累加 · bump」再执行「读取 ·
+              peek」，peek 同 tick 读到累加后的 1；没有顺序连线时 peek 会先执行并读到 0。
+            </p>
+          ),
+          task: {
+            id: 'order-debug-peek',
+            label: '用「调试单步」走到「读取 · peek」执行，看到它输出 1。',
+            isDone: (value) =>
+              value.debugStepActive && value.debugBlockId === 'peek' && value.debugOutputs?.y === 1,
+          },
+        },
+        {
+          id: 'order-strict',
+          title: '严判与松判：执行顺序确定性',
+          lesson: 'order',
+          target: '.toolbar-project',
+          body: (
+            <>
+              <p className="tutorial-lead">
+                点击顶部工程名打开「工程设置」，在「执行顺序判定」中切换：
+                松判（默认）不要求唯一执行顺序，保留建模自由度；严判要求有效依赖产生唯一拓扑序，存在并列可执行节点会报错并提示补最少量顺序连线。
+              </p>
+              <p className="tutorial-lead">
+                切到严判并应用后，本工程已补齐 bump → peek 顺序约束，因此严判通过。可以点击选中顺序连线后按
+                Delete 删除它，观察诊断中的「严判失败」歧义报错，再按 Ctrl+Z
+                撤销删除恢复连线，报错随之消失。
+              </p>
+            </>
+          ),
+          task: {
+            id: 'order-policy-strict',
+            label: '在工程设置中把执行顺序判定切换为「严判」并应用。',
+            isDone: (value) => value.orderPolicy === 'strict',
+          },
+        },
         {
           id: 'finish',
           title: '教程完成，开始搭建吧',
           body: (
             <>
               <p className="tutorial-lead">
-                五章完成。随时按 Ctrl+S 保存工程；可从「设置 → 新手教程」或空白画布重新打开本教程。
+                六章完成。随时按 Ctrl+S 保存工程；顺序连线与 orderPolicy 会随工程 JSON
+                一起保存 / 导入 / 导出。可从「设置 → 新手教程」或空白画布重新打开本教程。
               </p>
               <div className="tutorial-practice-card">
                 <div>

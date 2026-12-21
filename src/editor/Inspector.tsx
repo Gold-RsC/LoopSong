@@ -23,10 +23,17 @@ import {
   resolveFunctionCall,
 } from '../functions/functionCall'
 import type { ComponentParam } from '../schema/project'
+import { checkOrderEdgeCandidate, isOrderableBlockType } from '../schema/orderPolicy'
 import { updateEngineInputValues, updateEngineParams } from '../engine/client'
 import { useEngineStore } from '../store/engineStore'
 import { currentGraphOf, useProjectStore } from '../store/projectStore'
-import { makeScopedId, resolveScopedBlock, resolveScopedConnection } from './scopedGraph'
+import {
+  makeScopedId,
+  parseScopedId,
+  resolveScopedBlock,
+  resolveScopedConnection,
+  resolveScopedOrderEdge,
+} from './scopedGraph'
 import { useUiStore } from '../store/uiStore'
 
 interface NumberInputProps {
@@ -396,10 +403,12 @@ function InspectorHeader({ count, onCollapse }: { count?: ReactNode; onCollapse?
 export default function Inspector({ onCollapse }: InspectorProps) {
   const selectedBlockIds = useProjectStore((state) => state.selectedBlockIds)
   const selectedConnectionId = useProjectStore((state) => state.selectedConnectionId)
+  const selectedOrderEdgeId = useProjectStore((state) => state.selectedOrderEdgeId)
   const project = useProjectStore((state) => state.project)
   const editStack = useProjectStore((state) => state.editStack)
   const graph = useMemo(() => currentGraphOf(project, editStack), [editStack, project])
   const selectedBlockId = selectedBlockIds.length === 1 ? selectedBlockIds[0] : null
+  const [orderTargetId, setOrderTargetId] = useState('')
   const scopedBlock = useMemo(
     () => (selectedBlockId ? resolveScopedBlock(project, editStack, selectedBlockId) : undefined),
     [editStack, project, selectedBlockId],
@@ -410,6 +419,13 @@ export default function Inspector({ onCollapse }: InspectorProps) {
         ? resolveScopedConnection(project, editStack, selectedConnectionId)
         : undefined,
     [editStack, project, selectedConnectionId],
+  )
+  const scopedOrderEdge = useMemo(
+    () =>
+      selectedOrderEdgeId
+        ? resolveScopedOrderEdge(project, editStack, selectedOrderEdgeId)
+        : undefined,
+    [editStack, project, selectedOrderEdgeId],
   )
   const blocks = scopedBlock?.graph.blocks ?? graph.blocks
   const connections = scopedBlock?.graph.connections ?? graph.connections
@@ -427,6 +443,8 @@ export default function Inspector({ onCollapse }: InspectorProps) {
   const updateBlockConstexpr = useProjectStore((state) => state.updateBlockConstexpr)
   const removeBlocks = useProjectStore((state) => state.removeBlocks)
   const removeConnections = useProjectStore((state) => state.removeConnections)
+  const removeOrderEdges = useProjectStore((state) => state.removeOrderEdges)
+  const addOrderEdge = useProjectStore((state) => state.addOrderEdge)
   const beginEdit = useProjectStore((state) => state.beginEdit)
   const endEdit = useProjectStore((state) => state.endEdit)
   const createComponentFromSelection = useProjectStore(
@@ -444,6 +462,49 @@ export default function Inspector({ onCollapse }: InspectorProps) {
   const edgeTarget = connection
     ? edgeBlocks.find((candidate) => candidate.id === connection.to.blockId)
     : undefined
+
+  if (selectedBlockIds.length === 0 && selectedOrderEdgeId && scopedOrderEdge) {
+    const orderEdge = scopedOrderEdge.orderEdge
+    const orderGraph = scopedOrderEdge.graph
+    const orderSource = orderGraph.blocks.find((candidate) => candidate.id === orderEdge.from)
+    const orderTarget = orderGraph.blocks.find((candidate) => candidate.id === orderEdge.to)
+    return (
+      <aside className="panel inspector" aria-label="属性面板">
+        <InspectorHeader count="顺序" onCollapse={onCollapse} />
+        <div className="inspector-content">
+          <div className="inspector-meta">
+            <span className="cat-dot" style={{ background: '#94a3b8' }} aria-hidden="true" />
+            <span className="inspector-type">已选中顺序约束</span>
+            <span className="inspector-id" title={selectedOrderEdgeId}>
+              {selectedOrderEdgeId}
+            </span>
+          </div>
+
+          <div className="inspector-edge">
+            <span className="inspector-edge-node">{orderSource?.name ?? orderEdge.from}</span>
+            <span className="inspector-edge-arrow" aria-hidden="true">
+              →
+            </span>
+            <span className="inspector-edge-node">{orderTarget?.name ?? orderEdge.to}</span>
+          </div>
+          <p className="field-help">
+            顺序约束只影响同一 tick 内的调度先后，不传递数据、不占用触发端口、不改变触发作用域，也不会因为上游冻结而连带冻结下游。
+          </p>
+
+          <button
+            className="btn btn-danger inspector-delete"
+            type="button"
+            disabled={running}
+            onClick={() => removeOrderEdges([selectedOrderEdgeId])}
+          >
+            删除顺序约束
+          </button>
+          <p className="field-help">也可在选中顺序连线后按 Delete / Backspace 删除。</p>
+          {running && <p className="inspector-running">运行中不可修改拓扑，请先暂停。</p>}
+        </div>
+      </aside>
+    )
+  }
 
   if (selectedBlockIds.length === 0 && connection) {
     return (
@@ -634,6 +695,36 @@ export default function Inspector({ onCollapse }: InspectorProps) {
   const constexprCheck = constexprEditable
     ? checkConstexprMark(block.id, blocks, connections, project.components)
     : null
+  const nodeScopedId = selectedBlockId ?? block.id
+  const nodeScopePrefix = parseScopedId(nodeScopedId).scope.join('::')
+  const nodeOrderable = isOrderableBlockType(block.type)
+  const nodeOrderEdges = selectionGraph.orderEdges.filter(
+    (edge) => edge.from === block.id || edge.to === block.id,
+  )
+  const orderPredecessors = nodeOrderEdges.filter((edge) => edge.to === block.id)
+  const orderSuccessors = nodeOrderEdges.filter((edge) => edge.from === block.id)
+  const orderCandidates = nodeOrderable
+    ? selectionGraph.blocks.filter(
+        (candidate) =>
+          candidate.id !== block.id &&
+          isOrderableBlockType(candidate.type) &&
+          checkOrderEdgeCandidate(
+            selectionGraph.blocks,
+            selectionGraph.connections,
+            selectionGraph.orderEdges,
+            project.components,
+            block.id,
+            candidate.id,
+          ) === null,
+      )
+    : []
+  const orderTargetValue = orderCandidates.some((candidate) => candidate.id === orderTargetId)
+    ? orderTargetId
+    : ''
+  const orderBlockName = (id: string): string =>
+    selectionGraph.blocks.find((candidate) => candidate.id === id)?.name ?? id
+  const scopedOrderEdgeId = (localId: string): string =>
+    makeScopedId(nodeScopePrefix, localId)
 
   const functionCallInfo =
     block.type === FUNCTION_CALL_BLOCK_TYPE
@@ -1105,6 +1196,107 @@ export default function Inspector({ onCollapse }: InspectorProps) {
             </button>
           </section>
         )}
+
+        <section className="inspector-section-block inspector-order-section">
+          <h3>执行顺序</h3>
+          <p className="field-help">
+            顺序约束只影响同一 tick 内的调度先后，不传递数据、不占用触发端口、不传播冻结；已有数据 /
+            触发依赖能确定先后时无需添加，只对语义上必须先后但无因果关系的节点补最少量约束。
+          </p>
+          {!nodeOrderable && (
+            <p className="field-help">当前节点类型不支持作为顺序约束端点。</p>
+          )}
+          {nodeOrderable && (
+            <>
+              {nodeOrderEdges.length === 0 && (
+                <p className="field-help">当前节点没有顺序约束。</p>
+              )}
+              {orderPredecessors.length > 0 && (
+                <div className="inspector-order-list">
+                  {orderPredecessors.map((edge) => (
+                    <div className="inspector-order-item" key={edge.id}>
+                      <span>前驱：{orderBlockName(edge.from)}</span>
+                      <button
+                        className="btn btn-small"
+                        type="button"
+                        disabled={running}
+                        aria-label={`删除顺序约束 ${edge.from} → ${edge.to}`}
+                        onClick={() => removeOrderEdges([scopedOrderEdgeId(edge.id)])}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {orderSuccessors.length > 0 && (
+                <div className="inspector-order-list">
+                  {orderSuccessors.map((edge) => (
+                    <div className="inspector-order-item" key={edge.id}>
+                      <span>后继：{orderBlockName(edge.to)}</span>
+                      <button
+                        className="btn btn-small"
+                        type="button"
+                        disabled={running}
+                        aria-label={`删除顺序约束 ${edge.from} → ${edge.to}`}
+                        onClick={() => removeOrderEdges([scopedOrderEdgeId(edge.id)])}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <label className="field-row">
+                <span className="field-label">添加顺序约束</span>
+                <span className="field-control">
+                  <select
+                    aria-label="顺序约束目标"
+                    value={orderTargetValue}
+                    disabled={running || orderCandidates.length === 0}
+                    onChange={(event) => setOrderTargetId(event.target.value)}
+                  >
+                    <option value="">
+                      {orderCandidates.length === 0 ? '没有合法目标节点' : '选择目标节点…'}
+                    </option>
+                    {orderCandidates.map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        {candidate.name}（{candidate.id}）
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              </label>
+              <button
+                className="btn btn-small"
+                type="button"
+                disabled={running || !orderTargetValue}
+                onClick={() => {
+                  if (!orderTargetValue) {
+                    return
+                  }
+                  const targetScopedId = makeScopedId(nodeScopePrefix, orderTargetValue)
+                  const error = checkOrderEdgeCandidate(
+                    selectionGraph.blocks,
+                    selectionGraph.connections,
+                    selectionGraph.orderEdges,
+                    project.components,
+                    block.id,
+                    orderTargetValue,
+                  )
+                  if (error) {
+                    pushNotice(error, 'warning')
+                    return
+                  }
+                  addOrderEdge(nodeScopedId, targetScopedId)
+                  setOrderTargetId('')
+                }}
+              >
+                添加顺序约束
+              </button>
+            </>
+          )}
+        </section>
 
         <section className="inspector-section-block">
           <h3>说明</h3>

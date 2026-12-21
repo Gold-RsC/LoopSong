@@ -34,6 +34,9 @@ function applyCommand(command: ResolvedCommand | null, options: CliOptions): voi
     case 'check pins':
       options.checkPins = true
       break
+    case 'check order':
+      options.checkOrder = true
+      break
     case 'check layout':
       options.auditLayout = true
       break
@@ -76,6 +79,7 @@ export function parseArgs(argv: string[]): ParseArgsResult {
     inlineEvents: [],
     validate: false,
     checkPins: false,
+    checkOrder: false,
     strict: false,
     listFunctions: false,
     traceSignals: [],
@@ -199,6 +203,15 @@ export function parseArgs(argv: string[]): ParseArgsResult {
       case '--strict':
         options.strict = true
         break
+      case '--policy':
+      case '--order-policy': {
+        const value = next()
+        if (value !== 'auto' && value !== 'loose' && value !== 'strict') {
+          throw new CliUsageError('--policy 只能是 auto / loose / strict')
+        }
+        options.orderPolicyOverride = value === 'auto' ? undefined : value
+        break
+      }
       case '--sweep-top':
         options.sweepTop = parseIntArg(next(), '--sweep-top')
         break
@@ -257,8 +270,17 @@ export function parseArgs(argv: string[]): ParseArgsResult {
   if (options.autolayoutOut !== undefined && options.autolayoutWrite) {
     throw new CliUsageError('--out 与 --write 只能二选一')
   }
-  if (options.strict && !options.checkPins) {
-    throw new CliUsageError('--strict 只能与 check pins 一起使用')
+  if (options.strict && !options.checkPins && !options.checkOrder) {
+    throw new CliUsageError('--strict 只能与 check pins 或 check order 一起使用')
+  }
+  if (options.orderPolicyOverride !== undefined && !options.checkOrder) {
+    throw new CliUsageError('--policy / --order-policy 只能与 check order 一起使用')
+  }
+  if (options.checkOrder && options.strict) {
+    if (options.orderPolicyOverride === 'loose') {
+      throw new CliUsageError('--strict 与 --policy loose 不能同时使用')
+    }
+    options.orderPolicyOverride = 'strict'
   }
   const catalogQuery = Boolean(
     options.describeBlock || options.describeFunction || options.listFunctions,
@@ -327,10 +349,11 @@ export function parseArgs(argv: string[]): ParseArgsResult {
       options.auditLayout ||
       options.autoLayout ||
       options.validate ||
-      options.checkPins)
+      options.checkPins ||
+      options.checkOrder)
   ) {
     throw new CliUsageError(
-      '--events / --at-tick / --at-seconds 不能与 --list-signals / --audit-layout / --validate / check pins 同时使用',
+      '--events / --at-tick / --at-seconds 不能与 --list-signals / --audit-layout / --validate / check pins / check order 同时使用',
     )
   }
   return options

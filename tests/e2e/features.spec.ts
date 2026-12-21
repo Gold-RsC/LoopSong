@@ -1450,7 +1450,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(card).toContainText('欢迎使用 LoopSong')
   await expect(card.locator('.tutorial-progress')).toHaveText('1 / 6')
   const chapterTabs = card.locator('.tutorial-chapters')
-  await expect(chapterTabs.getByRole('button')).toHaveCount(5)
+  await expect(chapterTabs.getByRole('button')).toHaveCount(6)
   await expect(chapterTabs.getByRole('button', { name: '快速上手' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -1693,7 +1693,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await nextStep()
 
   // 第 5 章：函数对象与 getter（先讲对象式函数，再讲 getter）
-  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 4')
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 3')
   await expect(card.locator('.tutorial-chapter-current')).toContainText('函数对象与 getter')
   await expect(card).toContainText('对象式函数')
   await expect(page.locator('.library-panel .library-tab-active')).toHaveText('函数库')
@@ -1701,7 +1701,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(getterNode).toBeVisible()
 
   await nextStep()
-  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 4')
+  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 3')
   await expect(card).toContainText('getter：提取对象变量')
   const getterTask = card.locator('[data-testid="tutorial-task"]')
   await expect(getterTask).not.toHaveClass(/is-done/)
@@ -1716,12 +1716,131 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(getterNode.locator('.flow-port-output')).toHaveCount(3)
 
   await nextStep()
-  await expect(card.locator('.tutorial-progress')).toHaveText('3 / 4')
+  await expect(card.locator('.tutorial-progress')).toHaveText('3 / 3')
   await expect(card).toContainText('自定义函数对象')
   await expect(page.locator('.library-panel .library-tab-active')).toHaveText('函数库')
   await nextStep()
-  await expect(card.locator('.tutorial-progress')).toHaveText('4 / 4')
+
+  // 第 6 章：执行顺序与顺序层（顺序层开关、拖出顺序连线、调试单步、严判 / 松判）
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 5')
+  await expect(card.locator('.tutorial-chapter-current')).toContainText('执行顺序与顺序层')
+  await expect(card).toContainText('顺序层')
+  const bumpNode = page.locator('.flow-node[data-block-id="bump"]')
+  const peekNode = page.locator('.flow-node[data-block-id="peek"]')
+  await expect(bumpNode).toBeVisible()
+  await expect(peekNode).toBeVisible()
+  await expect(page.locator('.flow-edge-order')).toHaveCount(0)
+  const orderLayerButton = page
+    .locator('.flow-layer-controls')
+    .getByRole('button', { name: '顺序层', exact: true })
+  await expect(orderLayerButton).toHaveAttribute('aria-pressed', 'true')
+  await expect(bumpNode.locator('.flow-order-handle-out')).toHaveCount(1)
+  await expect(peekNode.locator('.flow-order-handle-in')).toHaveCount(1)
+  const orderLayerTask = card.locator('[data-testid="tutorial-task"]')
+  await expect(orderLayerTask).not.toHaveClass(/is-done/)
+  await orderLayerButton.click()
+  await expect(orderLayerButton).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.canvas')).toHaveClass(/canvas-hide-order-layer/)
+  await expect(orderLayerTask).toHaveClass(/is-done/)
+  await orderLayerButton.click()
+  await expect(orderLayerButton).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.canvas')).not.toHaveClass(/canvas-hide-order-layer/)
+
+  await nextStep()
+  await expect(card.locator('.tutorial-progress')).toHaveText('2 / 5')
+  await expect(card).toContainText('拖出顺序连线')
+  const orderDrawTask = card.locator('[data-testid="tutorial-task"]')
+  await expect(orderDrawTask).not.toHaveClass(/is-done/)
+  const orderSource = page.locator(
+    '.react-flow__handle.source[data-nodeid="bump"][data-handleid="__order_out"]',
+  )
+  const orderTarget = page.locator(
+    '.react-flow__handle.target[data-nodeid="peek"][data-handleid="__order_in"]',
+  )
+  await expect(orderSource).toBeVisible()
+  await expect(orderTarget).toBeVisible()
+  const orderSourceBox = await orderSource.boundingBox()
+  const orderTargetBox = await orderTarget.boundingBox()
+  if (!orderSourceBox || !orderTargetBox) {
+    throw new Error('未找到顺序手柄')
+  }
+  await page.mouse.move(
+    orderSourceBox.x + orderSourceBox.width / 2,
+    orderSourceBox.y + orderSourceBox.height / 2,
+  )
+  await page.mouse.down()
+  await page.mouse.move(
+    orderTargetBox.x + orderTargetBox.width / 2,
+    orderTargetBox.y + orderTargetBox.height / 2,
+    { steps: 12 },
+  )
+  await page.mouse.up()
+  await expect(page.locator('.flow-edge-order')).toHaveCount(1)
+  await expect(page.locator('.order-edge-label')).toHaveText('顺序')
+  await expect(orderDrawTask).toHaveClass(/is-done/)
+
+  await nextStep()
+  await expect(card.locator('.tutorial-progress')).toHaveText('3 / 5')
+  await expect(card).toContainText('调试单步验证顺序')
+  await page.waitForTimeout(350)
+  const orderDebugTask = card.locator('[data-testid="tutorial-task"]')
+  await expect(orderDebugTask).not.toHaveClass(/is-done/)
+  await debugButton.click()
+  await expect(debugBar).toBeVisible()
+  await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'bump')
+  await debugBar.getByRole('button', { name: '下一块' }).click()
+  await expect(page.locator('.flow-node-debug-current')).toHaveAttribute('data-block-id', 'peek')
+  await expect(debugBar).toContainText('读取 · peek')
+  await expect(orderDebugTask).toHaveClass(/is-done/)
+  await debugBar.getByRole('button', { name: '退出' }).click()
+
+  await nextStep()
+  await expect(card.locator('.tutorial-progress')).toHaveText('4 / 5')
+  await expect(card).toContainText('严判与松判')
+  const orderStrictTask = card.locator('[data-testid="tutorial-task"]')
+  await expect(orderStrictTask).not.toHaveClass(/is-done/)
+  await page.locator('.toolbar-project').click()
+  const settingsDialog = page.getByRole('dialog', { name: '工程设置' })
+  await expect(settingsDialog).toBeVisible()
+  await expect(settingsDialog.getByTestId('order-policy-loose')).toBeChecked()
+  await settingsDialog.getByTestId('order-policy-strict').check()
+  await settingsDialog.getByRole('button', { name: '应用', exact: true }).click()
+  await expect(settingsDialog).toBeHidden()
+  await expect(orderStrictTask).toHaveClass(/is-done/)
+
+  // 严判下删除顺序连线：诊断报并列可执行节点；撤销恢复连线后报错消失
+  const orderEdgeInteraction = page.locator('.react-flow__edge.flow-edge-order .react-flow__edge-interaction')
+  const orderEdgePoint = await orderEdgeInteraction.evaluate((element) => {
+    const path = element as unknown as SVGPathElement
+    const position = path.getPointAtLength(path.getTotalLength() / 2)
+    const matrix = path.getScreenCTM()
+    if (!matrix) {
+      return null
+    }
+    const screen = new DOMPoint(position.x, position.y).matrixTransform(matrix)
+    return { x: screen.x, y: screen.y }
+  })
+  if (!orderEdgePoint) {
+    throw new Error('无法定位顺序连线')
+  }
+  await page.mouse.click(orderEdgePoint.x, orderEdgePoint.y)
+  await expect(page.locator('.inspector-content')).toContainText('已选中顺序约束')
+  await page.keyboard.press('Delete')
+  await expect(page.locator('.flow-edge-order')).toHaveCount(0)
+  await expect(page.locator('.status-issues')).toContainText('错误 1')
+  await page.locator('.status-issues').click()
+  const diagnosticsDialog = page.getByRole('dialog', { name: '工程诊断' })
+  await expect(diagnosticsDialog).toContainText('严判失败')
+  await expect(diagnosticsDialog).toContainText('并列可执行节点')
+  await diagnosticsDialog.getByRole('button', { name: '关闭', exact: true }).last().click()
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.flow-edge-order')).toHaveCount(1)
+  await expect(page.locator('.status-issues')).toHaveCount(0)
+
+  await nextStep()
+  await expect(card.locator('.tutorial-progress')).toHaveText('5 / 5')
   await expect(card).toContainText('教程完成，开始搭建吧')
+  await expect(card).toContainText('六章完成')
   await card.getByRole('button', { name: '完成' }).click()
   await expect(card).toBeHidden()
 
@@ -1730,7 +1849,7 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await page.getByRole('menuitem', { name: '新手教程', exact: true }).click()
   await expect(card).toBeVisible()
   await expect(card.locator('.tutorial-progress')).toHaveText('1 / 6')
-  await expect(chapterTabs.getByRole('button')).toHaveCount(5)
+  await expect(chapterTabs.getByRole('button')).toHaveCount(6)
   await chapterTabs.getByRole('button', { name: '触发与作用域' }).click()
   await expect(card.locator('.tutorial-progress')).toHaveText('1 / 6')
   await expect(page.locator('.flow-node[data-block-id="condition"]')).toBeVisible()
@@ -1738,8 +1857,11 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   await expect(card.locator('.tutorial-progress')).toHaveText('1 / 3')
   await expect(page.locator('.flow-node[data-block-id="comp"]')).toBeVisible()
   await chapterTabs.getByRole('button', { name: '函数对象与 getter' }).click()
-  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 4')
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 3')
   await expect(page.locator('.flow-node[data-block-id="getter"]')).toBeVisible()
+  await chapterTabs.getByRole('button', { name: '执行顺序与顺序层' }).click()
+  await expect(card.locator('.tutorial-progress')).toHaveText('1 / 5')
+  await expect(page.locator('.flow-node[data-block-id="bump"]')).toBeVisible()
   await card.getByRole('button', { name: '收起教程面板' }).click()
   await expect(card).toHaveClass(/is-collapsed/)
   await expect(card.locator('.tutorial-body')).toHaveCount(0)
@@ -1751,9 +1873,10 @@ test('新手教程用真实画布解说、调试单步与章节练习', async ({
   const headingBox = await heading.boundingBox()
   const beforeDrag = await card.boundingBox()
   expect(headingBox).not.toBeNull()
+  const dragDeltaX = (beforeDrag?.x ?? 0) > 200 ? -120 : 120
   await page.mouse.move(headingBox!.x + 20, headingBox!.y + 10)
   await page.mouse.down()
-  await page.mouse.move(headingBox!.x - 120, headingBox!.y + 50, { steps: 6 })
+  await page.mouse.move(headingBox!.x + 20 + dragDeltaX, headingBox!.y + 50, { steps: 6 })
   await page.mouse.up()
   const afterDrag = await card.boundingBox()
   expect(Math.abs((afterDrag?.x ?? 0) - (beforeDrag?.x ?? 0))).toBeGreaterThan(60)

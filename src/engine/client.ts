@@ -60,12 +60,18 @@ function componentStructureKey(component: Project['components'][number]): unknow
       from: connection.from,
       to: connection.to,
     })),
+    orderEdges: (component.orderEdges ?? []).map((edge) => ({
+      id: edge.id,
+      from: edge.from,
+      to: edge.to,
+    })),
   }
 }
 
 function structureKey(project: Project): string {
   return JSON.stringify({
     global: project.global,
+    orderPolicy: project.orderPolicy ?? 'loose',
     blocks: project.blocks.map((block) => ({
       id: block.id,
       type: block.type,
@@ -77,6 +83,11 @@ function structureKey(project: Project): string {
       id: connection.id,
       from: connection.from,
       to: connection.to,
+    })),
+    orderEdges: (project.orderEdges ?? []).map((edge) => ({
+      id: edge.id,
+      from: edge.from,
+      to: edge.to,
     })),
     components: [...project.components]
       .sort((left, right) => left.id.localeCompare(right.id))

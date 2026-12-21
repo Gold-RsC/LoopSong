@@ -7,7 +7,7 @@ import type {
   Project,
 } from '../schema/project'
 
-export type TutorialLessonId = 'trigger' | 'signals' | 'feedback' | 'getter' | 'component'
+export type TutorialLessonId = 'trigger' | 'signals' | 'feedback' | 'getter' | 'component' | 'order'
 
 export const TUTORIAL_LESSON_LABELS: Record<TutorialLessonId, string> = {
   trigger: '触发传递与冻结',
@@ -15,6 +15,7 @@ export const TUTORIAL_LESSON_LABELS: Record<TutorialLessonId, string> = {
   feedback: '数据反馈回边',
   getter: '函数对象与 getter',
   component: '组件与嵌套',
+  order: '执行顺序与顺序层',
 }
 
 function block(
@@ -189,6 +190,72 @@ function componentLesson(): Project {
   )
 }
 
+function orderLesson(): Project {
+  const module: FunctionModuleDefinition = {
+    id: 'tutorial.counter',
+    name: '共享计数器',
+    description: 'bump 累加内部计数，peek 读取当前计数；同实例共享状态',
+    libraryId: 'local',
+    libraryName: '本地函数',
+    source: `function init() {
+  this.count = 0
+}
+
+function bump() {
+  this.count += 1
+  return { y: this.count }
+}
+
+function peek() {
+  return { y: this.count }
+}
+
+function get() {
+  return { count: this.count }
+}
+
+module.exports = { init, bump, peek, get }`,
+    params: [],
+    methods: [
+      {
+        name: 'bump',
+        label: '累加',
+        inputs: [],
+        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+      },
+      {
+        name: 'peek',
+        label: '读取',
+        inputs: [],
+        outputs: [{ id: 'y', label: 'y', kind: 'number' }],
+      },
+    ],
+    getter: {
+      name: 'get',
+      label: '读取状态',
+      fields: [{ id: 'count', label: '计数', kind: 'number' }],
+    },
+  }
+  return makeProject(
+    '教程演示：执行顺序与顺序层',
+    [
+      block('bump', 'functionCall', '累加 · bump', 280, 100, {
+        moduleId: module.id,
+        method: 'bump',
+        instanceId: 'shared',
+      }),
+      block('peek', 'functionCall', '读取 · peek', 280, 280, {
+        moduleId: module.id,
+        method: 'peek',
+        instanceId: 'shared',
+      }),
+      block('probe', 'probe', 'peek 读数', 620, 200, { decimals: 0 }),
+    ],
+    [link('c_peek_probe', ['peek', 'y'], ['probe', 'u'])],
+    { functionModules: [module] },
+  )
+}
+
 export function createTutorialLessonProject(lessonId: TutorialLessonId): Project {
   switch (lessonId) {
     case 'trigger':
@@ -201,5 +268,7 @@ export function createTutorialLessonProject(lessonId: TutorialLessonId): Project
       return getterLesson()
     case 'component':
       return componentLesson()
+    case 'order':
+      return orderLesson()
   }
 }

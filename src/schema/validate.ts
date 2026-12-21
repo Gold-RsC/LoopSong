@@ -22,6 +22,7 @@ import { checkConstexprMark } from '../engine/constexpr'
 import { validateFunctionSource } from './functionSource'
 import { isSystemPortId } from './ports'
 import { findTriggerDependencyCycles } from './triggerCycles'
+import { validateOrderEdges } from './orderPolicy'
 import type {
   BlockInstance,
   ComponentDefinition,
@@ -37,7 +38,10 @@ export interface ValidationIssue {
   severity: IssueSeverity
   message: string
   blockId?: string
+  blockIds?: string[]
   connectionId?: string
+  /** 结构化校验错误代码（顺序判定等）。 */
+  code?: string
   /** 运行时错误会带上该标记，诊断面板据此避免重复拼接元件名。 */
   source?: 'compile' | 'runtime'
 }
@@ -939,6 +943,7 @@ export function validateProject(project: Project): ValidationIssue[] {
     functionModules: project.functionModules ?? [],
   })
   validateConstexprMarks(project.blocks, project.connections, project.components, issues)
+  validateOrderEdges(project, issues)
 
   return issues
 }

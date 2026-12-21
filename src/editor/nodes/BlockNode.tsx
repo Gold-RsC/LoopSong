@@ -22,6 +22,11 @@ import { useEngineStore } from '../../store/engineStore'
 import { useProjectStore } from '../../store/projectStore'
 import { computeComponentFrameLayout } from '../../layout/componentFrame'
 import { isFlatModeEnabled } from '../../schema/project'
+import {
+  isOrderableBlockType,
+  ORDER_SOURCE_HANDLE,
+  ORDER_TARGET_HANDLE,
+} from '../../schema/orderPolicy'
 import type { FeedbackInput } from '../feedbackEdges'
 import { resolveScopedBlock } from '../scopedGraph'
 import ComponentFlatView from './ComponentFlatView'
@@ -33,6 +38,7 @@ export type BlockFlowNode = Node<
     feedbackInputs?: FeedbackInput[]
     frozen?: boolean
     scopeColor?: string
+    showOrderLayer?: boolean
     drag?: { offsetX: number; offsetY: number; minX: number; minY: number }
   },
   'block'
@@ -648,6 +654,32 @@ export default function BlockNode({ id, selected, data }: NodeProps<BlockFlowNod
               })}
             </div>
           )}
+        </>
+      )}
+      {data.showOrderLayer && isOrderableBlockType(block.type) && (
+        <>
+          <Handle
+            className="flow-order-handle flow-order-handle-in"
+            type="target"
+            position={Position.Left}
+            id={ORDER_TARGET_HANDLE}
+            isConnectable
+            title="顺序输入：只控制执行先后，不传数据、不触发"
+          />
+          <Handle
+            className="flow-order-handle flow-order-handle-out"
+            type="source"
+            position={Position.Right}
+            id={ORDER_SOURCE_HANDLE}
+            isConnectable
+            title="顺序输出：拖到另一节点的顺序输入，只控制执行先后，不传数据、不触发"
+            onClick={(event) => {
+              event.stopPropagation()
+              if (!running) {
+                startConnection(id, ORDER_SOURCE_HANDLE)
+              }
+            }}
+          />
         </>
       )}
     </div>

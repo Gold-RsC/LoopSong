@@ -14,8 +14,8 @@
 [![CI](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml/badge.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ecf8e.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Gold-RsC/LoopSong?color=4ea8ff)](package.json)
-[![Tests](https://img.shields.io/badge/unit%20tests-480%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
-[![E2E](https://img.shields.io/badge/e2e-73%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/unit%20tests-501%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
+[![E2E](https://img.shields.io/badge/e2e-81%20passed-3ecf8e.svg)](https://github.com/Gold-RsC/LoopSong/actions/workflows/ci.yml)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg?logo=typescript&logoColor=white)](package.json)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff.svg?logo=vite&logoColor=white)](package.json)
@@ -38,6 +38,7 @@ LoopSong 是一个**纯浏览器运行**的控制系统建模、仿真与调参�
 - **高速仿真**：仿真在 Web Worker 中运行，界面保持流畅；运行中修改参数立即生效，不会重置进度。
 - **波形观测**：8 通道示波器支持触发、缩放、游标测量、THD / FFT 分析与 CSV / PNG 导出；数显笔可直接查看单点读数与统计。
 - **触发与调试**：支持触发作用域与按拍执行；「调试单步」可按拓扑顺序逐块查看当前 tick 的执行与输出。
+- **执行顺序**：用独立顺序层绘制纯排序的 order 连线（不传数据、不触发、不传播冻结，只对必要节点补最少量约束），工程设置支持松判（默认）/ 严判（要求唯一拓扑序）两种执行顺序判定；命令行 `check order` 可检查顺序约束与严判歧义。
 - **组件与函数复用**：任意子图可封装为可嵌套组件；内置函数对象库，也支持编写自定义函数对象与 getter。
 - **信号与反馈**：自动区分数值、布尔与触发信号；数据反馈回边自动延迟一拍，画布上清晰标出。
 - **工程与恢复**：自动草稿、最近工程、文件覆盖保存、外部修改冲突提醒；内置示例工程与新手教程。
@@ -73,12 +74,13 @@ npm run sim -- eval evaluate -p project.json --json eval.json
 npm run sim -- eval sweep -p project.json --sweep pi.kp=1..5:0.5 --json sweep.json
 npm run sim -- sim run -p project.json -n 40000 --at-tick 4000:load.current=5 --json result.json
 npm run sim -- check autolayout -p project.json --write
+npm run sim -- check order -p project.json --policy strict --json order.json --quiet
 npm run sim -- --help
 ```
 
 ## 文档
 
-- [用户教程](docs/tutorial.md)：从第一个控制回路到仿真、示波器、组件、函数、触发作用域与文件管理的完整上手说明
+- [用户教程](docs/tutorial.md)：从第一个控制回路到仿真、示波器、组件、函数、触发作用域、执行顺序与严判 / 松判、文件管理的完整上手说明
 - [LoopSong 工程 Skill](docs/skills/loopsong-project/SKILL.md)：自包含的 AI 工程生成与协作调试 Skill，可整体复制到其他项目使用；规范按主题拆分在 `references/`（工程格式 / 元件 / 组件 / 函数 / 仿真搭建 / 命令行模块 / testbench 与指标 / 事件 / 校验 / 调试 / 维护 / 调参），`examples/` 提供可运行示例工程与预期输出
 - [CHANGELOG.md](CHANGELOG.md)：版本更新记录
 - [LICENSE](LICENSE)：MIT License

@@ -38,6 +38,32 @@ describe('新手教程练习工程与演示工程', () => {
     }
   })
 
+  it('顺序层教程工程：默认可出现读取先于累加，添加顺序约束后同 tick 先累加再读取', () => {
+    const lesson = hydrateBuiltinProject(
+      decodeProject(JSON.stringify(createTutorialLessonProject('order'))),
+    )
+    expect(validateProject(lesson).filter((issue) => issue.severity === 'error')).toEqual([])
+    const plain = compileProject(lesson)
+    expect(plain.simulation).not.toBeNull()
+    expect(plain.simulation?.debugStep()?.blockId).toBe('peek')
+    plain.simulation?.advance(1)
+    const peekPlain = plain.simulation?.blocks.find((block) => block.id === 'peek')
+    expect(peekPlain?.outputValues[0]).toBe(0)
+
+    const ordered = {
+      ...lesson,
+      orderPolicy: 'strict' as const,
+      orderEdges: [{ id: 'ord_bump_peek', from: 'bump', to: 'peek' }],
+    }
+    expect(validateProject(ordered).filter((issue) => issue.severity === 'error')).toEqual([])
+    const compiled = compileProject(ordered)
+    expect(compiled.simulation).not.toBeNull()
+    expect(compiled.simulation?.debugStep()?.blockId).toBe('bump')
+    expect(compiled.simulation?.debugStep()?.blockId).toBe('peek')
+    const peekOrdered = compiled.simulation?.blocks.find((block) => block.id === 'peek')
+    expect(peekOrdered?.outputValues[0]).toBe(1)
+  })
+
   it('教程状态支持打开、步骤切换、任务勾选与关闭', () => {
     const store = useTutorialStore.getState()
     store.openTutorial()

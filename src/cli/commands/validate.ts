@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { hydrateBuiltinProject } from '../../components/hydrate'
 import { compileProject } from '../../engine/compile'
 import { auditProjectLayout } from '../../layout/audit'
+import { auditProjectOrder } from '../../schema/orderPolicy'
 import { decodeProject, ProjectFormatError, type Project } from '../../schema/project'
 import { emitQueryResult } from '../io/files'
 import type { CliOptions } from '../options/types'
@@ -40,6 +41,7 @@ export function runValidateMode(options: CliOptions): number {
   }
 
   const { simulation, issues } = compileProject(project)
+  const orderResult = auditProjectOrder(project)
   const errorIssues = issues.filter((issue) => issue.severity === 'error')
   const compileOk = simulation !== null && errorIssues.length === 0
   let layout: { ok: boolean; issues: unknown[] } | undefined
@@ -62,6 +64,11 @@ export function runValidateMode(options: CliOptions): number {
       issues,
     },
     ...(layout ? { layout } : {}),
+    order: {
+      policy: orderResult.policy,
+      ok: orderResult.ok,
+      issues: orderResult.issues,
+    },
     signals: Object.keys(project.signals ?? {}).length,
     testbench: project.testbench ? true : false,
   }

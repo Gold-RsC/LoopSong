@@ -736,7 +736,10 @@ export default function App() {
         }
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
         if (!running) {
-          if (store.selectedConnectionId) {
+          if (store.selectedOrderEdgeId) {
+            event.preventDefault()
+            store.removeOrderEdges([store.selectedOrderEdgeId])
+          } else if (store.selectedConnectionId) {
             event.preventDefault()
             store.removeConnections([store.selectedConnectionId])
           } else if (store.selectedBlockIds.length > 0) {
@@ -757,6 +760,7 @@ export default function App() {
         store.cancelConnection()
         store.selectBlocks([])
         store.selectConnection(null)
+        store.selectOrderEdge(null)
         setAboutOpen(false)
         setSettingsOpen(false)
         setSystemSettingsOpen(false)

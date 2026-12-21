@@ -18,7 +18,8 @@ npm run sim -- help [模块 [子命令]]        # 同上
 |         | `trace`      | 运行工程并导出结构化诊断 trace                      | [`sim.md`](sim.md)     |
 | `eval`  | `evaluate`   | 按 testbench 评估指标                               | [`eval.md`](eval.md)   |
 |         | `sweep`      | 参数扫描（有 testbench 时按评估结果排序）           | [`eval.md`](eval.md)   |
-| `check` | `validate`   | 校验工程格式 / 语义 / 编译（可加 `--audit-layout`） | [`check.md`](check.md) |
+| `check` | `validate`   | 校验工程格式 / 语义 / 编译与执行顺序判定（可加 `--audit-layout`） | [`check.md`](check.md) |
+|         | `order`      | 检查顺序连线与严判 / 松判执行顺序确定性（`--policy`） | [`check.md`](check.md) |
 |         | `pins`       | 检查未连接输入 / 未使用输出等空引脚                 | [`check.md`](check.md) |
 |         | `layout`     | 仅做布局审计                                        | [`check.md`](check.md) |
 |         | `autolayout` | 自动布局节点并写出工程（`--out` / `--write`）       | [`check.md`](check.md) |
@@ -43,6 +44,7 @@ npm run sim -- eval sweep -p project.json --sweep pi.kp=1..5:0.5 --sweep pi.ki=2
 
 # 校验 / 布局 / 查询
 npm run sim -- check validate -p project.json --audit-layout --json validate.json --quiet
+npm run sim -- check order -p project.json --policy strict --json order.json --quiet
 npm run sim -- check pins -p project.json --json pins.json --quiet
 npm run sim -- check layout -p project.json --quiet
 npm run sim -- check autolayout -p project.json --write --quiet
@@ -60,6 +62,7 @@ npm run sim -- query block gain --json gain.json --quiet
 | `--set <path=值>`      | 覆盖参数，可重复；值按 JSON 解析，路径见 [`overrides.md`](overrides.md)           |
 | `--json <文件>`        | 导出结果 JSON（运行时结果 / 评估 / 扫描 / 校验 / 查询）                           |
 | `--quiet`              | 只输出错误与最终文件信息；查询 / 摘要无 `--json` 时把 JSON 打印到标准输出         |
+| `--policy <模式>`      | 仅 `check order`：`auto`（默认，跟随工程 `orderPolicy`）/ `loose` / `strict` 覆盖判定模式；`--strict` 为 `--policy strict` 简写，也可用于 `check pins` |
 | `--help, -h`           | 查看帮助；可放在模块或子命令后查看对应帮助                                        |
 
 行为约定：
@@ -74,7 +77,7 @@ npm run sim -- query block gain --json gain.json --quiet
 
 | 返回码 | 含义                                                                                                                                               |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`    | 成功 / 评估通过 / 校验通过 / 空引脚检查通过（无错误或仅提醒且未启用 `--strict`）/ 布局通过 / 扫描至少一个候选成功                                  |
-| `1`    | 指标未达标、`--fail-on-regression` 触发、编译或运行错误、校验失败、空引脚检查失败（必需输入缺失或 `--strict`）、布局失败、扫描无候选成功、查询失败 |
+| `0`    | 成功 / 评估通过 / 校验通过 / 顺序检查通过 / 空引脚检查通过（无错误或仅提醒且未启用 `--strict`）/ 布局通过 / 扫描至少一个候选成功                                  |
+| `1`    | 指标未达标、`--fail-on-regression` 触发、编译或运行错误、校验失败、顺序检查失败（结构错误或严判歧义）、空引脚检查失败（必需输入缺失或 `--strict`）、布局失败、扫描无候选成功、查询失败 |
 | `2`    | 用法或配置错误（参数解析、覆盖路径、工程格式、testbench / 事件文件、事件配置）                                                                     |
 | `3`    | `eval evaluate` 运行错误（`failureKind: "runtime"`）                                                                                               |
