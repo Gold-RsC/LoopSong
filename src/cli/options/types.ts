@@ -32,6 +32,9 @@ export interface CliOptions {
   inlineEvents: SimulationEvent[]
   eventsPath?: string
   validate: boolean
+  checkPins: boolean
+  /** 仅 check pins：存在任何空引脚（含提醒）即返回失败。 */
+  strict: boolean
   listFunctions: boolean
   describeBlock?: string
   describeFunction?: string

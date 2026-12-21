@@ -31,6 +31,9 @@ function applyCommand(command: ResolvedCommand | null, options: CliOptions): voi
     case 'check validate':
       options.validate = true
       break
+    case 'check pins':
+      options.checkPins = true
+      break
     case 'check layout':
       options.auditLayout = true
       break
@@ -72,6 +75,8 @@ export function parseArgs(argv: string[]): ParseArgsResult {
     sweepAssignments: [],
     inlineEvents: [],
     validate: false,
+    checkPins: false,
+    strict: false,
     listFunctions: false,
     traceSignals: [],
     failOnRegression: false,
@@ -191,6 +196,9 @@ export function parseArgs(argv: string[]): ParseArgsResult {
       case '--quiet':
         options.quiet = true
         break
+      case '--strict':
+        options.strict = true
+        break
       case '--sweep-top':
         options.sweepTop = parseIntArg(next(), '--sweep-top')
         break
@@ -248,6 +256,9 @@ export function parseArgs(argv: string[]): ParseArgsResult {
   }
   if (options.autolayoutOut !== undefined && options.autolayoutWrite) {
     throw new CliUsageError('--out 与 --write 只能二选一')
+  }
+  if (options.strict && !options.checkPins) {
+    throw new CliUsageError('--strict 只能与 check pins 一起使用')
   }
   const catalogQuery = Boolean(
     options.describeBlock || options.describeFunction || options.listFunctions,
@@ -312,10 +323,14 @@ export function parseArgs(argv: string[]): ParseArgsResult {
   }
   if (
     (options.eventsPath || options.inlineEvents.length > 0) &&
-    (options.listSignals || options.auditLayout || options.autoLayout || options.validate)
+    (options.listSignals ||
+      options.auditLayout ||
+      options.autoLayout ||
+      options.validate ||
+      options.checkPins)
   ) {
     throw new CliUsageError(
-      '--events / --at-tick / --at-seconds 不能与 --list-signals / --audit-layout / --validate 同时使用',
+      '--events / --at-tick / --at-seconds 不能与 --list-signals / --audit-layout / --validate / check pins 同时使用',
     )
   }
   return options

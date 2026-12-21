@@ -1,6 +1,12 @@
 /** 参数层：按模块 / 子命令选择帮助文本。 */
 import { CliUsageError } from '../usage'
-import { CHECK_AUTOLAYOUT_HELP, CHECK_HELP, CHECK_LAYOUT_HELP, CHECK_VALIDATE_HELP } from './check'
+import {
+  CHECK_AUTOLAYOUT_HELP,
+  CHECK_HELP,
+  CHECK_LAYOUT_HELP,
+  CHECK_PINS_HELP,
+  CHECK_VALIDATE_HELP,
+} from './check'
 import { EVAL_EVALUATE_HELP, EVAL_HELP, EVAL_SWEEP_HELP } from './eval'
 import { OVERVIEW_HELP } from './overview'
 import {
@@ -23,6 +29,7 @@ const HELP_BY_TOPIC: Record<string, string> = {
   'eval sweep': EVAL_SWEEP_HELP,
   check: CHECK_HELP,
   'check validate': CHECK_VALIDATE_HELP,
+  'check pins': CHECK_PINS_HELP,
   'check layout': CHECK_LAYOUT_HELP,
   'check autolayout': CHECK_AUTOLAYOUT_HELP,
   query: QUERY_HELP,

@@ -3,11 +3,13 @@ export const CHECK_HELP = `check — 校验与布局
 
 用法：
   npm run sim -- check validate [选项]  校验工程格式 / 语义 / 编译（可加 --audit-layout）
+  npm run sim -- check pins [选项]      检查未连接输入 / 未使用输出等空引脚
   npm run sim -- check layout [选项]    仅做布局审计
   npm run sim -- check autolayout [选项] 自动布局节点并写出工程
 
 查看子命令选项：
   npm run sim -- check validate --help
+  npm run sim -- check pins --help
   npm run sim -- check layout --help
   npm run sim -- check autolayout --help
 `
@@ -30,6 +32,34 @@ signals, testbench }。返回码：0 无错误，1 有错误。
 示例：
   npm run sim -- check validate -p proj.json --json validate.json --quiet
   npm run sim -- check validate -p proj.json --audit-layout --json validate.json --quiet
+`
+
+export const CHECK_PINS_HELP = `check pins — 空引脚检查
+
+用法：
+  npm run sim -- check pins -p <工程.json> [选项]
+
+检查工程顶层与自定义组件定义内部的空引脚（不检查内置组件内部图）：
+  - 必需输入未连接且没有 inputValues 设定值 → 错误（返回码 1）
+  - 可选输入未连接、输出未连接（未使用）→ 提醒（默认不影响返回码）
+  - 跳过系统端口 __trigger / __done、组件外部接口自动端口与示波器可选通道
+  - 已通过 inputValues 设定常数的未接线输入不视为空引脚
+
+选项：
+  --project, -p <文件>    工程 JSON 路径
+  --set <path=值>         覆盖参数，可重复
+  --json <文件>           写出空引脚检查结果 JSON
+  --strict                存在任何空引脚（含提醒）即视为不通过（返回码 1）
+  --quiet                 无 --json 时输出 JSON；有 --json 时不打印文件路径
+
+输出：{ project, name, ok, strict, summary: { total, errors, warnings, unconnectedInputs,
+unconnectedOutputs }, pins: [{ scopeKind, componentId?, scope, blockId, blockName, blockType,
+direction, portId, portLabel, portKind, optional?, reason, severity, message }] }。
+返回码：0 无必需输入缺失（或仅提醒且未启用 --strict），1 存在错误（或 --strict 下存在任何空引脚）。
+
+示例：
+  npm run sim -- check pins -p proj.json --json pins.json --quiet
+  npm run sim -- check pins -p proj.json --strict --quiet
 `
 
 export const CHECK_AUTOLAYOUT_HELP = `check autolayout — 自动布局并写出工程

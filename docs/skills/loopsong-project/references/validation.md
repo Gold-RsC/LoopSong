@@ -90,6 +90,7 @@
 - [ ] 文件可被 JSON 解析，没有注释、尾逗号、NaN、Infinity。
 - [ ] 自定义函数对象源码通过静态校验：语法、`module.exports` 导出、`init` / 方法参数数量与 getter 字段一致（详见 `functions.md` §7.2）。
 - [ ] 每个块的 `position` 明确；生成 / 修改后已执行 `npm run sim -- check autolayout -p <工程.json> --write --quiet` 自动布局（或按自动布局规则排布），节点不重叠、间距合理，组件输入接口在左、输出接口在右。
+- [ ] 修改已有工程后已用 `npm run sim -- check pins -p <工程.json> --json pins.json --quiet`（或人工）检查空引脚：没有未处理的必需输入缺失；残留的可选输入未连接 / 未使用输出已连接、清理或在交付说明中说明是刻意保留。
 - [ ] 已用 `npm run sim -- check layout -p <工程.json> --quiet` 通过布局检查。
 - [ ] 已用 `npm run sim -- sim run -p <工程.json> -n <本次运行的 tick 数> --quiet` 或浏览器导入验证过编译与运行。
 
@@ -107,6 +108,7 @@ bool / trigger 输入的设定值只能是 0 或 1；组件接口端口按需声
 触发作用域：未接 __trigger 的节点处于根作用域且没有 __done；接入 __trigger 后获得 __done，用 __done → 下游.__trigger 延续作用域，不允许多个来源汇合、不允许触发回边成环；跨作用域条件用 bool 标志 + 逻辑运算 + triggerOut 解耦；触发转数值用 triggerToData；
 数据 / bool 反馈环直接连线即可，不要为了“断开反馈环”添加 unitDelay；触发边不可成环；只有算法明确需要一拍延迟或历史状态时才使用 unitDelay；
 可读性与解耦：充分利用库函数——内置算法 / 滤波 / 测量 / 控制器 / 标准功率级直接放 functionCall 调用 builtin.module.*；功率级可直接封装为函数对象（内置功率级模块或自定义 functionModules），不要拆成基础元件堆在顶层；其他控制环组合、调制 / 模式切换、保护 / 均流、测量调理等独立子系统适当封装为组件解耦并语义化命名，避免空壳组件；需要分组展开显示组件内部时写 flatMode: true（参考 building.md §8.7），扁平组件框与其它元件 / 扁平组件框不能重叠，组件端口、参数、触发与 __done 保持组件语义；
+修改已有工程时注意空引脚：完成修改后运行 npm run sim -- check pins -p <文件> --json pins.json --quiet 检查未连接输入 / 未使用输出，补齐必需输入或清理无用残块，可选输入与未使用输出要确认是否修改遗漏，不要盲目短接未使用输出；
 最后按第 10 节检查清单自检；生成后先执行 npm run sim -- check autolayout -p <文件> --write --quiet 自动布局，再按第 10 节检查清单自检；环境允许时用 npm run sim -- check layout -p <文件> --quiet 与 npm run sim -- sim run -p <文件> -n 100 --quiet 做无界面验证。
 ```
 

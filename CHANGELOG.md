@@ -20,6 +20,7 @@
 - 查询与静态校验补充：新增 `query function <moduleId>` 查看单个函数对象模块详情（含源码 `code`），`check layout` 支持 `--json <文件>` 输出 `{ project, ok, issues }`；函数对象源码静态校验新增普通方法返回对象字面量字段与 `methods[].outputs` 声明不一致时的警告（缺失输出字段 / 未声明输出字段）。
 - 命令行自动布局 `check autolayout`：新增 `npm run sim -- check autolayout -p <工程.json> [--out <文件> | --write] [--quiet]`，按节点真实高度自动排布顶层与各组件定义节点（自底向上处理嵌套，扁平模式组件按展开框尺寸留白），支持写回或输出到新文件；Skill 工作流与检查清单要求 AI 生成 / 修改工程后先自动布局再执行 `check layout`，并同步更新 CLI 文档、帮助与教程。
 - 组件级自动布局：画布选中单个组件实例（含扁平框内的嵌套组件实例）时，「自动布局」/ `Ctrl+Shift+L` 只排布该组件定义的内部节点，不移动当前画布的其他元件；未选中组件时保持对当前画布 / 当前组件编辑图全部节点自动布局。
+- 命令行空引脚检查 `check pins`：新增 `npm run sim -- check pins -p <工程.json> [--json <文件>] [--strict] [--quiet]`，检查工程顶层与自定义组件内部的未连接输入 / 未使用输出（必需输入缺失为错误，可选输入 / 未使用输出为提醒，跳过系统端口、组件外部接口、示波器可选通道与内置组件内部图）；Skill 增加要求：用户要求修改工程时 AI 必须注意并检查空引脚。
 - 内置库与 `learning/template` 对齐：新增内置函数对象 `builtin.module.lpf`、`notch`、`goertzel`、`thd`、`protect`、`cv-cc`、`droop` 及对应内置组件 `builtin.diansai-*`，参数、方法与状态更新顺序对齐模板（`atan2` / `sin_lut` 保持现有基础块不变）；P 控制器补充 `initial_output` 参数与 `reset(initial_output)`；修复滑动平均函数对象与组件的累加和被输出限幅卡死问题；内置算法库扩展为 28 个并同步 Skill 目录与模板逐拍一致性测试。
 - 命令行文档按主题拆分：原 `references/cli.md` 与 `references/tuning.md` 拆分为 `references/cli/`（`overview` / `sim` / `eval` / `check` / `query` / `overrides`）、`references/testbench/`（`overview` / `metrics` / `expressions` / `cross-scenario`）、`references/events.md` 与精简后的 `references/tuning.md`，同步更新 Skill 导航、示例命令与文档路径校验。
 - 同步更新 Skill 规范与示例文档：补充场景级指标、默认窗口、事件触发窗口、窗口越界 warning、`weight: 0` 硬约束、基线回归对比、Markdown 报告、`query function`、`check layout --json`、函数对象方法输出静态警告及初始条件 `overrides` 用法。
