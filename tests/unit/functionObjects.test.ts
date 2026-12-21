@@ -426,7 +426,7 @@ module.exports = { init, fact }`,
     expect(outputOf(simulation, 'call')).toBe(120)
   })
 
-  it('正弦分析器 update 输出测量值，dataReady() 按 template 读取并清除就绪标志并输出 trigger', () => {
+  it('正弦分析器 update 无输出，dataReady() 触发 getter 按模板读取测量值', () => {
     const simulation = compile(
       projectWith(
         [
@@ -446,44 +446,54 @@ module.exports = { init, fact }`,
             moduleId: 'builtin.module.sin-analyzer',
             method: 'dataReady',
           }),
+          block('get', 'functionCall', {
+            moduleId: 'builtin.module.sin-analyzer',
+            method: 'get',
+            outputs: ['rms', 'locked'],
+          }),
         ],
         [
           connection('c0', ['clk', 'trig'], ['call', '__trigger']),
           connection('c1', ['src', 'y'], ['call', 'sample']),
           connection('c2', ['call', '__done'], ['ready', '__trigger']),
+          connection('c3', ['ready', 'data_ready'], ['get', '__trigger']),
         ],
       ),
     )
     const updateBlock = simulation.blocks.find((entry) => entry.id === 'call')
     const readyBlock = simulation.blocks.find((entry) => entry.id === 'ready')
+    const getBlock = simulation.blocks.find((entry) => entry.id === 'get')
     expect(
       builtinFunctionModules.some((module) =>
         (module.getter?.fields ?? []).some((field) => field.id === 'data_ready'),
       ),
     ).toBe(false)
-    expect(updateBlock?.outputPortIds).toEqual([
-      'rms',
-      'freq',
-      'amplitude',
-      'theta',
-      'rms_total',
-      'dc_offset',
-      'locked',
-      '__done',
-    ])
+    expect(updateBlock?.outputPortIds).toEqual(['__done'])
     expect(readyBlock?.outputPortIds).toEqual(['data_ready', '__done'])
+    expect(getBlock?.outputPortIds).toEqual(['rms', 'locked', '__done'])
     let readyPulses = 0
+    let previousRms = 0
+    let previousLocked = 0
     for (let tick = 0; tick < TICK_RATE * 2; tick += 1) {
       simulation.advance(1)
-      if (outputOf(simulation, 'ready') === 1) {
+      const ready = outputOf(simulation, 'ready')
+      const rms = outputOf(simulation, 'get', 0)
+      const locked = outputOf(simulation, 'get', 1)
+      if (ready === 1) {
         readyPulses += 1
-        // dataReady() 读取后标志被清除，就绪信息只从该特殊方法输出。
+        expect(rms).toBeGreaterThan(0)
+        expect(locked).toBe(1)
+      } else {
+        // 未触发时 getter 冻结，保持上一次 data_ready 时读取的结果。
+        expect(rms).toBeCloseTo(previousRms, 12)
+        expect(locked).toBe(previousLocked)
       }
+      previousRms = rms
+      previousLocked = locked
     }
-    expect(readyPulses).toBeGreaterThanOrEqual(1)
-    expect(outputOf(simulation, 'call', 0)).toBeCloseTo(10 / Math.SQRT2, 1)
-    expect(outputOf(simulation, 'call', 1)).toBeCloseTo(50, 1)
-    expect(outputOf(simulation, 'call', 6)).toBe(1)
+    expect(readyPulses).toBeGreaterThanOrEqual(3)
+    expect(previousRms).toBeCloseTo(10 / Math.SQRT2, 1)
+    expect(previousLocked).toBe(1)
   })
 
   it('通用 getter 不允许声明或读取 data_ready 字段', () => {

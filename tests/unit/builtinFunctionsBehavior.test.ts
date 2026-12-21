@@ -31,10 +31,10 @@ function averageRms(values: number[]): number {
 describe('其余内置函数对象功能验收', () => {
   it('SOGI 正交信号发生器输出等幅正交分量', () => {
     const runner = createRunner('builtin.module.sogi')
-    let last = { alpha: 0, beta: 0 }
     for (let tick = 0; tick < 8000; tick += 1) {
-      last = runner.call('update', sampleAt(tick), 50) as { alpha: number; beta: number }
+      expect(runner.call('update', sampleAt(tick), 50)).toBeUndefined()
     }
+    const last = runner.call('get') as { alpha: number; beta: number }
     expect(Math.hypot(last.alpha, last.beta)).toBeCloseTo(1, 2)
     runner.call('reset')
     const reset = runner.call('get') as { alpha: number; beta: number }
@@ -79,16 +79,16 @@ describe('其余内置函数对象功能验收', () => {
       omega_n: 125.663704,
       zeta: 0.707,
     })
-    let last = {
-      fo: 0,
-      theta: 0,
-      sine: 0,
-      cosine: 0,
-      u_Q: 0,
-      u_D: 0,
-    }
     for (let tick = 0; tick < 8000; tick += 1) {
-      last = runner.call('update', sampleAt(tick)) as typeof last
+      expect(runner.call('update', sampleAt(tick))).toBeUndefined()
+    }
+    const last = runner.call('get') as {
+      fo: number
+      theta: number
+      sine: number
+      cosine: number
+      u_Q: number
+      u_D: number
     }
     expect(last.fo).toBeCloseTo(50, 1)
     expect(last.theta).toBeGreaterThanOrEqual(0)
@@ -105,10 +105,10 @@ describe('其余内置函数对象功能验收', () => {
       max_freq: 55,
       zcd_threshold: 0.01,
     })
-    let last: Record<string, number> = {}
     for (let tick = 0; tick < 8000; tick += 1) {
-      last = runner.call('update', sampleAt(tick)) as Record<string, number>
+      expect(runner.call('update', sampleAt(tick))).toBeUndefined()
     }
+    const last = runner.call('get') as Record<string, number>
     expect(last.rms).toBeCloseTo(Math.SQRT1_2, 2)
     expect(last.freq).toBeCloseTo(50, 1)
     expect(last.amplitude).toBeCloseTo(1, 2)
@@ -132,10 +132,10 @@ describe('其余内置函数对象功能验收', () => {
       min_freq: 45,
       max_freq: 55,
     })
-    let last: Record<string, number> = {}
     for (let tick = 0; tick < 8000; tick += 1) {
-      last = runner.call('update', sampleAt(tick), sampleAt(tick)) as Record<string, number>
+      expect(runner.call('update', sampleAt(tick), sampleAt(tick))).toBeUndefined()
     }
+    const last = runner.call('get') as Record<string, number>
     expect(last.active_power).toBeCloseTo(0.5, 2)
     expect(Math.abs(last.reactive_power)).toBeLessThan(0.001)
     expect(last.apparent_power).toBeCloseTo(0.5, 2)

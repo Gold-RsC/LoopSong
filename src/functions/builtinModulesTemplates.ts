@@ -153,7 +153,7 @@ function update(sample) {
     this.s2 = 0
     this.count = 0
   }
-  return { magnitude: this.magnitude, phase: this.phase, ready: this.ready ? 1 : 0 }
+  return this.magnitude
 }
 
 function get() {
@@ -247,7 +247,7 @@ function update(sample) {
     this.thd = this.fundamental > 1e-9 ? Math.sqrt(sumSquare) / this.fundamental : 0
     this.dataReadyFlag = 1
   }
-  return { fundamental: this.fundamental, thd: this.thd }
+  return this.thd
 }
 
 function dataReady() {
@@ -317,11 +317,6 @@ function update(value) {
     this.tripped = true
   }
 
-  return {
-    over: this.over ? 1 : 0,
-    under: this.under ? 1 : 0,
-    tripped: this.tripped ? 1 : 0,
-  }
 }
 
 function get() {
@@ -397,7 +392,7 @@ function update(vOut, iOut, vTarget, iTarget) {
   }
 
   this.out = clamp(duty, this.outMin, this.outMax)
-  return { out: this.out }
+  return this.out
 }
 
 function get() {
@@ -440,7 +435,6 @@ function update(p, q) {
   const qFilt = clamp(this.qY, -this.qMax, this.qMax)
   this.outFreq = this.freqNoload - this.m * pFilt
   this.outAmplitude = this.ampNoload - this.n * qFilt
-  return { freq: this.outFreq, amplitude: this.outAmplitude }
 }
 
 function get() {
@@ -526,7 +520,7 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
     id: 'builtin.module.goertzel',
     name: 'Goertzel 单频 DFT',
     description:
-      '面向对象模块（对齐模板 dsp/goertzel）：init(target_freq, window_size) 自动调用，采样频率取工程 tickRate；update(sample) 每个窗口输出一次幅值、相位与单拍 ready 脉冲。',
+      '面向对象模块（对齐模板 dsp/goertzel）：init(target_freq, window_size) 自动调用，采样频率取工程 tickRate；update(sample) 只返回模板返回值 magnitude；相位 phase 与单拍 ready 通过特殊 getter 读取（out.phase / out.ready）。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: GOERTZEL_SOURCE,
@@ -539,11 +533,7 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
         name: 'update',
         label: '采样更新',
         inputs: [{ id: 'sample', label: '采样值' }],
-        outputs: [
-          { id: 'magnitude', label: 'magnitude', kind: 'number' },
-          { id: 'phase', label: 'phase', unit: 'rad', kind: 'number' },
-          { id: 'ready', label: 'ready', kind: 'bool' },
-        ],
+        outputs: [{ id: 'magnitude', label: 'magnitude', kind: 'number' }],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
@@ -561,7 +551,7 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
     id: 'builtin.module.thd',
     name: 'THD 总谐波畸变率',
     description:
-      '面向对象模块（对齐模板 measure/ac/thd）：init(fundamental_freq, max_order) 自动调用，采样频率取工程 tickRate；update(sample) 输出基波幅值与 THD，dataReady() 读取并清除每个基波周期一次的就绪标志。',
+      '面向对象模块（对齐模板 measure/ac/thd）：init(fundamental_freq, max_order) 自动调用，采样频率取工程 tickRate；update(sample) 只返回模板返回值 thd；基波幅值 fundamental 通过特殊 getter 读取（out.fundamental），dataReady() 读取并清除每个基波周期一次的就绪标志。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: THD_SOURCE,
@@ -574,10 +564,7 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
         name: 'update',
         label: '采样更新',
         inputs: [{ id: 'sample', label: '采样值' }],
-        outputs: [
-          { id: 'fundamental', label: 'fundamental', kind: 'number' },
-          { id: 'thd', label: 'thd', kind: 'number' },
-        ],
+        outputs: [{ id: 'thd', label: 'thd', kind: 'number' }],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
       {
@@ -601,7 +588,7 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
     id: 'builtin.module.protect',
     name: '阈值保护',
     description:
-      '面向对象模块（对齐模板 control/common/protect）：init(over_threshold, under_threshold, hysteresis, trip_count) 自动调用；update(value) 输出带回差、计数去抖与锁存的 over / under / tripped。',
+      '面向对象模块（对齐模板 control/common/protect）：init(over_threshold, under_threshold, hysteresis, trip_count) 自动调用；update(value) 与模板 Protect_Update 一致返回 void、不声明输出，只更新内部状态；通过 getter 读取带回差、计数去抖与锁存的 over / under / tripped。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: PROTECT_SOURCE,
@@ -616,11 +603,7 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
         name: 'update',
         label: '保护更新',
         inputs: [{ id: 'value', label: '监测值' }],
-        outputs: [
-          { id: 'over', label: 'over', kind: 'bool' },
-          { id: 'under', label: 'under', kind: 'bool' },
-          { id: 'tripped', label: 'tripped', kind: 'bool' },
-        ],
+        outputs: [],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
@@ -640,7 +623,7 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
     id: 'builtin.module.cv-cc',
     name: 'CV/CC 双环控制器',
     description:
-      '面向对象模块（对齐模板 control/dc/cv_cc）：init(kp_v, ki_v, kp_i, ki_i, switch_margin, out_min, out_max, initial_output) 自动调用；update(v_out, i_out, v_target, i_target) 输出占空比，带模式回差与无扰切换。',
+      '面向对象模块（对齐模板 control/dc/cv_cc）：init(kp_v, ki_v, kp_i, ki_i, switch_margin, out_min, out_max, initial_output) 自动调用；update(v_out, i_out, v_target, i_target) 只返回模板返回值 out（占空比），带模式回差与无扰切换；getter 读取 out、mode 与两环输出。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: CV_CC_SOURCE,
@@ -688,7 +671,7 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
     id: 'builtin.module.droop',
     name: '下垂控制',
     description:
-      '面向对象模块（对齐模板 control/ac/droop）：init(freq_noload, amp_noload, m, n, filter_cutoff) 自动调用，采样频率取工程 tickRate；update(p, q) 输出下垂后的频率与电压幅值，P/Q 内置一阶低通与限幅。',
+      '面向对象模块（对齐模板 control/ac/droop）：init(freq_noload, amp_noload, m, n, filter_cutoff) 自动调用，采样频率取工程 tickRate；update(p, q) 与模板 Droop_Update 一致返回 void、不声明输出，只更新内部状态；通过 getter 读取下垂后的 freq 与 amplitude，P/Q 内置一阶低通与限幅。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: DROOP_SOURCE,
@@ -707,10 +690,7 @@ export const builtinFunctionModulesTemplates: FunctionModuleDefinition[] = [
           { id: 'p', label: '有功功率', unit: 'W' },
           { id: 'q', label: '无功功率', unit: 'var' },
         ],
-        outputs: [
-          { id: 'freq', label: 'freq', unit: 'Hz', kind: 'number' },
-          { id: 'amplitude', label: 'amplitude', unit: 'V', kind: 'number' },
-        ],
+        outputs: [],
       },
       {
         name: 'reset',

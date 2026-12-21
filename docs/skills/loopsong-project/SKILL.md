@@ -51,6 +51,7 @@ description: 为 LoopSong 创建、修改、调参或排查控制系统工程 JS
 3. **产出完整工程 JSON**
    - 根节点固定 `version: 1`，包含完整 `blocks` / `connections` 及必要的 `components` / `functionModules` / `functionInstances`。
    - 充分利用库函数：内置算法、滤波器、测量、控制器（含 PID 族 / QPR、阈值保护、CV/CC、下垂等）与标准功率级一律优先写成 `functionCall` + `builtin.module.*`（目录见 `functions.md`；初始化参数写 `functionInstances.initArgs`，多实例用 `instanceId` 区分，节点 `name` 写清用途），不要把算法拆成基础块，也不要复制组件内部图。
+   - 测量类函数对象按 template 语义使用：`sin-analyzer` / `power-meter` 的 `update` 没有输出，`goertzel` / `thd` / `dc-meter` / `spwm` 的 `update` 只返回模板返回值（`magnitude` / `thd` / `average` / `duty`）；`out` 字段通过 getter 读取，需要数据就绪时用 `update.__done → dataReady().__trigger` 与 `dataReady().data_ready → getter.__trigger` 触发链（getter 只在就绪时刷新）。
    - 功率级直接封装成函数：半桥 Buck / Boost、四管 Buck-Boost、全桥单相逆变直接使用对应内置功率级函数对象（`builtin.module.half-bridge-buck` 等）；非标准功率级写成自定义函数对象写入 `functionModules`（`init` 配置 L / C / R / fsw / dead_time / 初值等，`update(d, vin)` 输出 `v_out` / `i_L` / `i_in` 等），一个 `functionCall` 节点即可，不在顶层展开功率器件。
    - 其他部分适当组件化包装解耦：把控制环组合（外环 / 内环、误差 + 限幅等）、调制 / 模式切换、保护 / 均流（可复用 `builtin.diansai-protect` 等内置组件作为子块）、测量调理（`lpf` / `notch` / `thd` 等）等相对独立的子系统封装为组件，端口与参数语义化、必要时嵌套；简单的单个函数调用或单个块不要包成空壳组件。需要分组展开查看组件内部时可开启工程扁平模式（顶层 `"flatMode": true`）：所有组件以类似分组的轻量虚线框展开真实可交互的内部结构，仍保持组件端口 / 参数 / 触发 / `__done` 与嵌套语义；关键观测 / 调参信号写 `signals` 别名。
    - 所有工程都遵守触发作用域与反馈延迟规则。

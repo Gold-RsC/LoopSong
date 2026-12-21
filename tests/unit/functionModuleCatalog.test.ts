@@ -224,27 +224,36 @@ describe('内置函数对象目录', () => {
     expect(issues.filter((issue) => issue.severity === 'error')).toEqual([])
   })
 
-  it('SPWM 对象模块输出占空比与本拍相位', () => {
+  it('SPWM 对象模块 update 只返回占空比，getter 读取本拍相位', () => {
     const simulation = compile(
       projectWith(
         [
+          block('clk', 'triggerClock', { period: 1, offset: 0 }),
           block('amp', 'constant', { value: 0.5 }),
           block('freq', 'constant', { value: 50 }),
           block('phase', 'constant', { value: 0 }),
           block('call', 'functionCall', { moduleId: 'builtin.module.spwm', method: 'update' }),
+          block('get', 'functionCall', {
+            moduleId: 'builtin.module.spwm',
+            method: 'get',
+            outputs: ['theta'],
+          }),
         ],
         [
+          connection('c0', ['clk', 'trig'], ['call', '__trigger']),
           connection('c1', ['amp', 'v'], ['call', 'amp']),
           connection('c2', ['freq', 'v'], ['call', 'freq']),
           connection('c3', ['phase', 'v'], ['call', 'phase']),
+          connection('c4', ['call', '__done'], ['get', '__trigger']),
         ],
       ),
     )
     simulation.advance(1)
     expect(outputOf(simulation, 'call', 0)).toBeCloseTo(0.5, 9)
-    expect(outputOf(simulation, 'call', 1)).toBeCloseTo(0, 9)
+    expect(outputOf(simulation, 'call')).toBeCloseTo(0.5, 9)
+    expect(outputOf(simulation, 'get', 0)).toBeCloseTo(0, 9)
     simulation.advance(1)
-    expect(outputOf(simulation, 'call', 1)).toBeGreaterThan(0)
+    expect(outputOf(simulation, 'get', 0)).toBeGreaterThan(0)
   })
 
   it('半桥 Buck 对象模块进入稳态输出', () => {

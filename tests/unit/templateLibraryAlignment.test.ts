@@ -497,15 +497,13 @@ describe('内置函数库与 learning/template 对齐', () => {
     const reference = new RefGoertzel(TICK_RATE, 50, 40)
     for (let tick = 0; tick < 160; tick += 1) {
       const sample = Math.sin((2 * Math.PI * 50 * tick) / TICK_RATE) + 0.1
-      const actual = runner.call('update', sample) as {
-        magnitude: number
-        phase: number
-        ready: number
-      }
+      const magnitude = runner.call('update', sample) as number
+      const state = runner.call('get') as { magnitude: number; phase: number; ready: number }
       reference.update(sample)
-      expect(actual.magnitude).toBeCloseTo(reference.magnitude, 10)
-      expect(actual.phase).toBeCloseTo(reference.phase, 10)
-      expect(actual.ready).toBe(reference.ready ? 1 : 0)
+      expect(magnitude).toBeCloseTo(reference.magnitude, 10)
+      expect(state.magnitude).toBeCloseTo(reference.magnitude, 10)
+      expect(state.phase).toBeCloseTo(reference.phase, 10)
+      expect(state.ready).toBe(reference.ready ? 1 : 0)
     }
   })
 
@@ -521,10 +519,12 @@ describe('内置函数库与 learning/template 对齐', () => {
         Math.sin(2 * Math.PI * 50 * time) +
         0.3 * Math.sin(2 * Math.PI * 150 * time) +
         0.1 * Math.sin(2 * Math.PI * 250 * time)
-      const actual = runner.call('update', sample) as { fundamental: number; thd: number }
+      const thd = runner.call('update', sample) as number
       reference.update(sample)
-      expect(actual.fundamental).toBeCloseTo(reference.fundamental, 10)
-      expect(actual.thd).toBeCloseTo(reference.thd, 10)
+      const state = runner.call('get') as { fundamental: number; thd: number }
+      expect(thd).toBeCloseTo(reference.thd, 10)
+      expect(state.fundamental).toBeCloseTo(reference.fundamental, 10)
+      expect(state.thd).toBeCloseTo(reference.thd, 10)
       expect(runner.call('dataReady')).toBe(reference.dataReady())
     }
   })
@@ -539,7 +539,8 @@ describe('内置函数库与 learning/template 对齐', () => {
     const reference = new RefProtect(1, -1, 0.2, 2)
     const samples = [0, 1.1, 0.95, 1.05, 1.2, -0.9, -1.1, -0.95, -1.05, 0, 2, 2, 0]
     for (const sample of samples) {
-      const actual = runner.call('update', sample) as {
+      expect(runner.call('update', sample)).toBeUndefined()
+      const actual = runner.call('get') as {
         over: number
         under: number
         tripped: number
@@ -555,7 +556,8 @@ describe('内置函数库与 learning/template 对齐', () => {
       hysteresis: 0.2,
       trip_count: 0,
     })
-    expect((immediate.call('update', 1.5) as { tripped: number }).tripped).toBe(1)
+    immediate.call('update', 1.5)
+    expect((immediate.call('get') as { tripped: number }).tripped).toBe(1)
   })
 
   it('CV/CC 函数对象与 control/dc/cv_cc 逐拍一致', () => {
@@ -576,10 +578,10 @@ describe('内置函数库与 learning/template 对齐', () => {
       const time = tick / TICK_RATE
       const vOut = 4.5 + 0.5 * Math.sin(2 * Math.PI * 20 * time)
       const iOut = 1.2 * Math.sin(2 * Math.PI * 50 * time)
-      const actual = runner.call('update', vOut, iOut, 5, 1) as { out: number }
-      expect(actual.out).toBeCloseTo(reference.update(vOut, iOut, 5, 1), 12)
+      const output = runner.call('update', vOut, iOut, 5, 1) as number
+      expect(output).toBeCloseTo(reference.update(vOut, iOut, 5, 1), 12)
       const state = runner.call('get') as { out: number; mode: number }
-      expect(state.out).toBeCloseTo(actual.out, 12)
+      expect(state.out).toBeCloseTo(output, 12)
       modes.add(state.mode)
     }
     expect([...modes].sort()).toEqual([0, 1])
@@ -598,7 +600,8 @@ describe('内置函数库与 learning/template 对齐', () => {
       const time = tick / TICK_RATE
       const p = 12 * Math.sin(2 * Math.PI * 20 * time)
       const q = 5 * Math.sin(2 * Math.PI * 10 * time)
-      const actual = runner.call('update', p, q) as { freq: number; amplitude: number }
+      expect(runner.call('update', p, q)).toBeUndefined()
+      const actual = runner.call('get') as { freq: number; amplitude: number }
       reference.update(p, q)
       expect(actual.freq).toBeCloseTo(reference.freq, 12)
       expect(actual.amplitude).toBeCloseTo(reference.amplitude, 12)

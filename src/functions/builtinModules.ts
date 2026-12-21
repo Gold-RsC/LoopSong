@@ -179,7 +179,6 @@ function update(sample, gridFreq) {
   this.alpha1 = alpha
   this.beta2 = this.beta1
   this.beta1 = beta
-  return { alpha, beta }
 }
 
 function reset() {
@@ -338,15 +337,6 @@ function update(sample) {
   this.dcSum += sample
   this.sampleCount += 1
 
-  return {
-    rms: this.rms,
-    freq: this.freq,
-    amplitude: this.amplitude,
-    theta: this.theta,
-    rms_total: this.rmsTotal,
-    dc_offset: this.dcOffset,
-    locked: this.locked,
-  }
 }
 
 function dataReady() {
@@ -376,7 +366,7 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
     id: 'builtin.module.sogi',
     name: 'SOGI 正交信号发生器',
     description:
-      '面向对象模块（对齐模板 dsp/sogi）：采样频率由工程 tickRate 提供，update(sample, grid_freq) 返回同相 alpha 与正交 beta（grid_freq 对应模板 SOGI_Init / SOGI_Set_Grid_Frequency 的 grid_freq）；特殊 getter 读取内部状态 alpha / beta。',
+      '面向对象模块（对齐模板 dsp/sogi）：采样频率由工程 tickRate 提供，update(sample, grid_freq) 只更新内部状态、没有输出（grid_freq 对应模板 SOGI_Init / SOGI_Set_Grid_Frequency 的 grid_freq）；通过 getter 读取同相 alpha 与正交 beta（对应 out.alpha / out.beta）。',
     libraryId: 'builtin-base',
     libraryName: '基础',
     source: SOGI_SOURCE,
@@ -389,10 +379,7 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
           { id: 'sample', label: 'sample（采样值）' },
           { id: 'grid_freq', label: 'grid_freq（电网频率）', unit: 'Hz' },
         ],
-        outputs: [
-          { id: 'alpha', label: 'alpha', kind: 'number' },
-          { id: 'beta', label: 'beta', kind: 'number' },
-        ],
+        outputs: [],
       },
       {
         name: 'reset',
@@ -447,7 +434,7 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
     id: 'builtin.module.sin-analyzer',
     name: '正弦分析器',
     description:
-      '面向对象模块（对齐模板 measure/ac/sin_analyzer）：init(grid_freq, min_freq, max_freq, zcd_threshold) 自动调用，采样频率 measure_freq 由工程 tickRate 提供，grid_freq 对应模板 GRID_FREQUENCY（SOGI 中心频率限幅到 [min_freq, max_freq]）；update(sample) 按模板 out 字段顺序输出 rms / freq / amplitude / theta / rms_total / dc_offset / locked，data_ready 由单独的 dataReady() 方法按 Sin_Analyzer_Data_Ready() 语义读取并清除。',
+      '面向对象模块（对齐模板 measure/ac/sin_analyzer）：init(grid_freq, min_freq, max_freq, zcd_threshold) 自动调用，采样频率 measure_freq 由工程 tickRate 提供，grid_freq 对应模板 GRID_FREQUENCY（SOGI 中心频率限幅到 [min_freq, max_freq]）；update(sample) 与模板 Sin_Analyzer_Update 一致返回 void、不声明输出，只更新内部状态；dataReady() 按 Sin_Analyzer_Data_Ready() 语义读取并清除 trigger.data_ready；测量结果 rms / freq / amplitude / theta / rms_total / dc_offset / locked 通过 getter 按 out 字段顺序读取（在 data_ready 触发时读取）。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: SIN_ANALYZER_SOURCE,
@@ -467,15 +454,7 @@ const baseFunctionModules: FunctionModuleDefinition[] = [
         name: 'update',
         label: '采样更新',
         inputs: [{ id: 'sample', label: '采样值', unit: 'V' }],
-        outputs: [
-          { id: 'rms', label: 'rms', unit: 'V', kind: 'number' },
-          { id: 'freq', label: 'freq', unit: 'Hz', kind: 'number' },
-          { id: 'amplitude', label: 'amplitude', unit: 'V', kind: 'number' },
-          { id: 'theta', label: 'theta', unit: 'rad', kind: 'number' },
-          { id: 'rms_total', label: 'rms_total', unit: 'V', kind: 'number' },
-          { id: 'dc_offset', label: 'dc_offset', unit: 'V', kind: 'number' },
-          { id: 'locked', label: 'locked', kind: 'bool' },
-        ],
+        outputs: [],
       },
       {
         name: 'reset',

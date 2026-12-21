@@ -244,7 +244,6 @@ function update(u) {
   this.fo = fo
   this.u_Q = uQ
   this.u_D = uD
-  return { fo, theta, sine: this.sine, cosine: this.cosine, u_Q: uQ, u_D: uD }
 }
 
 function get() {
@@ -385,16 +384,6 @@ function update(v, i) {
   this.vSqSum += vAlpha * vAlpha + vBeta * vBeta
   this.iSqSum += iAlpha * iAlpha + iBeta * iBeta
   this.sampleCount += 1
-  return {
-    active_power: this.p,
-    reactive_power: this.q,
-    apparent_power: this.s,
-    power_factor: this.pf,
-    rms_voltage: this.vrms,
-    rms_current: this.irms,
-    freq: this.freq,
-    locked: this.locked,
-  }
 }
 
 function dataReady() {
@@ -464,12 +453,7 @@ function update(sample) {
     this.max = 0
     this.count = 0
   }
-  return {
-    average: this.outAverage,
-    ripple: this.outRipple,
-    min_value: this.outMin,
-    max_value: this.outMax,
-  }
+  return this.outAverage
 }
 
 function dataReady() {
@@ -559,11 +543,13 @@ function init(pwmFreq, phaseSync) {
   this.pwmFreq = pwmFreq
   this.phaseSync = phaseSync
   this.theta = 0
+  this.outTheta = 0
   this.duty = 0
 }
 
 function reset() {
   this.theta = 0
+  this.outTheta = 0
   this.duty = 0
 }
 
@@ -580,18 +566,18 @@ function update(amp, freq, phase) {
     theta = this.theta
   }
   const duty = clamp(0.5 + 0.5 * amplitude * sinLut(theta), 0.02, 0.98)
-  const outTheta = theta
   this.duty = duty
+  this.outTheta = theta
   let nextTheta = theta + delta
   if (nextTheta >= TEMPLATE_TWO_PI) {
     nextTheta -= TEMPLATE_TWO_PI
   }
   this.theta = nextTheta
-  return { duty, theta: outTheta }
+  return duty
 }
 
 function get() {
-  return { duty: this.duty, theta: this.theta }
+  return { duty: this.duty, theta: this.outTheta }
 }
 
 module.exports = { init, reset, update, get }`
@@ -1033,7 +1019,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
     id: 'builtin.module.spll',
     name: 'SOGI 单相锁相环',
     description:
-      '面向对象模块（对齐模板 measure/ac/spll）：init(grid_freq, omega_n, zeta) 自动调用（isr_freq 由工程 tickRate 提供）；update(ac_voltage) 按模板 out 字段顺序输出 fo / theta / sine / cosine / u_Q / u_D；特殊 getter 读取内部状态。',
+      '面向对象模块（对齐模板 measure/ac/spll）：init(grid_freq, omega_n, zeta) 自动调用（isr_freq 由工程 tickRate 提供）；update(ac_voltage) 与模板 SPLL_1Ph_SOGI_Update 一致返回 void、不声明输出，只更新内部状态；通过 getter 按 out 字段顺序读取 fo / theta / sine / cosine / u_Q / u_D。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: SPLL_SOURCE,
@@ -1047,14 +1033,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         name: 'update',
         label: '锁相更新',
         inputs: [{ id: 'ac_voltage', label: 'ac_voltage（电压采样）', unit: 'V' }],
-        outputs: [
-          { id: 'fo', label: 'fo', unit: 'Hz', kind: 'number' },
-          { id: 'theta', label: 'theta', unit: 'rad', kind: 'number' },
-          { id: 'sine', label: 'sine', kind: 'number' },
-          { id: 'cosine', label: 'cosine', kind: 'number' },
-          { id: 'u_Q', label: 'u_Q', unit: 'V', kind: 'number' },
-          { id: 'u_D', label: 'u_D', unit: 'V', kind: 'number' },
-        ],
+        outputs: [],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
@@ -1075,7 +1054,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
     id: 'builtin.module.power-meter',
     name: '单相功率计',
     description:
-      '面向对象模块（对齐模板 measure/ac/power_meter）：init(grid_freq, min_freq, max_freq) 自动调用（采样频率 sample_freq 由工程 tickRate 提供，grid_freq 对应模板 GRID_FREQUENCY）；update(voltage_sample, current_sample) 按模板 out 字段顺序输出 active_power / reactive_power / apparent_power / power_factor / rms_voltage / rms_current / freq / locked；dataReady() 按 Power_Meter_Data_Ready() 读取并清除 trigger.data_ready。',
+      '面向对象模块（对齐模板 measure/ac/power_meter）：init(grid_freq, min_freq, max_freq) 自动调用（采样频率 sample_freq 由工程 tickRate 提供，grid_freq 对应模板 GRID_FREQUENCY）；update(voltage_sample, current_sample) 与模板 Power_Meter_Update 一致返回 void、不声明输出，只更新内部状态；dataReady() 按 Power_Meter_Data_Ready() 读取并清除 trigger.data_ready；结果 active_power / reactive_power / apparent_power / power_factor / rms_voltage / rms_current / freq / locked 通过 getter 按 out 字段顺序读取（在 data_ready 触发时读取）。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: POWER_METER_SOURCE,
@@ -1097,16 +1076,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
           { id: 'voltage_sample', label: 'voltage_sample（电压）', unit: 'V' },
           { id: 'current_sample', label: 'current_sample（电流）', unit: 'A' },
         ],
-        outputs: [
-          { id: 'active_power', label: 'active_power', unit: 'W', kind: 'number' },
-          { id: 'reactive_power', label: 'reactive_power', unit: 'var', kind: 'number' },
-          { id: 'apparent_power', label: 'apparent_power', unit: 'VA', kind: 'number' },
-          { id: 'power_factor', label: 'power_factor', kind: 'number' },
-          { id: 'rms_voltage', label: 'rms_voltage', unit: 'V', kind: 'number' },
-          { id: 'rms_current', label: 'rms_current', unit: 'A', kind: 'number' },
-          { id: 'freq', label: 'freq', unit: 'Hz', kind: 'number' },
-          { id: 'locked', label: 'locked', kind: 'bool' },
-        ],
+        outputs: [],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
       {
@@ -1136,7 +1106,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
     id: 'builtin.module.dc-meter',
     name: 'DC Meter 直流测量',
     description:
-      '面向对象模块：init(window_size) 自动调用；update(sample) 输出窗口平均值、纹波与极值（无 data_ready 输出）；特殊 template 方法 dataReady() 读取并清除就绪标志，输出 trigger；特殊 getter 读取内部状态。',
+      '面向对象模块（对齐模板 measure/dc/dc_meter）：init(window_size) 自动调用；update(sample) 只返回模板返回值 average；其余 out 字段 ripple / min_value / max_value 与平均值通过特殊 getter 读取；特殊 template 方法 dataReady() 按 DC_Meter_Data_Ready() 读取并清除就绪标志，输出 trigger。',
     libraryId: 'builtin-measure',
     libraryName: '测量',
     source: DC_METER_SOURCE,
@@ -1146,12 +1116,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
         name: 'update',
         label: '采样更新',
         inputs: [{ id: 'sample', label: '采样值' }],
-        outputs: [
-          { id: 'average', label: 'average', kind: 'number' },
-          { id: 'ripple', label: 'ripple', kind: 'number' },
-          { id: 'min_value', label: 'min_value', kind: 'number' },
-          { id: 'max_value', label: 'max_value', kind: 'number' },
-        ],
+        outputs: [{ id: 'average', label: 'average', kind: 'number' }],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
       {
@@ -1214,7 +1179,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
     id: 'builtin.module.spwm',
     name: 'SPWM 调制器',
     description:
-      '面向对象模块：init(pwm_freq, phase_sync) 自动调用；update(amp, freq, phase) 输出 duty 与本拍相位；特殊 getter 读取上次占空比与相位。',
+      '面向对象模块（对齐模板 control/ac/spwm）：init(pwm_freq, phase_sync) 自动调用；amp / freq / phase 输入分别对应 SPWM_Set_Amplitude / SPWM_Set_Frequency / SPWM_Set_Phase；update(amp, freq, phase) 只返回模板返回值 duty，本拍相位 theta 通过特殊 getter 读取（out.theta）。',
     libraryId: 'builtin-control',
     libraryName: '控制器',
     source: SPWM_SOURCE,
@@ -1231,10 +1196,7 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
           { id: 'freq', label: '输出频率', unit: 'Hz' },
           { id: 'phase', label: '外部相位', unit: 'rad', optional: true },
         ],
-        outputs: [
-          { id: 'duty', label: 'duty', kind: 'number' },
-          { id: 'theta', label: 'theta', unit: 'rad', kind: 'number' },
-        ],
+        outputs: [{ id: 'duty', label: 'duty', kind: 'number' }],
       },
       { name: 'reset', label: '复位', inputs: [], outputs: [] },
     ],
@@ -1242,8 +1204,8 @@ export const builtinFunctionModulesExtra: FunctionModuleDefinition[] = [
       name: 'get',
       label: '读取状态',
       fields: [
-        { id: 'duty', label: '上次占空比', kind: 'number' },
-        { id: 'theta', label: '下一拍相位', unit: 'rad', kind: 'number' },
+        { id: 'duty', label: '本拍占空比', kind: 'number' },
+        { id: 'theta', label: '本拍相位 theta', unit: 'rad', kind: 'number' },
       ],
     },
   },

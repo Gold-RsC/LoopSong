@@ -35,6 +35,7 @@
 - 需要固定采样周期时，用 `triggerClock`（或组件 `data_ready` 输出 / 函数 `dataReady()` 方法的 trigger 输出）接组件 / 元件的 `__trigger`，让整个控制子系统按触发执行；需要同一触发作用域内多个节点同 tick 顺序执行且共享门控 / 冻结时，用 `A.__done → B.__trigger` 串链。如果只需要纯排序、不希望进入触发作用域或传播冻结（例如同一个函数对象实例的多个根作用域调用），改用顺序连线 `orderEdges`（见 §8.9）。
 - 调参或验证中间量时，可在关键信号（如 `v_out`、误差、占空比）上并联数显笔 `probe`，直接读取实时值与最小 / 最大 / 平均 / RMS；数显笔高阻只读，不影响控制环或数据流。
 - 触发信号为 `>= 0.5` 时有效；周期脉冲由 `triggerClock` 产生，单 tick 边沿脉冲由 `triggerOut(mode="rising")` 产生，启动脉冲由 `triggerStart` 产生。
+- **测量类函数对象按 template 语义读取**：`sin-analyzer` / `power-meter` 的 `update` 为 `void`、没有输出端口；`goertzel` / `thd` / `dc-meter` 的 `update` 只返回 `magnitude` / `thd` / `average`，`spwm` 的 `update` 只返回 `duty`。其余 `out.*` 字段（如 `rms`、`freq`、`locked`、`fundamental`、`ripple`）用同 `moduleId` + `instanceId` 的 getter 节点读取：`triggerClock.trig → update.__trigger`，`update.__done → dataReady.__trigger`，`dataReady.data_ready → getter.__trigger`，getter 只在就绪时刷新、其余 tick 冻结保持；下游只在数据就绪时执行时继续 `getter.__done → 下游.__trigger`。没有 `dataReady()` 的模块（`sogi`、`spll`、`protect`、`droop`）在 `update` 接入 `__trigger` 后用 `update.__done → getter.__trigger` 同 tick 读取，或让 getter 在根作用域每 tick 读取最新状态。
 
 ### 8.5 功率级
 

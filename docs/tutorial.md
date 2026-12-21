@@ -233,6 +233,8 @@ LoopSong 会根据信号来源自动判断信号类型并着色：
 
 ![函数对象与 getter：在函数库中拖出方法，并通过调试单步观察调用过程](../assets/screenshots/tutorial-function-getter.png)
 
+> 测量类函数对象（正弦分析器、单相功率计、THD、DC Meter 等）按 template 语义：`update` 本身不返回测量结果（`sin-analyzer` / `power-meter` 的 `update` 没有输出端口），测量值从 getter 节点读取。需要每个基波周期读取一次时，连接 `周期触发 → update`、`update.触发完成 → 数据就绪`、`数据就绪.触发输出 → getter.触发`，在 getter 上勾选 `rms`、`freq`、`locked` 等字段；getter 只在数据就绪触发时刷新，其余时间保持上一次结果。
+
 ### 自定义函数对象
 
 - 左侧「函数库」按内置库 / 工程库 / 本地库分组，可搜索；点击「+ 新建函数对象」或「导入 .js / .json」添加自己的函数对象；

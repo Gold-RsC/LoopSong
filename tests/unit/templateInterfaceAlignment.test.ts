@@ -264,7 +264,7 @@ describe('内置库输出接口与 learning/template 字段对齐', () => {
       'builtin.module.sogi': {
         method: 'update',
         inputs: ['sample', 'grid_freq'],
-        outputs: ['alpha', 'beta'],
+        outputs: [],
         getter: ['alpha', 'beta'],
       },
       'builtin.module.soft-start': {
@@ -306,28 +306,19 @@ describe('内置库输出接口与 learning/template 字段对齐', () => {
       'builtin.module.spll': {
         method: 'update',
         inputs: ['ac_voltage'],
-        outputs: ['fo', 'theta', 'sine', 'cosine', 'u_Q', 'u_D'],
+        outputs: [],
         getter: ['fo', 'theta', 'sine', 'cosine', 'u_Q', 'u_D'],
       },
       'builtin.module.sin-analyzer': {
         method: 'update',
         inputs: ['sample'],
-        outputs: ['rms', 'freq', 'amplitude', 'theta', 'rms_total', 'dc_offset', 'locked'],
+        outputs: [],
         getter: ['rms', 'freq', 'amplitude', 'theta', 'rms_total', 'dc_offset', 'locked'],
       },
       'builtin.module.power-meter': {
         method: 'update',
         inputs: ['voltage_sample', 'current_sample'],
-        outputs: [
-          'active_power',
-          'reactive_power',
-          'apparent_power',
-          'power_factor',
-          'rms_voltage',
-          'rms_current',
-          'freq',
-          'locked',
-        ],
+        outputs: [],
         getter: [
           'active_power',
           'reactive_power',
@@ -342,19 +333,19 @@ describe('内置库输出接口与 learning/template 字段对齐', () => {
       'builtin.module.goertzel': {
         method: 'update',
         inputs: ['sample'],
-        outputs: ['magnitude', 'phase', 'ready'],
+        outputs: ['magnitude'],
         getter: ['magnitude', 'phase', 'ready'],
       },
       'builtin.module.thd': {
         method: 'update',
         inputs: ['sample'],
-        outputs: ['fundamental', 'thd'],
+        outputs: ['thd'],
         getter: ['fundamental', 'thd'],
       },
       'builtin.module.dc-meter': {
         method: 'update',
         inputs: ['sample'],
-        outputs: ['average', 'ripple', 'min_value', 'max_value'],
+        outputs: ['average'],
         getter: ['average', 'ripple', 'min_value', 'max_value'],
       },
       'builtin.module.mppt': {
@@ -366,7 +357,7 @@ describe('内置库输出接口与 learning/template 字段对齐', () => {
       'builtin.module.spwm': {
         method: 'update',
         inputs: ['amp', 'freq', 'phase'],
-        outputs: ['duty', 'theta'],
+        outputs: ['duty'],
         getter: ['duty', 'theta'],
       },
       'builtin.module.p': {
@@ -408,7 +399,7 @@ describe('内置库输出接口与 learning/template 字段对齐', () => {
       'builtin.module.protect': {
         method: 'update',
         inputs: ['value'],
-        outputs: ['over', 'under', 'tripped'],
+        outputs: [],
         getter: ['over', 'under', 'tripped', 'over_count', 'under_count'],
       },
       'builtin.module.cv-cc': {
@@ -420,7 +411,7 @@ describe('内置库输出接口与 learning/template 字段对齐', () => {
       'builtin.module.droop': {
         method: 'update',
         inputs: ['p', 'q'],
-        outputs: ['freq', 'amplitude'],
+        outputs: [],
         getter: ['freq', 'amplitude', 'p_filtered', 'q_filtered'],
       },
     }
@@ -558,7 +549,8 @@ describe('内置库输出接口与 learning/template 字段对齐', () => {
         10 * Math.sin(TEMPLATE_TWO_PI * 50 * time) +
         0.5 * Math.sin(TEMPLATE_TWO_PI * 150 * time) +
         1.5
-      const actual = runner.call('update', sample) as Record<string, number>
+      expect(runner.call('update', sample), `tick ${tick} update`).toBeUndefined()
+      const actual = runner.call('get') as Record<string, number>
       reference.update(sample)
       expect(actual.rms, `tick ${tick} rms`).toBeCloseTo(reference.out.rms, 12)
       expect(actual.freq, `tick ${tick} freq`).toBeCloseTo(reference.out.freq, 12)
@@ -594,11 +586,10 @@ describe('内置库输出接口与 learning/template 字段对齐', () => {
     ] as const
     for (let tick = 0; tick < 12000; tick += 1) {
       simulation.advance(1)
-      const actual = runner.call(
-        'update',
-        sourceValue(simulation, 0),
-        sourceValue(simulation, 1),
-      ) as Record<string, number>
+      expect(
+        runner.call('update', sourceValue(simulation, 0), sourceValue(simulation, 1)),
+      ).toBeUndefined()
+      const actual = runner.call('get') as Record<string, number>
       keys.forEach((key, index) => {
         expect(actual[key], `tick ${tick} ${key}`).toBeCloseTo(
           componentOutput(simulation, `out${index + 1}`),
@@ -621,7 +612,8 @@ describe('内置库输出接口与 learning/template 字段对齐', () => {
     const keys = ['fo', 'theta', 'sine', 'cosine', 'u_Q', 'u_D'] as const
     for (let tick = 0; tick < 8000; tick += 1) {
       simulation.advance(1)
-      const actual = runner.call('update', sourceValue(simulation, 0)) as Record<string, number>
+      expect(runner.call('update', sourceValue(simulation, 0))).toBeUndefined()
+      const actual = runner.call('get') as Record<string, number>
       keys.forEach((key, index) => {
         expect(actual[key], `tick ${tick} ${key}`).toBeCloseTo(
           componentOutput(simulation, `out${index + 1}`),
